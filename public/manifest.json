@@ -1,0 +1,17 @@
+{
+  "name": "ToolMate",
+  "short_name": "ToolMate",
+  "description": "AI-triage & escrow-protected home repair technician marketplace",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0E7C74",
+  "background_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}
