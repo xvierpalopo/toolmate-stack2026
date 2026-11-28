@@ -25,7 +25,7 @@ export default function DiagnosisPage() {
     CATEGORY_LABEL[triageResult.trade_category] || "AC Repair";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -36,7 +36,7 @@ export default function DiagnosisPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[24px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
             Handy Diagnosis
           </h1>
           <p className="text-[12px] text-[#7A6A65]">
@@ -45,9 +45,9 @@ export default function DiagnosisPage() {
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Safety Alert + Pre-Visit Job Brief */}
-        <div className="space-y-3.5 md:col-span-7">
+        <div className="space-y-3.5 @3xl:col-span-7">
           {triageResult.safety_alert ? (
             <section className="flex items-center gap-2 rounded-[18px] border-[1.5px] border-[#B91C1C] bg-[#FEF3C7] p-4 shadow-safety">
               <div className="flex-1 min-w-0">
@@ -127,7 +127,7 @@ export default function DiagnosisPage() {
         </div>
 
         {/* Right Column: Reference Price + CTA */}
-        <div className="flex flex-col space-y-3.5 md:col-span-5">
+        <div className="flex flex-col space-y-3.5 @3xl:col-span-5">
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <p className="text-[12px] font-semibold text-[#7A6A65]">
               Reference Price Estimate

@@ -1,4 +1,9 @@
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
+import type {
+  HandyAppSnapshot,
+  HandyPageContextPayload,
+  HandySuggestedAction,
+} from "@/lib/handyContext";
 
 export const DEMO_USERS = {
   homeowner: {
@@ -423,61 +428,127 @@ export function getFallbackTriageResult(
 ): HandyTriageResult {
   const combined = `${description} ${symptoms.join(" ")}`.toLowerCase();
 
-  if (
-    combined.includes("pipe") ||
-    combined.includes("sink") ||
-    combined.includes("faucet") ||
-    combined.includes("toilet") ||
-    combined.includes("plumb")
-  ) {
+  const hasSparkOrBurning =
+    /spark|burning|smoke|gosong|percikan|api|short circuit|korslet/.test(
+      combined
+    );
+  const hasElectricalContext =
+    /mcb|breaker|jeglek|outlet|socket|stopkontak|switch|saklar|lamp|lampu|wiring|kabel|listrik|electric/.test(
+      combined
+    );
+  const hasPlumbingContext =
+    /pipe|pipa|sink|wastafel|faucet|keran|kran|toilet|wc|clog|mampet|saluran|drain|pump|pompa|plumb/.test(
+      combined
+    );
+  const hasAcContext =
+    /\bac\b|air cond|cool|freon|dingin|warm air|musty|bau apek|outdoor unit|indoor unit|compressor|kipas ac/.test(
+      combined
+    );
+
+  // Case 1: Electrical hazard or MCB/outlet fault (without AC leak)
+  if ((hasSparkOrBurning || hasElectricalContext) && !hasAcContext) {
     return {
-      trade_category: "plumbing",
-      issue_summary: "Under-Sink Pipe & Joint Leak",
+      trade_category: "electrical",
+      issue_summary: hasSparkOrBurning
+        ? "Electrical Socket & Spark Hazard"
+        : "Tripping MCB & Circuit Fault",
       safety_alert:
-        "Shut off the main water valve under the sink before mopping to prevent water damage.",
+        "Switch off the affected room MCB breaker immediately. Do not touch warm, wet, or sparking outlets before a verified electrician inspects.",
       symptom_checklist:
         symptoms.length > 0
           ? symptoms
-          : ["Steady water drip at pipe joint", "Damp cabinet base"],
-      estimated_price_min: 120000,
-      estimated_price_max: 250000,
-      job_brief:
-        "Likely worn P-trap gasket or loose PVC elbow joint. Recommend seal replacement and pressure test.",
+          : hasSparkOrBurning
+            ? ["Burning smell or sparks near outlet", "Unsafe branch circuit"]
+            : ["Breaker trips under load", "Outlet or switch failure"],
+      estimated_price_min: 150000,
+      estimated_price_max: 350000,
+      job_brief: hasSparkOrBurning
+        ? "Critical outlet arcing or overheating risk. Needs immediate circuit isolation, terminal replacement, and insulation resistance check."
+        : "Likely overloaded branch circuit, worn breaker, or loose socket terminal. Needs multimeter load test and component check.",
     };
   }
 
-  if (
-    combined.includes("mcb") ||
-    combined.includes("breaker") ||
-    combined.includes("spark") ||
-    combined.includes("wiring") ||
-    combined.includes("outlet") ||
-    combined.includes("electric")
-  ) {
-    const isAcRelated = combined.includes("ac") || combined.includes("cool");
-    if (!isAcRelated) {
-      return {
-        trade_category: "electrical",
-        issue_summary: "Tripping Circuit & Outlet Fault",
-        safety_alert:
-          "Do not reset a repeatedly tripping breaker or touch warm wall outlets. Keep the zone dry and unpowered.",
-        symptom_checklist:
-          symptoms.length > 0
-            ? symptoms
-            : ["Breaker trips under load", "Warm wall outlet"],
-        estimated_price_min: 150000,
-        estimated_price_max: 350000,
-        job_brief:
-          "Likely loose terminal connection or overloaded branch circuit. Needs multimeter load test and terminal replacement.",
-      };
-    }
+  // Case 2: Plumbing (leaking pipe, clogged sink/drain, broken faucet, pump)
+  if (hasPlumbingContext && !hasAcContext) {
+    const isClog = /clog|mampet|saluran|slow drain/.test(combined);
+    const isPump = /pump|pompa/.test(combined);
+    return {
+      trade_category: "plumbing",
+      issue_summary: isPump
+        ? "Water Pump Pressure & Motor Issue"
+        : isClog
+          ? "Clogged Sink & Drain Line"
+          : "Leaking Pipe & Faucet Joint",
+      safety_alert:
+        "Close the nearest angle stop valve or main water supply before clearing pooled water around electrical appliances.",
+      symptom_checklist:
+        symptoms.length > 0
+          ? symptoms
+          : isClog
+            ? ["Standing water in sink/drain", "Slow drainage or odor"]
+            : ["Steady drip at pipe joint or faucet", "Damp under-sink area"],
+      estimated_price_min: 120000,
+      estimated_price_max: isPump ? 350000 : 250000,
+      job_brief: isPump
+        ? "Suspected faulty pressure switch, capacitor, or air lock in household water pump. Recommend pressure & impeller check."
+        : isClog
+          ? "Suspected grease/debris blockage in P-trap or branch drain. Recommend mechanical snaking and seal inspection."
+          : "Likely worn P-trap gasket, broken faucet cartridge, or loose PVC joint. Recommend seal replacement and leak test.",
+    };
+  }
+
+  // Case 3: AC not cooling / musty smell / noisy outdoor unit (no water-near-socket)
+  const hasLeakNearSocket =
+    /socket|outlet|stopkontak|drip|dripping|leak|bocor|tetes/.test(combined) ||
+    hasSparkOrBurning ||
+    (description.trim() === "" && symptoms.length === 0);
+
+  if (hasAcContext && !hasLeakNearSocket) {
+    const isNoisy = /noise|noisy|berisik|vibrat|getar|rattle|loud/.test(combined);
+    return {
+      trade_category: "ac",
+      issue_summary: isNoisy
+        ? "Noisy AC Fan & Outdoor Unit"
+        : "AC Blowing Warm Air & Musty Odor",
+      safety_alert: null,
+      symptom_checklist:
+        symptoms.length > 0
+          ? symptoms
+          : isNoisy
+            ? ["Loud vibration from outdoor fan", "Unbalanced mounting/bearing"]
+            : ["Unit blows warm air", "Musty odor from indoor vents"],
+      estimated_price_min: 120000,
+      estimated_price_max: 280000,
+      job_brief: isNoisy
+        ? "Likely worn fan bearing, loose bracket, or obstructed outdoor condenser blade. Recommend bracket tightening and fan check."
+        : "Likely dusty evaporator coils, clogged filter, or low refrigerant pressure. Recommend chemical wash and pressure check.",
+    };
+  }
+
+  // Case 4: AC leaking water near socket OR unclear generic fallback
+  const isUnclearGeneric =
+    !hasAcContext && !hasPlumbingContext && !hasElectricalContext && description.trim().length > 0;
+
+  if (isUnclearGeneric) {
+    return {
+      trade_category: "ac",
+      issue_summary: "Home Repair Pre-Visit Assessment",
+      safety_alert: hasSparkOrBurning || /wet|water|air|bocor/.test(combined)
+        ? "Keep water away from power outlets and turn off the nearby MCB breaker before any hands-on inspection."
+        : null,
+      symptom_checklist:
+        symptoms.length > 0
+          ? symptoms
+          : ["Visual inspection required on-site", "Pre-visit photo attached"],
+      estimated_price_min: 120000,
+      estimated_price_max: 280000,
+      job_brief: `Homeowner note: "${description.trim().slice(0, 140)}". Recommended verified on-site inspection (Rp 35,000 flat fee deducted from approved quote).`,
+    };
   }
 
   const hasElectricalHazard =
-    combined.includes("socket") ||
-    combined.includes("outlet") ||
-    combined.includes("spark") ||
-    combined.includes("burning") ||
+    hasSparkOrBurning ||
+    /socket|outlet|stopkontak/.test(combined) ||
     symptoms.length === 0;
 
   return {
@@ -500,39 +571,251 @@ export function getFallbackTriageResult(
   };
 }
 
-export function getFallbackChatReply(message: string): {
+function formatShortRp(amount: number): string {
+  return `Rp ${Math.max(0, Math.round(amount)).toLocaleString("en-US")}`;
+}
+
+export function getFallbackChatReply(
+  message: string,
+  pageContext?: Partial<HandyPageContextPayload>,
+  appSnapshot?: Partial<HandyAppSnapshot>
+): {
   reply: string;
   suggestScan: boolean;
+  suggestedAction?: HandySuggestedAction | null;
 } {
-  const q = message.toLowerCase();
+  const q = message.toLowerCase().trim();
+  const pathname = pageContext?.pathname || "";
+  const techName = appSnapshot?.technicianName || "Pak Budi";
+  const area = appSnapshot?.locationArea || "Depok";
+  const minEst = appSnapshot?.estimatedMin || 150000;
+  const maxEst = appSnapshot?.estimatedMax || 300000;
+  const quoteTotal = appSnapshot?.quoteTotal || 185000;
+  const quoteRem =
+    appSnapshot?.quoteRemaining ?? Math.max(0, quoteTotal - 35000);
 
-  if (q.includes("escrow")) {
+  const actionIfOther = (label: string, href: string): HandySuggestedAction | null =>
+    pathname === href ? null : { label, href };
+
+  // 1. Polite off-topic guardrail
+  if (
+    /weather|cuaca|crypto|bitcoin|recipe|resep|homework|pr matematika|movie|film|football|politik|joke/.test(
+      q
+    )
+  ) {
     return {
       reply:
-        "ToolMate holds your Rp 35,000 inspection fee and repair payment safely in Escrow. Funds are only released after the repair is done and you confirm completion—or auto-released after 48 hours if no issue is reported.",
+        "I'm Handy, focused specifically on home repairs and ToolMate bookings in Depok (AC, plumbing, electrical, safety checks, and Escrow protection). Tell me what needs fixing at home or snap a quick photo and I'll help right away!",
+      suggestScan: pathname !== "/scan",
+      suggestedAction: actionIfOther("Scan Issue Photo", "/scan"),
+    };
+  }
+
+  // 2. Immediate emergency safety cases (sparks, MCB, gas, wet socket)
+  if (
+    /mcb|breaker|spark|gosong|percikan|burning smell|short circuit|korslet|gas leak|bau gas|stopkontak|wall outlet|socket/.test(
+      q
+    )
+  ) {
+    const isGas = /gas/.test(q);
+    return {
+      reply: isGas
+        ? "If you smell gas, shut off the cylinder regulator valve, open all doors and windows, and do NOT flip light switches or ignite any flame. Step outside first, then call for help once the area is ventilated."
+        : "Safety first: switch off the room MCB breaker from your main panel right away and avoid touching wet walls, plugs, or outlets. Let a KTP-verified technician inspect the unit and wiring once the circuit is safely off.",
+      suggestScan: pathname !== "/scan",
+      suggestedAction:
+        pathname === "/scan" || pathname === "/diagnosis"
+          ? actionIfOther("Find Verified Technicians", "/technicians")
+          : actionIfOther("Check Safety in Scan", "/scan"),
+    };
+  }
+
+  // 3. Rebook & fallback flow
+  if (
+    /again|mas andi|rebook|doesn't reply|15m|15 min|miss the 15m|timer/.test(q)
+  ) {
+    if (pathname.startsWith("/tech")) {
+      return {
+        reply:
+          "If a technician misses the 15-minute response window, the booking automatically routes to 1-Tap Rebook so the customer isn't left waiting—with zero penalty to the customer and your schedule slot stays clean.",
+        suggestScan: false,
+        suggestedAction: actionIfOther("Open My Schedule", "/tech/schedule"),
+      };
+    }
+    return {
+      reply: `You never pay Rp 35,000 twice. If ${techName} declines or doesn't reply within 15 minutes, 1-Tap Rebook carries your Rp 35,000 fee and Job Brief straight to Mas Andi (or you can cancel for a full instant refund).`,
       suggestScan: false,
+      suggestedAction: actionIfOther("Open 1-Tap Rebook", "/bookings/fallback"),
     };
   }
 
-  if (q.includes("cost") || q.includes("price") || q.includes("how much")) {
+  // 4. Decline quote & Mandatory Inspection Report
+  if (
+    /decline|inspection report|report required|receive my rp 35|upload|photo should i upload/.test(
+      q
+    )
+  ) {
+    if (pathname.startsWith("/tech/inspection-report") || pathname.startsWith("/tech")) {
+      return {
+        reply:
+          "When a homeowner declines a repair quote, uploading 1 clear photo of the opened/damaged unit plus your root-cause diagnosis immediately releases your Rp 35,000 inspection fee and attaches helpful notes to the customer's Job Brief.",
+        suggestScan: false,
+        suggestedAction: actionIfOther(
+          "Open Inspection Report",
+          "/tech/inspection-report"
+        ),
+      };
+    }
     return {
-      reply:
-        "In Depok, AC leak repairs usually range around Rp 150,000 – Rp 300,000 depending on parts (your Rp 35,000 inspection fee is deducted if you approve the quote). Want me to inspect a photo for a closer estimate?",
-      suggestScan: true,
+      reply: `You're never forced to approve a quote. If you decline, ${techName} must upload 1 opened-unit photo and a Verified Inspection Report before receiving the Rp 35,000 inspection fee—so you still keep an honest diagnosis.`,
+      suggestScan: false,
+      suggestedAction: null,
     };
   }
 
-  if (q.includes("long") || q.includes("time") || q.includes("take")) {
+  // 5. Quote fairness, deduction & remaining balance
+  if (
+    /quote|fair|deduct|remaining|extra spare part/.test(q) ||
+    (pathname === "/bookings/quote" && /harga|biaya/.test(q))
+  ) {
+    return {
+      reply: `Your ${formatShortRp(quoteTotal)} itemized quote is within my ${formatShortRp(minEst)}–${formatShortRp(maxEst)} ${area} estimate. Because you already paid Rp 35,000 for inspection, only ${formatShortRp(quoteRem)} remaining goes into Escrow—and work only starts after you approve.`,
+      suggestScan: false,
+      suggestedAction: actionIfOther("Review Quote", "/bookings/quote"),
+    };
+  }
+
+  // 6. Dispute / auto-release / withdraw / after completion
+  if (
+    /auto-release|48|payout paused|dispute|still leaking|report an issue|withdraw|verified review|appears later|book another/.test(
+      q
+    )
+  ) {
+    if (/withdraw|paused|during review/.test(q)) {
+      return {
+        reply:
+          "While an issue is under review, the Escrow payout stays completely paused so your funds are safe. Our team checks your report and photo evidence—and if it's resolved on-site, you can tap Withdraw Report anytime.",
+        suggestScan: false,
+        suggestedAction: null,
+      };
+    }
+    if (/verified review|later|another/.test(q)) {
+      return {
+        reply:
+          "Verified Reviews can only be submitted after an Escrow-protected job completes, keeping ratings 100% authentic. If an issue pops up within 7 days after release, use Need Help or scan a new photo for another booking.",
+        suggestScan: true,
+        suggestedAction: actionIfOther("Scan Another Issue", "/scan"),
+      };
+    }
     return {
       reply:
-        "Usually 45–90 mins on-site! In Depok, AC leak repairs range around Rp 150,000 – Rp 300,000 depending on parts. Want me to inspect a photo for a closer estimate?",
-      suggestScan: true,
+        "After completion, you get a 48-hour Escrow window to test the repair before funds auto-release. If the AC is still leaking or anything feels wrong, tap Report an Issue right away to freeze payout.",
+      suggestScan: false,
+      suggestedAction: actionIfOther("View Completion Screen", "/bookings/complete"),
+    };
+  }
+
+  // 7. Address privacy, verification, role switch & Sandbox QRIS
+  if (
+    /address|private|ktp|3-layer|verified|switch demo|sandbox|real money/.test(q)
+  ) {
+    if (/sandbox|real money/.test(q)) {
+      return {
+        reply:
+          "No real money is charged here—this QRIS screen runs in Sandbox Mode so you can safely test the Escrow flow. Tapping Simulate Payment Success locks Rp 35,000 in demo Escrow and dispatches the booking.",
+        suggestScan: false,
+        suggestedAction: null,
+      };
+    }
+    if (/switch/.test(q)) {
+      return {
+        reply:
+          "Use the Demo Role Switcher card on Profile (or the top-right switcher pill in Laptop View) to jump between Homeowner Rani and Technician Pak Budi while keeping all booking state synced.",
+        suggestScan: false,
+        suggestedAction: actionIfOther("Open Profile Switcher", "/profile"),
+      };
+    }
+    if (/address|private/.test(q)) {
+      return {
+        reply:
+          "Your exact street address stays locked and hidden until the technician accepts your booking—and you can toggle this privacy lock anytime under Account & Safety in Profile.",
+        suggestScan: false,
+        suggestedAction: actionIfOther("Check Privacy Settings", "/profile"),
+      };
+    }
+    return {
+      reply:
+        "ToolMate uses 3-layer verification: Government KTP identity check, hands-on trade skill & portfolio vetting, and closed-loop Verified Reviews from real completed bookings only.",
+      suggestScan: false,
+      suggestedAction: actionIfOther("Browse Verified Techs", "/technicians"),
+    };
+  }
+
+  // 8. Tech schedule & travel buffer
+  if (/travel|buffer|30m|block slot|offline job|weekly default|hours/.test(q)) {
+    return {
+      reply:
+        "ToolMate automatically places a 30-minute travel buffer between 2-hour booking blocks so you're never double-booked across Depok. Tap any green slot on My Schedule to block offline jobs, or edit Weekly Default Hours anytime.",
+      suggestScan: false,
+      suggestedAction: actionIfOther("Manage Schedule", "/tech/schedule"),
+    };
+  }
+
+  // 9. Photo tips, urgent symptoms, unknown cause & cancel/refund
+  if (/clear repair photo|urgent|don't know|cause|see my photo/.test(q)) {
+    return {
+      reply:
+        "Take a well-lit photo showing both the appliance and nearby wall sockets or pipes, then check any matching symptoms—even if you're unsure of the root cause. Your photo and Job Brief attach automatically so the technician arrives prepared.",
+      suggestScan: pathname !== "/scan",
+      suggestedAction: actionIfOther("Go to Scan", "/scan"),
+    };
+  }
+
+  if (/cancel|refund/.test(q)) {
+    return {
+      reply:
+        "If you cancel before the technician starts an approved repair, your Rp 35,000 deposit stays protected by Escrow—and if a tech declines or times out within 15 minutes, you can take a full instant refund or 1-Tap Rebook.",
+      suggestScan: false,
+      suggestedAction: null,
+    };
+  }
+
+  // 10. Escrow & Rp 35,000 fee general explanation
+  if (/escrow|rp 35|35,000|35k|how does toolmate work/.test(q)) {
+    return {
+      reply:
+        "ToolMate uses 2-stage Escrow: you pay a flat Rp 35,000 inspection fee first, review an itemized quote on-site (Rp 35k is deducted if approved), and funds only release after you confirm the repair—backed by a 48-hour protection window.",
+      suggestScan: pathname === "/home",
+      suggestedAction: actionIfOther("Scan an Issue", "/scan"),
+    };
+  }
+
+  // 11. Pricing, plumbing, electrical & duration estimates
+  if (/plumb|pipe|pipa|sink|faucet|mampet|keran|pompa/.test(q)) {
+    return {
+      reply:
+        "For Depok plumbing issues (leaking pipes, clogged drains, or faucets), typical repairs range around Rp 120,000 – Rp 250,000. Snap a quick photo in Scan so I can check water hazards and attach a Job Brief for nearby plumbers!",
+      suggestScan: pathname !== "/scan",
+      suggestedAction: actionIfOther("Scan Plumbing Issue", "/scan"),
+    };
+  }
+
+  if (/cost|price|how much|biaya|estimat|long|time|take|slot/.test(q)) {
+    return {
+      reply: `In ${area}, AC leak repairs typically range around ${formatShortRp(minEst)} – ${formatShortRp(maxEst)} and take 45–90 minutes on-site. Your Rp 35,000 flat inspection fee is deducted automatically if you approve the itemized quote.`,
+      suggestScan: pathname !== "/scan" && pathname !== "/diagnosis",
+      suggestedAction:
+        pathname === "/home"
+          ? actionIfOther("Scan Issue Photo", "/scan")
+          : actionIfOther("Find Technicians", "/technicians"),
     };
   }
 
   return {
     reply:
-      "I can help check safety hazards and give a fair Depok price range before you book. Snap or upload a quick photo so I can prepare a Pre-Visit Job Brief for your technician.",
-    suggestScan: true,
+      "I can help check home repair safety hazards, explain Depok pricing ranges, or walk you through Escrow, 1-Tap Rebook, and quote approvals. Try one of the quick questions above or ask about your current screen!",
+    suggestScan: pathname === "/home",
+    suggestedAction:
+      pathname === "/home" ? actionIfOther("Scan Issue Photo", "/scan") : null,
   };
 }

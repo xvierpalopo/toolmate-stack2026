@@ -44,9 +44,9 @@ export default function TechIncomingJobsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col bg-[#FFF8F5] md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col bg-[#FFF8F5] @3xl:px-6 @3xl:pt-8">
       {/* Dark Cocoa Tech Header */}
-      <header className="bg-cocoa-glow px-5 pt-11 pb-5 md:rounded-[24px] md:p-6 md:shadow-card">
+      <header className="bg-cocoa-glow px-5 pt-11 pb-5 @3xl:rounded-[24px] @3xl:p-6 @3xl:shadow-card">
         <div className="flex items-center gap-3">
           <div className="relative flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[16px] font-extrabold text-[#E63E32]">
             {getInitials(technicianProfile.fullName)}
@@ -57,7 +57,7 @@ export default function TechIncomingJobsPage() {
             />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="truncate font-display text-[16px] font-bold text-white md:text-[20px]">
+            <h1 className="truncate font-display text-[16px] font-bold text-white @3xl:text-[20px]">
               {technicianProfile.fullName} • {technicianProfile.specialty}
             </h1>
             <span className="mt-1 inline-flex items-center gap-1 rounded-[7px] bg-[#16A34A] px-2 py-0.5 text-[10.5px] font-bold text-white">
@@ -67,7 +67,7 @@ export default function TechIncomingJobsPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="md:hidden">
+            <div className="@3xl:hidden">
               <NotificationBell darkSurface />
             </div>
 
@@ -94,7 +94,7 @@ export default function TechIncomingJobsPage() {
           </div>
         </div>
 
-        <div className="mt-3.5 grid grid-cols-2 gap-2.5 md:max-w-md">
+        <div className="mt-3.5 grid grid-cols-2 gap-2.5 @3xl:max-w-md">
           <div className="rounded-[16px] border border-white/15 bg-white/10 p-3">
             <div className="flex items-center gap-1.5 text-[11px] text-[#D9CDC9]">
               <Wallet size={12} strokeWidth={1.65} className="shrink-0" />
@@ -116,7 +116,7 @@ export default function TechIncomingJobsPage() {
         </div>
       </header>
 
-      <main className="flex-1 px-5 pt-4 md:px-0">
+      <main className="flex-1 px-5 pt-4 @3xl:px-0">
         {bookingStage === "declined_report_required" && (
           <Link
             href="/tech/inspection-report"
@@ -130,7 +130,7 @@ export default function TechIncomingJobsPage() {
         )}
 
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-[15px] font-bold text-[#302421] md:text-[17px]">
+          <h2 className="font-display text-[15px] font-bold text-[#302421] @3xl:text-[17px]">
             Incoming Job Request
           </h2>
           <div className="flex items-center gap-2 text-[11.5px] font-bold">
@@ -144,8 +144,8 @@ export default function TechIncomingJobsPage() {
           </div>
         </div>
 
-        <div className="mt-2.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-          <section className="rounded-[20px] border-[1.5px] border-[#E63E32] bg-white p-4 shadow-card md:col-span-7">
+        <div className="mt-2.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+          <section className="rounded-[20px] border-[1.5px] border-[#E63E32] bg-white p-4 shadow-card @3xl:col-span-7">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-extrabold tracking-wide text-[#E63E32]">
                 NEW REQUEST • AC Repair
@@ -269,7 +269,7 @@ export default function TechIncomingJobsPage() {
             </div>
           </section>
 
-          <div className="space-y-3 md:col-span-5">
+          <div className="space-y-3 @3xl:col-span-5">
             <div className="flex items-center gap-2.5 rounded-[14px] border border-[#EFE3DE] bg-white p-3.5 text-[12px] leading-snug text-[#7A6A65] shadow-card">
               <Calendar
                 size={16}
@@ -282,7 +282,7 @@ export default function TechIncomingJobsPage() {
               </span>
             </div>
 
-            <div className="hidden md:block rounded-[18px] border border-[#EFE3DE] bg-white p-4 shadow-card">
+            <div className="hidden @3xl:block rounded-[18px] border border-[#EFE3DE] bg-white p-4 shadow-card">
               <h3 className="font-display text-[14px] font-bold text-[#302421]">
                 Quick Technician Links
               </h3>

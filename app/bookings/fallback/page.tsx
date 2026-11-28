@@ -42,7 +42,7 @@ export default function FallbackRebookPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -52,18 +52,18 @@ export default function FallbackRebookPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <h1 className="font-display text-[20px] font-extrabold text-[#302421] md:text-[24px]">
+        <h1 className="font-display text-[20px] font-extrabold text-[#302421] @3xl:text-[24px]">
           Choose Another Technician
         </h1>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Warm Reassurance Banner */}
-        <div className="space-y-3 md:col-span-5">
-          <section className="flex items-center gap-2 rounded-[18px] border border-[#F6CFC7] bg-[#FFF1EC] p-3.5 md:flex-col md:items-start md:p-5">
+        <div className="space-y-3 @3xl:col-span-5">
+          <section className="flex items-center gap-2 rounded-[18px] border border-[#F6CFC7] bg-[#FFF1EC] p-3.5 @3xl:flex-col @3xl:items-start @3xl:p-5">
             <HandyMascot pose="talking" size={84} />
             <div className="flex-1 min-w-0">
-              <h2 className="font-display text-[15px] font-bold leading-snug text-[#302421] md:text-[17px]">
+              <h2 className="font-display text-[15px] font-bold leading-snug text-[#302421] @3xl:text-[17px]">
                 {technicianProfile.fullName} couldn&apos;t take this slot
               </h2>
               <p className="mt-1 text-[12.5px] leading-snug text-[#5B3A33]">
@@ -74,14 +74,14 @@ export default function FallbackRebookPage() {
 
           <Link
             href="/home"
-            className="hidden md:block text-center text-[13px] font-bold text-[#E63E32]"
+            className="hidden @3xl:block text-center text-[13px] font-bold text-[#E63E32]"
           >
             Cancel &amp; Get Full Refund
           </Link>
         </div>
 
         {/* Right Column: Available Nearby with Unclipped Sonar Button */}
-        <div className="space-y-3 md:col-span-7">
+        <div className="space-y-3 @3xl:col-span-7">
           <h2 className="font-display text-[15px] font-bold text-[#302421]">
             Available Nearby
           </h2>
@@ -161,7 +161,7 @@ export default function FallbackRebookPage() {
 
           <Link
             href="/home"
-            className="block pb-2 text-center text-[13px] font-bold text-[#E63E32] md:hidden"
+            className="block pb-2 text-center text-[13px] font-bold text-[#E63E32] @3xl:hidden"
           >
             Cancel &amp; Get Full Refund
           </Link>

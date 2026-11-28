@@ -25,7 +25,7 @@ export function DepokMap({
     : `You · ${userAreaLabel.split(",")[0]}`;
 
   return (
-    <div className="relative h-[236px] w-full overflow-hidden rounded-[20px] border border-[#EFE3DE] bg-[#F4EEE9] md:h-[430px]">
+    <div className="relative h-[236px] w-full overflow-hidden rounded-[20px] border border-[#EFE3DE] bg-[#F4EEE9] @3xl:h-[430px]">
       <svg
         viewBox="0 0 350 240"
         preserveAspectRatio="xMidYMid slice"

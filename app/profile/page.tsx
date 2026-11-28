@@ -38,6 +38,7 @@ export default function ProfilePage() {
     paymentMethod,
     payoutAccounts,
     preferences,
+    viewMode,
     userLocation,
     setLocationModalOpen,
     resetDemo,
@@ -71,7 +72,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center justify-between">
         <div>
@@ -109,9 +110,9 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Identity + Role Switcher + Verified Standards */}
-        <div className="space-y-3 md:col-span-6">
+        <div className="space-y-3 @3xl:col-span-6">
           {/* Identity Card */}
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <div className="flex items-start gap-3.5">
@@ -307,7 +308,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Right Column: Grouped Settings Menus + Demo Controls & Session */}
-        <div className="space-y-3.5 md:col-span-6">
+        <div className="space-y-3.5 @3xl:col-span-6">
           {/* Group 1: Account & Safety */}
           <div>
             <h2 className="mb-1.5 px-1 font-display text-[12px] font-bold uppercase tracking-wider text-[#7A6A65]">
@@ -437,6 +438,13 @@ export default function ProfilePage() {
                   <div className="text-[11.5px] text-[#7A6A65]">
                     Alerts {preferences.orderAlerts ? "On" : "Off"} • Handy{" "}
                     {preferences.showFloatingHandy ? "Visible" : "Hidden"}
+                    <span className="hidden md:inline">
+                      {" "}
+                      •{" "}
+                      {viewMode === "mobile-preview"
+                        ? "Mobile View"
+                        : "Laptop View"}
+                    </span>
                   </div>
                 </div>
                 <ChevronRight
@@ -476,7 +484,7 @@ export default function ProfilePage() {
             <h2 className="font-display text-[12px] font-bold uppercase tracking-wider text-[#7A6A65]">
               Demo Controls &amp; Session
             </h2>
-            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+            <div className="mt-3 flex flex-col gap-2.5 @2xl:flex-row">
               <button
                 type="button"
                 onClick={() => setModalKey("reset_confirm")}

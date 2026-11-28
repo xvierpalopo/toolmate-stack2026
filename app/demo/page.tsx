@@ -7,6 +7,7 @@ import { ArrowRight, ChevronLeft, Home, Wrench } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { DisplayModeInlineToggle } from "@/components/DisplayModeSwitcher";
 
 export default function DemoEntryPage() {
   const router = useRouter();
@@ -14,10 +15,10 @@ export default function DemoEntryPage() {
     useDemoApp();
 
   return (
-    <div className="flex flex-1 flex-col bg-[#FFF8F5] md:items-center md:justify-center md:px-6 md:py-10">
-      <div className="flex flex-1 flex-col px-5 pt-12 pb-6 md:flex-none md:grid md:w-full md:max-w-4xl md:grid-cols-2 md:overflow-hidden md:rounded-[28px] md:border md:border-[#EFE3DE] md:bg-white md:p-0 md:shadow-card">
+    <div className="flex flex-1 flex-col bg-[#FFF8F5] @3xl:items-center @3xl:justify-center @3xl:px-6 @3xl:py-10">
+      <div className="flex flex-1 flex-col px-5 pt-12 pb-6 @3xl:flex-none @3xl:grid @3xl:w-full @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:overflow-hidden @3xl:rounded-[28px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:p-0 @3xl:shadow-card">
         {/* Desktop Brand Side / Mobile Mascot Bottom */}
-        <div className="hidden md:flex flex-col justify-between bg-cocoa-glow p-9 text-white">
+        <div className="hidden @3xl:flex flex-col justify-between bg-cocoa-glow p-9 text-white">
           <div>
             <LogoLockup variant="light" />
             <h2 className="mt-6 font-display text-[26px] font-extrabold leading-tight">
@@ -36,8 +37,8 @@ export default function DemoEntryPage() {
         </div>
 
         {/* Role Selector Panel */}
-        <div className="flex flex-1 flex-col md:justify-center md:p-9">
-          <div className="flex items-center justify-between md:mb-6">
+        <div className="flex flex-1 flex-col @3xl:justify-center @3xl:p-9">
+          <div className="flex items-center justify-between @3xl:mb-6">
             <Link
               href="/"
               aria-label="Back to login"
@@ -45,13 +46,13 @@ export default function DemoEntryPage() {
             >
               <ChevronLeft size={18} strokeWidth={1.75} />
             </Link>
-            <div className="md:hidden">
+            <div className="@3xl:hidden">
               <LogoLockup variant="dark" size="sm" />
             </div>
             <div className="w-10" />
           </div>
 
-          <div className="mt-6 md:mt-0">
+          <div className="mt-6 @3xl:mt-0">
             <h1 className="font-display text-[28px] font-extrabold tracking-tight text-[#302421]">
               Instant Demo
             </h1>
@@ -110,11 +111,18 @@ export default function DemoEntryPage() {
             </button>
           </div>
 
-          <div className="mt-8 flex flex-1 items-center justify-center md:hidden">
+          <div className="mt-5">
+            <DisplayModeInlineToggle
+              label="Display Layout"
+              description="Preview frame on laptop"
+            />
+          </div>
+
+          <div className="mt-8 flex flex-1 items-center justify-center @3xl:hidden">
             <HandyMascot pose="happy" size={158} />
           </div>
 
-          <p className="pt-4 text-center text-[12px] font-medium text-[#A8968F] md:mt-6">
+          <p className="pt-4 text-center text-[12px] font-medium text-[#A8968F] @3xl:mt-6">
             Depok Area Preview
           </p>
         </div>

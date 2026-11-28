@@ -58,11 +58,11 @@ export default function HomeownerHomePage() {
           : "/bookings";
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col bg-[#FFF8F5] px-4 pt-10 sm:px-5 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col bg-[#FFF8F5] px-4 pt-10 @2xl:px-5 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex min-w-0 items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="font-display text-[22px] font-extrabold leading-tight text-[#302421] md:text-[26px]">
+          <h1 className="font-display text-[22px] font-extrabold leading-tight text-[#302421] @3xl:text-[26px]">
             Hi, {homeownerProfile.fullName}
           </h1>
           <button
@@ -85,23 +85,23 @@ export default function HomeownerHomePage() {
         </div>
 
         {/* Bell shows on mobile here; desktop uses TopNavBar bell */}
-        <div className="shrink-0 md:hidden">
+        <div className="shrink-0 @3xl:hidden">
           <NotificationBell />
         </div>
       </header>
 
       {/* Responsive 2-column grid on desktop */}
-      <div className="mt-3.5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="mt-3.5 grid min-w-0 grid-cols-1 gap-4 @5xl:grid-cols-12">
         {/* Left Column (7/12) */}
-        <div className="min-w-0 space-y-3.5 lg:col-span-7">
+        <div className="min-w-0 space-y-3.5 @5xl:col-span-7">
           {/* Ask Handy Hero Card */}
-          <section className="relative overflow-hidden rounded-[24px] bg-cocoa-glow p-4 shadow-card md:p-6">
+          <section className="relative overflow-hidden rounded-[24px] bg-cocoa-glow p-4 shadow-card @3xl:p-6">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-[19px] font-extrabold leading-[1.2] text-white md:text-[24px]">
+                <h2 className="font-display text-[19px] font-extrabold leading-[1.2] text-white @3xl:text-[24px]">
                   Something broken at home?
                 </h2>
-                <p className="mt-1.5 text-[12.5px] leading-snug text-[#D9CDC9] md:text-[14px]">
+                <p className="mt-1.5 text-[12.5px] leading-snug text-[#D9CDC9] @3xl:text-[14px]">
                   Snap a photo. Get instant safety checks &amp; fair price ranges.
                 </p>
                 <Link
@@ -112,11 +112,11 @@ export default function HomeownerHomePage() {
                   <span>Scan Issue with Handy</span>
                 </Link>
               </div>
-              <div className="shrink-0 md:mr-2">
+              <div className="shrink-0 @3xl:mr-2">
                 <HandyMascot
                   pose="idle"
                   size={104}
-                  className="sm:h-[124px]! sm:w-[124px]!"
+                  className="@2xl:h-[124px]! @2xl:w-[124px]!"
                 />
               </div>
             </div>
@@ -127,7 +127,7 @@ export default function HomeownerHomePage() {
             <h2 className="font-display text-[15px] font-bold text-[#302421]">
               Services
             </h2>
-            <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-2.5 md:gap-3.5">
+            <div className="mt-2 grid grid-cols-3 gap-2 @2xl:gap-2.5 @3xl:gap-3.5">
               {[
                 { label: "AC Repair", category: "ac", icon: Snowflake },
                 { label: "Plumbing", category: "plumbing", icon: Wrench },
@@ -138,12 +138,12 @@ export default function HomeownerHomePage() {
                   <Link
                     key={svc.category}
                     href={`/technicians?category=${svc.category}`}
-                    className="flex h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-[18px] border border-[#EFE3DE] bg-white px-1.5 text-center shadow-card transition-colors hover:border-[#E63E32] md:h-[96px]"
+                    className="flex h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-[18px] border border-[#EFE3DE] bg-white px-1.5 text-center shadow-card transition-colors hover:border-[#E63E32] @3xl:h-[96px]"
                   >
                     <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] text-[#E63E32]">
                       <Icon size={18} strokeWidth={1.75} />
                     </span>
-                    <span className="truncate w-full text-[12px] font-semibold text-[#302421] md:text-[13px]">
+                    <span className="truncate w-full text-[12px] font-semibold text-[#302421] @3xl:text-[13px]">
                       {svc.label}
                     </span>
                   </Link>
@@ -154,7 +154,7 @@ export default function HomeownerHomePage() {
         </div>
 
         {/* Right Column (5/12) */}
-        <div className="min-w-0 space-y-4 lg:col-span-5">
+        <div className="min-w-0 space-y-4 @5xl:col-span-5">
           {/* Active Booking */}
           <section className="min-w-0">
             <h2 className="font-display text-[15px] font-bold text-[#302421]">

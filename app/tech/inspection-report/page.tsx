@@ -56,7 +56,7 @@ export default function TechInspectionReportPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-start gap-3">
         <Link
@@ -67,7 +67,7 @@ export default function TechInspectionReportPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[24px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
             Verified Inspection Report
           </h1>
           <span
@@ -82,9 +82,9 @@ export default function TechInspectionReportPage() {
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Context & Handover */}
-        <div className="space-y-3 md:col-span-5">
+        <div className="space-y-3 @3xl:col-span-5">
           <section className="flex items-start gap-2.5 rounded-[16px] border border-[#D97706] bg-[#FEF3C7] p-3.5">
             <AlertTriangle
               size={18}
@@ -111,7 +111,7 @@ export default function TechInspectionReportPage() {
         </div>
 
         {/* Right Column: Mandatory Form */}
-        <div className="space-y-3 md:col-span-7">
+        <div className="space-y-3 @3xl:col-span-7">
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <div className="flex items-center justify-between text-[12px]">
               <span className="font-bold text-[#302421]">
@@ -120,7 +120,7 @@ export default function TechInspectionReportPage() {
               <span className="font-bold text-[#B91C1C]">* Required</span>
             </div>
 
-            <div className="mt-2 h-[108px] w-full overflow-hidden rounded-[14px] bg-[#2B2220] md:h-[148px]">
+            <div className="mt-2 h-[108px] w-full overflow-hidden rounded-[14px] bg-[#2B2220] @3xl:h-[148px]">
               <img
                 src={photoUrl || "/demo/ac-inside.svg"}
                 alt="Opened indoor AC unit"

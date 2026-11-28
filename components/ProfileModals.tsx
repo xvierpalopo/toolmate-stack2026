@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { DisplayModeInlineToggle } from "@/components/DisplayModeSwitcher";
 
 export type ProfileModalKey =
   | "edit_profile"
@@ -73,7 +74,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/50 p-0 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/50 p-0 @3xl:items-center @3xl:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -84,8 +85,8 @@ function ModalShell({
         onClick={onClose}
         className="absolute inset-0 cursor-default"
       />
-      <div className="relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[28px] border border-[#EFE3DE] bg-white p-5 shadow-card animate-sheet-up md:rounded-[24px]">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D6D1] md:hidden" />
+      <div className="relative z-10 flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[28px] border border-[#EFE3DE] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D6D1] @3xl:hidden" />
 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -753,6 +754,14 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
             updatePreferences({ subtleAnimations })
           }
         />
+
+        <div className="rounded-[14px] border border-[#EFE3DE] bg-white px-3.5 py-3 hidden md:block">
+          <DisplayModeInlineToggle
+            label="Display Mode"
+            description="Laptop vs. Mobile Preview"
+            compact
+          />
+        </div>
       </div>
 
       <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-[#FFF8F5] px-3 py-2 text-[11.5px] text-[#7A6A65]">

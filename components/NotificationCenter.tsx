@@ -129,16 +129,16 @@ export function NotificationBell({
           {/* Mobile backdrop */}
           <div
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-[#302421]/40 md:hidden"
+            className="fixed inset-0 z-40 bg-[#302421]/40 @3xl:hidden"
           />
 
           {/* Mobile Bottom Sheet + Desktop Anchored Popover */}
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col rounded-t-[26px] border border-[#EFE3DE] bg-white shadow-card animate-sheet-up md:absolute md:inset-auto md:right-0 md:top-12 md:w-[360px] md:max-h-[440px] md:rounded-[20px]"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col rounded-t-[26px] border border-[#EFE3DE] bg-white shadow-card animate-sheet-up @3xl:absolute @3xl:inset-auto @3xl:right-0 @3xl:top-12 @3xl:w-[360px] @3xl:max-h-[440px] @3xl:rounded-[20px]"
           >
-            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E3D6D1] md:hidden" />
+            <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[#E3D6D1] @3xl:hidden" />
 
             <div className="flex items-center justify-between border-b border-[#EFE3DE] px-4 py-3">
               <div>
@@ -168,7 +168,7 @@ export function NotificationBell({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close notifications"
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F3ECE9] text-[#302421] md:hidden"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F3ECE9] text-[#302421] @3xl:hidden"
                 >
                   <X size={14} strokeWidth={1.65} />
                 </button>

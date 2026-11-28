@@ -80,7 +80,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="pointer-events-none fixed bottom-0 left-1/2 z-30 w-full max-w-[440px] -translate-x-1/2 px-4 pb-[max(14px,env(safe-area-inset-bottom))] md:hidden"
+      className="pointer-events-none fixed bottom-0 left-1/2 z-30 w-full max-w-[440px] -translate-x-1/2 px-4 pb-[max(14px,env(safe-area-inset-bottom))] @3xl:hidden"
     >
       <div className="pointer-events-auto flex h-[68px] items-center justify-between gap-1.5 rounded-[34px] border border-[#EFE3DE]/70 bg-white px-2.5 shadow-nav">
         {tabs.map((tab) => {

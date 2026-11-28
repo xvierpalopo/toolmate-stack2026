@@ -116,7 +116,7 @@ function LocationPickerModalInner({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 @3xl:items-center @3xl:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Choose Service Location"
@@ -128,8 +128,8 @@ function LocationPickerModalInner({
         className="absolute inset-0 cursor-default"
       />
 
-      <div className="relative z-10 w-full max-w-md rounded-t-[28px] border border-[#EFE3DE] bg-white p-5 shadow-card animate-sheet-up md:rounded-[24px]">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D6D1] md:hidden" />
+      <div className="relative z-10 w-full max-w-md rounded-t-[28px] border border-[#EFE3DE] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E3D6D1] @3xl:hidden" />
 
         <div className="flex items-center justify-between">
           <div>

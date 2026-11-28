@@ -24,10 +24,10 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#FFF8F5] md:items-center md:justify-center md:px-6 md:py-10">
-      <div className="flex flex-1 flex-col md:flex-none md:grid md:w-full md:max-w-4xl md:grid-cols-2 md:overflow-hidden md:rounded-[28px] md:border md:border-[#EFE3DE] md:bg-white md:shadow-card">
+    <div className="flex flex-1 flex-col bg-[#FFF8F5] @3xl:items-center @3xl:justify-center @3xl:px-6 @3xl:py-10">
+      <div className="flex flex-1 flex-col @3xl:flex-none @3xl:grid @3xl:w-full @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:overflow-hidden @3xl:rounded-[28px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:shadow-card">
         {/* Hero / Brand Panel */}
-        <header className="relative h-[168px] w-full rounded-b-[28px] bg-cocoa-glow px-5 pt-12 md:flex md:h-auto md:flex-col md:justify-between md:rounded-none md:p-9">
+        <header className="relative h-[168px] w-full rounded-b-[28px] bg-cocoa-glow px-5 pt-12 @3xl:flex @3xl:h-auto @3xl:flex-col @3xl:justify-between @3xl:rounded-none @3xl:p-9">
           <div className="flex items-center justify-between">
             <Link
               href="/"
@@ -40,7 +40,7 @@ export default function SignUpPage() {
             <div className="w-10" />
           </div>
 
-          <div className="hidden md:block">
+          <div className="hidden @3xl:block">
             <h2 className="font-display text-[26px] font-extrabold leading-tight text-white">
               Join Depok&apos;s Trusted Home Repair Network
             </h2>
@@ -52,20 +52,20 @@ export default function SignUpPage() {
             </div>
           </div>
 
-          <p className="hidden md:block text-[12px] text-[#D9CDC9]">
+          <p className="hidden @3xl:block text-[12px] text-[#D9CDC9]">
             Protected by ToolMate Escrow
           </p>
         </header>
 
-        <main className="relative z-10 -mt-10 flex flex-1 flex-col px-5 pb-6 md:mt-0 md:justify-center md:p-9">
+        <main className="relative z-10 -mt-10 flex flex-1 flex-col px-5 pb-6 @3xl:mt-0 @3xl:justify-center @3xl:p-9">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleCreate();
             }}
-            className="rounded-[24px] border border-[#EFE3DE] bg-white p-5 shadow-card md:rounded-none md:border-0 md:p-0 md:shadow-none"
+            className="rounded-[24px] border border-[#EFE3DE] bg-white p-5 shadow-card @3xl:rounded-none @3xl:border-0 @3xl:p-0 @3xl:shadow-none"
           >
-            <h1 className="font-display text-[20px] font-bold text-[#302421] md:text-[24px]">
+            <h1 className="font-display text-[20px] font-bold text-[#302421] @3xl:text-[24px]">
               Create Account
             </h1>
             <p className="mt-1 text-[13px] text-[#7A6A65]">
@@ -179,7 +179,7 @@ export default function SignUpPage() {
             </Link>
           </p>
 
-          <p className="mt-auto pt-4 text-center text-[11px] leading-relaxed text-[#A8968F] md:mt-4">
+          <p className="mt-auto pt-4 text-center text-[11px] leading-relaxed text-[#A8968F] @3xl:mt-4">
             By creating an account, you agree to ToolMate&apos;s Terms of Service and Privacy Policy.
           </p>
         </main>

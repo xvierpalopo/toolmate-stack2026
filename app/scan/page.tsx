@@ -135,7 +135,7 @@ export default function HandyScanPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -145,14 +145,14 @@ export default function HandyScanPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <h1 className="font-display text-[20px] font-extrabold text-[#302421] md:text-[24px]">
+        <h1 className="font-display text-[20px] font-extrabold text-[#302421] @3xl:text-[24px]">
           Ask Handy
         </h1>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Mascot + Photo Upload */}
-        <div className="space-y-3 md:col-span-6">
+        <div className="space-y-3 @3xl:col-span-6">
           <section className="flex items-center gap-2.5">
             <HandyMascot
               pose={analyzing ? "waiting" : "curious"}
@@ -173,7 +173,7 @@ export default function HandyScanPage() {
           </section>
 
           <section className="rounded-[20px] border-[1.5px] border-[#E63E32] bg-white p-3 shadow-card">
-            <div className="relative h-[132px] w-full overflow-hidden rounded-[14px] bg-[#EFE6DF] md:h-[210px]">
+            <div className="relative h-[132px] w-full overflow-hidden rounded-[14px] bg-[#EFE6DF] @3xl:h-[210px]">
               <img
                 src={triageInput.photoUrl || "/demo/ac-leak.svg"}
                 alt="Home repair issue preview"
@@ -220,7 +220,7 @@ export default function HandyScanPage() {
         </div>
 
         {/* Right Column: Description + Symptoms + Analyze CTA */}
-        <div className="flex flex-col justify-between space-y-3 md:col-span-6 md:rounded-[20px] md:border md:border-[#EFE3DE] md:bg-white md:p-5 md:shadow-card">
+        <div className="flex flex-col justify-between space-y-3 @3xl:col-span-6 @3xl:rounded-[20px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:p-5 @3xl:shadow-card">
           <div className="space-y-3">
             <section>
               <label className="block font-display text-[13px] font-bold text-[#302421]">
@@ -236,7 +236,7 @@ export default function HandyScanPage() {
                   }))
                 }
                 placeholder="Describe what you see or hear..."
-                className="mt-1.5 w-full resize-none rounded-[14px] border border-[#EFE3DE] bg-white px-3 py-2.5 text-[12.5px] leading-snug text-[#302421] focus:border-[#E63E32] focus:outline-none md:bg-[#FFF8F5]"
+                className="mt-1.5 w-full resize-none rounded-[14px] border border-[#EFE3DE] bg-white px-3 py-2.5 text-[12.5px] leading-snug text-[#302421] focus:border-[#E63E32] focus:outline-none @3xl:bg-[#FFF8F5]"
               />
             </section>
 
@@ -255,7 +255,7 @@ export default function HandyScanPage() {
                       className={`flex h-10 w-full items-center gap-2.5 rounded-[20px] border px-3.5 text-left text-[12.5px] transition-colors ${
                         selected
                           ? "border-[#E63E32] bg-[#FFD5CF] font-semibold text-[#302421]"
-                          : "border-[#EFE3DE] bg-white text-[#7A6A65] md:bg-[#FFF8F5]"
+                          : "border-[#EFE3DE] bg-white text-[#7A6A65] @3xl:bg-[#FFF8F5]"
                       }`}
                     >
                       <span

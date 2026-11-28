@@ -85,7 +85,7 @@ export default function TechActiveJobPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-start gap-3">
         <Link
@@ -96,7 +96,7 @@ export default function TechActiveJobPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[24px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
             Active Job #TM-2026-084
           </h1>
           <span className="mt-1 inline-flex items-center rounded-[11px] border border-[#2563EB] bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
@@ -105,9 +105,9 @@ export default function TechActiveJobPage() {
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Customer Info */}
-        <div className="space-y-3 md:col-span-5">
+        <div className="space-y-3 @3xl:col-span-5">
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[15px] font-bold text-[#E63E32]">
@@ -140,7 +140,7 @@ export default function TechActiveJobPage() {
         </div>
 
         {/* Right Column: Quote Builder */}
-        <div className="space-y-3 md:col-span-7">
+        <div className="space-y-3 @3xl:col-span-7">
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <h2 className="font-display text-[15px] font-bold text-[#302421]">
               Send Itemized Quote

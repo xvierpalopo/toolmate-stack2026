@@ -26,7 +26,7 @@ export default function QuoteApprovalPage() {
   const isApproved = bookingStage === "completed";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -37,16 +37,16 @@ export default function QuoteApprovalPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[24px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
             Live Order Tracking
           </h1>
           <p className="text-[12px] text-[#7A6A65]">#TM-2026-084</p>
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Banner + Quote Breakdown */}
-        <div className="space-y-3.5 md:col-span-7">
+        <div className="space-y-3.5 @3xl:col-span-7">
           <section className="flex items-center gap-3 rounded-[18px] bg-[#302421] p-3.5 shadow-card">
             <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[13px] font-extrabold text-[#E63E32]">
               {selectedTechInitials}
@@ -117,7 +117,7 @@ export default function QuoteApprovalPage() {
         </div>
 
         {/* Right Column: Actions */}
-        <div className="space-y-3 md:col-span-5">
+        <div className="space-y-3 @3xl:col-span-5">
           {isDeclined ? (
             <div className="space-y-3 rounded-[20px] border border-[#D97706] bg-[#FEF3C7] p-4 text-[13px] text-[#78350F]">
               <p className="font-display font-bold text-[#991B1B]">

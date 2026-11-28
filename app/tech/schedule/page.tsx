@@ -27,7 +27,7 @@ export default function TechSchedulePage() {
   const [hoursDraft, setHoursDraft] = useState(weeklyHours);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-start justify-between">
         <div>
@@ -43,9 +43,9 @@ export default function TechSchedulePage() {
         </span>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Info + Date Strip + Weekly Default Hours */}
-        <div className="space-y-3 md:col-span-5">
+        <div className="space-y-3 @3xl:col-span-5">
           <section className="flex items-start gap-2.5 rounded-[14px] border border-[#EFE3DE] bg-white p-3.5 shadow-card">
             <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] text-[#E63E32]">
               <Clock size={14} strokeWidth={1.65} className="shrink-0" />
@@ -122,7 +122,7 @@ export default function TechSchedulePage() {
         </div>
 
         {/* Right Column: 2-Hour Blocks */}
-        <section className="md:col-span-7 md:rounded-[20px] md:border md:border-[#EFE3DE] md:bg-white md:p-5 md:shadow-card">
+        <section className="@3xl:col-span-7 @3xl:rounded-[20px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:p-5 @3xl:shadow-card">
           <h2 className="font-display text-[15px] font-bold text-[#302421]">
             {selectedDay === "28"
               ? "Today • Sat, Nov 28"
@@ -211,11 +211,11 @@ export default function TechSchedulePage() {
 
       {editingHours && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 md:items-center md:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 @3xl:items-center @3xl:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up md:rounded-[24px]">
+          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-[16px] font-bold text-[#302421]">
                 Edit Weekly Default Hours

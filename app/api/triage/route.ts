@@ -1,3 +1,316 @@
-export async function POST() {
-  return Response.json({ ok: true, todo: "Evans" });
+import { GoogleGenAI, Type } from "@google/genai";
+import { createSupabaseAdmin } from "@/lib/supabase";
+import { DEMO_USERS, getFallbackTriageResult } from "@/lib/demoFallback";
+import type { HandyTriageResult } from "@/types/database";
+
+function getTriageModels(): string[] {
+  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  return Array.from(
+    new Set([
+      primary,
+      "gemini-2.0-flash",
+      "gemini-3.6-flash",
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash",
+    ])
+  );
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Operation timed out")), ms)
+    ),
+  ]);
+}
+
+function parseDataUrl(
+  dataUrl: string
+): { mimeType: string; base64: string } | null {
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+  if (match[1].includes("svg")) return null;
+  return { mimeType: match[1], base64: match[2] };
+}
+
+function cleanText(input: string): string {
+  return input
+    .replace(/✦/g, "")
+    .replace(
+      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED)\b/g,
+      "in progress"
+    )
+    .trim();
+}
+
+const TRIAGE_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    trade_category: {
+      type: Type.STRING,
+      enum: ["ac", "plumbing", "electrical"],
+    },
+    issue_summary: { type: Type.STRING },
+    safety_alert: { type: Type.STRING, nullable: true },
+    symptom_checklist: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    estimated_price_min: { type: Type.INTEGER },
+    estimated_price_max: { type: Type.INTEGER },
+    job_brief: { type: Type.STRING },
+  },
+  required: [
+    "trade_category",
+    "issue_summary",
+    "safety_alert",
+    "symptom_checklist",
+    "estimated_price_min",
+    "estimated_price_max",
+    "job_brief",
+  ],
+};
+
+function sanitizeTriage(
+  raw: Partial<HandyTriageResult>,
+  fallback: HandyTriageResult
+): HandyTriageResult {
+  const category =
+    raw.trade_category === "ac" ||
+    raw.trade_category === "plumbing" ||
+    raw.trade_category === "electrical"
+      ? raw.trade_category
+      : fallback.trade_category;
+
+  const minPrice =
+    typeof raw.estimated_price_min === "number" && raw.estimated_price_min > 0
+      ? Math.round(raw.estimated_price_min)
+      : fallback.estimated_price_min;
+  const maxPrice =
+    typeof raw.estimated_price_max === "number" &&
+    raw.estimated_price_max >= minPrice
+      ? Math.round(raw.estimated_price_max)
+      : Math.max(minPrice + 100000, fallback.estimated_price_max);
+
+  return {
+    trade_category: category,
+    issue_summary:
+      cleanText(raw.issue_summary || "") || fallback.issue_summary,
+    safety_alert:
+      raw.safety_alert === null
+        ? null
+        : cleanText(raw.safety_alert || "") || fallback.safety_alert,
+    symptom_checklist:
+      Array.isArray(raw.symptom_checklist) && raw.symptom_checklist.length > 0
+        ? raw.symptom_checklist
+            .map((item) => cleanText(String(item)))
+            .filter(Boolean)
+            .slice(0, 5)
+        : fallback.symptom_checklist,
+    estimated_price_min: minPrice,
+    estimated_price_max: maxPrice,
+    job_brief: cleanText(raw.job_brief || "") || fallback.job_brief,
+  };
+}
+
+const TRIAGE_SYSTEM_INSTRUCTION = `You are Handy, ToolMate's home repair safety & triage specialist in Depok/Jakarta, Indonesia.
+Return strict JSON matching the schema for any home repair scenario:
+- AC Repair: indoor water leak near socket (HIGH electrical alert: turn off room MCB breaker), AC blowing warm air / musty odor, noisy outdoor unit.
+- Plumbing: leaking pipes, clogged sink/drain, broken faucet, water pump issue (advise shutting water valve if leaking).
+- Electrical: tripping MCB breaker, burning smell / sparks at outlet (CRITICAL safety_alert: turn off room/main MCB immediately, do not touch), dead switch/lamp.
+- Unclear photo/note: still provide safe first-step guidance, closest trade_category (ac, plumbing, or electrical), and fair Depok estimate.
+
+Rules:
+- Output 100% in clear, concise English (even if user input is in Indonesian).
+- Never include sparkle/star characters or uppercase database enum names.
+- Provide realistic Depok repair reference price integers in Indonesian Rupiah (e.g. 120000 to 350000).
+- Set safety_alert to null only if no immediate electrical/water/fire hazard is present.`;
+
+export async function POST(request: Request) {
+  let description = "";
+  let symptoms: string[] = [];
+  let photoUrl = "/demo/ac-leak.svg";
+  let imageBase64: string | null = null;
+  let imageMimeType = "image/jpeg";
+
+  try {
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      description = String(formData.get("description") || "");
+      const rawSymptoms = formData.get("symptoms");
+      if (typeof rawSymptoms === "string" && rawSymptoms.trim()) {
+        try {
+          const parsed = JSON.parse(rawSymptoms);
+          if (Array.isArray(parsed)) symptoms = parsed.map(String);
+        } catch {
+          symptoms = rawSymptoms
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+      }
+      const samplePhotoUrl = formData.get("samplePhotoUrl");
+      if (typeof samplePhotoUrl === "string" && samplePhotoUrl.trim()) {
+        const trimmedSample = samplePhotoUrl.trim();
+        photoUrl = trimmedSample;
+        const parsedSample = parseDataUrl(trimmedSample);
+        if (parsedSample) {
+          imageBase64 = parsedSample.base64;
+          imageMimeType = parsedSample.mimeType;
+        }
+      }
+
+      const photoFile = formData.get("photo");
+      if (photoFile instanceof File && photoFile.size > 0) {
+        const buffer = Buffer.from(await photoFile.arrayBuffer());
+        imageMimeType = photoFile.type || "image/jpeg";
+        if (
+          imageMimeType.startsWith("image/") &&
+          !imageMimeType.includes("svg")
+        ) {
+          imageBase64 = buffer.toString("base64");
+        }
+
+        // Upload to Supabase Storage bucket `issue-photos` when configured
+        try {
+          const admin = createSupabaseAdmin();
+          const ext = photoFile.name.split(".").pop() || "jpg";
+          const objectPath = `triage/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+          const { error: uploadErr } = await withTimeout(
+            admin.storage
+              .from("issue-photos")
+              .upload(objectPath, buffer, {
+                contentType: imageMimeType,
+                upsert: false,
+              }),
+            3000
+          );
+          if (!uploadErr) {
+            const { data: pub } = admin.storage
+              .from("issue-photos")
+              .getPublicUrl(objectPath);
+            if (pub?.publicUrl) {
+              photoUrl = pub.publicUrl;
+            }
+          }
+        } catch {
+          // Graceful fallback: keep sample/client preview URL when storage bucket is not set up
+        }
+      }
+    } else {
+      const body = (await request.json().catch(() => ({}))) as {
+        description?: string;
+        symptoms?: string[];
+        photoUrl?: string;
+        photoBase64?: string;
+        photoDataUrl?: string;
+        mimeType?: string;
+      };
+      description = body.description || "";
+      symptoms = Array.isArray(body.symptoms) ? body.symptoms.map(String) : [];
+      if (body.photoUrl) photoUrl = body.photoUrl;
+      if (body.photoBase64) {
+        const parsedInline = parseDataUrl(body.photoBase64);
+        if (parsedInline) {
+          imageBase64 = parsedInline.base64;
+          imageMimeType = parsedInline.mimeType;
+        } else {
+          imageBase64 = body.photoBase64;
+          imageMimeType = body.mimeType || "image/jpeg";
+        }
+      } else if (body.photoDataUrl) {
+        const parsedData = parseDataUrl(body.photoDataUrl);
+        if (parsedData) {
+          imageBase64 = parsedData.base64;
+          imageMimeType = parsedData.mimeType;
+        }
+      }
+    }
+  } catch {
+    // Keep defaults for fallback
+  }
+
+  const fallback = getFallbackTriageResult(description, symptoms);
+  let triage: HandyTriageResult = fallback;
+  let source: "gemini" | "fallback" = "fallback";
+  let modelUsed: string | null = null;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (apiKey) {
+    const ai = new GoogleGenAI({ apiKey });
+    const prompt = [
+      `Homeowner description: ${description.trim() || "No description provided; evaluate based on photo/symptoms."}`,
+      `Confirmed symptoms: ${symptoms.length > 0 ? symptoms.join("; ") : "None checked"}`,
+      `Attached preview reference: ${photoUrl.startsWith("data:") ? "Uploaded customer photo" : photoUrl}`,
+    ].join("\n");
+
+    const contents: Array<
+      string | { inlineData: { mimeType: string; data: string } }
+    > = imageBase64
+      ? [{ inlineData: { mimeType: imageMimeType, data: imageBase64 } }, prompt]
+      : [prompt];
+
+    for (const model of getTriageModels()) {
+      try {
+        const res = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction: TRIAGE_SYSTEM_INSTRUCTION,
+              responseMimeType: "application/json",
+              responseSchema: TRIAGE_RESPONSE_SCHEMA,
+              temperature: 0.2,
+            },
+          }),
+          4500
+        );
+        if (res.text) {
+          const parsed = JSON.parse(res.text) as Partial<HandyTriageResult>;
+          triage = sanitizeTriage(parsed, fallback);
+          source = "gemini";
+          modelUsed = model;
+          break;
+        }
+      } catch {
+        // Try next model or fall back gracefully
+      }
+    }
+  }
+
+  let requestId: string | null = null;
+  try {
+    const admin = createSupabaseAdmin();
+    const insertPromise = Promise.resolve(
+      admin
+        .from("service_requests")
+        .insert({
+          homeowner_id: DEMO_USERS.homeowner.id,
+          photo_url: photoUrl,
+          description:
+            description.trim() ||
+            "AC is leaking water near the wall socket and blowing warm air.",
+          ai_triage_json: triage,
+        })
+        .select("id")
+        .single()
+    );
+    const { data, error } = await withTimeout(insertPromise, 2500);
+    if (!error && data?.id) {
+      requestId = data.id as string;
+    }
+  } catch {
+    // Graceful fallback if DB is unreachable or not seeded yet
+  }
+
+  return Response.json({
+    ok: true,
+    source,
+    model: modelUsed,
+    triage,
+    photoUrl,
+    requestId,
+  });
 }

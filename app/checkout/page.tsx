@@ -39,7 +39,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 pb-8 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 pb-8 @3xl:px-6 @3xl:pt-8">
       {/* Top Row */}
       <div className="flex items-center justify-between">
         <Link
@@ -55,13 +55,13 @@ export default function CheckoutPage() {
         </span>
       </div>
 
-      <h1 className="mt-3 font-display text-[22px] font-extrabold text-[#302421] md:text-[26px]">
+      <h1 className="mt-3 font-display text-[22px] font-extrabold text-[#302421] @3xl:text-[26px]">
         Inspection Payment
       </h1>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Booking Summary */}
-        <div className="space-y-3 md:col-span-6">
+        <div className="space-y-3 @3xl:col-span-6">
           <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
@@ -134,7 +134,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* Right Column: Dynamic QRIS + Action */}
-        <div className="space-y-3 md:col-span-6">
+        <div className="space-y-3 @3xl:col-span-6">
           <section className="flex flex-col items-center rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
             <div className="flex w-full items-center justify-between">
               <span className="font-display text-[18px] font-extrabold tracking-tight text-[#302421]">

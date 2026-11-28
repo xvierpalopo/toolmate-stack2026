@@ -165,7 +165,7 @@ function TechniciansInner() {
   }, [syncedSlots, selectedSlotLabel]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-start gap-3">
         <Link
@@ -176,7 +176,7 @@ function TechniciansInner() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="flex-1 min-w-0">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[24px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
             Choose Technician
           </h1>
           <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -200,8 +200,8 @@ function TechniciansInner() {
       </header>
 
       {/* Responsive 2-column grid on desktop: Map left (7 cols), Sheet right (5 cols) */}
-      <div className="mt-3.5 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @5xl:grid-cols-12">
+        <div className="@5xl:col-span-7">
           <DepokMap
             technicians={displayTechnicians}
             selectedTechId={currentTech?.id || ""}
@@ -213,7 +213,7 @@ function TechniciansInner() {
           />
 
           {/* Quick Tech Pills below map on desktop */}
-          <div className="mt-3 hidden gap-2 md:flex">
+          <div className="mt-3 hidden gap-2 @3xl:flex">
             {displayTechnicians.map((t) => {
               const active = t.id === currentTech?.id;
               return (
@@ -243,10 +243,10 @@ function TechniciansInner() {
         </div>
 
         {/* Selected Technician Sheet */}
-        <div className="flex flex-col lg:col-span-5">
+        <div className="flex flex-col @5xl:col-span-5">
           {currentTech && (
             <section className="rounded-[24px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-              <div className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-[#E5D6CF] md:hidden" />
+              <div className="mx-auto mb-2.5 h-1 w-9 rounded-full bg-[#E5D6CF] @3xl:hidden" />
 
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#E63E32] bg-[#302421] font-display text-[15px] font-bold text-white">

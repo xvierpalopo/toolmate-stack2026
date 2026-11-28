@@ -66,7 +66,7 @@ export default function CompletionReviewPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 md:px-6 md:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -76,15 +76,15 @@ export default function CompletionReviewPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <h1 className="font-display text-[20px] font-extrabold text-[#302421] md:text-[24px]">
+        <h1 className="font-display text-[20px] font-extrabold text-[#302421] @3xl:text-[24px]">
           Repair Completed
         </h1>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Completion Proof + Exclusive Escrow Status */}
-        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card md:col-span-6">
-          <div className="relative h-[96px] w-full overflow-hidden rounded-[14px] bg-[#EFE6DF] md:h-[136px]">
+        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card @3xl:col-span-6">
+          <div className="relative h-[96px] w-full overflow-hidden rounded-[14px] bg-[#EFE6DF] @3xl:h-[136px]">
             <img
               src="/demo/ac-done.svg"
               alt="Completed AC repair"
@@ -209,7 +209,7 @@ export default function CompletionReviewPage() {
         </section>
 
         {/* Right Column: Closed-Loop Verified Review */}
-        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card md:col-span-6">
+        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card @3xl:col-span-6">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[15px] font-bold text-[#302421]">
               Rate Your Technician
@@ -328,11 +328,11 @@ export default function CompletionReviewPage() {
       {/* Post-Release Neutral Support Modal */}
       {helpModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 md:items-center md:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 @3xl:items-center @3xl:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up md:rounded-[24px]">
+          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-[17px] font-bold text-[#302421]">
                 ToolMate Support

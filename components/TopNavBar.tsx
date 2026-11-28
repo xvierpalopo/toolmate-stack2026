@@ -89,15 +89,15 @@ export function TopNavBar() {
   }
 
   return (
-    <header className="hidden md:block sticky top-0 z-40 w-full border-b border-[#EFE3DE] bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl min-w-0 items-center justify-between gap-3 px-4 lg:gap-6 lg:px-6">
+    <header className="hidden @3xl:block sticky top-0 z-40 w-full border-b border-[#EFE3DE] bg-white/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl min-w-0 items-center justify-between gap-3 px-4 @5xl:gap-6 @5xl:px-6">
         <Link href={showTechNav ? "/tech/jobs" : "/home"} className="shrink-0">
           <LogoLockup variant="dark" size="sm" />
         </Link>
 
         <nav
           aria-label="Desktop navigation"
-          className="flex min-w-0 items-center gap-1 lg:gap-1.5"
+          className="flex min-w-0 items-center gap-1 @5xl:gap-1.5"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -105,7 +105,7 @@ export function TopNavBar() {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold transition-colors lg:gap-2 lg:px-4 ${
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-semibold transition-colors @5xl:gap-2 @5xl:px-4 ${
                   tab.active
                     ? "bg-[#FFD5CF] text-[#E63E32]"
                     : "text-[#7A6A65] hover:bg-[#FFF8F5] hover:text-[#302421]"
