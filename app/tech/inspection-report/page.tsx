@@ -4,211 +4,271 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Check,
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
-import { useDemoApp } from "@/components/DemoAppProvider";
+import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 export default function TechInspectionReportPage() {
+  const {
+    inspectionReport,
+    submitInspectionReport,
+    pendingPayout,
+    bookingStage,
+    refreshBookings,
+  } = useDemoApp();
+
   const fileRef = useRef<HTMLInputElement>(null);
-  const { homeownerProfile, inspectionReport, submitInspectionReport } =
-    useDemoApp();
-  const [photoUrl, setPhotoUrl] = useState(inspectionReport.photoUrl);
-  const [rootCause, setRootCause] = useState(inspectionReport.rootCause);
-  const [partsSummary, setPartsSummary] = useState(
-    inspectionReport.partsSummary
+  const blobUrlRef = useRef<string | null>(null);
+
+  const [photoUrl, setPhotoUrl] = useState(
+    () => inspectionReport.photoUrl || "/demo/ac-component.jpg"
   );
+  const [rootCause, setRootCause] = useState(
+    () => inspectionReport.rootCause
+  );
+  const [partsSummary, setPartsSummary] = useState(
+    () => inspectionReport.partsSummary
+  );
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    void refreshBookings("technician");
+  }, [refreshBookings]);
+
+  useEffect(() => {
     return () => {
-      if (photoUrl && photoUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(photoUrl);
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
       }
     };
-  }, [photoUrl]);
+  }, []);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (photoUrl && photoUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(photoUrl);
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
     }
-    setPhotoUrl(URL.createObjectURL(file));
+    const nextUrl = URL.createObjectURL(file);
+    blobUrlRef.current = nextUrl;
+    setPhotoUrl(nextUrl);
+    setErrorMsg(null);
   }
 
-  function handleSubmit() {
-    if (inspectionReport.submitted) return;
-    if (!rootCause.trim() || !partsSummary.trim()) {
-      setErrorMsg(
-        "Please complete both Root Cause Diagnosis and Required Spare Parts."
-      );
-      return;
-    }
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     setErrorMsg(null);
-    submitInspectionReport({
-      photoUrl,
+    const res = await submitInspectionReport({
+      photoUrl: photoUrl.startsWith("blob:") ? "/demo/ac-component.jpg" : photoUrl,
       rootCause: rootCause.trim(),
       partsSummary: partsSummary.trim(),
     });
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to submit inspection handover report.");
+    }
   }
 
+  const isCompleted =
+    inspectionReport.submitted || bookingStage === "handover_completed";
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
-      {/* Header */}
-      <header className="flex items-start gap-3">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+      {/* Top Row */}
+      <div className="flex items-center justify-between gap-2">
         <Link
           href="/tech/jobs"
           aria-label="Back to jobs"
-          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] hover:border-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
-            Verified Inspection Report
-          </h1>
-          <span
-            className={`mt-1 inline-flex items-center rounded-[11px] border px-2.5 py-0.5 text-[11px] font-bold ${
-              inspectionReport.submitted
-                ? "border-[#16A34A] bg-[#F0FDF4] text-[#15803D]"
-                : "border-[#D97706] bg-[#FEF3C7] text-[#B45309]"
-            }`}
-          >
-            {inspectionReport.submitted ? "Report Submitted" : "Report Required"}
-          </span>
-        </div>
-      </header>
+        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11.5px] font-bold text-[#15803D]">
+          <ShieldCheck size={13} strokeWidth={1.75} />
+          <span>Fee Claim Verified</span>
+        </span>
+      </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-        {/* Left Column: Context & Handover */}
-        <div className="space-y-3 @3xl:col-span-5">
-          <section className="flex items-start gap-2.5 rounded-[16px] border border-[#D97706] bg-[#FEF3C7] p-3.5">
-            <AlertTriangle
-              size={18}
-              strokeWidth={1.75}
-              className="mt-0.5 shrink-0 text-[#D97706]"
-            />
-            <p className="text-[12.5px] leading-snug text-[#78350F]">
-              Homeowner declined the repair quote. Complete this mandatory report
-              to release your Rp 35,000 inspection fee.
-            </p>
-          </section>
+      <div className="mt-3 text-left">
+        <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
+          Verified Inspection Report
+        </h1>
+        <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+          Attach photo &amp; root cause findings to release your{" "}
+          {formatRupiah(35000)} inspection fee.
+        </p>
+      </div>
 
-          <section className="flex items-start gap-2.5 rounded-[16px] border border-[#16A34A] bg-[#F0FDF4] p-3.5">
-            <ShieldCheck
-              size={17}
-              strokeWidth={1.75}
-              className="mt-0.5 shrink-0 text-[#16A34A]"
-            />
-            <p className="text-[12.5px] leading-snug text-[#166534]">
-              This report attaches to {homeownerProfile.fullName}&apos;s Job Brief for future
-              technicians and immediately releases your Rp 35,000 payout.
-            </p>
-          </section>
-        </div>
+      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+        {/* Left Column: Component Inspection Photo */}
+        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-6">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+              On-Site Component Photo
+            </h2>
+            <span className="text-[11.5px] font-semibold text-[#15803D]">
+              Required Proof
+            </span>
+          </div>
 
-        {/* Right Column: Mandatory Form */}
-        <div className="space-y-3 @3xl:col-span-7">
-          <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="font-bold text-[#302421]">
-                1. Photo of Opened/Damaged Unit *
-              </span>
-              <span className="font-bold text-[#B91C1C]">* Required</span>
-            </div>
-
-            <div className="mt-2 h-[108px] w-full overflow-hidden rounded-[14px] bg-[#2B2220] @3xl:h-[148px]">
+          {photoUrl ? (
+            <div className="relative h-56 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
               <img
-                src={photoUrl || "/demo/ac-inside.svg"}
-                alt="Opened indoor AC unit"
+                src={photoUrl}
+                alt="Inspected AC component photo"
                 className="h-full w-full object-cover"
               />
-            </div>
-
-            <div className="mt-2 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F0FDF4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]">
-                <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#16A34A] text-white">
-                  <Check size={9} strokeWidth={1.65} className="shrink-0" />
-                </span>
-                1 Photo Uploaded
+              <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
+                <CheckCircle2
+                  size={13}
+                  strokeWidth={1.85}
+                  className="shrink-0 text-[#15803D]"
+                />
+                <span>1 Photo Uploaded</span>
               </span>
+            </div>
+          ) : (
+            <div className="flex h-56 w-full flex-col items-center justify-center rounded-xl border border-dashed border-[#B91C1C] bg-[#FEF2F2] p-4 text-center">
+              <Camera size={24} strokeWidth={1.65} className="text-[#B91C1C]" />
+              <div className="mt-2 text-[13px] font-bold text-[#991B1B]">
+                No component photo attached
+              </div>
+              <p className="mt-0.5 text-[11.5px] text-[#6B625E]">
+                Required before releasing Rp 35,000 fee.
+              </p>
+            </div>
+          )}
+
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoSelect}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+            >
+              <Camera size={14} strokeWidth={1.75} />
+              <span>{photoUrl ? "Replace Photo" : "Upload Photo"}</span>
+            </button>
+
+            {photoUrl ? (
               <button
                 type="button"
-                onClick={() => fileRef.current?.click()}
-                className="text-[12px] font-bold text-[#E63E32]"
+                onClick={() => setPhotoUrl("")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7]"
               >
-                Replace photo
+                <Trash2 size={14} strokeWidth={1.75} />
+                <span>Remove Photo</span>
               </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoUrl("/demo/ac-component.jpg");
+                  setErrorMsg(null);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              >
+                <span>Use Sample Photo</span>
+              </button>
+            )}
+          </div>
+        </section>
 
-            <div className="my-3 h-px bg-[#F3E9E5]" />
-
-            <label className="block text-[12px] font-bold text-[#302421]">
-              2. Root Cause Diagnosis *
-            </label>
-            <div className="mt-1.5 rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] p-2.5">
+        {/* Right Column: Diagnosis Form */}
+        <div className="space-y-3.5 md:col-span-6">
+          <form
+            noValidate
+            onSubmit={handleSubmit}
+            className="space-y-3.5 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left"
+          >
+            <div>
+              <label
+                htmlFor="root-cause-input"
+                className="block text-[12.5px] font-bold text-[#302421]"
+              >
+                Root Cause Found (min 10 chars)
+              </label>
               <textarea
-                rows={2}
-                maxLength={300}
+                id="root-cause-input"
+                rows={3}
                 value={rootCause}
                 onChange={(e) => {
                   setRootCause(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="w-full resize-none bg-transparent text-[12.5px] leading-snug text-[#302421] focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
               />
-              <div className="mt-1 text-right text-[11px] text-[#A8988F]">
-                {rootCause.length} / 300
-              </div>
             </div>
 
-            <div className="my-3 h-px bg-[#F3E9E5]" />
-
-            <label className="block text-[12px] font-bold text-[#302421]">
-              3. Required Spare Parts &amp; Quoted Price *
-            </label>
-            <input
-              type="text"
-              value={partsSummary}
-              onChange={(e) => {
-                setPartsSummary(e.target.value);
-                if (errorMsg) setErrorMsg(null);
-              }}
-              className="mt-1.5 w-full rounded-[12px] border border-[#E63E32] bg-[#FFD5CF] px-3 py-2.5 text-[12.5px] font-bold text-[#E63E32] focus:outline-none"
-            />
+            <div>
+              <label
+                htmlFor="parts-summary-input"
+                className="block text-[12.5px] font-bold text-[#302421]"
+              >
+                Recommended Repair &amp; Parts
+              </label>
+              <textarea
+                id="parts-summary-input"
+                rows={2}
+                value={partsSummary}
+                onChange={(e) => {
+                  setPartsSummary(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+              />
+            </div>
 
             {errorMsg && (
-              <p className="mt-2 text-[12px] font-semibold text-[#B91C1C]">
-                {errorMsg}
-              </p>
+              <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-[12px] font-semibold text-[#991B1B]">
+                <AlertTriangle
+                  size={15}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0"
+                />
+                <span>{errorMsg}</span>
+              </div>
             )}
-          </section>
 
-          {inspectionReport.submitted ? (
-            <div className="flex h-[52px] items-center justify-center gap-2 rounded-[14px] border border-[#16A34A] bg-[#F0FDF4] font-display text-[14px] font-bold text-[#15803D]">
-              <CheckCircle2 size={17} strokeWidth={1.75} className="shrink-0" />
-              <span>Report Submitted • Rp 35,000 Released</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[14.5px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-            >
-              <CheckCircle2 size={17} strokeWidth={1.75} className="shrink-0" />
-              <span>Submit Report &amp; Claim Rp 35,000</span>
-            </button>
-          )}
+            {isCompleted ? (
+              <div className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5">
+                <div className="flex items-center gap-2 text-[13px] font-extrabold text-[#15803D]">
+                  <CheckCircle2 size={16} strokeWidth={1.75} />
+                  <span>
+                    Rp 35,000 Released to Payout Balance (
+                    {formatRupiah(Math.max(pendingPayout, 35000))})
+                  </span>
+                </div>
+                <p className="mt-1 text-[12px] text-[#302421]">
+                  Report attached to Rani&apos;s order brief cleanly.
+                </p>
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              >
+                {submitting
+                  ? "Verifying & Releasing Fee..."
+                  : "Submit Report & Claim Rp 35,000"}
+              </button>
+            )}
+          </form>
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ export const DEMO_USERS = {
     subtitle: "Renter • Kukusan, Depok",
     locationLabel: "Kukusan, Depok",
     fullAddress: "Jl. Kukusan Raya No. 18, Beji, Depok",
-    email: "rani.demo@toolmate.id",
+    email: "rani@toolmate.demo",
   },
   technician: {
     id: "11111111-1111-4111-8111-111111111102",
@@ -29,10 +29,13 @@ export const DEMO_USERS = {
 
 export interface TechnicianSlotView {
   id: string;
+  technician_id?: string;
   label: string;
   slot_start: string;
   slot_end: string;
   is_locked: boolean;
+  has_active_booking?: boolean;
+  is_available?: boolean;
   travel_buffer_minutes: number;
 }
 
@@ -40,7 +43,10 @@ export interface TechnicianDirectoryItem {
   id: string;
   user_id: string;
   name: string;
+  full_name?: string;
   initials: string;
+  email?: string;
+  phone?: string | null;
   trade_category: TradeCategory;
   specialty: string;
   is_verified: boolean;
@@ -50,7 +56,9 @@ export interface TechnicianDirectoryItem {
   area: string;
   base_inspection_fee: number;
   inspection_fee: number;
+  weekly_hours?: string;
   map_pin: { x: number; y: number };
+  location?: { lat: number; lng: number } | null;
   slots: TechnicianSlotView[];
 }
 

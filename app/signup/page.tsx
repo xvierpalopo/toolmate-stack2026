@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Lock, Mail, User } from "lucide-react";
+import { ChevronLeft, Wrench } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
@@ -11,179 +11,220 @@ import type { UserRole } from "@/types/database";
 
 export default function SignUpPage() {
   const router = useRouter();
-  const { setActiveRole } = useDemoApp();
-  const [role, setRole] = useState<UserRole>("homeowner");
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const { setActiveRole, updateHomeownerProfile, updateTechnicianProfile } =
+    useDemoApp();
 
-  function handleCreate() {
-    setActiveRole(role);
-    router.push(role === "technician" ? "/tech/jobs" : "/home");
+  const [role, setRole] = useState<UserRole>("homeowner");
+  const [fullName, setFullName] = useState("Rani");
+  const [email, setEmail] = useState("rani@toolmate.id");
+  const [phone, setPhone] = useState("+62 812-3456-7890");
+  const [specialty, setSpecialty] = useState("AC Specialist");
+  const [password, setPassword] = useState("secret-pass");
+
+  function handleRoleToggle(nextRole: UserRole) {
+    setRole(nextRole);
+    if (nextRole === "technician") {
+      setFullName("Pak Budi");
+      setEmail("budi@toolmate.id");
+    } else {
+      setFullName("Rani");
+      setEmail("rani@toolmate.id");
+    }
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (role === "technician") {
+      updateTechnicianProfile({ fullName, email, phone, specialty });
+      setActiveRole("technician");
+      router.push("/tech/jobs");
+    } else {
+      updateHomeownerProfile({ fullName, email, phone });
+      setActiveRole("homeowner");
+      router.push("/home");
+    }
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#FFF8F5] @3xl:items-center @3xl:justify-center @3xl:px-6 @3xl:py-10">
-      <div className="flex flex-1 flex-col @3xl:flex-none @3xl:grid @3xl:w-full @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:overflow-hidden @3xl:rounded-[28px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:shadow-card">
-        {/* Hero / Brand Panel */}
-        <header className="relative h-[168px] w-full rounded-b-[28px] bg-cocoa-glow px-5 pt-12 @3xl:flex @3xl:h-auto @3xl:flex-col @3xl:justify-between @3xl:rounded-none @3xl:p-9">
+    <div className="flex flex-1 flex-col bg-[#F6F6F6] md:grid md:grid-cols-12">
+      {/* Solid Dark Cocoa Header / Side Column */}
+      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:col-span-5 md:px-8 md:py-12">
+        <div>
           <div className="flex items-center justify-between">
             <Link
               href="/"
-              aria-label="Back to login"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white"
+              aria-label="Back to log in"
+              className="inline-flex h-9 items-center gap-1 rounded-[10px] border border-white/15 bg-white/10 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-white/15"
             >
-              <ChevronLeft size={18} strokeWidth={1.75} />
+              <ChevronLeft size={16} strokeWidth={1.75} />
+              <span>Log In</span>
             </Link>
-            <LogoLockup variant="light" />
-            <div className="w-10" />
+            <LogoLockup variant="dark" size="sm" />
           </div>
 
-          <div className="hidden @3xl:block">
-            <h2 className="font-display text-[26px] font-extrabold leading-tight text-white">
-              Join Depok&apos;s Trusted Home Repair Network
-            </h2>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-[#D9CDC9]">
-              Every technician passes KTP verification, skill screening, and closed-loop verified customer reviews.
-            </p>
-            <div className="mt-6 flex justify-center">
-              <HandyMascot pose="thumbsup" size={140} />
+          <div className="mt-6 flex items-center gap-3.5 md:flex-col md:items-start">
+            <HandyMascot pose="happy" size={76} className="shrink-0" />
+            <div className="text-left">
+              <h1 className="font-display text-[22px] font-extrabold text-white">
+                Create your account
+              </h1>
+              <p className="mt-1 text-[13px] leading-[1.45] text-white/80">
+                Join ToolMate in Depok for safe home repairs or join our
+                KTP-verified technician network.
+              </p>
             </div>
           </div>
+        </div>
 
-          <p className="hidden @3xl:block text-[12px] text-[#D9CDC9]">
-            Protected by ToolMate Escrow
-          </p>
-        </header>
+        <div className="mt-6 hidden rounded-xl border border-white/15 bg-white/10 p-4 text-left text-[12.5px] text-white/85 md:block">
+          All inspection fees stay in Escrow until repair completion or a
+          verified inspection report is filed.
+        </div>
+      </section>
 
-        <main className="relative z-10 -mt-10 flex flex-1 flex-col px-5 pb-6 @3xl:mt-0 @3xl:justify-center @3xl:p-9">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleCreate();
-            }}
-            className="rounded-[24px] border border-[#EFE3DE] bg-white p-5 shadow-card @3xl:rounded-none @3xl:border-0 @3xl:p-0 @3xl:shadow-none"
-          >
-            <h1 className="font-display text-[20px] font-bold text-[#302421] @3xl:text-[24px]">
-              Create Account
-            </h1>
-            <p className="mt-1 text-[13px] text-[#7A6A65]">
-              Join ToolMate for verified home repairs.
-            </p>
-
-            <div className="mt-3.5 grid h-11 grid-cols-2 gap-1 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] p-1">
-              {(["homeowner", "technician"] as const).map((r) => {
-                const active = role === r;
-                return (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRole(r)}
-                    className={`rounded-[10px] text-[13px] font-bold transition-colors ${
-                      active
-                        ? "border border-[#E63E32] bg-[#FFD5CF] text-[#E63E32]"
-                        : "text-[#7A6A65]"
-                    }`}
-                  >
-                    {r === "homeowner" ? "Homeowner" : "Technician"}
-                  </button>
-                );
-              })}
-            </div>
-
-            <label className="mt-3 flex h-[52px] items-center gap-3 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 focus-within:border-[#E63E32]">
-              <User size={18} strokeWidth={1.75} className="shrink-0 text-[#7A6A65]" />
-              <div className="flex-1 min-w-0">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#7A6A65]">
-                  Full Name
-                </span>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full bg-transparent text-[13.5px] text-[#302421] placeholder:text-[#A8978F] focus:outline-none"
-                />
-              </div>
-            </label>
-
-            <label className="mt-2.5 flex h-[52px] items-center gap-3 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 focus-within:border-[#E63E32]">
-              <Mail size={18} strokeWidth={1.75} className="shrink-0 text-[#7A6A65]" />
-              <div className="flex-1 min-w-0">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#7A6A65]">
-                  Email
-                </span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full bg-transparent text-[13.5px] text-[#302421] placeholder:text-[#A8978F] focus:outline-none"
-                />
-              </div>
-            </label>
-
-            <label className="mt-2.5 flex h-[52px] items-center gap-3 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 focus-within:border-[#E63E32]">
-              <Lock size={18} strokeWidth={1.75} className="shrink-0 text-[#7A6A65]" />
-              <div className="flex-1 min-w-0">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#7A6A65]">
-                  Password
-                </span>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min. 8 characters"
-                  className="w-full bg-transparent text-[13.5px] text-[#302421] placeholder:text-[#A8978F] focus:outline-none"
-                />
-              </div>
+      {/* Sign Up Form */}
+      <section className="flex flex-1 flex-col justify-center px-5 py-6 md:col-span-7 md:px-10">
+        <div className="mx-auto w-full max-w-[440px]">
+          <div className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="text-[12px] font-semibold text-[#E63E32]"
+                onClick={() => handleRoleToggle("homeowner")}
+                className={`flex h-10 items-center justify-center rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
+                  role === "homeowner"
+                    ? "border-[#302421] bg-[#302421] text-white"
+                    : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                }`}
               >
-                {showPassword ? "Hide" : "Show"}
+                Homeowner
               </button>
-            </label>
-
-            <button
-              type="submit"
-              className="mt-3.5 flex h-[50px] w-full items-center justify-center rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-            >
-              Create Account
-            </button>
-
-            <div className="my-3 flex items-center gap-3">
-              <span className="h-px flex-1 bg-[#E5D6CF]" />
-              <span className="text-[12px] font-medium text-[#7A6A65]">or</span>
-              <span className="h-px flex-1 bg-[#E5D6CF]" />
+              <button
+                type="button"
+                onClick={() => handleRoleToggle("technician")}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
+                  role === "technician"
+                    ? "border-[#302421] bg-[#302421] text-white"
+                    : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                }`}
+              >
+                <Wrench size={13} strokeWidth={1.75} />
+                <span>Technician</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCreate}
-              className="flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[14px] border border-[#E3D6D1] bg-white font-display text-[14px] font-semibold text-[#302421]"
-            >
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FFF1EC] text-[12px] font-bold text-[#E63E32]">
-                G
-              </span>
-              <span>Continue with Google</span>
-            </button>
-          </form>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+              <div>
+                <label
+                  htmlFor="signup-name"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Full Name
+                </label>
+                <input
+                  id="signup-name"
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+              </div>
 
-          <p className="mt-3.5 text-center text-[13px] text-[#7A6A65]">
-            Already have an account?{" "}
-            <Link href="/" className="font-bold text-[#E63E32]">
-              Sign In
-            </Link>
-          </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="signup-email"
+                    className="block text-[12px] font-bold text-[#302421]"
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="signup-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="signup-phone"
+                    className="block text-[12px] font-bold text-[#302421]"
+                  >
+                    WhatsApp Number
+                  </label>
+                  <input
+                    id="signup-phone"
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
 
-          <p className="mt-auto pt-4 text-center text-[11px] leading-relaxed text-[#A8968F] @3xl:mt-4">
-            By creating an account, you agree to ToolMate&apos;s Terms of Service and Privacy Policy.
-          </p>
-        </main>
-      </div>
+              {role === "technician" && (
+                <div>
+                  <label
+                    htmlFor="signup-specialty"
+                    className="block text-[12px] font-bold text-[#302421]"
+                  >
+                    Trade Specialty
+                  </label>
+                  <input
+                    id="signup-specialty"
+                    type="text"
+                    required
+                    value={specialty}
+                    onChange={(e) => setSpecialty(e.target.value)}
+                    className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="signup-password"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Password
+                </label>
+                <input
+                  id="signup-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                Create Account
+              </button>
+            </form>
+
+            <p className="mt-3 text-center text-[11px] text-[#6B625E]">
+              By signing up you agree to ToolMate&apos;s Escrow Protection &amp;
+              Safety Terms.
+            </p>
+            <p className="mt-2 text-center text-[12.5px] text-[#6B625E]">
+              Already have an account?{" "}
+              <Link
+                href="/"
+                className="font-bold text-[#E63E32] underline-offset-2 hover:underline"
+              >
+                Log In
+              </Link>
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

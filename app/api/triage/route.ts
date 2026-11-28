@@ -130,7 +130,7 @@ Rules:
 export async function POST(request: Request) {
   let description = "";
   let symptoms: string[] = [];
-  let photoUrl = "/demo/ac-leak.svg";
+  let photoUrl = "/demo/ac-leaking.jpg";
   let imageBase64: string | null = null;
   let imageMimeType = "image/jpeg";
 

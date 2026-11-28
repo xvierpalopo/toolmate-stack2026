@@ -1,250 +1,371 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  Calendar,
-  CheckCircle2,
+  AlertTriangle,
+  CalendarDays,
+  ChevronLeft,
   Clock,
-  Lock,
-  Slash,
   X,
 } from "lucide-react";
-import { useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
+import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 
-const DAYS = [
-  { day: "Thu", num: "26", active: true },
-  { day: "Fri", num: "27", active: true },
-  { day: "Sat", num: "28", active: true },
-  { day: "Sun", num: "29", active: false },
-  { day: "Mon", num: "30", active: true },
+type DayKey = "today" | "tomorrow" | "sat" | "sun";
+
+const DAY_TABS: { key: DayKey; label: string }[] = [
+  { key: "today", label: "Today" },
+  { key: "tomorrow", label: "Tomorrow" },
+  { key: "sat", label: "Sat" },
+  { key: "sun", label: "Sun" },
+];
+
+const UPCOMING_DEFAULT: Record<Exclude<DayKey, "today">, ScheduleBlock[]> = {
+  tomorrow: [
+    { id: "tm-09", timeRange: "09:00 – 11:00", status: "available" },
+    { id: "tm-11", timeRange: "11:00 – 13:00", status: "available" },
+    { id: "tm-13", timeRange: "13:30 – 15:30", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
+    { id: "tm-15", timeRange: "15:30 – 17:30", status: "available" },
+  ],
+  sat: [
+    { id: "sat-09", timeRange: "09:00 – 11:00", status: "available" },
+    { id: "sat-11", timeRange: "11:00 – 13:00", status: "available" },
+    { id: "sat-13", timeRange: "13:30 – 15:30", status: "available" },
+    { id: "sat-15", timeRange: "15:30 – 17:30", status: "available" },
+  ],
+  sun: [
+    { id: "sun-09", timeRange: "09:00 – 11:00", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
+    { id: "sun-11", timeRange: "11:00 – 13:00", status: "available" },
+    { id: "sun-13", timeRange: "13:30 – 15:30", status: "available" },
+    { id: "sun-15", timeRange: "15:30 – 17:30", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
+  ],
+};
+
+const HOUR_PRESETS = [
+  "Mon–Sat · 08:00 – 18:00",
+  "Daily · 08:00 – 18:00",
+  "Mon–Fri · 09:00 – 17:00",
 ];
 
 export default function TechSchedulePage() {
-  const { techSchedule, weeklyHours, toggleScheduleBlock, setWeeklyHours } =
-    useDemoApp();
-  const [selectedDay, setSelectedDay] = useState("28");
-  const [editingHours, setEditingHours] = useState(false);
-  const [hoursDraft, setHoursDraft] = useState(weeklyHours);
+  const {
+    selectedTechId,
+    liveTechnicians,
+    techSchedule,
+    weeklyHours,
+    refreshTechnicians,
+    toggleScheduleSlot,
+    setWeeklyHours,
+  } = useDemoApp();
+
+  const [day, setDay] = useState<DayKey>("today");
+  const [otherDays, setOtherDays] = useState(UPCOMING_DEFAULT);
+  const [hoursModalOpen, setHoursModalOpen] = useState(false);
+  const [draftHours, setDraftHours] = useState(weeklyHours);
+  const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
+  const [savingHours, setSavingHours] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void refreshTechnicians("all");
+  }, [refreshTechnicians]);
+
+  const activeTechRecord =
+    liveTechnicians.find((t) => t.id === selectedTechId) ||
+    liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id);
+
+  const liveTodayBlocks: ScheduleBlock[] = activeTechRecord
+    ? activeTechRecord.slots.map((s) => ({
+        id: s.id,
+        timeRange: s.label,
+        status: s.has_active_booking
+          ? "booked"
+          : s.is_locked
+            ? "blocked"
+            : "available",
+        bookingLabel: s.has_active_booking
+          ? "Booked • Active Order"
+          : s.is_locked
+            ? "Blocked (Offline Job)"
+            : undefined,
+      }))
+    : techSchedule;
+
+  const visibleBlocks = day === "today" ? liveTodayBlocks : otherDays[day];
+
+  async function handleBlockToggle(block: ScheduleBlock) {
+    setErrorMsg(null);
+    if (day === "today") {
+      if (savingSlotId) return;
+      setSavingSlotId(block.id);
+      const nextLocked = block.status !== "blocked";
+      const res = await toggleScheduleSlot(
+        block.id,
+        nextLocked,
+        activeTechRecord?.id
+      );
+      setSavingSlotId(null);
+      if (!res.ok) {
+        setErrorMsg(res.error || "Unable to modify this schedule slot.");
+      }
+      return;
+    }
+
+    setOtherDays((prev) => ({
+      ...prev,
+      [day]: prev[day].map((blk) => {
+        if (blk.id !== block.id || blk.status === "booked") return blk;
+        const nextStatus = blk.status === "available" ? "blocked" : "available";
+        return {
+          ...blk,
+          status: nextStatus,
+          bookingLabel:
+            nextStatus === "blocked" ? "Blocked (Offline Job)" : undefined,
+        };
+      }),
+    }));
+  }
+
+  async function handleSaveHours(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draftHours.trim() || savingHours) return;
+    setSavingHours(true);
+    setErrorMsg(null);
+    const res = await setWeeklyHours(draftHours.trim(), activeTechRecord?.id);
+    setSavingHours(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to save working hours.");
+      return;
+    }
+    setHoursModalOpen(false);
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
-      {/* Header */}
-      <header className="flex items-start justify-between">
-        <div>
-          <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-tight text-[#302421]">
-            My Schedule
-          </h1>
-          <p className="mt-0.5 text-[12.5px] text-[#7A6A65]">
-            One-time setup: {weeklyHours}
-          </p>
-        </div>
-        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421]">
-          <Calendar size={18} strokeWidth={1.75} />
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+      {/* Top Row */}
+      <div className="flex items-center justify-between gap-2">
+        <Link
+          href="/tech/jobs"
+          aria-label="Back to technician jobs"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <ChevronLeft size={18} strokeWidth={1.75} />
+        </Link>
+        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#6B625E]">
+          <CalendarDays size={13} strokeWidth={1.65} />
+          <span>30-min travel buffer active</span>
         </span>
-      </header>
+      </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-        {/* Left Column: Info + Date Strip + Weekly Default Hours */}
-        <div className="space-y-3 @3xl:col-span-5">
-          <section className="flex items-start gap-2.5 rounded-[14px] border border-[#EFE3DE] bg-white p-3.5 shadow-card">
-            <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] text-[#E63E32]">
-              <Clock size={14} strokeWidth={1.65} className="shrink-0" />
-            </span>
-            <p className="text-[12px] leading-snug text-[#5B4A45]">
-              Tap any 2-hour block to block/open instantly. Accepted orders
-              auto-lock with a 30-min travel buffer.
-            </p>
-          </section>
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+        Schedule &amp; Offline Blocks
+      </h1>
 
-          <div className="grid grid-cols-5 gap-2">
-            {DAYS.map((d) => {
-              const isSelected = selectedDay === d.num;
-              return (
-                <button
-                  key={d.num}
-                  type="button"
-                  disabled={!d.active}
-                  onClick={() => setSelectedDay(d.num)}
-                  className={`flex h-[58px] flex-col items-center justify-center rounded-[16px] border transition-colors ${
-                    isSelected
-                      ? "border-[#E63E32] bg-[#E63E32] shadow-cta"
-                      : "border-[#EFE3DE] bg-white"
-                  } ${!d.active ? "cursor-not-allowed opacity-50" : ""}`}
-                >
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      isSelected
-                        ? "text-[#FFD5CF]"
-                        : d.active
-                          ? "text-[#7A6A65]"
-                          : "text-[#B5A8A3]"
+      {/* Centered Day Tabs */}
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {DAY_TABS.map((t) => {
+          const active = day === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => {
+                setDay(t.key);
+                setErrorMsg(null);
+              }}
+              className={`flex h-10 items-center justify-center rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
+                active
+                  ? "border-[#302421] bg-[#302421] text-white"
+                  : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {errorMsg && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+          <AlertTriangle
+            size={15}
+            strokeWidth={1.75}
+            className="mt-0.5 shrink-0"
+          />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
+        {/* Time Blocks List */}
+        <section className="space-y-2.5 md:col-span-7">
+          {visibleBlocks.map((block) => {
+            const isBooked = block.status === "booked";
+            const isBlocked = block.status === "blocked";
+            const busy = savingSlotId === block.id;
+            return (
+              <div
+                key={block.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Clock size={14} strokeWidth={1.75} className="text-[#E63E32]" />
+                    <span className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                      {block.timeRange}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[12px] text-[#6B625E]">
+                    {isBooked
+                      ? block.bookingLabel || "Booked via ToolMate"
+                      : isBlocked
+                        ? block.bookingLabel || "Blocked (Offline Job)"
+                        : "Open for homeowner bookings"}
+                  </div>
+                </div>
+
+                {isBooked ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[#15803D] bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D]">
+                      Booked
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleBlockToggle(block)}
+                      title="Active booking guard prevents locking this slot"
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#6B625E] hover:bg-[#FAF8F7]"
+                    >
+                      {busy ? "..." : "Block"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleBlockToggle(block)}
+                    className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors disabled:opacity-60 ${
+                      isBlocked
+                        ? "border-[#302421] bg-[#302421] text-white"
+                        : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
                     }`}
                   >
-                    {d.day}
-                  </span>
-                  <span
-                    className={`font-display text-[16px] font-extrabold ${
-                      isSelected
-                        ? "text-white"
-                        : d.active
-                          ? "text-[#302421]"
-                          : "text-[#B5A8A3]"
-                    }`}
-                  >
-                    {d.num}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <section className="flex h-[64px] items-center gap-3 rounded-[18px] border border-[#EFE3DE] bg-white px-4 shadow-card">
-            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[11px] bg-[#FFF1EE] text-[#E63E32]">
-              <Clock size={16} strokeWidth={1.75} className="shrink-0" />
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="font-display text-[13.5px] font-bold text-[#302421]">
-                Weekly Default Hours
+                    {busy
+                      ? "Saving..."
+                      : isBlocked
+                        ? "Unblock"
+                        : "1-Tap Block"}
+                  </button>
+                )}
               </div>
-              <div className="text-[11.5px] text-[#7A6A65]">{weeklyHours}</div>
+            );
+          })}
+        </section>
+
+        {/* Weekly Working Hours */}
+        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Weekly Working Hours
+              </h2>
+              <p className="mt-1 text-[13px] font-semibold text-[#302421]">
+                {activeTechRecord?.weekly_hours || weeklyHours}
+              </p>
+              <p className="mt-1 text-[12px] text-[#6B625E]">
+                Double-booking guard automatically locks adjacent travel buffers.
+              </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setHoursDraft(weeklyHours);
-                setEditingHours(true);
+                setDraftHours(activeTechRecord?.weekly_hours || weeklyHours);
+                setHoursModalOpen(true);
               }}
-              className="h-[34px] rounded-[11px] border border-[#302421] bg-white px-3 font-display text-[12px] font-bold text-[#302421]"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
             >
               Edit
             </button>
-          </section>
-        </div>
-
-        {/* Right Column: 2-Hour Blocks */}
-        <section className="@3xl:col-span-7 @3xl:rounded-[20px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:p-5 @3xl:shadow-card">
-          <h2 className="font-display text-[15px] font-bold text-[#302421]">
-            {selectedDay === "28"
-              ? "Today • Sat, Nov 28"
-              : `Selected • Nov ${selectedDay}`}
-          </h2>
-
-          <div className="mt-2.5 space-y-2">
-            {techSchedule.map((block, idx) => (
-              <React.Fragment key={block.id}>
-                {idx === 2 && (
-                  <div className="flex items-center gap-2 py-0.5">
-                    <span className="h-px flex-1 bg-[#EFE3DE]" />
-                    <span className="text-[11px] font-medium text-[#A8978F]">
-                      13:00 – 13:30 · Travel time
-                    </span>
-                    <span className="h-px flex-1 bg-[#EFE3DE]" />
-                  </div>
-                )}
-
-                {block.status === "blocked" && (
-                  <div className="flex h-[61px] items-center justify-between rounded-[16px] border border-[#E5D6CF] bg-[#F3EEEB] px-3.5">
-                    <div>
-                      <div className="font-display text-[15px] font-bold text-[#7A6A65]">
-                        {block.timeRange}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[#7A6A65]">
-                        <Slash size={11} strokeWidth={1.65} className="shrink-0" />
-                        <span>
-                          {block.bookingLabel || "Blocked (Offline Job)"}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleScheduleBlock(block.id)}
-                      className="h-[34px] rounded-[11px] border border-[#302421] bg-white px-3 font-display text-[12px] font-bold text-[#302421]"
-                    >
-                      Unblock
-                    </button>
-                  </div>
-                )}
-
-                {block.status === "booked" && (
-                  <div className="flex h-[62px] items-center justify-between rounded-[16px] border border-[#E63E32] bg-[#FFD5CF] px-3.5">
-                    <div>
-                      <div className="font-display text-[15px] font-bold text-[#302421]">
-                        {block.timeRange}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[11.5px] font-bold text-[#E63E32]">
-                        <Lock size={11} strokeWidth={1.65} className="shrink-0" />
-                        <span>{block.bookingLabel || "Booked • Rani (AC)"}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {block.status === "available" && (
-                  <div className="flex h-[61px] items-center justify-between rounded-[16px] border border-[#16A34A] bg-[#F0FDF4] px-3.5">
-                    <div>
-                      <div className="font-display text-[15px] font-bold text-[#302421]">
-                        {block.timeRange}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[11.5px] font-semibold text-[#15803D]">
-                        <CheckCircle2
-                          size={11}
-                          strokeWidth={1.65}
-                          className="shrink-0"
-                        />
-                        <span>Available</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleScheduleBlock(block.id)}
-                      className="h-[34px] rounded-[11px] border border-[#16A34A] bg-white px-3 font-display text-[12px] font-bold text-[#15803D]"
-                    >
-                      1-Tap Block
-                    </button>
-                  </div>
-                )}
-              </React.Fragment>
-            ))}
           </div>
         </section>
       </div>
 
-      {editingHours && (
+      {/* Edit Weekly Hours Modal — Locked Vertical Flex Scroll */}
+      {hoursModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 @3xl:items-center @3xl:p-4"
-          role="dialog"
-          aria-modal="true"
+          className="fixed inset-0 z-[65] flex items-end justify-center bg-[#302421]/60 p-0 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHoursModalOpen(false);
+          }}
         >
-          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-[16px] font-bold text-[#302421]">
-                Edit Weekly Default Hours
-              </h3>
+          <form
+            onSubmit={handleSaveHours}
+            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[20px] border border-[#E6E1DE] bg-white sm:rounded-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
+              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+                Edit Working Hours
+              </div>
               <button
                 type="button"
-                onClick={() => setEditingHours(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3ECE9]"
+                aria-label="Close working hours modal"
+                onClick={() => setHoursModalOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
             </div>
-            <input
-              type="text"
-              value={hoursDraft}
-              onChange={(e) => setHoursDraft(e.target.value)}
-              className="mt-3 h-11 w-full rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] px-3 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (hoursDraft.trim()) setWeeklyHours(hoursDraft.trim());
-                setEditingHours(false);
-              }}
-              className="mt-3 flex h-11 w-full items-center justify-center rounded-[14px] bg-[#E63E32] font-display text-[14px] font-bold text-white"
-            >
-              Save Hours
-            </button>
-          </div>
+
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4 text-left">
+              <div>
+                <label
+                  htmlFor="weekly-hours-input"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Regular Schedule Label
+                </label>
+                <input
+                  id="weekly-hours-input"
+                  type="text"
+                  required
+                  value={draftHours}
+                  onChange={(e) => setDraftHours(e.target.value)}
+                  className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11.5px] font-bold text-[#6B625E]">
+                  Quick Presets
+                </div>
+                {HOUR_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setDraftHours(preset)}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-semibold transition-colors ${
+                      draftHours === preset
+                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#E63E32]"
+                        : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                    }`}
+                  >
+                    <span>{preset}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <button
+                type="submit"
+                disabled={savingHours}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
+              >
+                {savingHours ? "Saving Hours..." : "Save Hours"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

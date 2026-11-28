@@ -10,13 +10,12 @@ export type HandyPose =
   | "panic"
   | "waiting"
   | "talking"
+  | "chill"
   | "thumbsup";
 
 export function HandyMascot({
   pose = "idle",
   size = 84,
-  animTrigger,
-  panicShake = false,
   className = "",
 }: {
   pose?: HandyPose;
@@ -25,22 +24,19 @@ export function HandyMascot({
   panicShake?: boolean;
   className?: string;
 }) {
-  const triggerKey = `${pose}-${animTrigger ?? ""}`;
+  const resolvedPose = pose === "thumbsup" ? "happy" : pose;
 
   return (
     <div
-      key={triggerKey}
       style={{ width: size, height: size }}
-      className={`relative inline-flex items-end justify-center shrink-0 select-none ${
-        panicShake ? "animate-handy-panic" : "animate-handy-hop"
-      } ${className}`}
+      className={`relative inline-flex items-end justify-center shrink-0 select-none ${className}`}
     >
       <img
-        src={`/mascot/handy-${pose}.svg`}
-        alt={`Handy mascot (${pose})`}
+        src={`/mascot/handy-${resolvedPose}.png`}
+        alt={`Handy mascot (${resolvedPose})`}
         width={size}
         height={size}
-        className="h-full w-full object-contain pointer-events-none animate-handy-breathe"
+        className="h-full w-full object-contain pointer-events-none"
       />
     </div>
   );

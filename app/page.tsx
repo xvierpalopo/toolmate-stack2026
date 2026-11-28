@@ -3,154 +3,202 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ShieldCheck } from "lucide-react";
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import type { UserRole } from "@/types/database";
 
 export default function LoginPage() {
   const router = useRouter();
   const { setActiveRole } = useDemoApp();
+  const [role, setRole] = useState<UserRole>("homeowner");
   const [email, setEmail] = useState("rani.demo@toolmate.id");
-  const [password, setPassword] = useState("••••••••••");
-  const [forgotNotice, setForgotNotice] = useState(false);
+  const [password, setPassword] = useState("demo-password");
+  const [showPw, setShowPw] = useState(false);
 
-  function handleDemoSignIn() {
-    setActiveRole("homeowner");
-    router.push("/home");
+  function handleRoleChange(nextRole: UserRole) {
+    setRole(nextRole);
+    setEmail(
+      nextRole === "homeowner" ? "rani.demo@toolmate.id" : "budi@toolmate.demo"
+    );
+  }
+
+  function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setActiveRole(role);
+    router.push(role === "technician" ? "/tech/jobs" : "/home");
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#FFF8F5] @3xl:items-center @3xl:justify-center @3xl:px-6 @3xl:py-10">
-      <div className="flex flex-1 flex-col @3xl:flex-none @3xl:grid @3xl:w-full @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:overflow-hidden @3xl:rounded-[28px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:shadow-card">
-        {/* Dark Cocoa Brand Panel */}
-        <header className="relative h-[248px] w-full overflow-hidden rounded-b-[32px] bg-cocoa-glow px-6 pt-12 @3xl:flex @3xl:h-auto @3xl:flex-col @3xl:justify-between @3xl:rounded-none @3xl:p-9">
-          <div className="relative z-10 flex items-start justify-between @3xl:flex-col @3xl:gap-6">
-            <div className="max-w-[205px] @3xl:max-w-none">
-              <LogoLockup variant="light" />
-              <h1 className="mt-4 font-display text-[22px] font-bold leading-[1.2] text-white @3xl:text-[28px]">
-                Verified Home Repairs, Made Simple.
+    <div className="flex flex-1 flex-col bg-[#F6F6F6] md:grid md:grid-cols-12">
+      {/* Solid Dark Cocoa Hero Column / Header */}
+      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:col-span-5 md:px-8 md:py-12">
+        <div>
+          <LogoLockup variant="dark" size="md" />
+          <div className="mt-6 flex items-center gap-4 md:flex-col md:items-start">
+            <HandyMascot pose="idle" size={88} className="shrink-0" />
+            <div className="text-left">
+              <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white md:text-[26px]">
+                Trusted home repairs with escrow protection
               </h1>
-              <p className="hidden @3xl:block mt-3 text-[13.5px] leading-relaxed text-[#D9CDC9]">
-                Snap a photo for instant electrical safety checks, fair Depok price ranges, and Escrow-protected technician booking.
+              <p className="mt-2 text-[13px] leading-[1.5] text-white/80">
+                Scan the issue first, spot electrical or water hazards early,
+                and book KTP-verified Depok technicians.
               </p>
             </div>
-            <div className="-mr-2 -mt-2 @3xl:mx-auto @3xl:mt-2">
-              <HandyMascot pose="idle" size={140} />
-            </div>
           </div>
+        </div>
 
-          <div className="hidden @3xl:flex items-center gap-2 rounded-[14px] border border-white/15 bg-white/10 px-3.5 py-2.5 text-[12px] font-semibold text-[#D9CDC9]">
-            <ShieldCheck
-              size={16}
-              strokeWidth={1.75}
-              className="shrink-0 text-[#4ADE80]"
-            />
-            <span>KTP-verified Depok technicians • Escrow protected</span>
-          </div>
-        </header>
+        <ul className="mt-6 hidden space-y-2.5 border-t border-white/15 pt-5 text-left text-[12.5px] font-medium text-white/90 md:block">
+          <li className="flex items-center gap-2">
+            <ShieldCheck size={15} strokeWidth={1.75} className="shrink-0 text-[#E63E32]" />
+            <span>Rp 35,000 inspection fee protected in Escrow</span>
+          </li>
+          <li className="flex items-center gap-2">
+            <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0 text-[#15803D]" />
+            <span>Itemized quotes deducted by your Rp 35,000 fee</span>
+          </li>
+          <li className="flex items-center gap-2">
+            <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0 text-[#F59E0B]" />
+            <span>Handy AI triage before any technician dispatches</span>
+          </li>
+        </ul>
+      </section>
 
-        {/* Form Panel */}
-        <main className="relative z-20 -mt-11 flex flex-1 flex-col px-5 pb-6 @3xl:mt-0 @3xl:justify-center @3xl:p-9">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleDemoSignIn();
-            }}
-            className="rounded-[24px] border border-[#EFE3DE] bg-white p-5 shadow-card @3xl:rounded-none @3xl:border-0 @3xl:p-0 @3xl:shadow-none"
-          >
-            <h2 className="font-display text-[20px] font-bold text-[#302421] @3xl:text-[24px]">
-              Welcome back
+      {/* White Auth Panel */}
+      <section className="flex flex-1 flex-col justify-center px-5 py-6 md:col-span-7 md:px-10">
+        <div className="mx-auto w-full max-w-[420px]">
+          <div className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+            <h2 className="font-display text-[19px] font-extrabold text-[#302421]">
+              Sign in to ToolMate
             </h2>
-            <p className="mt-1 text-[13px] text-[#7A6A65]">
-              Sign in to book verified home repair technicians.
+            <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+              Continue with your homeowner or technician account.
             </p>
 
-            <label className="mt-4 flex h-[54px] items-center gap-3 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 focus-within:border-[#E63E32]">
-              <Mail size={18} strokeWidth={1.75} className="shrink-0 text-[#7A6A65]" />
-              <div className="flex-1 min-w-0">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#7A6A65]">
-                  Email
-                </span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-transparent text-[14px] font-medium text-[#302421] focus:outline-none"
-                />
-              </div>
-            </label>
-
-            <label className="mt-2.5 flex h-[54px] items-center gap-3 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 focus-within:border-[#E63E32]">
-              <Lock size={18} strokeWidth={1.75} className="shrink-0 text-[#7A6A65]" />
-              <div className="flex-1 min-w-0">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#7A6A65]">
-                  Password
-                </span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-transparent text-[14px] font-medium text-[#302421] focus:outline-none"
-                />
-              </div>
+            {/* Role Toggle */}
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setForgotNotice((v) => !v)}
-                className="text-[12px] font-semibold text-[#E63E32]"
+                onClick={() => handleRoleChange("homeowner")}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
+                  role === "homeowner"
+                    ? "border-[#302421] bg-[#302421] text-white"
+                    : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                }`}
               >
-                Forgot?
+                <span>Homeowner</span>
               </button>
-            </label>
-
-            {forgotNotice && (
-              <p className="mt-2 rounded-[10px] bg-[#FFF1EC] px-3 py-1.5 text-[11.5px] text-[#302421]">
-                Demo accounts require no password reset—tap Sign In or Try Instant Demo below.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="mt-4 flex h-[50px] w-full items-center justify-center rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-            >
-              Sign In
-            </button>
-
-            <div className="my-3.5 flex items-center gap-3">
-              <span className="h-px flex-1 bg-[#E5D6CF]" />
-              <span className="text-[12px] font-medium text-[#7A6A65]">or</span>
-              <span className="h-px flex-1 bg-[#E5D6CF]" />
+              <button
+                type="button"
+                onClick={() => handleRoleChange("technician")}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
+                  role === "technician"
+                    ? "border-[#302421] bg-[#302421] text-white"
+                    : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                }`}
+              >
+                <Wrench size={13} strokeWidth={1.75} />
+                <span>Technician</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleDemoSignIn}
-              className="flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[14px] border border-[#E3D6D1] bg-white font-display text-[14px] font-semibold text-[#302421] transition-colors hover:bg-[#FFF8F5]"
-            >
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FFF1EC] text-[12px] font-bold text-[#E63E32]">
-                G
+            <form onSubmit={handleLogin} className="mt-4 space-y-3">
+              <div>
+                <label
+                  htmlFor="login-email"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="mt-1 h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Password
+                </label>
+                <div className="relative mt-1">
+                  <input
+                    id="login-password"
+                    type={showPw ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-3.5 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-[10px] text-[#6B625E] hover:bg-[#FAF8F7]"
+                  >
+                    {showPw ? (
+                      <EyeOff size={16} strokeWidth={1.65} />
+                    ) : (
+                      <Eye size={16} strokeWidth={1.65} />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                Log In
+              </button>
+            </form>
+
+            {/* Centered "or" Divider */}
+            <div className="my-4 flex items-center gap-3 text-center">
+              <div className="h-px flex-1 bg-[#EFECE9]" />
+              <span className="text-[11.5px] font-semibold text-[#6B625E]">
+                or
               </span>
-              <span>Continue with Google</span>
-            </button>
-          </form>
+              <div className="h-px flex-1 bg-[#EFECE9]" />
+            </div>
 
-          <p className="mt-4 text-center text-[13px] text-[#7A6A65]">
-            Don&apos;t have an account?{" "}
-            <Link href="/signup" className="font-bold text-[#E63E32]">
-              Sign Up
-            </Link>
-          </p>
-
-          <div className="mt-auto pt-5 flex justify-center @3xl:mt-5 @3xl:pt-0">
             <Link
               href="/demo"
-              className="inline-flex h-9 items-center rounded-full border border-[#EFE3DE] bg-white px-4 text-[13px] font-semibold text-[#302421] shadow-sm transition-colors hover:border-[#E63E32] hover:bg-[#FFF1EC]"
+              className="flex h-12 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              Try Instant Demo →
+              Try Instant Demo
             </Link>
+
+            <p className="mt-4 text-center text-[12.5px] text-[#6B625E]">
+              New to ToolMate?{" "}
+              <Link
+                href="/signup"
+                className="font-bold text-[#E63E32] underline-offset-2 hover:underline"
+              >
+                Create an account
+              </Link>
+            </p>
           </div>
-        </main>
-      </div>
+
+          <p className="mt-4 text-center text-[11px] font-medium text-[#6B625E]">
+            Support: help@toolmate.id · Depok Service Area
+          </p>
+        </div>
+      </section>
     </div>
   );
 }

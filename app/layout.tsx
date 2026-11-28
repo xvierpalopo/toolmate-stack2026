@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { DemoAppProvider } from "@/components/DemoAppProvider";
 import { AppShell } from "@/components/AppShell";
+import { PwaRegister } from "@/components/PwaRegister";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -19,13 +20,27 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "ToolMate — Verified Home Repairs",
   description:
-    "AI-triage & escrow-protected home repair technician marketplace for Depok & Jakarta.",
-  icons: {
-    icon: [{ url: "/logo/toolmate-icon.svg", type: "image/svg+xml" }],
-    shortcut: "/logo/toolmate-icon.svg",
-    apple: "/logo/toolmate-icon.svg",
+    "Verified home repairs in Depok with AI photo triage and 2-stage escrow protection.",
+  applicationName: "ToolMate",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ToolMate",
   },
-  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icons/icon-192.png",
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
@@ -42,6 +57,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plusJakartaSans.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <PwaRegister />
         <DemoAppProvider>
           <AppShell>{children}</AppShell>
         </DemoAppProvider>

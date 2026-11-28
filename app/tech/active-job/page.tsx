@@ -1,20 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Camera,
+  CheckCircle2,
   ChevronLeft,
-  Info,
+  ExternalLink,
+  FileText,
   MapPin,
   Plus,
-  Send,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import {
   formatRupiah,
-  getInitials,
   useDemoApp,
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
@@ -22,258 +24,439 @@ import {
 export default function TechActiveJobPage() {
   const router = useRouter();
   const {
-    homeownerProfile,
-    quoteItems,
+    activeBookingId,
     userLocation,
+    triageInput,
+    triageResult,
+    quoteItems,
+    serverTotalQuote,
+    serverRemainingAmount,
     sendQuote,
+    markRepairComplete,
+    bookingStage,
+    completionPhotoUrl,
     setActiveRole,
+    refreshBookings,
   } = useDemoApp();
-  const [items, setItems] = useState<QuoteLineItem[]>(quoteItems);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [sentSuccess, setSentSuccess] = useState(false);
 
-  const parts = items.filter((i) => i.section === "parts");
-  const labor = items.filter((i) => i.section === "labor");
-  const totalQuote = items.reduce(
-    (sum, i) => sum + (Number.isFinite(i.amount) && i.amount > 0 ? i.amount : 0),
-    0
+  const [items, setItems] = useState<QuoteLineItem[]>(() => quoteItems);
+  const [newLabel, setNewLabel] = useState("");
+  const [newAmount, setNewAmount] = useState("");
+  const [newSection, setNewSection] = useState<"parts" | "labor">("parts");
+  const [sendingQuote, setSendingQuote] = useState(false);
+  const [markingComplete, setMarkingComplete] = useState(false);
+  const [proofUrl, setProofUrl] = useState(
+    () => completionPhotoUrl || "/demo/ac-fixed.jpg"
   );
-  const remaining = Math.max(0, totalQuote - 35000);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sentNotice, setSentNotice] = useState(false);
 
-  function updateItem(id: string, patch: Partial<QuoteLineItem>) {
-    if (validationError) setValidationError(null);
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
-    );
-  }
+  const proofFileRef = useRef<HTMLInputElement>(null);
+  const blobUrlRef = useRef<string | null>(null);
 
-  function addItem() {
+  useEffect(() => {
+    void refreshBookings("technician");
+  }, [refreshBookings]);
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+      }
+    };
+  }, []);
+
+  const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
+  const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
+  const inspectionCredit = 35000;
+  const customerRemaining = Math.max(0, subtotal - inspectionCredit);
+  const shortOrderId = activeBookingId
+    ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
+    : "TM-PILOT";
+
+  function handleAddItem(e: React.FormEvent) {
+    e.preventDefault();
+    const numeric = Number(newAmount.replace(/\D/g, ""));
+    if (!newLabel.trim() || numeric <= 0) return;
     setItems((prev) => [
       ...prev,
       {
-        id: `q-${prev.length + 1}-${Math.round(totalQuote)}`,
-        section: "parts",
-        label: "Freon R32 Top-Up",
-        amount: 50000,
+        id: `q-${prev.length + 1}-${numeric}`,
+        section: newSection,
+        label: newLabel.trim(),
+        amount: numeric,
       },
     ]);
+    setNewLabel("");
+    setNewAmount("");
   }
 
-  function removeItem(id: string) {
-    if (items.length <= 1) return;
-    setItems((prev) => prev.filter((item) => item.id !== id));
+  function handleRemoveItem(id: string) {
+    setItems((prev) => prev.filter((i) => i.id !== id));
   }
 
-  function handleSend() {
-    if (sending) return;
-    const hasInvalid = items.some(
-      (i) => !i.label.trim() || !Number.isFinite(i.amount) || i.amount <= 0
-    );
-    if (hasInvalid) {
-      setValidationError(
-        "Every quote item must have a valid name and an amount greater than Rp 0."
-      );
+  async function handleSendQuote() {
+    if (items.length === 0 || sendingQuote) return;
+    setSendingQuote(true);
+    setErrorMsg(null);
+    const res = await sendQuote(items);
+    setSendingQuote(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to submit itemized quote.");
       return;
     }
-
-    setSending(true);
-    setValidationError(null);
-    sendQuote(items);
-    setSentSuccess(true);
-    setSending(false);
+    setSentNotice(true);
   }
 
+  function handleProofPhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+    }
+    const nextUrl = URL.createObjectURL(file);
+    blobUrlRef.current = nextUrl;
+    setProofUrl(nextUrl);
+  }
+
+  async function handleMarkComplete() {
+    if (markingComplete) return;
+    setMarkingComplete(true);
+    setErrorMsg(null);
+    const res = await markRepairComplete(
+      proofUrl.startsWith("blob:") ? "/demo/ac-fixed.jpg" : proofUrl
+    );
+    setMarkingComplete(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to mark repair complete.");
+    }
+  }
+
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    userLocation.address
+  )}`;
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
-      {/* Header */}
-      <header className="flex items-start gap-3">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+      {/* Top Row */}
+      <div className="flex items-center justify-between gap-2">
         <Link
           href="/tech/jobs"
-          aria-label="Back to jobs"
-          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] hover:border-[#E63E32]"
+          aria-label="Back to technician jobs"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
-            Active Job #TM-2026-084
-          </h1>
-          <span className="mt-1 inline-flex items-center rounded-[11px] border border-[#2563EB] bg-[#DBEAFE] px-2.5 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
-            On-Site
-          </span>
-        </div>
-      </header>
+        <span className="inline-flex h-7 items-center rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421]">
+          Active On-Site Job · #{shortOrderId}
+        </span>
+      </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-        {/* Left Column: Customer Info */}
-        <div className="space-y-3 @3xl:col-span-5">
-          <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[15px] font-bold text-[#E63E32]">
-                {getInitials(homeownerProfile.fullName)}
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="font-display text-[14.5px] font-bold text-[#302421]">
-                  {homeownerProfile.fullName}
-                </div>
-                <div className="text-[11.5px] leading-snug text-[#7A6A65]">
-                  {userLocation.address}
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+        Job Brief &amp; Repair Execution
+      </h1>
+
+      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
+        {/* Left Column: Customer & Safety Brief */}
+        <div className="space-y-3.5 md:col-span-5">
+          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[14px] font-bold text-white">
+                  R
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate font-display text-[15px] font-extrabold text-[#302421]">
+                    Rani (Homeowner)
+                  </div>
+                  <div className="flex items-center gap-1 text-[12px] text-[#6B625E]">
+                    <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+                    <span className="truncate">{userLocation.area}</span>
+                  </div>
                 </div>
               </div>
               <a
-                href="https://maps.google.com/?q=-6.3676,106.8326"
+                href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-[12px] border border-[#E63E32] px-2.5 text-[11.5px] font-bold text-[#E63E32]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
               >
-                <MapPin size={12} strokeWidth={1.65} className="shrink-0" />
+                <ExternalLink size={13} strokeWidth={1.75} />
                 <span>Open Maps</span>
               </a>
             </div>
 
-            <div className="mt-3 flex items-center gap-2 rounded-[10px] bg-[#F0FDF4] px-2.5 py-2 text-[12px] font-bold text-[#15803D]">
-              <ShieldCheck size={14} strokeWidth={1.65} className="shrink-0" />
-              <span>Inspection Fee Rp 35,000 Paid</span>
+            <p className="mt-2.5 rounded-lg border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2 text-[12px] text-[#302421]">
+              {userLocation.address}
+            </p>
+
+            <div className="mt-3 flex items-start gap-3">
+              <img
+                src={issuePhoto}
+                alt="Homeowner issue photo"
+                className="h-16 w-16 shrink-0 rounded-lg border border-[#E6E1DE] object-cover"
+              />
+              <div className="min-w-0">
+                <div className="text-[13px] font-bold text-[#302421]">
+                  {triageResult.issue_summary}
+                </div>
+                <p className="mt-0.5 text-[12px] leading-[1.4] text-[#6B625E]">
+                  {triageResult.job_brief}
+                </p>
+              </div>
             </div>
+
+            {triageResult.safety_alert && (
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-3 text-[12px] font-semibold text-[#302421]">
+                <AlertTriangle
+                  size={15}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[#B91C1C]"
+                />
+                <span>{triageResult.safety_alert}</span>
+              </div>
+            )}
           </section>
+
+          <Link
+            href="/tech/inspection-report"
+            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+          >
+            <FileText size={14} strokeWidth={1.75} />
+            <span>Open Verified Inspection Report</span>
+          </Link>
         </div>
 
-        {/* Right Column: Quote Builder */}
-        <div className="space-y-3 @3xl:col-span-7">
-          <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-            <h2 className="font-display text-[15px] font-bold text-[#302421]">
-              Send Itemized Quote
-            </h2>
-
-            <p className="mt-2.5 text-[11.5px] font-semibold text-[#7A6A65]">
-              Spare Parts Needed
-            </p>
-            <div className="mt-1.5 space-y-2">
-              {parts.map((item) => (
-                <div key={item.id} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={item.label}
-                    onChange={(e) => updateItem(item.id, { label: e.target.value })}
-                    className="h-[42px] flex-1 min-w-0 rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
-                  />
-                  <input
-                    type="number"
-                    min={1000}
-                    step={5000}
-                    value={item.amount || ""}
-                    onChange={(e) =>
-                      updateItem(item.id, {
-                        amount: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className="h-[42px] w-[104px] shrink-0 rounded-[12px] border border-[#E63E32] bg-white px-2.5 text-right font-display text-[12.5px] font-bold text-[#302421] focus:outline-none"
-                  />
-                  {items.length > 1 && (
-                    <button
-                      type="button"
-                      aria-label="Remove item"
-                      onClick={() => removeItem(item.id)}
-                      className="text-[#7A6A65] hover:text-[#E63E32]"
-                    >
-                      <Trash2 size={14} strokeWidth={1.65} />
-                    </button>
-                  )}
-                </div>
-              ))}
+        {/* Right Column: Quote Builder OR Completion Proof */}
+        <div className="space-y-3.5 md:col-span-7">
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+              <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
+          )}
 
-            <p className="mt-3 text-[11.5px] font-semibold text-[#7A6A65]">
-              Service Labor Fee
-            </p>
-            <div className="mt-1.5 space-y-2">
-              {labor.map((item) => (
-                <div key={item.id} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={item.label}
-                    onChange={(e) => updateItem(item.id, { label: e.target.value })}
-                    className="h-[42px] flex-1 min-w-0 rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
-                  />
-                  <input
-                    type="number"
-                    min={1000}
-                    step={5000}
-                    value={item.amount || ""}
-                    onChange={(e) =>
-                      updateItem(item.id, {
-                        amount: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className="h-[42px] w-[104px] shrink-0 rounded-[12px] border border-[#EFE3DE] bg-white px-2.5 text-right font-display text-[12.5px] font-bold text-[#302421] focus:outline-none"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={addItem}
-              className="mt-3 flex h-[38px] w-full items-center justify-center gap-1.5 rounded-[12px] border border-[#E63E32] bg-white text-[12.5px] font-bold text-[#E63E32] hover:bg-[#FFF1EC]"
-            >
-              <Plus size={14} strokeWidth={1.65} className="shrink-0" />
-              <span>Add another item</span>
-            </button>
-
-            <div className="mt-3 rounded-[12px] bg-[#FFF8F5] p-3">
-              <div className="flex items-center justify-between text-[12.5px]">
-                <span className="text-[#7A6A65]">Total Quote</span>
-                <span className="font-display font-bold text-[#302421]">
-                  {formatRupiah(totalQuote)}
+          {bookingStage === "in_progress" ? (
+            <section className="space-y-3.5 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+                  Complete Repair &amp; Upload Proof
+                </h2>
+                <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+                  Quote Approved
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between">
-                <span className="text-[12.5px] font-semibold text-[#302421]">
-                  Customer Pays Remaining
-                </span>
-                <span className="font-display text-[18px] font-extrabold text-[#E63E32]">
-                  {formatRupiah(remaining)}
-                </span>
-              </div>
-            </div>
-
-            {validationError && (
-              <p className="mt-2 rounded-[10px] bg-[#FEE2E2] px-3 py-1.5 text-[12px] font-semibold text-[#991B1B]">
-                {validationError}
+              <p className="text-[12px] text-[#6B625E]">
+                Attach a clean photo of the finished repair so Rani can confirm
+                completion and release your full Escrow payout.
               </p>
-            )}
 
-            <p className="mt-2.5 flex items-center gap-1.5 text-[11.5px] text-[#7A6A65]">
-              <Info size={13} strokeWidth={1.65} className="shrink-0" />
-              <span>Repair starts once homeowner approves the quote.</span>
-            </p>
-          </section>
+              <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
+                <img
+                  src={proofUrl}
+                  alt="Completed repair proof photo"
+                  className="h-full w-full object-cover"
+                />
+                <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11px] font-bold text-white">
+                  <CheckCircle2
+                    size={13}
+                    strokeWidth={1.75}
+                    className="text-[#15803D]"
+                  />
+                  <span>Completion Proof Ready</span>
+                </span>
+              </div>
 
-          <button
-            type="button"
-            disabled={sending}
-            onClick={handleSend}
-            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98] disabled:opacity-60"
-          >
-            <Send size={16} strokeWidth={1.75} className="shrink-0" />
-            <span>Send Itemized Quote to {homeownerProfile.fullName}</span>
-          </button>
+              <input
+                ref={proofFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleProofPhotoPick}
+                className="hidden"
+              />
 
-          {sentSuccess && (
-            <div className="rounded-[14px] border border-[#16A34A] bg-[#F0FDF4] p-3 text-[12.5px] text-[#15803D]">
-              Quote sent to {homeownerProfile.fullName}!{" "}
+              <button
+                type="button"
+                onClick={() => proofFileRef.current?.click()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+              >
+                <Camera size={14} strokeWidth={1.75} />
+                <span>Replace Proof Photo</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={markingComplete}
+                onClick={handleMarkComplete}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              >
+                {markingComplete
+                  ? "Uploading Completion Proof..."
+                  : "Mark Repair Complete"}
+              </button>
+            </section>
+          ) : bookingStage === "completed" ? (
+            <section className="space-y-3 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[#15803D]">
+                <CheckCircle2 size={18} strokeWidth={1.75} />
+                <span>Completion Proof Uploaded</span>
+              </div>
+              <p className="text-[12.5px] text-[#302421]">
+                Waiting for Rani to confirm repair completion and release Escrow
+                payout.
+              </p>
               <button
                 type="button"
                 onClick={() => {
                   setActiveRole("homeowner");
-                  router.push("/bookings/quote");
+                  router.push("/bookings/complete");
                 }}
-                className="font-bold underline"
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] font-display text-[13px] font-bold text-white"
               >
-                Preview {homeownerProfile.fullName}&apos;s Screen (08B) →
+                <ArrowLeftRight size={14} strokeWidth={1.75} />
+                <span>Switch to Homeowner → Confirm Completion</span>
               </button>
-            </div>
+            </section>
+          ) : (
+            <>
+              <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+                <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+                  Itemized Repair Quote
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                  Server recalculates totals and automatically deducts Rani&apos;s
+                  Rp 35,000 paid inspection fee.
+                </p>
+
+                {/* Current Items */}
+                <div className="mt-3 divide-y divide-[#EFECE9] rounded-xl border border-[#E6E1DE]">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-bold text-[#302421]">
+                          {item.label}
+                        </div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B625E]">
+                          {item.section}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-[13px] font-extrabold text-[#302421]">
+                          {formatRupiah(item.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.label}`}
+                          onClick={() => handleRemoveItem(item.id)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#B91C1C]"
+                        >
+                          <Trash2 size={14} strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add Line Item */}
+                <form
+                  onSubmit={handleAddItem}
+                  className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 sm:grid-cols-12"
+                >
+                  <input
+                    type="text"
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                    placeholder="Part or labor description"
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none sm:col-span-5"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={newAmount}
+                    onChange={(e) => setNewAmount(e.target.value)}
+                    placeholder="Amount (Rp)"
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none sm:col-span-3"
+                  />
+                  <select
+                    value={newSection}
+                    onChange={(e) =>
+                      setNewSection(e.target.value as "parts" | "labor")
+                    }
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421] sm:col-span-2"
+                  >
+                    <option value="parts">Parts</option>
+                    <option value="labor">Labor</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[10px] border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white sm:col-span-2"
+                  >
+                    <Plus size={14} strokeWidth={1.75} />
+                    <span>Add</span>
+                  </button>
+                </form>
+
+                {/* Deduction Breakdown */}
+                <div className="mt-4 space-y-1.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-[12.5px]">
+                  <div className="flex items-center justify-between text-[#6B625E]">
+                    <span>Quote Subtotal</span>
+                    <span className="font-semibold text-[#302421]">
+                      {formatRupiah(serverTotalQuote ?? subtotal)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#15803D]">
+                    <span>Inspection Fee Deducted</span>
+                    <span className="font-bold">
+                      - {formatRupiah(inspectionCredit)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#E6E1DE] pt-2 text-[14px] font-extrabold text-[#302421]">
+                    <span>Remaining Customer Balance</span>
+                    <span>
+                      {formatRupiah(serverRemainingAmount ?? customerRemaining)}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              {(sentNotice || bookingStage === "quote_sent") && (
+                <div className="space-y-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-left">
+                  <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#15803D]">
+                    <CheckCircle2 size={16} strokeWidth={1.75} />
+                    <span>
+                      Quote sent ({formatRupiah(serverTotalQuote ?? subtotal)} total ·{" "}
+                      {formatRupiah(serverRemainingAmount ?? customerRemaining)}{" "}
+                      remaining).
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveRole("homeowner");
+                      router.push("/bookings/quote");
+                    }}
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] text-[12.5px] font-bold text-white"
+                  >
+                    <ArrowLeftRight size={13} strokeWidth={1.75} />
+                    <span>Switch to Homeowner → Review Quote</span>
+                  </button>
+                </div>
+              )}
+
+              {bookingStage !== "quote_sent" && (
+                <button
+                  type="button"
+                  disabled={items.length === 0 || sendingQuote}
+                  onClick={handleSendQuote}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  {sendingQuote ? "Sending Quote..." : "Send Itemized Quote"}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

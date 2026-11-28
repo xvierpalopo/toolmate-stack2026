@@ -15,15 +15,28 @@ import {
   FALLBACK_TECHNICIANS,
   type TechnicianDirectoryItem,
 } from "@/lib/demoFallback";
-import type { HandyTriageResult, TradeCategory, UserRole } from "@/types/database";
+import type {
+  AvailabilitySlot,
+  Booking,
+  BookingStatus,
+  EscrowTransaction,
+  HandyTriageResult,
+  ServiceRequest,
+  TechnicianDirectoryRecord,
+  TradeCategory,
+  UserRole,
+} from "@/types/database";
 
 export type BookingStage =
   | "idle"
   | "waiting_confirmation"
+  | "accepted"
   | "quote_sent"
+  | "in_progress"
+  | "declined_report_required"
+  | "handover_completed"
   | "fallback_rebook"
-  | "completed"
-  | "declined_report_required";
+  | "completed";
 
 export type CompletionStatus = "pending_confirm" | "completed" | "disputed";
 
@@ -109,12 +122,36 @@ export interface AppPreferences {
   subtleAnimations: boolean;
 }
 
-export type ViewMode = "desktop" | "mobile-preview";
+export interface ActionResult<T = unknown> {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  data?: T;
+}
+
+export interface EnrichedBooking extends Booking {
+  service_request: ServiceRequest | null;
+  technician: {
+    id: string;
+    user_id: string;
+    full_name: string;
+    email: string;
+    phone: string | null;
+    trade_category: TradeCategory;
+    is_verified: boolean;
+    rating: number;
+    base_inspection_fee: number;
+    specialty?: string | null;
+    area?: string | null;
+  } | null;
+  slot: (AvailabilitySlot & { label?: string }) | null;
+  escrow_transactions: EscrowTransaction[];
+  latest_escrow: EscrowTransaction | null;
+}
 
 interface PersistedDemoState {
   activeRole: UserRole;
   isOnline: boolean;
-  viewMode: ViewMode;
   homeownerProfile: HomeownerProfileState;
   technicianProfile: TechnicianProfileState;
   privacyHideAddress: boolean;
@@ -124,6 +161,8 @@ interface PersistedDemoState {
   userLocation: UserLocationState;
   triageInput: TriageInputState;
   triageResult: HandyTriageResult;
+  serviceRequestId: string | null;
+  activeBookingId: string | null;
   selectedTechId: string;
   selectedTechName: string;
   selectedTechInitials: string;
@@ -131,9 +170,13 @@ interface PersistedDemoState {
   selectedTechJobs: number;
   selectedTechDistance: number;
   selectedTechSpecialty: string;
+  selectedSlotId: string;
   selectedSlotLabel: string;
   bookingStage: BookingStage;
   completionStatus: CompletionStatus;
+  completionPhotoUrl: string;
+  serverTotalQuote: number | null;
+  serverRemainingAmount: number | null;
   issueReport: IssueReportRecord | null;
   countdownSeconds: number;
   qrisSeconds: number;
@@ -150,29 +193,18 @@ interface PersistedDemoState {
   notifications: AppNotification[];
 }
 
-const STORAGE_KEY = "toolmate_demo_state_v2";
+const STORAGE_KEY = "toolmate_demo_state_v4";
+const PRIMARY_SLOT_UUID = "33333333-3333-4333-8333-333333333301";
 
 const DEFAULT_SCHEDULE: ScheduleBlock[] = [
   {
-    id: "blk-09",
-    timeRange: "09:00 – 11:00",
-    status: "blocked",
-    bookingLabel: "Blocked (Offline Job)",
-  },
-  {
-    id: "blk-11",
+    id: "33333333-3333-4333-8333-333333333301",
     timeRange: "11:00 – 13:00",
-    status: "booked",
-    bookingLabel: "Booked • Rani (AC)",
-  },
-  {
-    id: "blk-13",
-    timeRange: "13:30 – 15:30",
     status: "available",
   },
   {
-    id: "blk-15",
-    timeRange: "15:30 – 17:30",
+    id: "33333333-3333-4333-8333-333333333302",
+    timeRange: "13:00 – 15:00",
     status: "available",
   },
 ];
@@ -182,57 +214,36 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     id: "n-1",
     role: "homeowner",
     icon: "escrow",
-    title: "Inspection Fee Protected",
-    body: "Rp 35,000 is held safely in ToolMate Escrow for order #TM-2026-084.",
-    timeLabel: "2m ago",
-    href: "/bookings",
+    title: "ToolMate Pilot Ready",
+    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is escrow-protected.",
+    timeLabel: "Now",
+    href: "/home",
     read: false,
   },
   {
     id: "n-2",
-    role: "homeowner",
-    icon: "alert",
-    title: "Safety Alert Attached",
-    body: "Handy attached your AC leak brief & electrical caution to Pak Budi.",
-    timeLabel: "5m ago",
-    href: "/diagnosis",
-    read: false,
-  },
-  {
-    id: "n-3",
     role: "technician",
     icon: "job",
-    title: "New AC Job Nearby (1.2 km)",
-    body: "Rani in Kukusan, Depok requested slot 11:00 – 13:00. Respond within 15m.",
-    timeLabel: "Just now",
+    title: "Connected to Depok Dispatch",
+    body: "Stay online to receive live homeowner bookings and quote approvals.",
+    timeLabel: "Now",
     href: "/tech/jobs",
     read: false,
-  },
-  {
-    id: "n-4",
-    role: "technician",
-    icon: "escrow",
-    title: "Inspection Fee Secured",
-    body: "Rp 35,000 inspection fee for #TM-2026-084 is paid via QRIS.",
-    timeLabel: "4m ago",
-    href: "/tech/jobs",
-    read: true,
   },
 ];
 
 const DEFAULT_STATE: PersistedDemoState = {
   activeRole: "homeowner",
   isOnline: true,
-  viewMode: "desktop",
   homeownerProfile: {
     fullName: DEMO_USERS.homeowner.name,
     email: DEMO_USERS.homeowner.email,
-    phone: "+62 812-3456-7890",
+    phone: "+6281210000001",
   },
   technicianProfile: {
     fullName: DEMO_USERS.technician.name,
     email: DEMO_USERS.technician.email,
-    phone: "+62 812-9876-5432",
+    phone: "+6281210000002",
     specialty: "AC Specialist",
     baseInspectionFee: 35000,
     bio: "Certified AC & cooling specialist serving Kukusan, Margonda & Beji with upfront pricing.",
@@ -263,10 +274,11 @@ const DEFAULT_STATE: PersistedDemoState = {
   userLocation: {
     area: DEMO_USERS.homeowner.locationLabel,
     address: DEMO_USERS.homeowner.fullAddress,
+    coords: { lat: -6.3645, lng: 106.824 },
   },
   triageInput: {
-    photoUrl: "/demo/ac-leak.svg",
-    photoFileName: "IMG_2048.jpg • Indoor AC unit, bedroom",
+    photoUrl: "/demo/ac-leaking.jpg",
+    photoFileName: "AC Leaking Demo.jpg",
     description:
       "AC is leaking water near the wall socket and blowing warm air.",
     symptoms: [
@@ -276,6 +288,8 @@ const DEFAULT_STATE: PersistedDemoState = {
     category: "ac",
   },
   triageResult: DEFAULT_TRIAGE_RESULT,
+  serviceRequestId: null,
+  activeBookingId: null,
   selectedTechId: FALLBACK_TECHNICIANS[0].id,
   selectedTechName: "Pak Budi",
   selectedTechInitials: "PB",
@@ -283,12 +297,16 @@ const DEFAULT_STATE: PersistedDemoState = {
   selectedTechJobs: 42,
   selectedTechDistance: 1.2,
   selectedTechSpecialty: "AC Specialist",
+  selectedSlotId: PRIMARY_SLOT_UUID,
   selectedSlotLabel: "11:00 – 13:00",
-  bookingStage: "waiting_confirmation",
+  bookingStage: "idle",
   completionStatus: "pending_confirm",
+  completionPhotoUrl: "/demo/ac-fixed.jpg",
+  serverTotalQuote: null,
+  serverRemainingAmount: null,
   issueReport: null,
-  countdownSeconds: 872, // 14:32
-  qrisSeconds: 585, // 09:45
+  countdownSeconds: 900,
+  qrisSeconds: 585,
   quoteItems: [
     {
       id: "q-parts",
@@ -304,7 +322,7 @@ const DEFAULT_STATE: PersistedDemoState = {
     },
   ],
   inspectionReport: {
-    photoUrl: "/demo/ac-inside.svg",
+    photoUrl: "/demo/ac-component.jpg",
     rootCause:
       "Drain pipe severely clogged with sludge and elbow joint cracked, causing water overflow.",
     partsSummary:
@@ -312,12 +330,12 @@ const DEFAULT_STATE: PersistedDemoState = {
     submitted: false,
   },
   techSchedule: DEFAULT_SCHEDULE,
-  weeklyHours: "Mon–Sat · 09:00 – 17:00",
-  pendingPayout: 185000,
+  weeklyHours: "Mon–Sat · 08:00 – 18:00",
+  pendingPayout: 0,
   escrowReleased: false,
   reviewSubmitted: false,
   reviewRating: 5,
-  reviewComment: "Fixed it fast & explained every cost clearly.",
+  reviewComment: "",
   reviewTags: ["Transparent Price", "On Time", "Clean Work"],
   notifications: INITIAL_NOTIFICATIONS,
 };
@@ -328,22 +346,39 @@ interface DemoAppContextValue extends PersistedDemoState {
   setQuickChatOpen: (open: boolean) => void;
   locationModalOpen: boolean;
   setLocationModalOpen: (open: boolean) => void;
+  liveTechnicians: TechnicianDirectoryRecord[];
+  liveBookings: EnrichedBooking[];
+  liveBooking: EnrichedBooking | null;
+  loadingTechnicians: boolean;
+  loadingBookings: boolean;
+  refreshTechnicians: (
+    category?: TradeCategory | "all"
+  ) => Promise<TechnicianDirectoryRecord[]>;
+  refreshBookings: (roleOverride?: UserRole) => Promise<EnrichedBooking[]>;
   setActiveRole: (role: UserRole) => void;
   setIsOnline: (online: boolean) => void;
-  setViewMode: (mode: ViewMode) => void;
   setUserLocation: (loc: UserLocationState) => void;
   setTriageInput: (updater: (prev: TriageInputState) => TriageInputState) => void;
   setTriageResult: (result: HandyTriageResult) => void;
+  setServiceRequestId: (id: string | null) => void;
   selectTechnician: (tech: TechnicianDirectoryItem) => void;
+  setSelectedSlotId: (slotId: string) => void;
   setSelectedSlotLabel: (slotLabel: string) => void;
   setBookingStage: (stage: BookingStage) => void;
   resetQrisTimer: () => void;
+  createBookingAndPayInspection: (params: {
+    idempotencyKey: string;
+  }) => Promise<ActionResult<EnrichedBooking | Booking>>;
   simulatePaymentSuccess: () => void;
-  acceptIncomingJob: () => void;
-  declineIncomingJob: () => void;
-  sendQuote: (items: QuoteLineItem[]) => void;
-  approveQuote: () => void;
-  declineQuote: () => void;
+  acceptIncomingJob: () => Promise<ActionResult>;
+  declineIncomingJob: () => Promise<ActionResult>;
+  expireBookingSla: () => Promise<ActionResult>;
+  sendQuote: (
+    items: QuoteLineItem[]
+  ) => Promise<ActionResult<{ total_quote: number; remaining_amount: number }>>;
+  approveQuote: () => Promise<ActionResult>;
+  declineQuote: () => Promise<ActionResult>;
+  markRepairComplete: (completionPhotoUrl: string) => Promise<ActionResult>;
   reopenQuoteDemo: () => void;
   rebookWithTechnician: (tech: {
     id: string;
@@ -351,15 +386,25 @@ interface DemoAppContextValue extends PersistedDemoState {
     initials: string;
     rating: number;
     distanceKm: number;
+    slotId: string;
     slotLabel: string;
-  }) => void;
-  confirmRepairComplete: () => void;
-  submitIssueReport: (report: Omit<IssueReportRecord, "submittedAt">) => void;
+  }) => Promise<ActionResult>;
+  confirmRepairComplete: () => Promise<ActionResult>;
+  submitIssueReport: (
+    report: Omit<IssueReportRecord, "submittedAt">
+  ) => Promise<ActionResult>;
   withdrawIssueReport: () => void;
   submitVerifiedReview: (rating: number, tags: string[], comment: string) => void;
-  submitInspectionReport: (report: Omit<InspectionReportState, "submitted">) => void;
+  submitInspectionReport: (
+    report: Omit<InspectionReportState, "submitted">
+  ) => Promise<ActionResult>;
+  toggleScheduleSlot: (
+    slotId: string,
+    nextIsLocked: boolean,
+    technicianId?: string
+  ) => Promise<ActionResult>;
   toggleScheduleBlock: (blockId: string) => void;
-  setWeeklyHours: (hours: string) => void;
+  setWeeklyHours: (hours: string, technicianId?: string) => Promise<ActionResult>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   updateHomeownerProfile: (patch: Partial<HomeownerProfileState>) => void;
@@ -369,7 +414,7 @@ interface DemoAppContextValue extends PersistedDemoState {
   setPrimaryPayoutAccount: (id: string) => void;
   addSimulatedPayoutAccount: (bankName: string, last4: string) => void;
   updatePreferences: (patch: Partial<AppPreferences>) => void;
-  resetDemo: () => void;
+  resetDemo: () => Promise<ActionResult>;
 }
 
 const DemoAppContext = createContext<DemoAppContextValue | null>(null);
@@ -377,7 +422,7 @@ const DemoAppContext = createContext<DemoAppContextValue | null>(null);
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "TM";
-  if (parts.length === 1) return parts[0][0].toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
@@ -399,11 +444,182 @@ function prependNotifications(
   return [...added, ...existing].slice(0, 20);
 }
 
+function mapDbStatusToStage(status: BookingStatus): BookingStage {
+  switch (status) {
+    case "WAITING_TECH":
+      return "waiting_confirmation";
+    case "ACCEPTED":
+      return "accepted";
+    case "REBOOK_REQUIRED":
+      return "fallback_rebook";
+    case "QUOTE_SENT":
+      return "quote_sent";
+    case "IN_PROGRESS":
+      return "in_progress";
+    case "DECLINED_PENDING_REPORT":
+      return "declined_report_required";
+    case "HANDOVER_COMPLETED":
+      return "handover_completed";
+    case "PENDING_CONFIRMATION":
+    case "COMPLETED":
+    case "DISPUTED":
+      return "completed";
+    case "CANCELLED":
+    default:
+      return "idle";
+  }
+}
+
+function mapDbStatusToCompletion(status: BookingStatus): CompletionStatus {
+  if (status === "COMPLETED") return "completed";
+  if (status === "DISPUTED") return "disputed";
+  return "pending_confirm";
+}
+
+async function parseApiJson<T>(
+  res: Response
+): Promise<{
+  ok: boolean;
+  data?: T;
+  error?: string;
+  code?: string;
+  technicians?: TechnicianDirectoryRecord[];
+}> {
+  try {
+    return (await res.json()) as {
+      ok: boolean;
+      data?: T;
+      error?: string;
+      code?: string;
+      technicians?: TechnicianDirectoryRecord[];
+    };
+  } catch {
+    return {
+      ok: false,
+      error: `Unexpected server response (${res.status}).`,
+      code: "INVALID_RESPONSE",
+    };
+  }
+}
+
+function applyBookingToState(
+  prev: PersistedDemoState,
+  booking: EnrichedBooking
+): PersistedDemoState {
+  const nextStage = mapDbStatusToStage(booking.status);
+  const nextCompletion = mapDbStatusToCompletion(booking.status);
+  const txs = booking.escrow_transactions || [];
+  const paidOutTotal = txs
+    .filter((tx) => tx.status === "PAID_OUT")
+    .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+  const heldTotal = txs
+    .filter((tx) => tx.status === "HELD_IN_ESCROW")
+    .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+
+  const handoverTx = txs.find((tx) => tx.diagnostic_handover_report);
+  const quoteItems: QuoteLineItem[] =
+    Array.isArray(booking.quote_items) && booking.quote_items.length > 0
+      ? booking.quote_items.map((item, idx) => ({
+          id: item.id || `q-${idx + 1}`,
+          section: item.section === "labor" ? "labor" : "parts",
+          label: item.label,
+          amount: Number(item.amount),
+        }))
+      : prev.quoteItems;
+
+  const expiresMs = booking.expires_at
+    ? new Date(booking.expires_at).getTime()
+    : null;
+  const remainingSecs =
+    expiresMs && Number.isFinite(expiresMs)
+      ? Math.max(0, Math.floor((expiresMs - Date.now()) / 1000))
+      : prev.countdownSeconds;
+
+  const triageFromReq = booking.service_request?.ai_triage_json;
+  const reqPhoto = booking.service_request?.photo_url;
+
+  return {
+    ...prev,
+    activeBookingId: booking.id,
+    serviceRequestId: booking.request_id || prev.serviceRequestId,
+    selectedTechId: booking.technician_id,
+    selectedTechName: booking.technician?.full_name || prev.selectedTechName,
+    selectedTechInitials: booking.technician?.full_name
+      ? getInitials(booking.technician.full_name)
+      : prev.selectedTechInitials,
+    selectedTechRating: booking.technician?.rating ?? prev.selectedTechRating,
+    selectedTechSpecialty:
+      booking.technician?.specialty || prev.selectedTechSpecialty,
+    selectedSlotId: booking.slot_id,
+    selectedSlotLabel: booking.slot?.label || prev.selectedSlotLabel,
+    bookingStage: nextStage,
+    completionStatus: nextCompletion,
+    completionPhotoUrl: booking.completion_photo_url || prev.completionPhotoUrl,
+    quoteItems,
+    serverTotalQuote:
+      typeof booking.total_quote === "number" ? booking.total_quote : null,
+    serverRemainingAmount:
+      typeof booking.remaining_amount === "number"
+        ? booking.remaining_amount
+        : null,
+    countdownSeconds: remainingSecs,
+    triageResult: triageFromReq || prev.triageResult,
+    triageInput: {
+      ...prev.triageInput,
+      ...(reqPhoto ? { photoUrl: reqPhoto } : {}),
+      ...(booking.service_request?.description
+        ? { description: booking.service_request.description }
+        : {}),
+    },
+    inspectionReport: handoverTx?.diagnostic_handover_report
+      ? {
+          photoUrl: handoverTx.diagnostic_handover_report.photo_url,
+          rootCause: handoverTx.diagnostic_handover_report.root_cause,
+          partsSummary: handoverTx.diagnostic_handover_report.recommended_parts,
+          submitted: true,
+        }
+      : {
+          ...prev.inspectionReport,
+          submitted: booking.status === "HANDOVER_COMPLETED",
+        },
+    issueReport: booking.issue_report
+      ? {
+          category: booking.issue_report.category || "Issue",
+          description: booking.issue_report.reason,
+          photoUrl: booking.issue_report.photo_url ?? null,
+          submittedAt: booking.issue_report.reported_at,
+        }
+      : null,
+    escrowReleased:
+      booking.status === "COMPLETED" ||
+      booking.status === "HANDOVER_COMPLETED" ||
+      paidOutTotal > 0,
+    pendingPayout:
+      paidOutTotal > 0
+        ? paidOutTotal
+        : heldTotal > 0
+          ? heldTotal
+          : prev.pendingPayout,
+  };
+}
+
 export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedDemoState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [liveTechnicians, setLiveTechnicians] = useState<
+    TechnicianDirectoryRecord[]
+  >([]);
+  const [liveBookings, setLiveBookings] = useState<EnrichedBooking[]>([]);
+  const [loadingTechnicians, setLoadingTechnicians] = useState(false);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
   const notifCounterRef = useRef(10);
   const payoutCounterRef = useRef(10);
 
@@ -412,7 +628,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     return `n-${notifCounterRef.current}`;
   };
 
-  // Hydrate asynchronously after mount so initial SSR/client render match 100%
+  // Hydrate client preferences after mount without SSR mismatch
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -424,8 +640,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           setState((prev) => ({
             ...prev,
             ...parsed,
-            viewMode:
-              parsed.viewMode === "mobile-preview" ? "mobile-preview" : "desktop",
             homeownerProfile: {
               ...prev.homeownerProfile,
               ...(parsed.homeownerProfile || {}),
@@ -457,10 +671,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...(parsed.inspectionReport || {}),
             },
             notifications:
-              Array.isArray(parsed.notifications) && parsed.notifications.length > 0
+              Array.isArray(parsed.notifications) &&
+              parsed.notifications.length > 0
                 ? parsed.notifications
                 : prev.notifications,
-            countdownSeconds: Math.max(0, parsed.countdownSeconds ?? prev.countdownSeconds),
+            countdownSeconds: Math.max(
+              0,
+              parsed.countdownSeconds ?? prev.countdownSeconds
+            ),
             qrisSeconds: Math.max(0, parsed.qrisSeconds ?? prev.qrisSeconds),
           }));
         }
@@ -484,40 +702,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hydrated]);
 
-  // Safe countdown ticker clamped at 00:00 + auto-fallback when 15m hits 0
+  // Live countdown ticker clamped at 00:00 (only transitions locally after active wait)
   useEffect(() => {
     const id = window.setInterval(() => {
       setState((prev) => {
-        let nextCountdown = prev.countdownSeconds;
-        let nextStage = prev.bookingStage;
-        let nextNotifications = prev.notifications;
-
-        if (prev.bookingStage === "waiting_confirmation") {
-          if (prev.countdownSeconds > 1) {
-            nextCountdown = prev.countdownSeconds - 1;
-          } else if (prev.countdownSeconds === 1) {
-            nextCountdown = 0;
-            nextStage = "fallback_rebook";
-            nextNotifications = prependNotifications(prev.notifications, [
-              {
-                id: nextNotifId(),
-                role: "homeowner",
-                icon: "alert",
-                title: "15-Min Window Expired",
-                body: `${prev.selectedTechName} didn't respond in time. 1-Tap Rebook is ready with zero extra fee.`,
-                timeLabel: "Just now",
-                href: "/bookings/fallback",
-                read: false,
-              },
-            ]);
-          }
-        }
-
+        const nextCountdown =
+          prev.bookingStage === "waiting_confirmation" && prev.countdownSeconds > 0
+            ? prev.countdownSeconds - 1
+            : prev.countdownSeconds;
         const nextQris = prev.qrisSeconds > 0 ? prev.qrisSeconds - 1 : 0;
 
         if (
           nextCountdown === prev.countdownSeconds &&
-          nextStage === prev.bookingStage &&
           nextQris === prev.qrisSeconds
         ) {
           return prev;
@@ -526,14 +722,163 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         return {
           ...prev,
           countdownSeconds: nextCountdown,
-          bookingStage: nextStage,
           qrisSeconds: nextQris,
-          notifications: nextNotifications,
         };
       });
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  const refreshTechnicians = useCallback(
+    async (category?: TradeCategory | "all") => {
+      setLoadingTechnicians(true);
+      try {
+        const coords = stateRef.current.userLocation.coords;
+        const params = new URLSearchParams();
+        if (category && category !== "all") {
+          params.set("category", category);
+        }
+        if (coords) {
+          params.set("lat", String(coords.lat));
+          params.set("lng", String(coords.lng));
+        }
+        const qs = params.toString();
+        const res = await fetch(`/api/technicians${qs ? `?${qs}` : ""}`, {
+          cache: "no-store",
+        });
+        const json = await parseApiJson<TechnicianDirectoryRecord[]>(res);
+        if (json.ok) {
+          const list = Array.isArray(json.data)
+            ? json.data
+            : Array.isArray(json.technicians)
+              ? json.technicians
+              : [];
+          if (!category || category === "all") {
+            setLiveTechnicians(list);
+          }
+          // Sync active technician profile / schedule blocks if loaded
+          const activeTechId = stateRef.current.selectedTechId;
+          const matchedTech =
+            list.find((t) => t.id === activeTechId) ||
+            list.find((t) => t.id === FALLBACK_TECHNICIANS[0].id);
+          if (matchedTech) {
+            setState((prev) => ({
+              ...prev,
+              weeklyHours: matchedTech.weekly_hours || prev.weeklyHours,
+              techSchedule: matchedTech.slots.map((s) => ({
+                id: s.id,
+                timeRange: s.label,
+                status: s.has_active_booking
+                  ? "booked"
+                  : s.is_locked
+                    ? "blocked"
+                    : "available",
+                bookingLabel: s.has_active_booking
+                  ? `Booked • ${prev.homeownerProfile.fullName}`
+                  : s.is_locked
+                    ? "Blocked (Offline Job)"
+                    : undefined,
+              })),
+            }));
+          }
+          return list;
+        }
+        return [];
+      } catch {
+        return [];
+      } finally {
+        setLoadingTechnicians(false);
+      }
+    },
+    []
+  );
+
+  const refreshBookings = useCallback(
+    async (roleOverride?: UserRole): Promise<EnrichedBooking[]> => {
+      setLoadingBookings(true);
+      try {
+        const role = roleOverride || stateRef.current.activeRole;
+        const userId =
+          role === "homeowner"
+            ? DEMO_USERS.homeowner.id
+            : stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
+
+        const res = await fetch(
+          `/api/bookings?role=${role}&userId=${encodeURIComponent(userId)}`,
+          { cache: "no-store" }
+        );
+        const json = await parseApiJson<EnrichedBooking[]>(res);
+        let list = json.ok && Array.isArray(json.data) ? json.data : [];
+
+        // If switching to technician view after rebooking or with default selectedTechId,
+        // inspect homeowner's active booking so the current demo booking stays synced.
+        if (role === "technician" && list.length === 0) {
+          const hoRes = await fetch(
+            `/api/bookings?role=homeowner&userId=${encodeURIComponent(
+              DEMO_USERS.homeowner.id
+            )}`,
+            { cache: "no-store" }
+          );
+          const hoJson = await parseApiJson<EnrichedBooking[]>(hoRes);
+          if (hoJson.ok && Array.isArray(hoJson.data) && hoJson.data.length > 0) {
+            const latestOwnerBooking = hoJson.data[0];
+            const techRes = await fetch(
+              `/api/bookings?role=technician&userId=${encodeURIComponent(
+                latestOwnerBooking.technician_id
+              )}`,
+              { cache: "no-store" }
+            );
+            const techJson = await parseApiJson<EnrichedBooking[]>(techRes);
+            if (techJson.ok && Array.isArray(techJson.data)) {
+              list = techJson.data;
+            }
+          }
+        }
+
+        setLiveBookings(list);
+
+        if (list.length > 0) {
+          const current =
+            list.find((b) => b.id === stateRef.current.activeBookingId) ||
+            list[0];
+          setState((prev) => applyBookingToState(prev, current));
+        } else {
+          setState((prev) => ({
+            ...prev,
+            activeBookingId: null,
+            bookingStage: "idle",
+            completionStatus: "pending_confirm",
+            serverTotalQuote: null,
+            serverRemainingAmount: null,
+            issueReport: null,
+            escrowReleased: false,
+            pendingPayout: 0,
+            inspectionReport: { ...DEFAULT_STATE.inspectionReport },
+          }));
+        }
+
+        return list;
+      } catch {
+        return [];
+      } finally {
+        setLoadingBookings(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      void refreshTechnicians("all");
+      void refreshBookings();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, refreshTechnicians, refreshBookings]);
 
   const setActiveRole = useCallback((role: UserRole) => {
     setState((prev) => ({ ...prev, activeRole: role }));
@@ -541,10 +886,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const setIsOnline = useCallback((online: boolean) => {
     setState((prev) => ({ ...prev, isOnline: online }));
-  }, []);
-
-  const setViewMode = useCallback((mode: ViewMode) => {
-    setState((prev) => ({ ...prev, viewMode: mode }));
   }, []);
 
   const setUserLocation = useCallback((loc: UserLocationState) => {
@@ -562,17 +903,25 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, triageResult: result }));
   }, []);
 
+  const setServiceRequestId = useCallback((id: string | null) => {
+    setState((prev) => ({ ...prev, serviceRequestId: id }));
+  }, []);
+
   const selectTechnician = useCallback((tech: TechnicianDirectoryItem) => {
     setState((prev) => ({
       ...prev,
       selectedTechId: tech.id,
-      selectedTechName: tech.name,
-      selectedTechInitials: tech.initials,
+      selectedTechName: tech.full_name || tech.name,
+      selectedTechInitials: tech.initials || getInitials(tech.name),
       selectedTechRating: tech.rating,
       selectedTechJobs: tech.jobs_count,
       selectedTechDistance: tech.distance_km,
       selectedTechSpecialty: tech.specialty,
     }));
+  }, []);
+
+  const setSelectedSlotId = useCallback((slotId: string) => {
+    setState((prev) => ({ ...prev, selectedSlotId: slotId }));
   }, []);
 
   const setSelectedSlotLabel = useCallback((slotLabel: string) => {
@@ -584,7 +933,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       bookingStage: stage,
       countdownSeconds:
-        stage === "waiting_confirmation" ? 872 : prev.countdownSeconds,
+        stage === "waiting_confirmation" ? 900 : prev.countdownSeconds,
     }));
   }, []);
 
@@ -592,142 +941,369 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, qrisSeconds: 585 }));
   }, []);
 
+  const createBookingAndPayInspection = useCallback(
+    async ({
+      idempotencyKey,
+    }: {
+      idempotencyKey: string;
+    }): Promise<ActionResult<EnrichedBooking | Booking>> => {
+      const snap = stateRef.current;
+
+      const buildPayload = (includeRequestId: boolean) => ({
+        idempotency_key: idempotencyKey,
+        technician_id: snap.selectedTechId,
+        slot_id: snap.selectedSlotId,
+        address: snap.userLocation.address,
+        ...(includeRequestId && snap.serviceRequestId
+          ? { request_id: snap.serviceRequestId }
+          : {
+              homeowner_id: DEMO_USERS.homeowner.id,
+              description:
+                snap.triageInput.description.trim() ||
+                snap.triageResult.issue_summary,
+              photo_url: snap.triageInput.photoUrl,
+              ai_triage_json: snap.triageResult,
+            }),
+      });
+
+      let bookingRes = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload(true)),
+      });
+      let bookingJson = await parseApiJson<Booking>(bookingRes);
+
+      if (!bookingJson.ok && bookingJson.code === "SERVICE_REQUEST_NOT_FOUND") {
+        bookingRes = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildPayload(false)),
+        });
+        bookingJson = await parseApiJson<Booking>(bookingRes);
+      }
+
+      if (!bookingJson.ok || !bookingJson.data) {
+        return {
+          ok: false,
+          error:
+            bookingJson.error || "Unable to create booking for this time slot.",
+          code: bookingJson.code,
+        };
+      }
+
+      const createdBooking = bookingJson.data;
+      const paymentMethodCode =
+        snap.paymentMethod === "qris" ? "SANDBOX_QRIS" : "SANDBOX_VA";
+
+      const escrowRes = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: createdBooking.id,
+          action: "pay_inspection",
+          payment_method: paymentMethodCode,
+        }),
+      });
+      const escrowJson = await parseApiJson(escrowRes);
+
+      if (!escrowJson.ok && escrowJson.code !== "INSPECTION_ALREADY_PAID") {
+        return {
+          ok: false,
+          error:
+            escrowJson.error ||
+            "Booking created, but inspection escrow payment failed.",
+          code: escrowJson.code,
+        };
+      }
+
+      setState((prev) => ({
+        ...prev,
+        activeBookingId: createdBooking.id,
+        serviceRequestId: createdBooking.request_id,
+        bookingStage: "waiting_confirmation",
+        completionStatus: "pending_confirm",
+        countdownSeconds: 900,
+        issueReport: null,
+        escrowReleased: false,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "escrow",
+            title: "Inspection Payment Secured",
+            body: `Rp 35,000 held in Escrow via ${
+              snap.paymentMethod === "qris" ? "QRIS Instant" : "Virtual Account"
+            }. Waiting for ${prev.selectedTechName}.`,
+            timeLabel: "Just now",
+            href: "/bookings",
+            read: false,
+          },
+          {
+            id: nextNotifId(),
+            role: "technician",
+            icon: "job",
+            title: "New Paid Booking Request",
+            body: `${prev.homeownerProfile.fullName} (${prev.userLocation.area}) booked slot ${prev.selectedSlotLabel}.`,
+            timeLabel: "Just now",
+            href: "/tech/jobs",
+            read: false,
+          },
+        ]),
+      }));
+
+      await Promise.all([
+        refreshBookings("homeowner"),
+        refreshTechnicians("all"),
+      ]);
+
+      return { ok: true, data: createdBooking };
+    },
+    [refreshBookings, refreshTechnicians]
+  );
+
   const simulatePaymentSuccess = useCallback(() => {
     setState((prev) => ({
       ...prev,
       bookingStage: "waiting_confirmation",
       completionStatus: "pending_confirm",
       issueReport: null,
-      countdownSeconds: 872,
+      countdownSeconds: 900,
       escrowReleased: false,
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "homeowner",
-          icon: "escrow",
-          title: "QRIS Payment Secured",
-          body: `Rp 35,000 held in Escrow. Waiting for ${prev.selectedTechName} to confirm.`,
-          timeLabel: "Just now",
-          href: "/bookings",
-          read: false,
-        },
-        {
-          id: nextNotifId(),
-          role: "technician",
-          icon: "job",
-          title: "New Paid Booking Request",
-          body: `${prev.homeownerProfile.fullName} (${prev.userLocation.area}) booked slot ${prev.selectedSlotLabel}.`,
-          timeLabel: "Just now",
-          href: "/tech/jobs",
-          read: false,
-        },
-      ]),
     }));
   }, []);
 
-  const acceptIncomingJob = useCallback(() => {
+  const acceptIncomingJob = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const res = await fetch("/api/bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ booking_id: bookingId, action: "accept" }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
     setState((prev) => ({
       ...prev,
-      bookingStage: "waiting_confirmation",
-      techSchedule: prev.techSchedule.map((b) =>
-        b.id === "blk-11"
-          ? {
-              ...b,
-              status: "booked",
-              bookingLabel: `Booked • ${prev.homeownerProfile.fullName} (${prev.triageResult.trade_category.toUpperCase()})`,
-            }
-          : b
-      ),
+      bookingStage: "accepted",
       notifications: prependNotifications(prev.notifications, [
         {
           id: nextNotifId(),
           role: "homeowner",
           icon: "check",
           title: `${prev.selectedTechName} Accepted Your Job`,
-          body: `Slot ${prev.selectedSlotLabel} confirmed. Technician is preparing to head over.`,
+          body: `Slot ${prev.selectedSlotLabel} confirmed.`,
           timeLabel: "Just now",
           href: "/bookings",
           read: false,
         },
       ]),
     }));
-  }, []);
+    await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
+    return { ok: true, data: json.data };
+  }, [refreshBookings, refreshTechnicians]);
 
-  const declineIncomingJob = useCallback(() => {
+  const declineIncomingJob = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const res = await fetch("/api/bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ booking_id: bookingId, action: "decline" }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
     setState((prev) => ({
       ...prev,
       bookingStage: "fallback_rebook",
-      techSchedule: prev.techSchedule.map((b) =>
-        b.id === "blk-11"
-          ? { ...b, status: "available", bookingLabel: undefined }
-          : b
-      ),
       notifications: prependNotifications(prev.notifications, [
         {
           id: nextNotifId(),
           role: "homeowner",
           icon: "alert",
           title: "1-Tap Rebook Ready",
-          body: `${prev.selectedTechName} couldn't take this slot. Your Rp 35,000 carries over to Mas Andi.`,
+          body: `${prev.selectedTechName} declined. Your Rp 35,000 carries over with zero extra fee.`,
           timeLabel: "Just now",
           href: "/bookings/fallback",
           read: false,
         },
       ]),
     }));
-  }, []);
+    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+    return { ok: true, data: json.data };
+  }, [refreshBookings, refreshTechnicians]);
 
-  const sendQuote = useCallback((items: QuoteLineItem[]) => {
-    const cleanItems = items
-      .filter((i) => i.label.trim() && Number.isFinite(i.amount) && i.amount > 0)
-      .map((i) => ({ ...i, label: i.label.trim(), amount: Math.round(i.amount) }));
-    const total = cleanItems.reduce((acc, i) => acc + i.amount, 0);
+  const expireBookingSla = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const res = await fetch("/api/bookings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ booking_id: bookingId, action: "expire" }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
     setState((prev) => ({
       ...prev,
-      quoteItems: cleanItems.length > 0 ? cleanItems : prev.quoteItems,
-      bookingStage: "quote_sent",
-      pendingPayout: total,
+      bookingStage: "fallback_rebook",
+      countdownSeconds: 0,
       notifications: prependNotifications(prev.notifications, [
         {
           id: nextNotifId(),
           role: "homeowner",
-          icon: "quote",
-          title: `Itemized Quote from ${prev.selectedTechName}`,
-          body: `Total ${formatRupiah(total)} (${formatRupiah(Math.max(0, total - 35000))} remaining after inspection fee).`,
+          icon: "alert",
+          title: "15-Min Window Expired",
+          body: `${prev.selectedTechName} didn't respond in time. 1-Tap Rebook is ready.`,
           timeLabel: "Just now",
-          href: "/bookings/quote",
+          href: "/bookings/fallback",
           read: false,
         },
       ]),
     }));
-  }, []);
+    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+    return { ok: true, data: json.data };
+  }, [refreshBookings, refreshTechnicians]);
 
-  const approveQuote = useCallback(() => {
-    setState((prev) => {
-      if (prev.bookingStage === "declined_report_required") return prev;
-      return {
+  const sendQuote = useCallback(
+    async (
+      items: QuoteLineItem[]
+    ): Promise<
+      ActionResult<{ total_quote: number; remaining_amount: number }>
+    > => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return {
+          ok: false,
+          error: "No active booking found. Ask Homeowner to complete checkout first.",
+          code: "NO_BOOKING",
+        };
+      }
+      const cleanItems = items
+        .filter(
+          (i) => i.label.trim() && Number.isFinite(i.amount) && i.amount > 0
+        )
+        .map((i) => ({
+          id: i.id,
+          section: i.section,
+          label: i.label.trim(),
+          amount: Math.round(i.amount),
+        }));
+
+      const res = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "submit_quote",
+          items: cleanItems,
+        }),
+      });
+      const json = await parseApiJson<{
+        total_quote: number;
+        remaining_amount: number;
+      }>(res);
+      if (!json.ok || !json.data) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+
+      const { total_quote, remaining_amount } = json.data;
+      setState((prev) => ({
         ...prev,
-        bookingStage: "completed",
-        completionStatus: "pending_confirm",
-        escrowReleased: false,
-        issueReport: null,
+        quoteItems: cleanItems,
+        bookingStage: "quote_sent",
+        serverTotalQuote: total_quote,
+        serverRemainingAmount: remaining_amount,
+        pendingPayout: total_quote,
         notifications: prependNotifications(prev.notifications, [
           {
             id: nextNotifId(),
-            role: "technician",
-            icon: "check",
-            title: "Repair Quote Approved",
-            body: `${prev.homeownerProfile.fullName} approved your itemized quote. Complete the repair to release payout.`,
+            role: "homeowner",
+            icon: "quote",
+            title: `Itemized Quote from ${prev.selectedTechName}`,
+            body: `Total ${formatRupiah(total_quote)} (${formatRupiah(remaining_amount)} remaining after inspection fee).`,
             timeLabel: "Just now",
-            href: "/tech/jobs",
+            href: "/bookings/quote",
             read: false,
           },
         ]),
-      };
-    });
-  }, []);
+      }));
+      await refreshBookings("technician");
+      return { ok: true, data: { total_quote, remaining_amount } };
+    },
+    [refreshBookings]
+  );
 
-  const declineQuote = useCallback(() => {
+  const approveQuote = useCallback(async (): Promise<ActionResult> => {
+    const snap = stateRef.current;
+    if (!snap.activeBookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const paymentMethodCode =
+      snap.paymentMethod === "qris" ? "SANDBOX_QRIS" : "SANDBOX_VA";
+    const res = await fetch("/api/escrow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        booking_id: snap.activeBookingId,
+        action: "approve_quote",
+        payment_method: paymentMethodCode,
+      }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
+    setState((prev) => ({
+      ...prev,
+      bookingStage: "in_progress",
+      completionStatus: "pending_confirm",
+      escrowReleased: false,
+      issueReport: null,
+      notifications: prependNotifications(prev.notifications, [
+        {
+          id: nextNotifId(),
+          role: "technician",
+          icon: "check",
+          title: "Repair Quote Approved",
+          body: `${prev.homeownerProfile.fullName} approved the quote. Upload proof once repair is done.`,
+          timeLabel: "Just now",
+          href: "/tech/active-job",
+          read: false,
+        },
+      ]),
+    }));
+    await refreshBookings("homeowner");
+    return { ok: true, data: json.data };
+  }, [refreshBookings]);
+
+  const declineQuote = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const res = await fetch("/api/escrow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        booking_id: bookingId,
+        action: "decline_quote",
+      }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
     setState((prev) => ({
       ...prev,
       bookingStage: "declined_report_required",
@@ -745,7 +1321,52 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         },
       ]),
     }));
-  }, []);
+    await refreshBookings("homeowner");
+    return { ok: true, data: json.data };
+  }, [refreshBookings]);
+
+  const markRepairComplete = useCallback(
+    async (completionPhotoUrl: string): Promise<ActionResult> => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "mark_complete",
+          completion_photo_url: completionPhotoUrl.trim(),
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "completed",
+        completionStatus: "pending_confirm",
+        completionPhotoUrl: completionPhotoUrl.trim(),
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "check",
+            title: "Repair Marked Complete",
+            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release escrow.`,
+            timeLabel: "Just now",
+            href: "/bookings/complete",
+            read: false,
+          },
+        ]),
+      }));
+      await refreshBookings("technician");
+      return { ok: true, data: json.data };
+    },
+    [refreshBookings]
+  );
 
   const reopenQuoteDemo = useCallback(() => {
     setState((prev) => ({
@@ -755,14 +1376,33 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const rebookWithTechnician = useCallback(
-    (tech: {
+    async (tech: {
       id: string;
       name: string;
       initials: string;
       rating: number;
       distanceKm: number;
+      slotId: string;
       slotLabel: string;
-    }) => {
+    }): Promise<ActionResult> => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await fetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "rebook",
+          new_technician_id: tech.id,
+          new_slot_id: tech.slotId,
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
       setState((prev) => ({
         ...prev,
         selectedTechId: tech.id,
@@ -770,81 +1410,121 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         selectedTechInitials: tech.initials,
         selectedTechRating: tech.rating,
         selectedTechDistance: tech.distanceKm,
+        selectedSlotId: tech.slotId,
         selectedSlotLabel: tech.slotLabel,
         bookingStage: "waiting_confirmation",
         completionStatus: "pending_confirm",
         issueReport: null,
-        countdownSeconds: 895,
+        countdownSeconds: 900,
         notifications: prependNotifications(prev.notifications, [
           {
             id: nextNotifId(),
             role: "homeowner",
             icon: "check",
             title: `Rebooked with ${tech.name}`,
-            body: `Rp 35,000 inspection fee & job brief carried over to slot ${tech.slotLabel}.`,
+            body: `Rp 35,000 inspection fee carried over cleanly to slot ${tech.slotLabel}.`,
             timeLabel: "Just now",
             href: "/bookings",
             read: false,
           },
         ]),
       }));
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
     },
-    []
+    [refreshBookings, refreshTechnicians]
   );
 
-  const confirmRepairComplete = useCallback(() => {
-    setState((prev) => {
-      if (prev.completionStatus !== "pending_confirm") return prev;
-      return {
+  const confirmRepairComplete = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+    const res = await fetch("/api/escrow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        booking_id: bookingId,
+        action: "confirm_complete",
+      }),
+    });
+    const json = await parseApiJson(res);
+    if (!json.ok) {
+      return { ok: false, error: json.error, code: json.code };
+    }
+    setState((prev) => ({
+      ...prev,
+      completionStatus: "completed",
+      escrowReleased: true,
+      issueReport: null,
+      bookingStage: "completed",
+      notifications: prependNotifications(prev.notifications, [
+        {
+          id: nextNotifId(),
+          role: "both",
+          icon: "escrow",
+          title: `Payment Released to ${prev.selectedTechName}`,
+          body: "Escrow funds have been released cleanly.",
+          timeLabel: "Just now",
+          href: "/bookings/complete",
+          read: false,
+        },
+      ]),
+    }));
+    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+    return { ok: true, data: json.data };
+  }, [refreshBookings, refreshTechnicians]);
+
+  const submitIssueReport = useCallback(
+    async (
+      report: Omit<IssueReportRecord, "submittedAt">
+    ): Promise<ActionResult> => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "report_issue",
+          category: report.category,
+          reason: report.description,
+          description: report.description,
+          photo_url: report.photoUrl,
+          reported_by: DEMO_USERS.homeowner.id,
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+      setState((prev) => ({
         ...prev,
-        completionStatus: "completed",
-        escrowReleased: true,
-        issueReport: null,
-        bookingStage: "completed",
+        completionStatus: "disputed",
+        escrowReleased: false,
+        issueReport: {
+          ...report,
+          submittedAt: "Just now",
+        },
         notifications: prependNotifications(prev.notifications, [
           {
             id: nextNotifId(),
             role: "both",
-            icon: "escrow",
-            title: `Payment Released to ${prev.selectedTechName}`,
-            body: `Escrow funds for #TM-2026-084 have been released cleanly.`,
+            icon: "alert",
+            title: "Payout Paused — Issue Under Review",
+            body: `Issue reported (${report.category}). Escrow payout is held safely during review.`,
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,
           },
         ]),
-      };
-    });
-  }, []);
-
-  const submitIssueReport = useCallback(
-    (report: Omit<IssueReportRecord, "submittedAt">) => {
-      setState((prev) => {
-        if (prev.completionStatus !== "pending_confirm") return prev;
-        return {
-          ...prev,
-          completionStatus: "disputed",
-          escrowReleased: false,
-          issueReport: {
-            ...report,
-            submittedAt: "Just now",
-          },
-          notifications: prependNotifications(prev.notifications, [
-            {
-              id: nextNotifId(),
-              role: "both",
-              icon: "alert",
-              title: "Payout Paused — Issue Under Review",
-              body: `Issue reported (${report.category}). Escrow payout is held safely during review.`,
-              timeLabel: "Just now",
-              href: "/bookings/complete",
-              read: false,
-            },
-          ]),
-        };
-      });
+      }));
+      await refreshBookings("homeowner");
+      return { ok: true, data: json.data };
     },
-    []
+    [refreshBookings]
   );
 
   const withdrawIssueReport = useCallback(() => {
@@ -855,25 +1535,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         completionStatus: "pending_confirm",
         escrowReleased: false,
         issueReport: null,
-        notifications: prependNotifications(prev.notifications, [
-          {
-            id: nextNotifId(),
-            role: "homeowner",
-            icon: "check",
-            title: "Issue Report Withdrawn",
-            body: "You can now confirm repair completion or report another issue.",
-            timeLabel: "Just now",
-            href: "/bookings/complete",
-            read: false,
-          },
-        ]),
       };
     });
   }, []);
 
   const submitVerifiedReview = useCallback(
     (rating: number, tags: string[], comment: string) => {
-      if (rating < 1 || !comment.trim()) return;
+      if (rating < 1) return;
       setState((prev) => {
         if (prev.reviewSubmitted) return prev;
         return {
@@ -889,30 +1557,80 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitInspectionReport = useCallback(
-    (report: Omit<InspectionReportState, "submitted">) => {
-      setState((prev) => {
-        if (prev.inspectionReport.submitted) return prev;
+    async (
+      report: Omit<InspectionReportState, "submitted">
+    ): Promise<ActionResult> => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
         return {
-          ...prev,
-          inspectionReport: { ...report, submitted: true },
-          pendingPayout: 35000,
-          escrowReleased: true,
-          notifications: prependNotifications(prev.notifications, [
-            {
-              id: nextNotifId(),
-              role: "technician",
-              icon: "escrow",
-              title: "Rp 35,000 Inspection Fee Released",
-              body: "Verified Inspection Report attached to homeowner's Job Brief.",
-              timeLabel: "Just now",
-              href: "/tech/inspection-report",
-              read: false,
-            },
-          ]),
+          ok: false,
+          error: "No declined booking found for inspection handover report.",
+          code: "NO_BOOKING",
         };
+      }
+      const res = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "submit_handover_report",
+          photo_url: report.photoUrl,
+          root_cause: report.rootCause,
+          recommended_parts: report.partsSummary,
+        }),
       });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "handover_completed",
+        inspectionReport: { ...report, submitted: true },
+        pendingPayout: 35000,
+        escrowReleased: true,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "technician",
+            icon: "escrow",
+            title: "Rp 35,000 Inspection Fee Released",
+            body: "Verified Inspection Report attached cleanly.",
+            timeLabel: "Just now",
+            href: "/tech/inspection-report",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
     },
-    []
+    [refreshBookings, refreshTechnicians]
+  );
+
+  const toggleScheduleSlot = useCallback(
+    async (
+      slotId: string,
+      nextIsLocked: boolean,
+      technicianId?: string
+    ): Promise<ActionResult> => {
+      const res = await fetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slot_id: slotId,
+          is_locked: nextIsLocked,
+          ...(technicianId ? { technician_id: technicianId } : {}),
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+      await refreshTechnicians("all");
+      return { ok: true, data: json.data };
+    },
+    [refreshTechnicians]
   );
 
   const toggleScheduleBlock = useCallback((blockId: string) => {
@@ -931,9 +1649,27 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const setWeeklyHours = useCallback((hours: string) => {
-    setState((prev) => ({ ...prev, weeklyHours: hours }));
-  }, []);
+  const setWeeklyHours = useCallback(
+    async (hours: string, technicianId?: string): Promise<ActionResult> => {
+      const targetTechId = technicianId || stateRef.current.selectedTechId;
+      const res = await fetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          technician_id: targetTechId,
+          weekly_hours: hours.trim(),
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return { ok: false, error: json.error, code: json.code };
+      }
+      setState((prev) => ({ ...prev, weeklyHours: hours.trim() }));
+      await refreshTechnicians("all");
+      return { ok: true, data: json.data };
+    },
+    [refreshTechnicians]
+  );
 
   const markNotificationRead = useCallback((id: string) => {
     setState((prev) => ({
@@ -969,14 +1705,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             ...patch,
             fullName: nextName,
           },
-          techSchedule: prev.techSchedule.map((b) =>
-            b.id === "blk-11" && b.status === "booked"
-              ? {
-                  ...b,
-                  bookingLabel: `Booked • ${nextName} (${prev.triageResult.trade_category.toUpperCase()})`,
-                }
-              : b
-          ),
         };
       });
     },
@@ -1070,14 +1798,42 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const resetDemo = useCallback(() => {
-    setState(DEFAULT_STATE);
+  const resetDemo = useCallback(async (): Promise<ActionResult> => {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      const res = await fetch("/api/demo/reset", { method: "POST" });
+      const json = await parseApiJson(res);
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      setState(DEFAULT_STATE);
+      setLiveBookings([]);
+      await refreshTechnicians("all");
+      if (!json.ok) {
+        return {
+          ok: false,
+          error: json.error || "Failed to reset Supabase demo data.",
+          code: json.code,
+        };
+      }
+      return { ok: true, data: json.data };
     } catch {
-      // Ignore
+      return {
+        ok: false,
+        error: "Network error while resetting demo data.",
+        code: "RESET_NETWORK_ERROR",
+      };
     }
-  }, []);
+  }, [refreshTechnicians]);
+
+  const liveBooking = useMemo(() => {
+    if (liveBookings.length === 0) return null;
+    return (
+      liveBookings.find((b) => b.id === state.activeBookingId) ||
+      liveBookings[0]
+    );
+  }, [liveBookings, state.activeBookingId]);
 
   const value = useMemo<DemoAppContextValue>(
     () => ({
@@ -1087,22 +1843,33 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setQuickChatOpen,
       locationModalOpen,
       setLocationModalOpen,
+      liveTechnicians,
+      liveBookings,
+      liveBooking,
+      loadingTechnicians,
+      loadingBookings,
+      refreshTechnicians,
+      refreshBookings,
       setActiveRole,
       setIsOnline,
-      setViewMode,
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      setServiceRequestId,
       selectTechnician,
+      setSelectedSlotId,
       setSelectedSlotLabel,
       setBookingStage,
       resetQrisTimer,
+      createBookingAndPayInspection,
       simulatePaymentSuccess,
       acceptIncomingJob,
       declineIncomingJob,
+      expireBookingSla,
       sendQuote,
       approveQuote,
       declineQuote,
+      markRepairComplete,
       reopenQuoteDemo,
       rebookWithTechnician,
       confirmRepairComplete,
@@ -1110,6 +1877,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       withdrawIssueReport,
       submitVerifiedReview,
       submitInspectionReport,
+      toggleScheduleSlot,
       toggleScheduleBlock,
       setWeeklyHours,
       markNotificationRead,
@@ -1128,22 +1896,33 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       quickChatOpen,
       locationModalOpen,
+      liveTechnicians,
+      liveBookings,
+      liveBooking,
+      loadingTechnicians,
+      loadingBookings,
+      refreshTechnicians,
+      refreshBookings,
       setActiveRole,
       setIsOnline,
-      setViewMode,
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      setServiceRequestId,
       selectTechnician,
+      setSelectedSlotId,
       setSelectedSlotLabel,
       setBookingStage,
       resetQrisTimer,
+      createBookingAndPayInspection,
       simulatePaymentSuccess,
       acceptIncomingJob,
       declineIncomingJob,
+      expireBookingSla,
       sendQuote,
       approveQuote,
       declineQuote,
+      markRepairComplete,
       reopenQuoteDemo,
       rebookWithTechnician,
       confirmRepairComplete,
@@ -1151,6 +1930,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       withdrawIssueReport,
       submitVerifiedReview,
       submitInspectionReport,
+      toggleScheduleSlot,
       toggleScheduleBlock,
       setWeeklyHours,
       markNotificationRead,
