@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BadgeCheck,
   CheckCircle2,
   ChevronLeft,
@@ -37,11 +39,16 @@ const QUICK_FAQS = [
 ];
 
 export default function BookingCompletePage() {
+  const router = useRouter();
   const {
+    activeBookingId,
     selectedTechName,
     selectedTechSpecialty,
     quoteItems,
+    serverTotalQuote,
+    bookingStage,
     completionStatus,
+    completionPhotoUrl,
     issueReport,
     confirmRepairComplete,
     submitIssueReport,
@@ -52,23 +59,35 @@ export default function BookingCompletePage() {
     reviewTags,
     submitVerifiedReview,
     setQuickChatOpen,
+    setActiveRole,
+    refreshBookings,
   } = useDemoApp();
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rating, setRating] = useState<number>(reviewRating || 5);
   const [selectedTags, setSelectedTags] = useState<string[]>(
     reviewTags.length > 0 ? reviewTags : ["Transparent Price", "On Time"]
   );
   const [note, setNote] = useState<string>(reviewComment || "");
 
-  const partsTotal = quoteItems
-    .filter((i) => i.section === "parts")
-    .reduce((sum, i) => sum + i.amount, 0);
-  const laborTotal = quoteItems
-    .filter((i) => i.section === "labor")
-    .reduce((sum, i) => sum + i.amount, 0);
-  const totalPaid = Math.max(partsTotal + laborTotal, 220000);
+  useEffect(() => {
+    void refreshBookings("homeowner");
+  }, [refreshBookings]);
+
+  const totalPaid =
+    serverTotalQuote ??
+    Math.max(
+      quoteItems.reduce((sum, i) => sum + i.amount, 0),
+      185000
+    );
+
+  const isInProgress = bookingStage === "in_progress";
+  const shortOrderId = activeBookingId
+    ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
+    : "TM-PILOT";
 
   function toggleTag(tag: string) {
     setSelectedTags((prev) =>
@@ -81,8 +100,23 @@ export default function BookingCompletePage() {
     submitVerifiedReview(rating, selectedTags, note);
   }
 
-  const statusPill =
-    completionStatus === "completed"
+  async function handleConfirmComplete() {
+    if (confirming) return;
+    setConfirming(true);
+    setErrorMsg(null);
+    const res = await confirmRepairComplete();
+    setConfirming(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to confirm repair completion.");
+    }
+  }
+
+  const statusPill = isInProgress
+    ? {
+        text: "Repair in Progress",
+        cls: "border-[#D97706] bg-[#FEF3C7] text-[#B45309]",
+      }
+    : completionStatus === "completed"
       ? {
           text: "Completed · Escrow Released",
           cls: "border-[#15803D] bg-[#F0FDF4] text-[#15803D]",
@@ -121,7 +155,7 @@ export default function BookingCompletePage() {
           Completion &amp; Review
         </h1>
         <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
-          Order #TM-2026-084 · {selectedTechName} ({selectedTechSpecialty})
+          Order #{shortOrderId} · {selectedTechName} ({selectedTechSpecialty})
         </p>
       </div>
 
@@ -132,7 +166,7 @@ export default function BookingCompletePage() {
           <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
             <div className="relative h-52 w-full bg-[#302421]">
               <img
-                src="/demo/ac-fixed.jpg"
+                src={completionPhotoUrl || "/demo/ac-fixed.jpg"}
                 alt="Completed AC repair proof"
                 className="h-full w-full object-cover"
               />
@@ -142,7 +176,11 @@ export default function BookingCompletePage() {
                   strokeWidth={1.85}
                   className="shrink-0 text-[#15803D]"
                 />
-                <span>Proof of completion · 12:46</span>
+                <span>
+                  {isInProgress
+                    ? "Repair in progress"
+                    : "Proof of completion uploaded"}
+                </span>
               </div>
               <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11px] font-bold text-[#15803D]">
                 <BadgeCheck size={13} strokeWidth={1.75} />
@@ -152,10 +190,10 @@ export default function BookingCompletePage() {
             <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
               <div>
                 <div className="text-[13px] font-bold text-[#302421]">
-                  Drain flushed &amp; capacitor replaced
+                  Drain flushed &amp; repaired cleanly
                 </div>
                 <div className="text-[11.5px] text-[#6B625E]">
-                  Indoor unit sealed cleanly with zero drip
+                  Escrow stays protected until confirmation
                 </div>
               </div>
               <button
@@ -169,8 +207,37 @@ export default function BookingCompletePage() {
             </div>
           </section>
 
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+              <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {/* Escrow Status & Actions */}
-          {completionStatus === "completed" ? (
+          {isInProgress ? (
+            <section className="rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Waiting for {selectedTechName} to Mark Complete
+              </div>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Remaining balance ({formatRupiah(totalPaid)}) is held in Escrow
+                while work finishes. Switch to Technician view to upload
+                completion proof and mark this repair complete.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRole("technician");
+                  router.push("/tech/active-job");
+                }}
+                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#302421] px-4 font-display text-[13px] font-bold text-white"
+              >
+                <ArrowLeftRight size={14} strokeWidth={1.75} />
+                <span>Act as Technician → Mark Complete</span>
+              </button>
+            </section>
+          ) : completionStatus === "completed" ? (
             <section className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
               <div className="flex items-center gap-3">
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
@@ -184,13 +251,20 @@ export default function BookingCompletePage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-3.5 flex gap-2">
+              <div className="mt-3.5 flex flex-wrap gap-2">
                 <Link
                   href="/home"
                   className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[#15803D] bg-white px-4 text-center font-display text-[13px] font-bold text-[#15803D] transition-colors hover:bg-[#FAF8F7]"
                 >
                   Back to Home
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setIssueOpen(true)}
+                  className="flex h-10 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-3.5 text-center text-[12.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+                >
+                  Report an Issue
+                </button>
               </div>
             </section>
           ) : completionStatus === "disputed" ? (
@@ -218,7 +292,7 @@ export default function BookingCompletePage() {
                   onClick={withdrawIssueReport}
                   className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#302421] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
                 >
-                  Withdraw Issue Report
+                  Withdraw Local Note
                 </button>
                 <button
                   type="button"
@@ -251,10 +325,13 @@ export default function BookingCompletePage() {
               <div className="mt-4 space-y-2.5">
                 <button
                   type="button"
-                  onClick={confirmRepairComplete}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  disabled={confirming}
+                  onClick={handleConfirmComplete}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  Confirm Repair Complete
+                  {confirming
+                    ? "Releasing Escrow..."
+                    : "Confirm Repair Complete"}
                 </button>
                 <button
                   type="button"
@@ -372,10 +449,7 @@ export default function BookingCompletePage() {
       <ReportIssueModal
         open={issueOpen}
         onClose={() => setIssueOpen(false)}
-        onSubmit={(payload) => {
-          submitIssueReport(payload);
-          setIssueOpen(false);
-        }}
+        onSubmit={(payload) => submitIssueReport(payload)}
       />
 
       {/* Need Help Modal — Locked Vertical Flex Scroll */}

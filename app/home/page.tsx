@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import {
   Camera,
@@ -49,29 +49,49 @@ export default function HomeownerHomePage() {
     triageResult,
     userLocation,
     setLocationModalOpen,
+    refreshBookings,
   } = useDemoApp();
 
+  useEffect(() => {
+    void refreshBookings("homeowner");
+  }, [refreshBookings]);
+
   const stageLabel =
-    completionStatus === "disputed"
-      ? "Payout paused • Under review"
-      : completionStatus === "completed"
-        ? "Completed • Escrow released"
-        : bookingStage === "quote_sent"
-          ? "Itemized quote ready"
-          : bookingStage === "fallback_rebook"
-            ? "Choose another technician"
-            : bookingStage === "completed"
-              ? "Repair completed • Confirm release"
-              : `Waiting confirmation · ${formatCountdown(countdownSeconds)} left`;
+    bookingStage === "idle"
+      ? "No active booking yet — scan an issue"
+      : completionStatus === "disputed"
+        ? "Payout paused • Under review"
+        : completionStatus === "completed"
+          ? "Completed • Escrow released"
+          : bookingStage === "quote_sent"
+            ? "Itemized quote ready"
+            : bookingStage === "in_progress"
+              ? "Repair in progress • Escrow held"
+              : bookingStage === "accepted"
+                ? `${selectedTechName} accepted • Preparing visit`
+                : bookingStage === "declined_report_required"
+                  ? "Quote declined • Report pending"
+                  : bookingStage === "handover_completed"
+                    ? "Inspection report attached"
+                    : bookingStage === "fallback_rebook"
+                      ? "Choose another technician"
+                      : bookingStage === "completed"
+                        ? "Repair completed • Confirm release"
+                        : `Waiting confirmation · ${formatCountdown(countdownSeconds)} left`;
 
   const bookingHref =
-    bookingStage === "quote_sent"
-      ? "/bookings/quote"
-      : bookingStage === "fallback_rebook"
-        ? "/bookings/fallback"
-        : bookingStage === "completed"
-          ? "/bookings/complete"
-          : "/bookings";
+    bookingStage === "idle"
+      ? "/scan"
+      : bookingStage === "quote_sent" ||
+          bookingStage === "declined_report_required"
+        ? "/bookings/quote"
+        : bookingStage === "fallback_rebook"
+          ? "/bookings/fallback"
+          : bookingStage === "in_progress" || bookingStage === "completed"
+            ? "/bookings/complete"
+            : bookingStage === "handover_completed"
+              ? "/tech/inspection-report"
+              : "/bookings";
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
@@ -172,12 +192,17 @@ export default function HomeownerHomePage() {
                 className="mt-2 flex min-h-[74px] items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
-                  <Snowflake size={18} strokeWidth={1.75} />
+                  {bookingStage === "idle" ? (
+                    <Camera size={18} strokeWidth={1.75} />
+                  ) : (
+                    <Snowflake size={18} strokeWidth={1.75} />
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-display text-[14px] font-bold text-[#302421]">
-                    {triageResult.issue_summary.replace("Indoor Unit ", "")} ·{" "}
-                    {selectedTechName}
+                    {bookingStage === "idle"
+                      ? "Start a New Home Repair"
+                      : `${triageResult.issue_summary.replace("Indoor Unit ", "")} · ${selectedTechName}`}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
                     <Clock

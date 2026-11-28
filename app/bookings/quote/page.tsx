@@ -1,30 +1,79 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronLeft, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CheckCircle2,
+  ChevronLeft,
+  ShieldCheck,
+} from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 
 export default function QuoteApprovalPage() {
   const router = useRouter();
   const {
+    activeBookingId,
     selectedTechName,
     selectedTechInitials,
     quoteItems,
+    serverTotalQuote,
+    serverRemainingAmount,
     triageResult,
     bookingStage,
     approveQuote,
     declineQuote,
-    reopenQuoteDemo,
     setActiveRole,
+    refreshBookings,
   } = useDemoApp();
 
-  const totalCost = quoteItems.reduce((sum, item) => sum + item.amount, 0);
-  const remaining = Math.max(0, totalCost - 35000);
-  const isDeclined = bookingStage === "declined_report_required";
-  const isApproved = bookingStage === "completed";
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void refreshBookings("homeowner");
+  }, [refreshBookings]);
+
+  const totalCost =
+    serverTotalQuote ?? quoteItems.reduce((sum, item) => sum + item.amount, 0);
+  const remaining =
+    serverRemainingAmount ?? Math.max(0, totalCost - 35000);
+
+  const isDeclined =
+    bookingStage === "declined_report_required" ||
+    bookingStage === "handover_completed";
+  const isInProgressOrDone =
+    bookingStage === "in_progress" || bookingStage === "completed";
+  const shortOrderId = activeBookingId
+    ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
+    : "TM-PILOT";
+
+  async function handleApprove() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    const res = await approveQuote();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to approve quote.");
+      return;
+    }
+    router.push("/bookings/complete");
+  }
+
+  async function handleDecline() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    const res = await declineQuote();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to decline quote.");
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-4 @3xl:px-6 @3xl:pt-8">
@@ -41,7 +90,7 @@ export default function QuoteApprovalPage() {
           <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[22px]">
             Live Order Tracking
           </h1>
-          <p className="text-[12px] text-[#6B625E]">#TM-2026-084</p>
+          <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>
       </header>
 
@@ -60,11 +109,11 @@ export default function QuoteApprovalPage() {
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex items-center justify-between text-[12px] text-[#6B625E]">
               <span className="font-semibold">Itemized Repair Quote</span>
-              <span>Sent 11:42</span>
+              <span>Server-Verified Total</span>
             </div>
 
             <h2 className="mt-2 font-display text-[16px] font-extrabold leading-snug text-[#302421]">
-              Clogged AC Drain Line &amp; Cracked Drain Hose
+              {triageResult.issue_summary}
             </h2>
 
             <div className="mt-3 space-y-2 text-[13px]">
@@ -119,13 +168,24 @@ export default function QuoteApprovalPage() {
 
         {/* Right Column: Payment Selector + 1-Row Decline/Approve Actions */}
         <div className="space-y-3 @3xl:col-span-5">
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+              <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {isDeclined ? (
             <div className="space-y-3 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left text-[13px] text-[#78350F]">
               <p className="font-display font-bold text-[#991B1B]">
-                Quote Declined
+                {bookingStage === "handover_completed"
+                  ? "Inspection Report Completed"
+                  : "Quote Declined"}
               </p>
               <p className="text-[12.5px] leading-snug">
-                {selectedTechName} must submit a Verified Inspection Report before claiming the Rp 35,000 inspection fee.
+                {bookingStage === "handover_completed"
+                  ? `${selectedTechName} submitted the Verified Inspection Report and Rp 35,000 has been released.`
+                  : `${selectedTechName} must submit a Verified Inspection Report before claiming the Rp 35,000 inspection fee.`}
               </p>
               <button
                 type="button"
@@ -137,15 +197,8 @@ export default function QuoteApprovalPage() {
               >
                 Open Tech Report (12) →
               </button>
-              <button
-                type="button"
-                onClick={reopenQuoteDemo}
-                className="w-full text-center text-[12px] font-bold text-[#991B1B] underline"
-              >
-                Reopen Quote (Demo)
-              </button>
             </div>
-          ) : isApproved ? (
+          ) : isInProgressOrDone ? (
             <div className="space-y-3 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left text-[13px] text-[#15803D]">
               <div className="flex items-center gap-2 font-display font-bold">
                 <CheckCircle2
@@ -153,7 +206,11 @@ export default function QuoteApprovalPage() {
                   strokeWidth={1.75}
                   className="shrink-0"
                 />
-                <span>Quote Approved</span>
+                <span>
+                  {bookingStage === "in_progress"
+                    ? "Quote Approved · Repair in Progress"
+                    : "Repair Completion Ready"}
+                </span>
               </div>
               <p className="text-[12.5px]">
                 Remaining {formatRupiah(remaining)} is secured in Escrow.
@@ -162,8 +219,21 @@ export default function QuoteApprovalPage() {
                 href="/bookings/complete"
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] text-center font-display text-[14px] font-bold text-white"
               >
-                Go to Repair Completion →
+                Go to Completion Tracker →
               </Link>
+              {bookingStage === "in_progress" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveRole("technician");
+                    router.push("/tech/active-job");
+                  }}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#15803D] bg-white text-center text-[12.5px] font-bold text-[#15803D] hover:bg-[#FAF8F7]"
+                >
+                  <ArrowLeftRight size={13} strokeWidth={1.75} />
+                  <span>Act as Tech → Mark Repair Complete</span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
@@ -172,27 +242,36 @@ export default function QuoteApprovalPage() {
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={declineQuote}
-                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[#302421] bg-white px-3 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  disabled={submitting}
+                  onClick={handleDecline}
+                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[#302421] bg-white px-3 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   Decline
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    approveQuote();
-                    router.push("/bookings/complete");
-                  }}
-                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] sm:text-[13.5px]"
+                  disabled={submitting || bookingStage !== "quote_sent"}
+                  onClick={handleApprove}
+                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60 sm:text-[13.5px]"
                 >
                   <ShieldCheck
                     size={16}
                     strokeWidth={1.75}
                     className="shrink-0"
                   />
-                  <span>Approve &amp; Pay {formatRupiah(remaining)}</span>
+                  <span>
+                    {submitting
+                      ? "Securing Escrow..."
+                      : `Approve & Pay ${formatRupiah(remaining)}`}
+                  </span>
                 </button>
               </div>
+
+              {bookingStage !== "quote_sent" && (
+                <p className="text-center text-[11.5px] font-semibold text-[#B45309]">
+                  Waiting for technician to send an itemized quote first.
+                </p>
+              )}
 
               <p className="text-center text-[11.5px] text-[#6B625E]">
                 Declining requires an inspection report from the tech.

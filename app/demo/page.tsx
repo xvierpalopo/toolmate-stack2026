@@ -1,12 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BadgeCheck,
+  CheckCircle2,
   ChevronLeft,
   Home,
+  RotateCcw,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
@@ -17,7 +19,9 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
-  const { setActiveRole } = useDemoApp();
+  const { setActiveRole, resetDemo } = useDemoApp();
+  const [resetting, setResetting] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   function enterHomeowner() {
     setActiveRole("homeowner");
@@ -27,6 +31,19 @@ export default function DemoRoleSelectorPage() {
   function enterTechnician() {
     setActiveRole("technician");
     router.push("/tech/jobs");
+  }
+
+  async function handleResetDemo() {
+    if (resetting) return;
+    setResetting(true);
+    setToastMsg(null);
+    const res = await resetDemo();
+    setResetting(false);
+    setToastMsg(
+      res.ok
+        ? "Demo data reset to initial Depok pilot state."
+        : res.error || "Unable to reset demo data."
+    );
   }
 
   return (
@@ -57,8 +74,8 @@ export default function DemoRoleSelectorPage() {
                 Instant Interactive Demo
               </h1>
               <p className="mt-0.5 text-[12.5px] text-white/80">
-                Choose a persona to experience the full live flow—state syncs
-                automatically across roles.
+                Choose a persona to experience the full live Supabase flow—state
+                syncs across roles.
               </p>
             </div>
           </div>
@@ -66,6 +83,13 @@ export default function DemoRoleSelectorPage() {
       </header>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 @3xl:px-6">
+        {toastMsg && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-4 py-3 text-left text-[13px] font-bold text-[#15803D]">
+            <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
           {/* Homeowner Persona Card */}
           <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
@@ -124,9 +148,9 @@ export default function DemoRoleSelectorPage() {
                 </div>
               </div>
               <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
-                Review Rani&apos;s incoming job brief, build an itemized repair
-                quote, submit photo Inspection Reports, and manage weekly time
-                blocks.
+                Review incoming job briefs, accept or decline bookings, build
+                itemized repair quotes, submit Inspection Reports, and manage
+                slots.
               </p>
             </div>
 
@@ -140,12 +164,35 @@ export default function DemoRoleSelectorPage() {
           </section>
         </div>
 
-        {/* Display Mode Switcher Card */}
-        <div className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-4">
+        {/* Display Mode & Judge 1-Tap Database Reset */}
+        <div className="mt-4 space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
           <DisplayModeInlineToggle
             label="Display Layout"
             description="Switch between full laptop workspace or centered mobile frame"
           />
+
+          <div className="h-px bg-[#EFECE9]" />
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-left">
+              <div className="font-display text-[13.5px] font-bold text-[#302421]">
+                Reset Live Database State
+              </div>
+              <p className="text-[12px] text-[#6B625E]">
+                Restore the 7 profiles, 6 Depok technicians, and 12 clean slots
+                in Supabase before a new judge walkthrough.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={resetting}
+              onClick={handleResetDemo}
+              className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+            >
+              <RotateCcw size={14} strokeWidth={1.75} className="shrink-0" />
+              <span>{resetting ? "Resetting..." : "Reset Demo Data"}</span>
+            </button>
+          </div>
         </div>
 
         <p className="mt-5 text-center text-[11px] font-medium text-[#6B625E]">

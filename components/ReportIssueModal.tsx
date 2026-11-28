@@ -22,7 +22,7 @@ export function ReportIssueModal({
     category: string;
     description: string;
     photoUrl: string | null;
-  }) => void;
+  }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState(ISSUE_CATEGORIES[0]);
@@ -59,7 +59,7 @@ export function ReportIssueModal({
     setPhotoUrl(URL.createObjectURL(file));
   }
 
-  function handleFormSubmit(e: React.FormEvent) {
+  async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
     if (!description.trim()) {
@@ -68,13 +68,22 @@ export function ReportIssueModal({
     }
     setSubmitting(true);
     setErrorMsg(null);
-    onSubmit({
-      category,
-      description: description.trim(),
-      photoUrl,
-    });
-    setSubmitting(false);
-    onClose();
+    try {
+      const res = await onSubmit({
+        category,
+        description: description.trim(),
+        photoUrl,
+      });
+      if (res && !res.ok) {
+        setErrorMsg(
+          res.error || "Unable to submit issue report for this booking."
+        );
+        return;
+      }
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (

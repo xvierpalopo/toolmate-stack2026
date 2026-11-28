@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Calendar,
   Check,
   ChevronLeft,
@@ -27,29 +28,84 @@ const VA_BANKS = [
 export default function CheckoutPage() {
   const router = useRouter();
   const {
+    selectedTechId,
     selectedTechName,
     selectedTechInitials,
     selectedTechSpecialty,
+    selectedSlotId,
     selectedSlotLabel,
     userLocation,
     paymentMethod,
     qrisSeconds,
     resetQrisTimer,
-    simulatePaymentSuccess,
+    createBookingAndPayInspection,
   } = useDemoApp();
   const [submitting, setSubmitting] = useState(false);
   const [vaBank, setVaBank] = useState("BCA");
   const [copied, setCopied] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<{
+    message: string;
+    isSlotConflict: boolean;
+  } | null>(null);
+
+  const idempotencyRef = useRef<{
+    signature: string;
+    key: string;
+  } | null>(null);
+
+  const currentSignature = `${selectedTechId}:${selectedSlotId}`;
+  function getAttemptIdempotencyKey(): string {
+    if (
+      !idempotencyRef.current ||
+      idempotencyRef.current.signature !== currentSignature
+    ) {
+      const uuid =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Math.random().toString(36).slice(2)}-${Math.random()
+              .toString(36)
+              .slice(2)}`;
+      idempotencyRef.current = {
+        signature: currentSignature,
+        key: `chk-${uuid}`,
+      };
+    }
+    return idempotencyRef.current.key;
+  }
 
   const isQris = paymentMethod === "qris";
   const isExpired = isQris && qrisSeconds <= 0;
   const activeVa = VA_BANKS.find((b) => b.id === vaBank) || VA_BANKS[0];
 
-  function handleSimulatePayment() {
+  async function handleSimulatePayment() {
     if (submitting || isExpired) return;
     setSubmitting(true);
-    simulatePaymentSuccess();
-    router.push("/bookings");
+    setErrorBanner(null);
+
+    try {
+      const res = await createBookingAndPayInspection({
+        idempotencyKey: getAttemptIdempotencyKey(),
+      });
+      if (!res.ok) {
+        const isConflict =
+          res.code === "SLOT_ALREADY_BOOKED" ||
+          res.code === "SLOT_LOCKED" ||
+          res.code === "SLOT_UNAVAILABLE";
+        if (isConflict) {
+          idempotencyRef.current = null;
+        }
+        setErrorBanner({
+          message:
+            res.error || "Unable to complete checkout for this time slot.",
+          isSlotConflict: isConflict,
+        });
+        return;
+      }
+      idempotencyRef.current = null;
+      router.push("/bookings");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function handleCopyVa() {
@@ -109,7 +165,7 @@ export default function CheckoutPage() {
                     Schedule &amp; Area
                   </div>
                   <div className="text-[13.5px] font-bold text-[#302421]">
-                    Today, {selectedSlotLabel} · {userLocation.area}
+                    {selectedSlotLabel} · {userLocation.area}
                   </div>
                 </div>
               </div>
@@ -259,6 +315,27 @@ export default function CheckoutPage() {
             </section>
           )}
 
+          {errorBanner && (
+            <div className="space-y-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3.5 text-left text-[12.5px] text-[#991B1B]">
+              <div className="flex items-start gap-2 font-semibold">
+                <AlertTriangle
+                  size={16}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[#B91C1C]"
+                />
+                <span>{errorBanner.message}</span>
+              </div>
+              {errorBanner.isSlotConflict && (
+                <Link
+                  href="/technicians"
+                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#B91C1C] bg-white px-3 text-[12px] font-bold text-[#B91C1C]"
+                >
+                  Choose Another Slot
+                </Link>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             disabled={submitting || isExpired}
@@ -266,7 +343,11 @@ export default function CheckoutPage() {
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
           >
             <Check size={17} strokeWidth={1.75} className="shrink-0" />
-            <span>Simulate Payment Success</span>
+            <span>
+              {submitting
+                ? "Creating Booking & Locking Escrow..."
+                : "Simulate Payment Success"}
+            </span>
           </button>
         </div>
       </div>

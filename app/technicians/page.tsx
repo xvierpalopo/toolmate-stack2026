@@ -4,10 +4,12 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlertCircle,
   BadgeCheck,
   ChevronLeft,
   Clock,
   MapPin,
+  RefreshCw,
   Star,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
@@ -37,9 +39,13 @@ function TechnicianPickerInner() {
     userLocation,
     setLocationModalOpen,
     selectedTechId,
-    selectedSlotLabel,
+    selectedSlotId,
     selectTechnician,
+    setSelectedSlotId,
     setSelectedSlotLabel,
+    liveTechnicians,
+    loadingTechnicians,
+    refreshTechnicians,
   } = useDemoApp();
 
   const initialCategory: CategoryFilter =
@@ -48,62 +54,80 @@ function TechnicianPickerInner() {
       : triageResult.trade_category || "ac";
 
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
-  const [techList, setTechList] =
-    useState<TechnicianDirectoryItem[]>(FALLBACK_TECHNICIANS);
+  const [directory, setDirectory] = useState<TechnicianDirectoryItem[]>([]);
   const [pickedId, setPickedId] = useState<string>(selectedTechId);
-  const [pickedSlot, setPickedSlot] = useState<string>(selectedSlotLabel);
+  const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const url =
-      category === "all"
-        ? "/api/technicians"
-        : `/api/technicians?category=${category}`;
-    fetch(url)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { technicians?: TechnicianDirectoryItem[] } | null) => {
-        if (!active || !data?.technicians?.length) return;
-        setTechList(data.technicians);
+    refreshTechnicians(category)
+      .then((list) => {
+        if (!active) return;
+        if (list.length > 0) {
+          setDirectory(list);
+          setFetchError(null);
+        } else {
+          setFetchError(
+            "Unable to load live technicians from server. Showing saved directory."
+          );
+        }
       })
       .catch(() => {
-        /* keep fallback directory silently */
+        if (!active) return;
+        setFetchError(
+          "Unable to reach technicians API. Showing saved directory."
+        );
       });
     return () => {
       active = false;
     };
-  }, [category]);
+  }, [category, userLocation.coords, reloadNonce, refreshTechnicians]);
 
-  const filteredTechs = useMemo(() => {
+  const filteredTechs = useMemo<TechnicianDirectoryItem[]>(() => {
+    const source =
+      directory.length > 0
+        ? directory
+        : liveTechnicians.length > 0
+          ? liveTechnicians
+          : FALLBACK_TECHNICIANS;
     const base =
       category === "all"
-        ? techList
-        : techList.filter((t) => t.trade_category === category);
+        ? source
+        : source.filter((t) => t.trade_category === category);
     return base.length > 0 ? base : FALLBACK_TECHNICIANS;
-  }, [category, techList]);
+  }, [category, directory, liveTechnicians]);
 
   const activeTech =
     filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0];
 
-  const activeSlotValid = activeTech.slots.some(
-    (s) => s.label === pickedSlot && !s.is_locked
-  );
-  const effectiveSlot = activeSlotValid
-    ? pickedSlot
-    : activeTech.slots.find((s) => !s.is_locked)?.label || "11:00 – 13:00";
+  const isSlotUnavailable = (slot: TechnicianDirectoryItem["slots"][number]) =>
+    slot.is_locked ||
+    Boolean(slot.has_active_booking) ||
+    slot.is_available === false;
+
+  const pickedSlotObj =
+    activeTech.slots.find(
+      (s) => s.id === pickedSlotId && !isSlotUnavailable(s)
+    ) || activeTech.slots.find((s) => !isSlotUnavailable(s));
 
   function handleSelectTech(tech: TechnicianDirectoryItem) {
     setPickedId(tech.id);
     selectTechnician(tech);
-    const firstFree = tech.slots.find((s) => !s.is_locked);
+    const firstFree = tech.slots.find((s) => !isSlotUnavailable(s));
     if (firstFree) {
-      setPickedSlot(firstFree.label);
+      setPickedSlotId(firstFree.id);
+      setSelectedSlotId(firstFree.id);
       setSelectedSlotLabel(firstFree.label);
     }
   }
 
   function handleContinue() {
+    if (!pickedSlotObj) return;
     selectTechnician(activeTech);
-    setSelectedSlotLabel(effectiveSlot);
+    setSelectedSlotId(pickedSlotObj.id);
+    setSelectedSlotLabel(pickedSlotObj.label);
     router.push("/checkout");
   }
 
@@ -128,9 +152,33 @@ function TechnicianPickerInner() {
         </button>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
-        Verified Technicians Nearby
-      </h1>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <h1 className="text-left font-display text-[22px] font-extrabold text-[#302421]">
+          Verified Technicians Nearby
+        </h1>
+        {loadingTechnicians && (
+          <span className="text-[11.5px] font-semibold text-[#6B625E]">
+            Syncing live slots...
+          </span>
+        )}
+      </div>
+
+      {fetchError && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#D97706] bg-[#FEF3C7] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#78350F]">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} strokeWidth={1.75} className="shrink-0" />
+            <span>{fetchError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#302421]/20 bg-white px-2.5 text-[11.5px] font-bold text-[#302421]"
+          >
+            <RefreshCw size={12} strokeWidth={1.75} />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
 
       {/* Category Pills */}
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -166,6 +214,9 @@ function TechnicianPickerInner() {
           <div className="space-y-2.5">
             {filteredTechs.map((tech) => {
               const isSelected = tech.id === activeTech.id;
+              const openCount = tech.slots.filter(
+                (s) => !isSlotUnavailable(s)
+              ).length;
               return (
                 <button
                   key={tech.id}
@@ -173,7 +224,7 @@ function TechnicianPickerInner() {
                   onClick={() => handleSelectTech(tech)}
                   className={`flex w-full items-center gap-3 rounded-xl border bg-white p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                     isSelected
-                      ? "border-[#E63E32]"
+                      ? "border-[1.5px] border-[#E63E32]"
                       : "border-[#E6E1DE] hover:bg-[#FAF8F7]"
                   }`}
                 >
@@ -206,6 +257,16 @@ function TechnicianPickerInner() {
                       <span className="text-[#6B625E]">
                         {tech.distance_km.toFixed(1)} km away
                       </span>
+                      <span className="text-[#6B625E]">·</span>
+                      <span
+                        className={
+                          openCount > 0 ? "text-[#15803D]" : "text-[#B91C1C]"
+                        }
+                      >
+                        {openCount > 0
+                          ? `${openCount} slot${openCount > 1 ? "s" : ""} open`
+                          : "Full"}
+                      </span>
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
@@ -232,47 +293,66 @@ function TechnicianPickerInner() {
               </h2>
             </div>
             <p className="mt-0.5 text-[12px] text-[#6B625E]">
-              Includes a 30-min travel buffer for {activeTech.name}.
+              Live availability with a 30-min travel buffer for {activeTech.name}.
             </p>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               {activeTech.slots.map((slot) => {
-                const isSelected = effectiveSlot === slot.label;
+                const unavailable = isSlotUnavailable(slot);
+                const isSelected = pickedSlotObj?.id === slot.id && !unavailable;
                 return (
                   <button
                     key={slot.id}
                     type="button"
-                    disabled={slot.is_locked}
+                    disabled={unavailable}
                     onClick={() => {
-                      setPickedSlot(slot.label);
+                      setPickedSlotId(slot.id);
+                      setSelectedSlotId(slot.id);
                       setSelectedSlotLabel(slot.label);
                     }}
-                    className={`flex h-11 flex-col items-center justify-center rounded-xl border px-2 text-center text-[12.5px] font-bold transition-colors ${
-                      slot.is_locked
-                        ? "cursor-not-allowed border-[#E6E1DE] bg-[#F6F6F6] text-[#6B625E]/60 line-through"
+                    className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[12.5px] font-bold transition-colors ${
+                      unavailable
+                        ? "cursor-not-allowed border-[#E6E1DE] bg-[#F6F6F6] text-[#9C928E]"
                         : isSelected
                           ? "border-[#E63E32] bg-[#E63E32] text-white"
                           : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
                     }`}
                   >
-                    <span>{slot.label}</span>
+                    <span className={unavailable ? "line-through" : ""}>
+                      {slot.label}
+                    </span>
+                    {unavailable && (
+                      <span className="mt-0.5 text-[10px] font-semibold">
+                        Unavailable
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
             <div className="mt-3.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[12px] text-[#6B625E]">
-              Selected:{" "}
-              <span className="font-bold text-[#302421]">
-                {activeTech.name} · {effectiveSlot}
-              </span>
+              {pickedSlotObj ? (
+                <>
+                  Selected:{" "}
+                  <span className="font-bold text-[#302421]">
+                    {activeTech.name} · {pickedSlotObj.label}
+                  </span>
+                </>
+              ) : (
+                <span className="font-semibold text-[#B91C1C]">
+                  All slots are unavailable for {activeTech.name}. Choose
+                  another technician.
+                </span>
+              )}
             </div>
           </section>
 
           <button
             type="button"
+            disabled={!pickedSlotObj}
             onClick={handleContinue}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             Continue to Payment
           </button>

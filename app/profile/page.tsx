@@ -506,9 +506,13 @@ export default function ProfilePage() {
         activeModal={modalKey}
         onClose={() => setModalKey(null)}
         onProfileSaved={showBanner}
-        onResetConfirmed={() => {
-          resetDemo();
-          showBanner("All demo data reset to fresh defaults");
+        onResetConfirmed={async () => {
+          const res = await resetDemo();
+          showBanner(
+            res.ok
+              ? "Demo data reset to initial Depok pilot state."
+              : res.error || "Unable to reset demo data."
+          );
         }}
       />
     </div>

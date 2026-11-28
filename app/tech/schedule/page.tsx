@@ -1,9 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, Clock, X } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  ChevronLeft,
+  Clock,
+  X,
+} from "lucide-react";
 import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
+import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 
 type DayKey = "today" | "tomorrow" | "sat" | "sun";
 
@@ -36,31 +43,79 @@ const UPCOMING_DEFAULT: Record<Exclude<DayKey, "today">, ScheduleBlock[]> = {
 };
 
 const HOUR_PRESETS = [
-  "Mon–Sat, 09:00 – 17:30",
-  "Daily, 08:00 – 18:00",
-  "Mon–Fri, 09:00 – 17:00",
+  "Mon–Sat · 08:00 – 18:00",
+  "Daily · 08:00 – 18:00",
+  "Mon–Fri · 09:00 – 17:00",
 ];
 
 export default function TechSchedulePage() {
-  const { techSchedule, weeklyHours, toggleScheduleBlock, setWeeklyHours } =
-    useDemoApp();
+  const {
+    selectedTechId,
+    liveTechnicians,
+    techSchedule,
+    weeklyHours,
+    refreshTechnicians,
+    toggleScheduleSlot,
+    setWeeklyHours,
+  } = useDemoApp();
 
   const [day, setDay] = useState<DayKey>("today");
   const [otherDays, setOtherDays] = useState(UPCOMING_DEFAULT);
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
   const [draftHours, setDraftHours] = useState(weeklyHours);
+  const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
+  const [savingHours, setSavingHours] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const visibleBlocks = day === "today" ? techSchedule : otherDays[day];
+  useEffect(() => {
+    void refreshTechnicians("all");
+  }, [refreshTechnicians]);
 
-  function handleBlockToggle(blockId: string) {
+  const activeTechRecord =
+    liveTechnicians.find((t) => t.id === selectedTechId) ||
+    liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id);
+
+  const liveTodayBlocks: ScheduleBlock[] = activeTechRecord
+    ? activeTechRecord.slots.map((s) => ({
+        id: s.id,
+        timeRange: s.label,
+        status: s.has_active_booking
+          ? "booked"
+          : s.is_locked
+            ? "blocked"
+            : "available",
+        bookingLabel: s.has_active_booking
+          ? "Booked • Active Order"
+          : s.is_locked
+            ? "Blocked (Offline Job)"
+            : undefined,
+      }))
+    : techSchedule;
+
+  const visibleBlocks = day === "today" ? liveTodayBlocks : otherDays[day];
+
+  async function handleBlockToggle(block: ScheduleBlock) {
+    setErrorMsg(null);
     if (day === "today") {
-      toggleScheduleBlock(blockId);
+      if (savingSlotId) return;
+      setSavingSlotId(block.id);
+      const nextLocked = block.status !== "blocked";
+      const res = await toggleScheduleSlot(
+        block.id,
+        nextLocked,
+        activeTechRecord?.id
+      );
+      setSavingSlotId(null);
+      if (!res.ok) {
+        setErrorMsg(res.error || "Unable to modify this schedule slot.");
+      }
       return;
     }
+
     setOtherDays((prev) => ({
       ...prev,
       [day]: prev[day].map((blk) => {
-        if (blk.id !== blockId || blk.status === "booked") return blk;
+        if (blk.id !== block.id || blk.status === "booked") return blk;
         const nextStatus = blk.status === "available" ? "blocked" : "available";
         return {
           ...blk,
@@ -72,10 +127,17 @@ export default function TechSchedulePage() {
     }));
   }
 
-  function handleSaveHours(e: React.FormEvent) {
+  async function handleSaveHours(e: React.FormEvent) {
     e.preventDefault();
-    if (!draftHours.trim()) return;
-    setWeeklyHours(draftHours.trim());
+    if (!draftHours.trim() || savingHours) return;
+    setSavingHours(true);
+    setErrorMsg(null);
+    const res = await setWeeklyHours(draftHours.trim(), activeTechRecord?.id);
+    setSavingHours(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to save working hours.");
+      return;
+    }
     setHoursModalOpen(false);
   }
 
@@ -108,7 +170,10 @@ export default function TechSchedulePage() {
             <button
               key={t.key}
               type="button"
-              onClick={() => setDay(t.key)}
+              onClick={() => {
+                setDay(t.key);
+                setErrorMsg(null);
+              }}
               className={`flex h-10 items-center justify-center rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
                 active
                   ? "border-[#302421] bg-[#302421] text-white"
@@ -121,12 +186,24 @@ export default function TechSchedulePage() {
         })}
       </div>
 
+      {errorMsg && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+          <AlertTriangle
+            size={15}
+            strokeWidth={1.75}
+            className="mt-0.5 shrink-0"
+          />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Time Blocks List */}
         <section className="space-y-2.5 @3xl:col-span-7">
           {visibleBlocks.map((block) => {
             const isBooked = block.status === "booked";
             const isBlocked = block.status === "blocked";
+            const busy = savingSlotId === block.id;
             return (
               <div
                 key={block.id}
@@ -149,20 +226,36 @@ export default function TechSchedulePage() {
                 </div>
 
                 {isBooked ? (
-                  <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[#15803D] bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D]">
-                    Booked
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[#15803D] bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D]">
+                      Booked
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleBlockToggle(block)}
+                      title="Active booking guard prevents locking this slot"
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#6B625E] hover:bg-[#FAF8F7]"
+                    >
+                      {busy ? "..." : "Block"}
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleBlockToggle(block.id)}
-                    className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors ${
+                    disabled={busy}
+                    onClick={() => handleBlockToggle(block)}
+                    className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors disabled:opacity-60 ${
                       isBlocked
                         ? "border-[#302421] bg-[#302421] text-white"
                         : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
                     }`}
                   >
-                    {isBlocked ? "Unblock" : "1-Tap Block"}
+                    {busy
+                      ? "Saving..."
+                      : isBlocked
+                        ? "Unblock"
+                        : "1-Tap Block"}
                   </button>
                 )}
               </div>
@@ -178,7 +271,7 @@ export default function TechSchedulePage() {
                 Weekly Working Hours
               </h2>
               <p className="mt-1 text-[13px] font-semibold text-[#302421]">
-                {weeklyHours}
+                {activeTechRecord?.weekly_hours || weeklyHours}
               </p>
               <p className="mt-1 text-[12px] text-[#6B625E]">
                 Double-booking guard automatically locks adjacent travel buffers.
@@ -187,7 +280,7 @@ export default function TechSchedulePage() {
             <button
               type="button"
               onClick={() => {
-                setDraftHours(weeklyHours);
+                setDraftHours(activeTechRecord?.weekly_hours || weeklyHours);
                 setHoursModalOpen(true);
               }}
               className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
@@ -266,9 +359,10 @@ export default function TechSchedulePage() {
             <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               <button
                 type="submit"
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+                disabled={savingHours}
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
               >
-                Save Hours
+                {savingHours ? "Saving Hours..." : "Save Hours"}
               </button>
             </div>
           </form>

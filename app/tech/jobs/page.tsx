@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +27,7 @@ import {
 export default function TechJobsPage() {
   const router = useRouter();
   const {
+    activeBookingId,
     technicianProfile,
     isOnline,
     setIsOnline,
@@ -37,20 +38,47 @@ export default function TechJobsPage() {
     triageResult,
     userLocation,
     selectedSlotLabel,
+    selectedTechName,
     acceptIncomingJob,
     declineIncomingJob,
+    refreshBookings,
   } = useDemoApp();
 
-  const initials = getInitials(technicianProfile.fullName);
-  const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  function handleAccept() {
-    acceptIncomingJob();
+  useEffect(() => {
+    void refreshBookings("technician");
+  }, [refreshBookings]);
+
+  const initials = getInitials(selectedTechName || technicianProfile.fullName);
+  const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
+  const shortOrderId = activeBookingId
+    ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
+    : "TM-PILOT";
+
+  async function handleAccept() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    const res = await acceptIncomingJob();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to accept job right now.");
+      return;
+    }
     router.push("/tech/active-job");
   }
 
-  function handleDecline() {
-    declineIncomingJob();
+  async function handleDecline() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    const res = await declineIncomingJob();
+    setSubmitting(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Unable to decline job right now.");
+    }
   }
 
   return (
@@ -84,7 +112,7 @@ export default function TechJobsPage() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <h1 className="font-display text-[19px] font-extrabold text-white">
-                  {technicianProfile.fullName}
+                  {selectedTechName || technicianProfile.fullName}
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
                   <BadgeCheck size={11} strokeWidth={1.75} />
@@ -105,7 +133,7 @@ export default function TechJobsPage() {
         <section className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left">
             <div className="text-[11.5px] font-semibold text-[#6B625E]">
-              Pending Payout
+              Escrow / Payout Total
             </div>
             <div className="mt-0.5 font-display text-[18px] font-extrabold text-[#302421]">
               {formatRupiah(pendingPayout)}
@@ -127,9 +155,24 @@ export default function TechJobsPage() {
         </section>
 
         <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-          {/* Left Column: Incoming Job Card */}
+          {/* Left Column: Incoming or Active Job Card */}
           <div className="@3xl:col-span-7">
-            {bookingStage === "fallback_rebook" ? (
+            {bookingStage === "idle" ? (
+              <section className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+                <div className="flex items-center gap-3">
+                  <HandyMascot pose="idle" size={56} className="shrink-0" />
+                  <div>
+                    <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+                      Waiting for New Requests in Depok
+                    </h2>
+                    <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+                      No live booking yet. Enter Homeowner view to book a
+                      specialist, then return here to accept &amp; quote.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : bookingStage === "fallback_rebook" ? (
               <section className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
                 <div className="flex items-center gap-3">
                   <HandyMascot pose="waiting" size={56} className="shrink-0" />
@@ -138,8 +181,8 @@ export default function TechJobsPage() {
                       Request Reassigned
                     </h2>
                     <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
-                      You declined order #TM-2026-084. Another nearby specialist
-                      is picking it up.
+                      Order #{shortOrderId} is queued for 1-Tap Rebook to
+                      another nearby specialist.
                     </p>
                   </div>
                 </div>
@@ -148,11 +191,19 @@ export default function TechJobsPage() {
               <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-[15px] font-extrabold text-[#302421]">
-                    {bookingStage === "quote_sent"
-                      ? "Active Job · Quote Sent"
-                      : bookingStage === "completed"
-                        ? "Completed Job"
-                        : "New Job Request"}
+                    {bookingStage === "accepted"
+                      ? "Job Accepted · Send Quote"
+                      : bookingStage === "quote_sent"
+                        ? "Quote Sent · Awaiting Approval"
+                        : bookingStage === "in_progress"
+                          ? "Repair Approved · Upload Proof"
+                          : bookingStage === "declined_report_required"
+                            ? "Quote Declined · Report Required"
+                            : bookingStage === "handover_completed"
+                              ? "Inspection Report Submitted"
+                              : bookingStage === "completed"
+                                ? "Completion Stage"
+                                : "New Job Request"}
                   </span>
                   <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E63E32] bg-[#FEF2F2] px-2 text-[11.5px] font-bold text-[#E63E32]">
                     <Clock size={12} strokeWidth={1.75} />
@@ -163,14 +214,18 @@ export default function TechJobsPage() {
                 {/* Customer Summary */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                   <div className="font-bold text-[#302421]">
-                    Rani · {userLocation.area} (1.2 km)
+                    Rani · {userLocation.area} (#{shortOrderId})
                   </div>
                   <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
                     Rp 35,000 Paid (Escrow)
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
-                  <MapPin size={13} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+                  <MapPin
+                    size={13}
+                    strokeWidth={1.65}
+                    className="shrink-0 text-[#E63E32]"
+                  />
                   <span>Slot {selectedSlotLabel} · Kukusan, Depok</span>
                 </div>
 
@@ -203,23 +258,52 @@ export default function TechJobsPage() {
                   )}
                 </div>
 
-                {/* 1-Row Accept / Decline Buttons */}
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleDecline}
-                    className="flex h-12 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                {errorMsg && (
+                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-[12px] font-semibold text-[#991B1B]">
+                    <AlertTriangle
+                      size={15}
+                      strokeWidth={1.75}
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {bookingStage === "waiting_confirmation" ? (
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleDecline}
+                      className="flex h-12 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                    >
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleAccept}
+                      className="flex h-12 items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                    >
+                      {submitting ? "Accepting..." : "Accept Job"}
+                    </button>
+                  </div>
+                ) : bookingStage === "declined_report_required" ||
+                  bookingStage === "handover_completed" ? (
+                  <Link
+                    href="/tech/inspection-report"
+                    className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white"
                   >
-                    Decline
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAccept}
-                    className="flex h-12 items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    Open Verified Inspection Report →
+                  </Link>
+                ) : (
+                  <Link
+                    href="/tech/active-job"
+                    className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white"
                   >
-                    Accept Job
-                  </button>
-                </div>
+                    Open Active Job Workspace →
+                  </Link>
+                )}
               </section>
             )}
           </div>
@@ -243,7 +327,7 @@ export default function TechJobsPage() {
                       Active Job &amp; Quote Builder
                     </div>
                     <div className="text-[11.5px] text-[#6B625E]">
-                      Send itemized parts &amp; labor quote
+                      Send itemized quote &amp; upload completion proof
                     </div>
                   </div>
                 </div>

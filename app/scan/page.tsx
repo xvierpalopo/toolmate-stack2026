@@ -59,7 +59,8 @@ const QUICK_PROMPTS = [
 
 export default function ScanIssuePage() {
   const router = useRouter();
-  const { triageInput, setTriageInput, setTriageResult } = useDemoApp();
+  const { triageInput, setTriageInput, setTriageResult, setServiceRequestId } =
+    useDemoApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedFileRef = useRef<File | null>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -122,7 +123,7 @@ export default function ScanIssuePage() {
     setAnalyzing(true);
 
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 7000);
+    const timer = window.setTimeout(() => controller.abort(), 12000);
 
     try {
       const formData = new FormData();
@@ -140,9 +141,22 @@ export default function ScanIssuePage() {
       });
 
       if (res.ok) {
-        const data = (await res.json()) as { result?: HandyTriageResult };
-        if (data.result) {
-          setTriageResult(data.result);
+        const data = (await res.json()) as {
+          triage?: HandyTriageResult;
+          result?: HandyTriageResult;
+          requestId?: string | null;
+          photoUrl?: string;
+        };
+        const resolvedTriage = data.triage || data.result;
+        if (resolvedTriage) {
+          setTriageResult(resolvedTriage);
+          setServiceRequestId(data.requestId ?? null);
+          if (data.photoUrl && data.photoUrl.startsWith("http")) {
+            setTriageInput((prev) => ({
+              ...prev,
+              photoUrl: data.photoUrl as string,
+            }));
+          }
           router.push("/diagnosis");
           return;
         }
@@ -154,6 +168,7 @@ export default function ScanIssuePage() {
         triageInput.symptoms
       );
       setTriageResult(fallback);
+      setServiceRequestId(null);
       router.push("/diagnosis");
     } finally {
       window.clearTimeout(timer);
