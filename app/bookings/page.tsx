@@ -51,7 +51,7 @@ export default function BookingsTrackingPage() {
 
   const mapSource =
     liveTechnicians.length > 0 ? liveTechnicians : FALLBACK_TECHNICIANS;
-  const mapTechs = mapSource.slice(0, 3);
+  const mapTechs = mapSource;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -138,6 +138,8 @@ export default function BookingsTrackingPage() {
               hideOtherPins
               technicians={mapTechs}
               selectedTechId={selectedTechId}
+              userLat={userLocation.coords?.lat}
+              userLng={userLocation.coords?.lng}
               userAreaLabel={`You · ${homeownerProfile.fullName}`}
             />
 

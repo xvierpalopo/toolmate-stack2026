@@ -62,7 +62,7 @@ function TechnicianPickerInner() {
 
   useEffect(() => {
     let active = true;
-    refreshTechnicians(category)
+    refreshTechnicians(category, userLocation.coords)
       .then((list) => {
         if (!active) return;
         if (list.length > 0) {
@@ -208,6 +208,8 @@ function TechnicianPickerInner() {
             technicians={filteredTechs}
             selectedTechId={activeTech.id}
             onSelectTech={(tech) => handleSelectTech(tech)}
+            userLat={userLocation.coords?.lat}
+            userLng={userLocation.coords?.lng}
             userAreaLabel={userLocation.area}
           />
 

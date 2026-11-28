@@ -134,3 +134,56 @@ body {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
 }
+
+/* ToolMate V2 flat Leaflet styling & Tailwind preflight tile safety */
+.toolmate-leaflet-container .leaflet-tile {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.toolmate-leaflet-container .tm-map-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.toolmate-leaflet-container .leaflet-bar {
+  border: 1px solid #E6E1DE;
+  border-radius: 10px;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.toolmate-leaflet-container .leaflet-bar a {
+  background-color: #FFFFFF;
+  color: #302421;
+  border-bottom: 1px solid #E6E1DE;
+  width: 30px;
+  height: 30px;
+  line-height: 29px;
+  font-weight: 700;
+}
+
+.toolmate-leaflet-container .leaflet-bar a:last-child {
+  border-bottom: none;
+}
+
+.toolmate-leaflet-container .leaflet-bar a:hover {
+  background-color: #FAF8F7;
+  color: #302421;
+}
+
+.toolmate-leaflet-container .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.88);
+  color: #6B625E;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-top: 1px solid #E6E1DE;
+  border-right: 1px solid #E6E1DE;
+  border-top-right-radius: 6px;
+}
+
+.toolmate-leaflet-container .leaflet-control-attribution a {
+  color: #302421;
+  text-decoration: none;
+}
