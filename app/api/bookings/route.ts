@@ -1,7 +1,873 @@
-export async function GET() {
-  return Response.json({ ok: true, todo: "Backend" });
+import {
+  ACTIVE_BOOKING_STATUSES,
+  AUTO_RELEASE_HOURS,
+  BOOKING_EXPIRY_MINUTES,
+  LEGACY_ACTIVE_BOOKING_STATUSES,
+  TRAVEL_BUFFER_MINUTES,
+  apiError,
+  apiOk,
+  createSupabaseAdmin,
+  formatSlotRangeWib,
+  isIntervalOverlapWithBuffer,
+  isPgUniqueViolation,
+  isValidUuid,
+  parseJsonBody,
+} from "@/lib/supabase";
+import type {
+  AvailabilitySlot,
+  Booking,
+  EscrowTransaction,
+  ServiceRequest,
+  UserRole,
+} from "@/types/database";
+
+type BookingPatchAction =
+  | "accept"
+  | "decline"
+  | "expire"
+  | "rebook"
+  | "mark_complete";
+
+const VALID_PATCH_ACTIONS: readonly BookingPatchAction[] = [
+  "accept",
+  "decline",
+  "expire",
+  "rebook",
+  "mark_complete",
+];
+
+const ALL_ACTIVE_STATUSES = [
+  ...ACTIVE_BOOKING_STATUSES,
+  ...LEGACY_ACTIVE_BOOKING_STATUSES,
+];
+
+export async function GET(request: Request) {
+  try {
+    const url = new URL(request.url);
+    const role = url.searchParams.get("role")?.trim();
+    const userId = url.searchParams.get("userId")?.trim();
+
+    if (role !== "homeowner" && role !== "technician") {
+      return apiError(
+        "Invalid or missing role parameter. Expected 'homeowner' or 'technician'.",
+        "INVALID_ROLE",
+        400
+      );
+    }
+
+    if (!isValidUuid(userId)) {
+      return apiError(
+        "Invalid or missing userId parameter. Expected a valid UUID.",
+        "INVALID_USER_ID",
+        400
+      );
+    }
+
+    const admin = createSupabaseAdmin();
+    const typedRole: UserRole = role;
+    let bookings: Booking[] = [];
+
+    if (typedRole === "homeowner") {
+      const { data: requests, error: reqErr } = await admin
+        .from("service_requests")
+        .select("id")
+        .eq("homeowner_id", userId);
+
+      if (reqErr) {
+        return apiError(
+          "Failed to query homeowner service requests.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const requestIds = (requests ?? []).map((r) => String(r.id));
+      if (requestIds.length === 0) {
+        return apiOk([], 200);
+      }
+
+      const { data: bookingRows, error: bookingErr } = await admin
+        .from("bookings")
+        .select("*")
+        .in("request_id", requestIds)
+        .order("created_at", { ascending: false });
+
+      if (bookingErr) {
+        return apiError(
+          "Failed to load homeowner bookings.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      bookings = (bookingRows ?? []) as Booking[];
+    } else {
+      const { data: techRows, error: techErr } = await admin
+        .from("technicians")
+        .select("id")
+        .or(`user_id.eq.${userId},id.eq.${userId}`);
+
+      if (techErr) {
+        return apiError(
+          "Failed to query technician profile.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const techIds = (techRows ?? []).map((t) => String(t.id));
+      if (techIds.length === 0) {
+        return apiOk([], 200);
+      }
+
+      const { data: bookingRows, error: bookingErr } = await admin
+        .from("bookings")
+        .select("*")
+        .in("technician_id", techIds)
+        .order("created_at", { ascending: false });
+
+      if (bookingErr) {
+        return apiError(
+          "Failed to load technician bookings.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      bookings = (bookingRows ?? []) as Booking[];
+    }
+
+    if (bookings.length === 0) {
+      return apiOk([], 200);
+    }
+
+    const bookingIds = bookings.map((b) => b.id);
+    const requestIds = Array.from(new Set(bookings.map((b) => b.request_id)));
+    const techIds = Array.from(new Set(bookings.map((b) => b.technician_id)));
+    const slotIds = Array.from(new Set(bookings.map((b) => b.slot_id)));
+
+    const [requestsRes, techsRes, slotsRes, escrowRes] = await Promise.all([
+      admin.from("service_requests").select("*").in("id", requestIds),
+      admin
+        .from("technicians")
+        .select(
+          "id, user_id, trade_category, is_verified, rating, base_inspection_fee, specialty, area, profiles!inner(id, full_name, email, phone)"
+        )
+        .in("id", techIds),
+      admin
+        .from("availability_slots")
+        .select(
+          "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
+        )
+        .in("id", slotIds),
+      admin
+        .from("escrow_transactions")
+        .select("*")
+        .in("booking_id", bookingIds)
+        .order("updated_at", { ascending: false }),
+    ]);
+
+    const requestMap = new Map<string, ServiceRequest>();
+    for (const r of (requestsRes.data ?? []) as ServiceRequest[]) {
+      requestMap.set(r.id, r);
+    }
+
+    const techMap = new Map<string, Record<string, unknown>>();
+    for (const t of (techsRes.data ?? []) as Array<Record<string, unknown>>) {
+      const profile = t.profiles as
+        | { id: string; full_name: string; email: string; phone: string | null }
+        | undefined;
+      techMap.set(String(t.id), {
+        id: String(t.id),
+        user_id: String(t.user_id),
+        full_name: profile?.full_name ?? "Technician",
+        email: profile?.email ?? "",
+        phone: profile?.phone ?? null,
+        trade_category: t.trade_category,
+        is_verified: Boolean(t.is_verified),
+        rating: Number(t.rating ?? 5),
+        base_inspection_fee: Number(t.base_inspection_fee ?? 35000),
+        specialty: t.specialty ?? null,
+        area: t.area ?? null,
+      });
+    }
+
+    const slotMap = new Map<
+      string,
+      AvailabilitySlot & { label: string }
+    >();
+    for (const s of (slotsRes.data ?? []) as AvailabilitySlot[]) {
+      slotMap.set(s.id, {
+        ...s,
+        label: formatSlotRangeWib(s.slot_start, s.slot_end),
+      });
+    }
+
+    const escrowMap = new Map<string, EscrowTransaction[]>();
+    for (const tx of (escrowRes.data ?? []) as EscrowTransaction[]) {
+      const existing = escrowMap.get(tx.booking_id);
+      if (existing) {
+        existing.push(tx);
+      } else {
+        escrowMap.set(tx.booking_id, [tx]);
+      }
+    }
+
+    const enriched = bookings.map((b) => {
+      const txs = escrowMap.get(b.id) ?? [];
+      return {
+        ...b,
+        service_request: requestMap.get(b.request_id) ?? null,
+        technician: techMap.get(b.technician_id) ?? null,
+        slot: slotMap.get(b.slot_id) ?? null,
+        escrow_transactions: txs,
+        latest_escrow: txs[0] ?? null,
+      };
+    });
+
+    return apiOk(enriched, 200);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to fetch bookings.";
+    return apiError(message, "BOOKINGS_FETCH_FAILED", 500);
+  }
 }
 
-export async function POST() {
-  return Response.json({ ok: true, todo: "Backend" });
+export async function POST(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    const idempotencyKey =
+      typeof body.idempotency_key === "string"
+        ? body.idempotency_key.trim()
+        : "";
+    if (!idempotencyKey) {
+      return apiError(
+        "idempotency_key is required and cannot be empty.",
+        "MISSING_IDEMPOTENCY_KEY",
+        400
+      );
+    }
+
+    if (!isValidUuid(body.technician_id)) {
+      return apiError(
+        "technician_id must be a valid UUID.",
+        "INVALID_TECHNICIAN_ID",
+        400
+      );
+    }
+    const technicianId = body.technician_id.trim();
+
+    if (!isValidUuid(body.slot_id)) {
+      return apiError("slot_id must be a valid UUID.", "INVALID_SLOT_ID", 400);
+    }
+    const slotId = body.slot_id.trim();
+
+    const admin = createSupabaseAdmin();
+
+    // 1. Idempotency check: return existing order if same idempotency_key was already processed
+    const { data: existingIdempotent, error: idempErr } = await admin
+      .from("bookings")
+      .select("*")
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+
+    if (idempErr) {
+      return apiError(
+        "Failed to verify idempotency key.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+
+    if (existingIdempotent) {
+      return apiOk(
+        { ...(existingIdempotent as Booking), idempotent: true },
+        200
+      );
+    }
+
+    // 2. Verify slot exists, belongs to technician, and is not locked
+    const { data: slotRow, error: slotErr } = await admin
+      .from("availability_slots")
+      .select(
+        "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
+      )
+      .eq("id", slotId)
+      .maybeSingle();
+
+    if (slotErr) {
+      return apiError(
+        "Failed to verify availability slot.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+
+    if (!slotRow) {
+      return apiError("Availability slot not found.", "SLOT_NOT_FOUND", 404);
+    }
+
+    const slot = slotRow as AvailabilitySlot;
+    if (slot.technician_id !== technicianId) {
+      return apiError(
+        "The selected slot does not belong to the specified technician.",
+        "SLOT_TECHNICIAN_MISMATCH",
+        400
+      );
+    }
+
+    if (slot.is_locked) {
+      return apiError(
+        "The selected slot is already locked and unavailable for booking.",
+        "SLOT_LOCKED",
+        409
+      );
+    }
+
+    // 3. Verify no active booking already occupies this technician + slot
+    const { data: activeConflicts, error: conflictErr } = await admin
+      .from("bookings")
+      .select("id, status")
+      .eq("technician_id", technicianId)
+      .eq("slot_id", slotId)
+      .in("status", ALL_ACTIVE_STATUSES);
+
+    if (conflictErr) {
+      return apiError(
+        "Failed to check slot booking conflicts.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+
+    if (activeConflicts && activeConflicts.length > 0) {
+      return apiError(
+        "The selected slot already has an active booking.",
+        "SLOT_ALREADY_BOOKED",
+        409
+      );
+    }
+
+    // 4. Resolve or create service_request
+    let requestId: string;
+    if (body.request_id !== undefined && body.request_id !== null) {
+      if (!isValidUuid(body.request_id)) {
+        return apiError(
+          "request_id must be a valid UUID.",
+          "INVALID_REQUEST_ID",
+          400
+        );
+      }
+      const { data: reqRow, error: reqErr } = await admin
+        .from("service_requests")
+        .select("id")
+        .eq("id", body.request_id.trim())
+        .maybeSingle();
+
+      if (reqErr) {
+        return apiError(
+          "Failed to verify service request.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      if (!reqRow) {
+        return apiError(
+          "Referenced service request not found.",
+          "SERVICE_REQUEST_NOT_FOUND",
+          404
+        );
+      }
+      requestId = String(reqRow.id);
+    } else {
+      const homeownerId = isValidUuid(body.homeowner_id)
+        ? body.homeowner_id.trim()
+        : null;
+      const description =
+        typeof body.description === "string" ? body.description.trim() : "";
+
+      if (!homeownerId || !description) {
+        return apiError(
+          "Provide either a valid request_id, or both homeowner_id (UUID) and a non-empty description.",
+          "MISSING_REQUEST_DETAILS",
+          400
+        );
+      }
+
+      const { data: createdReq, error: createReqErr } = await admin
+        .from("service_requests")
+        .insert({
+          homeowner_id: homeownerId,
+          photo_url:
+            typeof body.photo_url === "string" && body.photo_url.trim()
+              ? body.photo_url.trim()
+              : null,
+          description,
+          ai_triage_json:
+            body.ai_triage_json && typeof body.ai_triage_json === "object"
+              ? body.ai_triage_json
+              : null,
+        })
+        .select("id")
+        .single();
+
+      if (createReqErr || !createdReq) {
+        return apiError(
+          createReqErr?.message || "Failed to create service request.",
+          "SERVICE_REQUEST_CREATE_FAILED",
+          400
+        );
+      }
+      requestId = String(createdReq.id);
+    }
+
+    // 5. Insert booking with WAITING_TECH and +15 min expires_at
+    const now = new Date();
+    const expiresAt = new Date(
+      now.getTime() + BOOKING_EXPIRY_MINUTES * 60 * 1000
+    ).toISOString();
+
+    const { data: createdBooking, error: insertErr } = await admin
+      .from("bookings")
+      .insert({
+        request_id: requestId,
+        technician_id: technicianId,
+        slot_id: slotId,
+        status: "WAITING_TECH",
+        idempotency_key: idempotencyKey,
+        expires_at: expiresAt,
+        updated_at: now.toISOString(),
+      })
+      .select("*")
+      .single();
+
+    if (insertErr) {
+      if (isPgUniqueViolation(insertErr)) {
+        const { data: racedIdempotent } = await admin
+          .from("bookings")
+          .select("*")
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+
+        if (racedIdempotent) {
+          return apiOk(
+            { ...(racedIdempotent as Booking), idempotent: true },
+            200
+          );
+        }
+
+        return apiError(
+          "This slot was already booked by another active order.",
+          "SLOT_ALREADY_BOOKED",
+          409
+        );
+      }
+
+      return apiError(
+        insertErr.message || "Failed to create booking.",
+        "BOOKING_CREATE_FAILED",
+        400
+      );
+    }
+
+    return apiOk(createdBooking as Booking, 201);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to create booking.";
+    return apiError(message, "BOOKING_CREATE_FAILED", 500);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    if (!isValidUuid(body.booking_id)) {
+      return apiError(
+        "booking_id must be a valid UUID.",
+        "INVALID_BOOKING_ID",
+        400
+      );
+    }
+    const bookingId = body.booking_id.trim();
+
+    const action = typeof body.action === "string" ? body.action.trim() : "";
+    if (!(VALID_PATCH_ACTIONS as readonly string[]).includes(action)) {
+      return apiError(
+        "Invalid action. Expected one of: accept, decline, expire, rebook, mark_complete.",
+        "INVALID_ACTION",
+        400
+      );
+    }
+    const typedAction = action as BookingPatchAction;
+
+    const admin = createSupabaseAdmin();
+    const { data: bookingRow, error: fetchErr } = await admin
+      .from("bookings")
+      .select("*")
+      .eq("id", bookingId)
+      .maybeSingle();
+
+    if (fetchErr) {
+      return apiError("Failed to fetch booking.", "DB_QUERY_FAILED", 500);
+    }
+    if (!bookingRow) {
+      return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
+    }
+
+    const booking = bookingRow as Booking;
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    if (typedAction === "accept") {
+      if (booking.status !== "WAITING_TECH") {
+        return apiError(
+          `Cannot accept booking from status '${booking.status}'. Expected 'WAITING_TECH'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      if (
+        booking.expires_at &&
+        now.getTime() > new Date(booking.expires_at).getTime()
+      ) {
+        return apiError(
+          "The 15-minute technician acceptance window has expired.",
+          "BOOKING_EXPIRED",
+          409
+        );
+      }
+
+      // Enforce 30-minute travel buffer against technician's other accepted/active jobs
+      const [{ data: techSlots }, { data: otherAccepted }] = await Promise.all([
+        admin
+          .from("availability_slots")
+          .select(
+            "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
+          )
+          .eq("technician_id", booking.technician_id),
+        admin
+          .from("bookings")
+          .select("id, slot_id, status")
+          .eq("technician_id", booking.technician_id)
+          .neq("id", booking.id)
+          .in("status", [
+            "ACCEPTED",
+            "QUOTE_SENT",
+            "IN_PROGRESS",
+            "PENDING_CONFIRMATION",
+          ]),
+      ]);
+
+      const slots = (techSlots ?? []) as AvailabilitySlot[];
+      const currentSlot = slots.find((s) => s.id === booking.slot_id);
+      if (!currentSlot) {
+        return apiError(
+          "Associated availability slot was not found.",
+          "SLOT_NOT_FOUND",
+          404
+        );
+      }
+
+      const bufferMinutes = Number(
+        currentSlot.travel_buffer_minutes ?? TRAVEL_BUFFER_MINUTES
+      );
+      const otherAcceptedSlotIds = new Set(
+        (otherAccepted ?? []).map((b) => String(b.slot_id))
+      );
+
+      for (const s of slots) {
+        if (
+          otherAcceptedSlotIds.has(s.id) &&
+          isIntervalOverlapWithBuffer(
+            currentSlot.slot_start,
+            currentSlot.slot_end,
+            s.slot_start,
+            s.slot_end,
+            bufferMinutes
+          )
+        ) {
+          return apiError(
+            `Accepting this booking violates the ${bufferMinutes}-minute travel buffer with another active job.`,
+            "TRAVEL_BUFFER_CONFLICT",
+            409
+          );
+        }
+      }
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "ACCEPTED",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "WAITING_TECH")
+        .select("*")
+        .single();
+
+      if (updateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      // Lock the accepted slot and any adjacent unbooked slots within the 30-min buffer
+      const bufferLockedSlotIds: string[] = [];
+      for (const s of slots) {
+        if (
+          s.id !== currentSlot.id &&
+          !s.is_locked &&
+          isIntervalOverlapWithBuffer(
+            currentSlot.slot_start,
+            currentSlot.slot_end,
+            s.slot_start,
+            s.slot_end,
+            bufferMinutes
+          )
+        ) {
+          bufferLockedSlotIds.push(s.id);
+        }
+      }
+
+      const slotsToLock = [currentSlot.id, ...bufferLockedSlotIds];
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: true, travel_buffer_minutes: bufferMinutes })
+        .in("id", slotsToLock);
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          locked_slot_id: currentSlot.id,
+          travel_buffer_minutes: bufferMinutes,
+          buffer_locked_slot_ids: bufferLockedSlotIds,
+        },
+        200
+      );
+    }
+
+    if (typedAction === "decline" || typedAction === "expire") {
+      if (booking.status !== "WAITING_TECH") {
+        return apiError(
+          `Cannot ${typedAction} booking from status '${booking.status}'. Expected 'WAITING_TECH'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "REBOOK_REQUIRED",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "WAITING_TECH")
+        .select("*")
+        .single();
+
+      if (updateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: false })
+        .eq("id", booking.slot_id);
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          unlocked_slot_id: booking.slot_id,
+          escrow_preserved: true,
+        },
+        200
+      );
+    }
+
+    if (typedAction === "rebook") {
+      if (booking.status !== "REBOOK_REQUIRED") {
+        return apiError(
+          `Cannot rebook from status '${booking.status}'. Expected 'REBOOK_REQUIRED'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      if (!isValidUuid(body.new_technician_id) || !isValidUuid(body.new_slot_id)) {
+        return apiError(
+          "Both new_technician_id and new_slot_id must be valid UUIDs.",
+          "INVALID_REBOOK_TARGET",
+          400
+        );
+      }
+
+      const newTechnicianId = body.new_technician_id.trim();
+      const newSlotId = body.new_slot_id.trim();
+
+      const { data: newSlotRow, error: slotErr } = await admin
+        .from("availability_slots")
+        .select("id, technician_id, is_locked")
+        .eq("id", newSlotId)
+        .maybeSingle();
+
+      if (slotErr) {
+        return apiError(
+          "Failed to verify replacement slot.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      if (!newSlotRow) {
+        return apiError(
+          "Replacement availability slot not found.",
+          "SLOT_NOT_FOUND",
+          404
+        );
+      }
+      if (newSlotRow.technician_id !== newTechnicianId) {
+        return apiError(
+          "Replacement slot does not belong to the replacement technician.",
+          "SLOT_TECHNICIAN_MISMATCH",
+          400
+        );
+      }
+      if (newSlotRow.is_locked) {
+        return apiError(
+          "Replacement slot is currently locked.",
+          "SLOT_LOCKED",
+          409
+        );
+      }
+
+      const { data: targetConflicts } = await admin
+        .from("bookings")
+        .select("id")
+        .eq("technician_id", newTechnicianId)
+        .eq("slot_id", newSlotId)
+        .neq("id", booking.id)
+        .in("status", ALL_ACTIVE_STATUSES);
+
+      if (targetConflicts && targetConflicts.length > 0) {
+        return apiError(
+          "Replacement slot already has an active booking.",
+          "SLOT_ALREADY_BOOKED",
+          409
+        );
+      }
+
+      const nextExpiresAt = new Date(
+        now.getTime() + BOOKING_EXPIRY_MINUTES * 60 * 1000
+      ).toISOString();
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          technician_id: newTechnicianId,
+          slot_id: newSlotId,
+          status: "WAITING_TECH",
+          expires_at: nextExpiresAt,
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "REBOOK_REQUIRED")
+        .select("*")
+        .single();
+
+      if (updateErr) {
+        if (isPgUniqueViolation(updateErr)) {
+          return apiError(
+            "Replacement slot was just booked by another order.",
+            "SLOT_ALREADY_BOOKED",
+            409
+          );
+        }
+        return apiError(
+          updateErr.message || "Failed to rebook order.",
+          "REBOOK_FAILED",
+          409
+        );
+      }
+
+      if (booking.slot_id !== newSlotId) {
+        await admin
+          .from("availability_slots")
+          .update({ is_locked: false })
+          .eq("id", booking.slot_id);
+      }
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          inspection_fee_carried_over: true,
+        },
+        200
+      );
+    }
+
+    // action === "mark_complete"
+    if (booking.status !== "IN_PROGRESS") {
+      return apiError(
+        `Cannot mark booking complete from status '${booking.status}'. Expected 'IN_PROGRESS'.`,
+        "INVALID_STATE_TRANSITION",
+        409
+      );
+    }
+
+    const completionPhotoUrl =
+      typeof body.completion_photo_url === "string"
+        ? body.completion_photo_url.trim()
+        : "";
+    if (!completionPhotoUrl) {
+      return apiError(
+        "completion_photo_url is required to mark a repair as complete.",
+        "MISSING_COMPLETION_PHOTO",
+        400
+      );
+    }
+
+    const autoReleaseAt = new Date(
+      now.getTime() + AUTO_RELEASE_HOURS * 60 * 60 * 1000
+    ).toISOString();
+
+    const { data: completedRow, error: completeErr } = await admin
+      .from("bookings")
+      .update({
+        status: "PENDING_CONFIRMATION",
+        completion_photo_url: completionPhotoUrl,
+        auto_release_at: autoReleaseAt,
+        updated_at: nowIso,
+      })
+      .eq("id", booking.id)
+      .eq("status", "IN_PROGRESS")
+      .select("*")
+      .single();
+
+    if (completeErr || !completedRow) {
+      return apiError(
+        "Booking status changed concurrently; please refresh.",
+        "INVALID_STATE_TRANSITION",
+        409
+      );
+    }
+
+    return apiOk(completedRow as Booking, 200);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to update booking.";
+    return apiError(message, "BOOKING_UPDATE_FAILED", 500);
+  }
 }
