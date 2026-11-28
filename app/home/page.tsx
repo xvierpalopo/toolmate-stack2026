@@ -124,7 +124,7 @@ export default function HomeownerHomePage() {
                 Hi, {homeownerProfile.fullName}
               </p>
               <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white md:text-[26px]">
-                Verified home repairs in Depok.
+                Safe, verified home repairs.
               </h1>
               <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE] md:text-[14px]">
                 Upfront Rp 35,000 inspection. Pay repair only after approval.

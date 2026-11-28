@@ -187,9 +187,6 @@ export default function ScanIssuePage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-center text-[11.5px] font-bold text-[#6B625E]">
-          Step 1 of 2 · AI Triage
-        </span>
       </div>
 
       {/* Handy Header Card */}
@@ -200,8 +197,7 @@ export default function ScanIssuePage() {
             Snap or Describe Issue
           </h1>
           <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
-            Handy checks safety hazards &amp; recommends verified Depok
-            specialists.
+            Handy checks safety hazards &amp; matches verified local pros.
           </p>
         </div>
       </section>
@@ -370,7 +366,7 @@ export default function ScanIssuePage() {
             onClick={handleAnalyze}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
           >
-            {analyzing ? "Analyzing Safety & Trade..." : "Analyze & Check Safety"}
+            {analyzing ? "Analyzing issue..." : "Analyze Issue"}
           </button>
         </div>
       </div>

@@ -1,8 +1,26 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { Crosshair } from "lucide-react";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
+
+const KUKUSAN_TECH_ID = "22222222-2222-4222-8222-222222222201";
+const KUKUSAN_PIN = { x: 116, y: 166 };
+const FARTHER_AREA_PINS: Array<{ x: number; y: number }> = [
+  { x: 248, y: 78 },
+  { x: 268, y: 174 },
+  { x: 240, y: 44 },
+  { x: 298, y: 114 },
+  { x: 304, y: 152 },
+];
+
+const USER_ORIGIN = { x: 80, y: 140 };
+
+function buildLRoutePath(px: number, py: number): string {
+  const turnX = px - 5;
+  const radiusOffsetY = py >= USER_ORIGIN.y ? 5 : -5;
+  return `M ${USER_ORIGIN.x} ${USER_ORIGIN.y} L ${turnX} ${USER_ORIGIN.y} Q ${px} ${USER_ORIGIN.y} ${px} ${USER_ORIGIN.y + radiusOffsetY} L ${px} ${py}`;
+}
 
 export function DepokMap({
   technicians,
@@ -11,6 +29,7 @@ export function DepokMap({
   onRecenter,
   userAreaLabel = "You · Rani",
   compact = false,
+  hideOtherPins = false,
 }: {
   technicians: TechnicianDirectoryItem[];
   selectedTechId: string;
@@ -18,9 +37,32 @@ export function DepokMap({
   onRecenter?: () => void;
   userAreaLabel?: string;
   compact?: boolean;
+  hideOtherPins?: boolean;
 }) {
-  const selectedTech =
-    technicians.find((t) => t.id === selectedTechId) || technicians[0];
+  const pinnedTechs = useMemo(() => {
+    const hasPakBudi = technicians.some((t) => t.id === KUKUSAN_TECH_ID);
+    const kukusanIndex = technicians.findIndex(
+      (tech, index) => tech.id === KUKUSAN_TECH_ID || (!hasPakBudi && index === 0)
+    );
+    return technicians.map((tech, index) => {
+      if (index === kukusanIndex) {
+        return { tech, pin: KUKUSAN_PIN };
+      }
+      const altIndex =
+        kukusanIndex >= 0 && index > kukusanIndex ? index - 1 : index;
+      return { tech, pin: FARTHER_AREA_PINS[altIndex % FARTHER_AREA_PINS.length] };
+    });
+  }, [technicians]);
+
+  const selectedEntry =
+    pinnedTechs.find((entry) => entry.tech.id === selectedTechId) ||
+    pinnedTechs[0];
+
+  const visibleEntries = hideOtherPins
+    ? selectedEntry
+      ? [selectedEntry]
+      : []
+    : pinnedTechs;
 
   const badgeLabel = userAreaLabel.includes("You")
     ? userAreaLabel
@@ -49,12 +91,12 @@ export function DepokMap({
         preserveAspectRatio="none"
         className="absolute inset-0 h-full w-full select-none"
         role="img"
-        aria-label="Depok technician route overlay"
+        aria-label="Kukusan service area route overlay"
       >
-        {/* Route line between user in Kukusan and selected technician */}
-        {selectedTech && (
+        {/* Short L-shaped route along Kukusan street corridor (avoiding UI / Danau Kenanga) */}
+        {selectedEntry && (
           <path
-            d={`M 80 132 Q ${(80 + selectedTech.map_pin.x) / 2} ${Math.min(132, selectedTech.map_pin.y) - 22} ${selectedTech.map_pin.x} ${selectedTech.map_pin.y}`}
+            d={buildLRoutePath(selectedEntry.pin.x, selectedEntry.pin.y)}
             fill="none"
             stroke="#E63E32"
             strokeWidth="2.5"
@@ -63,14 +105,14 @@ export function DepokMap({
           />
         )}
 
-        {/* User marker centered over Kukusan area */}
-        <g transform="translate(80, 132)">
-          <circle r="18" fill="#2563EB" fillOpacity="0.16" />
-          <circle r="7" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+        {/* User marker anchored over scrubbed kosan zone in Kukusan */}
+        <g transform={`translate(${USER_ORIGIN.x}, ${USER_ORIGIN.y})`}>
+          <circle r="17" fill="#2563EB" fillOpacity="0.16" />
+          <circle r="6.5" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
           <rect
             x="-46"
-            y="-30"
-            width="92"
+            y="-26"
+            width="94"
             height="20"
             rx="6"
             fill="#FFFFFF"
@@ -78,8 +120,8 @@ export function DepokMap({
             strokeWidth="1"
           />
           <text
-            x="0"
-            y="-16.5"
+            x="1"
+            y="-12.5"
             textAnchor="middle"
             fontSize="9.5"
             fontWeight="700"
@@ -90,11 +132,13 @@ export function DepokMap({
         </g>
 
         {/* Technician pins */}
-        {technicians.map((tech) => {
-          const isSelected = tech.id === selectedTech?.id;
-          const px = tech.map_pin.x;
-          const py = tech.map_pin.y;
+        {visibleEntries.map(({ tech, pin }) => {
+          const isSelected = tech.id === selectedEntry?.tech.id;
+          const px = pin.x;
+          const py = pin.y;
           const interactive = Boolean(onSelectTech);
+          const flipLabelLeft = px > 215;
+
           return (
             <g
               key={tech.id}
@@ -123,7 +167,7 @@ export function DepokMap({
                   />
                   <circle cx="0" cy="-24" r="4.5" fill="#FFFFFF" />
                   <rect
-                    x="14"
+                    x={flipLabelLeft ? -124 : 14}
                     y="-34"
                     width="110"
                     height="20"
@@ -131,8 +175,9 @@ export function DepokMap({
                     fill="#302421"
                   />
                   <text
-                    x="22"
+                    x={flipLabelLeft ? -69 : 22}
                     y="-20.5"
+                    textAnchor={flipLabelLeft ? "middle" : "start"}
                     fontSize="9.5"
                     fontWeight="700"
                     fill="#FFFFFF"

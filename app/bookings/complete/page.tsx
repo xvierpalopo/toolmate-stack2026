@@ -111,26 +111,6 @@ export default function BookingCompletePage() {
     }
   }
 
-  const statusPill = isInProgress
-    ? {
-        text: "Repair in Progress",
-        cls: "border-[#D97706] bg-[#FEF3C7] text-[#B45309]",
-      }
-    : completionStatus === "completed"
-      ? {
-          text: "Completed · Escrow Released",
-          cls: "border-[#15803D] bg-[#F0FDF4] text-[#15803D]",
-        }
-      : completionStatus === "disputed"
-        ? {
-            text: "Payout Paused · Under Review",
-            cls: "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]",
-          }
-        : {
-            text: "Pending Confirmation",
-            cls: "border-[#D97706] bg-[#FEF3C7] text-[#B45309]",
-          };
-
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
       {/* Top Bar */}
@@ -142,12 +122,6 @@ export default function BookingCompletePage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span
-          className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-center text-[11.5px] font-bold ${statusPill.cls}`}
-        >
-          <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
-          <span>{statusPill.text}</span>
-        </span>
       </div>
 
       <div className="mt-3 text-left">
@@ -179,7 +153,7 @@ export default function BookingCompletePage() {
                 <span>
                   {isInProgress
                     ? "Repair in progress"
-                    : "Proof of completion uploaded"}
+                    : "Proof of completion"}
                 </span>
               </div>
               <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11px] font-bold text-[#15803D]">
@@ -190,10 +164,10 @@ export default function BookingCompletePage() {
             <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
               <div>
                 <div className="text-[13px] font-bold text-[#302421]">
-                  Drain flushed &amp; repaired cleanly
+                  AC drain flushed and tested leak-free
                 </div>
                 <div className="text-[11.5px] text-[#6B625E]">
-                  Escrow stays protected until confirmation
+                  Indoor unit sealed &amp; verified clean
                 </div>
               </div>
               <button
@@ -221,9 +195,9 @@ export default function BookingCompletePage() {
                 Waiting for {selectedTechName} to Mark Complete
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
-                Remaining balance ({formatRupiah(totalPaid)}) is held in Escrow
-                while work finishes. Switch to Technician view to upload
-                completion proof and mark this repair complete.
+                Remaining balance ({formatRupiah(totalPaid)}) stays held until
+                repair completion is verified. Switch to Technician view to
+                upload completion proof.
               </p>
               <button
                 type="button"
@@ -243,7 +217,7 @@ export default function BookingCompletePage() {
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
                 <div>
                   <div className="font-display text-[15px] font-extrabold text-[#15803D]">
-                    Escrow Released to {selectedTechName}
+                    Payment Released to {selectedTechName} ✓
                   </div>
                   <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[#302421]">
                     {formatRupiah(totalPaid)} released safely after your
@@ -330,7 +304,7 @@ export default function BookingCompletePage() {
                   className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   {confirming
-                    ? "Releasing Escrow..."
+                    ? "Confirming..."
                     : "Confirm Repair Complete"}
                 </button>
                 <button
@@ -352,7 +326,7 @@ export default function BookingCompletePage() {
               Rate {selectedTechName}
             </h2>
             <p className="mt-0.5 text-[12px] text-[#6B625E]">
-              Your verified review helps homeowners in Depok pick trusted pros.
+              Your verified review helps homeowners near you pick trusted pros.
             </p>
 
             {/* Star Rating */}

@@ -295,7 +295,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   selectedTechInitials: "PB",
   selectedTechRating: 4.9,
   selectedTechJobs: 42,
-  selectedTechDistance: 1.2,
+  selectedTechDistance: 0.8,
   selectedTechSpecialty: "AC Specialist",
   selectedSlotId: PRIMARY_SLOT_UUID,
   selectedSlotLabel: "11:00 – 13:00",
@@ -306,7 +306,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   serverRemainingAmount: null,
   issueReport: null,
   countdownSeconds: 900,
-  qrisSeconds: 585,
+  qrisSeconds: 899,
   quoteItems: [
     {
       id: "q-parts",
@@ -938,7 +938,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetQrisTimer = useCallback(() => {
-    setState((prev) => ({ ...prev, qrisSeconds: 585 }));
+    setState((prev) => ({ ...prev, qrisSeconds: 899 }));
   }, []);
 
   const createBookingAndPayInspection = useCallback(
