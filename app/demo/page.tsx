@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
-import { DisplayModeInlineToggle } from "@/components/DisplayModeSwitcher";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
@@ -49,7 +48,7 @@ export default function DemoRoleSelectorPage() {
   return (
     <div className="flex flex-1 flex-col bg-[#F6F6F6]">
       {/* Solid Dark Cocoa Header */}
-      <header className="w-full bg-[#302421] px-5 pt-10 pb-8 text-white @3xl:px-6 @3xl:pt-8">
+      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:px-6 md:pt-8">
         <div className="mx-auto max-w-4xl">
           <div className="flex items-center justify-between gap-2">
             <Link
@@ -82,7 +81,7 @@ export default function DemoRoleSelectorPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 @3xl:px-6">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 md:px-6">
         {toastMsg && (
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-4 py-3 text-left text-[13px] font-bold text-[#15803D]">
             <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
@@ -90,7 +89,7 @@ export default function DemoRoleSelectorPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Homeowner Persona Card */}
           <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
             <div>
@@ -164,15 +163,8 @@ export default function DemoRoleSelectorPage() {
           </section>
         </div>
 
-        {/* Display Mode & Judge 1-Tap Database Reset */}
-        <div className="mt-4 space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
-          <DisplayModeInlineToggle
-            label="Display Layout"
-            description="Switch between full laptop workspace or centered mobile frame"
-          />
-
-          <div className="h-px bg-[#EFECE9]" />
-
+        {/* Judge 1-Tap Database Reset */}
+        <div className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-left">
               <div className="font-display text-[13.5px] font-bold text-[#302421]">

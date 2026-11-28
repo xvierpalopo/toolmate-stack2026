@@ -38,7 +38,6 @@ export default function ProfilePage() {
     paymentMethod,
     payoutAccounts,
     preferences,
-    viewMode,
     userLocation,
     setLocationModalOpen,
     resetDemo,
@@ -72,7 +71,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-4 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4 md:px-6 md:pt-8">
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <div className="text-left">
@@ -104,9 +103,9 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Left Column: Identity + Attached Dark Switch Strip + Verified Standards */}
-        <div className="space-y-3 @3xl:col-span-6">
+        <div className="space-y-3 md:col-span-6">
           <div className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
             {/* Identity Card Top */}
             <section className="p-4">
@@ -294,7 +293,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Right Column: Grouped Settings Menus + Demo Controls & Session */}
-        <div className="space-y-3.5 @3xl:col-span-6">
+        <div className="space-y-3.5 md:col-span-6">
           {/* Group 1: Account & Safety */}
           <div>
             <h2 className="mb-1.5 px-1 text-left font-display text-[11.5px] font-bold uppercase tracking-wider text-[#6B625E]">
@@ -426,13 +425,6 @@ export default function ProfilePage() {
                   <div className="text-[11.5px] text-[#6B625E]">
                     Alerts {preferences.orderAlerts ? "On" : "Off"} · Handy{" "}
                     {preferences.showFloatingHandy ? "Visible" : "Hidden"}
-                    <span className="hidden md:inline">
-                      {" "}
-                      ·{" "}
-                      {viewMode === "mobile-preview"
-                        ? "Mobile View"
-                        : "Laptop View"}
-                    </span>
                   </div>
                 </div>
                 <ChevronRight
@@ -472,7 +464,7 @@ export default function ProfilePage() {
             <h2 className="text-left font-display text-[11.5px] font-bold uppercase tracking-wider text-[#6B625E]">
               Demo Controls &amp; Session
             </h2>
-            <div className="mt-3 flex flex-col gap-2.5 @2xl:flex-row">
+            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
               <button
                 type="button"
                 onClick={() => setModalKey("reset_confirm")}

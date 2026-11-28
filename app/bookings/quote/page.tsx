@@ -76,7 +76,7 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-4 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4 md:px-6 md:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -87,16 +87,16 @@ export default function QuoteApprovalPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[22px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[22px]">
             Live Order Tracking
           </h1>
           <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Left Column: Banner + Quote Breakdown */}
-        <div className="space-y-3 @3xl:col-span-7">
+        <div className="space-y-3 md:col-span-7">
           <section className="flex items-center gap-3 rounded-xl bg-[#302421] p-3.5 text-left">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-center font-display text-[12.5px] font-extrabold text-[#E63E32]">
               {selectedTechInitials}
@@ -167,7 +167,7 @@ export default function QuoteApprovalPage() {
         </div>
 
         {/* Right Column: Payment Selector + 1-Row Decline/Approve Actions */}
-        <div className="space-y-3 @3xl:col-span-5">
+        <div className="space-y-3 md:col-span-5">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />

@@ -142,7 +142,7 @@ export default function TechSchedulePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-8 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -197,9 +197,9 @@ export default function TechSchedulePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Time Blocks List */}
-        <section className="space-y-2.5 @3xl:col-span-7">
+        <section className="space-y-2.5 md:col-span-7">
           {visibleBlocks.map((block) => {
             const isBooked = block.status === "booked";
             const isBlocked = block.status === "blocked";
@@ -264,7 +264,7 @@ export default function TechSchedulePage() {
         </section>
 
         {/* Weekly Working Hours */}
-        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left @3xl:col-span-5">
+        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">

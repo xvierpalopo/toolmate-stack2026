@@ -122,8 +122,6 @@ export interface AppPreferences {
   subtleAnimations: boolean;
 }
 
-export type ViewMode = "desktop" | "mobile-preview";
-
 export interface ActionResult<T = unknown> {
   ok: boolean;
   error?: string;
@@ -154,7 +152,6 @@ export interface EnrichedBooking extends Booking {
 interface PersistedDemoState {
   activeRole: UserRole;
   isOnline: boolean;
-  viewMode: ViewMode;
   homeownerProfile: HomeownerProfileState;
   technicianProfile: TechnicianProfileState;
   privacyHideAddress: boolean;
@@ -238,7 +235,6 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
 const DEFAULT_STATE: PersistedDemoState = {
   activeRole: "homeowner",
   isOnline: true,
-  viewMode: "desktop",
   homeownerProfile: {
     fullName: DEMO_USERS.homeowner.name,
     email: DEMO_USERS.homeowner.email,
@@ -361,7 +357,6 @@ interface DemoAppContextValue extends PersistedDemoState {
   refreshBookings: (roleOverride?: UserRole) => Promise<EnrichedBooking[]>;
   setActiveRole: (role: UserRole) => void;
   setIsOnline: (online: boolean) => void;
-  setViewMode: (mode: ViewMode) => void;
   setUserLocation: (loc: UserLocationState) => void;
   setTriageInput: (updater: (prev: TriageInputState) => TriageInputState) => void;
   setTriageResult: (result: HandyTriageResult) => void;
@@ -645,8 +640,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           setState((prev) => ({
             ...prev,
             ...parsed,
-            viewMode:
-              parsed.viewMode === "mobile-preview" ? "mobile-preview" : "desktop",
             homeownerProfile: {
               ...prev.homeownerProfile,
               ...(parsed.homeownerProfile || {}),
@@ -893,10 +886,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const setIsOnline = useCallback((online: boolean) => {
     setState((prev) => ({ ...prev, isOnline: online }));
-  }, []);
-
-  const setViewMode = useCallback((mode: ViewMode) => {
-    setState((prev) => ({ ...prev, viewMode: mode }));
   }, []);
 
   const setUserLocation = useCallback((loc: UserLocationState) => {
@@ -1863,7 +1852,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       refreshBookings,
       setActiveRole,
       setIsOnline,
-      setViewMode,
       setUserLocation,
       setTriageInput,
       setTriageResult,
@@ -1917,7 +1905,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       refreshBookings,
       setActiveRole,
       setIsOnline,
-      setViewMode,
       setUserLocation,
       setTriageInput,
       setTriageResult,

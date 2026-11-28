@@ -137,7 +137,7 @@ export default function TechActiveJobPage() {
   )}`;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-8 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -156,9 +156,9 @@ export default function TechActiveJobPage() {
         Job Brief &amp; Repair Execution
       </h1>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Left Column: Customer & Safety Brief */}
-        <div className="space-y-3.5 @3xl:col-span-5">
+        <div className="space-y-3.5 md:col-span-5">
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
@@ -228,7 +228,7 @@ export default function TechActiveJobPage() {
         </div>
 
         {/* Right Column: Quote Builder OR Completion Proof */}
-        <div className="space-y-3.5 @3xl:col-span-7">
+        <div className="space-y-3.5 md:col-span-7">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />

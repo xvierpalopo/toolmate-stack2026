@@ -17,8 +17,10 @@ export function FloatingHandyFAB({
       type="button"
       onClick={() => setQuickChatOpen(true)}
       aria-label="Open Ask Handy quick chat"
-      className={`fixed z-40 h-12 w-12 cursor-pointer rounded-[14px] border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] @3xl:h-[54px] @3xl:w-[54px] @3xl:bottom-6 @3xl:right-6 ${
-        hasBottomNav ? "bottom-[86px] right-4" : "bottom-4 right-4"
+      className={`fixed z-40 h-12 w-12 cursor-pointer rounded-[14px] border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] md:h-[54px] md:w-[54px] md:bottom-6 md:right-6 ${
+        hasBottomNav
+          ? "bottom-[calc(86px+env(safe-area-inset-bottom))] right-4"
+          : "bottom-[calc(16px+env(safe-area-inset-bottom))] right-4"
       }`}
     >
       <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">

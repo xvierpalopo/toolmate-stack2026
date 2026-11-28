@@ -37,15 +37,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#F6F6F6] @3xl:grid @3xl:grid-cols-12">
+    <div className="flex flex-1 flex-col bg-[#F6F6F6] md:grid md:grid-cols-12">
       {/* Solid Dark Cocoa Hero Column / Header */}
-      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-10 pb-8 text-white @3xl:col-span-5 @3xl:px-8 @3xl:py-12">
+      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:col-span-5 md:px-8 md:py-12">
         <div>
           <LogoLockup variant="dark" size="md" />
-          <div className="mt-6 flex items-center gap-4 @3xl:flex-col @3xl:items-start">
+          <div className="mt-6 flex items-center gap-4 md:flex-col md:items-start">
             <HandyMascot pose="idle" size={88} className="shrink-0" />
             <div className="text-left">
-              <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white @3xl:text-[26px]">
+              <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white md:text-[26px]">
                 Trusted home repairs with escrow protection
               </h1>
               <p className="mt-2 text-[13px] leading-[1.5] text-white/80">
@@ -56,7 +56,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <ul className="mt-6 hidden space-y-2.5 border-t border-white/15 pt-5 text-left text-[12.5px] font-medium text-white/90 @3xl:block">
+        <ul className="mt-6 hidden space-y-2.5 border-t border-white/15 pt-5 text-left text-[12.5px] font-medium text-white/90 md:block">
           <li className="flex items-center gap-2">
             <ShieldCheck size={15} strokeWidth={1.75} className="shrink-0 text-[#E63E32]" />
             <span>Rp 35,000 inspection fee protected in Escrow</span>
@@ -73,7 +73,7 @@ export default function LoginPage() {
       </section>
 
       {/* White Auth Panel */}
-      <section className="flex flex-1 flex-col justify-center px-5 py-6 @3xl:col-span-7 @3xl:px-10">
+      <section className="flex flex-1 flex-col justify-center px-5 py-6 md:col-span-7 md:px-10">
         <div className="mx-auto w-full max-w-[420px]">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
             <h2 className="font-display text-[19px] font-extrabold text-[#302421]">

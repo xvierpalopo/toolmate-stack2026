@@ -46,9 +46,9 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#F6F6F6] @3xl:grid @3xl:grid-cols-12">
+    <div className="flex flex-1 flex-col bg-[#F6F6F6] md:grid md:grid-cols-12">
       {/* Solid Dark Cocoa Header / Side Column */}
-      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-10 pb-8 text-white @3xl:col-span-5 @3xl:px-8 @3xl:py-12">
+      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:col-span-5 md:px-8 md:py-12">
         <div>
           <div className="flex items-center justify-between">
             <Link
@@ -62,7 +62,7 @@ export default function SignUpPage() {
             <LogoLockup variant="dark" size="sm" />
           </div>
 
-          <div className="mt-6 flex items-center gap-3.5 @3xl:flex-col @3xl:items-start">
+          <div className="mt-6 flex items-center gap-3.5 md:flex-col md:items-start">
             <HandyMascot pose="happy" size={76} className="shrink-0" />
             <div className="text-left">
               <h1 className="font-display text-[22px] font-extrabold text-white">
@@ -76,14 +76,14 @@ export default function SignUpPage() {
           </div>
         </div>
 
-        <div className="mt-6 hidden rounded-xl border border-white/15 bg-white/10 p-4 text-left text-[12.5px] text-white/85 @3xl:block">
+        <div className="mt-6 hidden rounded-xl border border-white/15 bg-white/10 p-4 text-left text-[12.5px] text-white/85 md:block">
           All inspection fees stay in Escrow until repair completion or a
           verified inspection report is filed.
         </div>
       </section>
 
       {/* Sign Up Form */}
-      <section className="flex flex-1 flex-col justify-center px-5 py-6 @3xl:col-span-7 @3xl:px-10">
+      <section className="flex flex-1 flex-col justify-center px-5 py-6 md:col-span-7 md:px-10">
         <div className="mx-auto w-full max-w-[440px]">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
             <div className="grid grid-cols-2 gap-2">

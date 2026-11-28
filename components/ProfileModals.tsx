@@ -19,7 +19,6 @@ import {
   X,
 } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
-import { DisplayModeInlineToggle } from "@/components/DisplayModeSwitcher";
 
 export type ProfileModalKey =
   | "edit_profile"
@@ -75,7 +74,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex items-end justify-center p-0 @3xl:items-center @3xl:p-4"
+      className="fixed inset-0 z-[65] flex items-end justify-center p-0 md:items-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -86,8 +85,8 @@ function ModalShell({
         onClick={onClose}
         className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
       />
-      <div className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up @3xl:rounded-[20px]">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] @3xl:hidden" />
+      <div className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:rounded-[20px]">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
 
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
           <div className="min-w-0 text-left">
@@ -779,14 +778,6 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
             updatePreferences({ subtleAnimations })
           }
         />
-
-        <div className="rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-3 hidden md:block">
-          <DisplayModeInlineToggle
-            label="Display Mode"
-            description="Laptop vs. Mobile Preview"
-            compact
-          />
-        </div>
       </div>
 
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#F6F6F6] px-3 py-2 text-left text-[11.5px] text-[#6B625E]">

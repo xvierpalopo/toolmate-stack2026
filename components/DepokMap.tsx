@@ -29,7 +29,7 @@ export function DepokMap({
   return (
     <div
       className={`relative w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#EAE6E3] ${
-        compact ? "h-[192px] @3xl:h-[240px]" : "h-[224px] @3xl:h-[420px]"
+        compact ? "h-[192px] md:h-[240px]" : "h-[224px] md:h-[420px]"
       }`}
     >
       <img

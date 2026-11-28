@@ -103,8 +103,8 @@ export function TopNavBar() {
   }
 
   return (
-    <header className="hidden @3xl:block sticky top-0 z-40 w-full border-b border-[#E6E1DE] bg-white">
-      <div className="mx-auto flex h-16 max-w-6xl min-w-0 items-center justify-between gap-3 px-4 @5xl:gap-6 @5xl:px-6">
+    <header className="hidden md:block sticky top-0 z-40 w-full border-b border-[#E6E1DE] bg-white pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex h-16 max-w-6xl min-w-0 items-center justify-between gap-3 px-4 lg:gap-6 lg:px-6">
         <Link
           href={showTechNav ? "/tech/jobs" : "/home"}
           className="shrink-0 rounded-[10px] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
@@ -114,7 +114,7 @@ export function TopNavBar() {
 
         <nav
           aria-label="Desktop navigation"
-          className="flex min-w-0 items-center gap-1 @5xl:gap-1.5"
+          className="flex min-w-0 items-center gap-1 lg:gap-1.5"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -135,7 +135,7 @@ export function TopNavBar() {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] @5xl:px-3.5 ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] lg:px-3.5 ${
                   tab.active
                     ? "bg-[#FAF8F7] text-[#E63E32]"
                     : "text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#302421]"

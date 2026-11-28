@@ -88,7 +88,7 @@ export function ReportIssueModal({
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex items-end justify-center p-0 @3xl:items-center @3xl:p-4"
+      className="fixed inset-0 z-[65] flex items-end justify-center p-0 md:items-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Report an Issue"
@@ -102,9 +102,9 @@ export function ReportIssueModal({
 
       <form
         onSubmit={handleFormSubmit}
-        className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up @3xl:rounded-[20px]"
+        className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:rounded-[20px]"
       >
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] @3xl:hidden" />
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
 
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
           <div className="flex items-center gap-2.5 text-left">

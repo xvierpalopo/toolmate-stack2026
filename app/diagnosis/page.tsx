@@ -24,7 +24,7 @@ export default function DiagnosisPage() {
   const thumbUrl = triageInput.photoUrl || "/demo/ac-leaking.jpg";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-8 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -43,9 +43,9 @@ export default function DiagnosisPage() {
         Safety &amp; Job Brief
       </h1>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
         {/* Left Column: Safety Banner & Issue Summary */}
-        <div className="space-y-3.5 @3xl:col-span-7">
+        <div className="space-y-3.5 md:col-span-7">
           {hasSafetyAlert ? (
             <section className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-4 text-left">
               <div className="flex items-start gap-3">
@@ -121,7 +121,7 @@ export default function DiagnosisPage() {
         </div>
 
         {/* Right Column: Reference Price & Action CTA */}
-        <div className="space-y-3.5 @3xl:col-span-5">
+        <div className="space-y-3.5 md:col-span-5">
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#6B625E]">
               <Wallet size={15} strokeWidth={1.65} className="text-[#E63E32]" />

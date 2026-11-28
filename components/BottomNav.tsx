@@ -52,7 +52,7 @@ export function BottomNav() {
     return (
       <nav
         aria-label="Mobile technician navigation"
-        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] @3xl:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="flex h-[68px] items-center justify-around px-2">
           {techTabs.map((tab) => {
@@ -120,7 +120,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] @3xl:hidden"
+      className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="flex h-[68px] items-end justify-between px-1.5 pb-2">
         {homeownerTabs.map((tab) => {
