@@ -1,3 +1,683 @@
-export async function POST() {
-  return Response.json({ ok: true, todo: "Backend" });
+import {
+  INSPECTION_FEE_IDR,
+  apiError,
+  apiOk,
+  createSupabaseAdmin,
+  isPgUniqueViolation,
+  isValidUuid,
+  parseJsonBody,
+} from "@/lib/supabase";
+import type {
+  Booking,
+  DiagnosticHandoverReport,
+  EscrowTransaction,
+  IssueReportRecord,
+  QuoteLineItem,
+} from "@/types/database";
+
+type EscrowAction =
+  | "pay_inspection"
+  | "submit_quote"
+  | "approve_quote"
+  | "decline_quote"
+  | "submit_handover_report"
+  | "confirm_complete"
+  | "report_issue";
+
+const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
+  "pay_inspection",
+  "submit_quote",
+  "approve_quote",
+  "decline_quote",
+  "submit_handover_report",
+  "confirm_complete",
+  "report_issue",
+];
+
+function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return null;
+  }
+
+  const cleaned: QuoteLineItem[] = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const item = rawItems[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return null;
+    }
+
+    const record = item as Record<string, unknown>;
+    const label = typeof record.label === "string" ? record.label.trim() : "";
+    const amount = Number(record.amount);
+
+    if (!label || !Number.isFinite(amount) || amount <= 0) {
+      return null;
+    }
+
+    const section =
+      record.section === "parts" || record.section === "labor"
+        ? record.section
+        : undefined;
+
+    cleaned.push({
+      ...(typeof record.id === "string" && record.id.trim()
+        ? { id: record.id.trim() }
+        : { id: `item-${i + 1}` }),
+      ...(section ? { section } : {}),
+      label,
+      amount: Math.round(amount),
+    });
+  }
+
+  return cleaned;
+}
+
+function normalizeRecommendedParts(raw: unknown): string {
+  if (typeof raw === "string") {
+    return raw.trim();
+  }
+  if (Array.isArray(raw)) {
+    const parts = raw
+      .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
+      .filter(Boolean);
+    return parts.join(", ");
+  }
+  return "";
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    if (!isValidUuid(body.booking_id)) {
+      return apiError(
+        "booking_id must be a valid UUID.",
+        "INVALID_BOOKING_ID",
+        400
+      );
+    }
+    const bookingId = body.booking_id.trim();
+
+    const action = typeof body.action === "string" ? body.action.trim() : "";
+    if (!(VALID_ESCROW_ACTIONS as readonly string[]).includes(action)) {
+      return apiError(
+        "Invalid action. Expected one of: pay_inspection, submit_quote, approve_quote, decline_quote, submit_handover_report, confirm_complete, report_issue.",
+        "INVALID_ACTION",
+        400
+      );
+    }
+    const typedAction = action as EscrowAction;
+
+    const admin = createSupabaseAdmin();
+
+    const [{ data: bookingRow, error: bookingErr }, { data: txRows, error: txErr }] =
+      await Promise.all([
+        admin.from("bookings").select("*").eq("id", bookingId).maybeSingle(),
+        admin
+          .from("escrow_transactions")
+          .select("*")
+          .eq("booking_id", bookingId)
+          .order("updated_at", { ascending: false }),
+      ]);
+
+    if (bookingErr || txErr) {
+      return apiError(
+        "Failed to load booking or escrow transactions.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+
+    if (!bookingRow) {
+      return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
+    }
+
+    const booking = bookingRow as Booking;
+    const transactions = (txRows ?? []) as EscrowTransaction[];
+    const nowIso = new Date().toISOString();
+
+    if (typedAction === "pay_inspection") {
+      if (
+        booking.status === "COMPLETED" ||
+        booking.status === "HANDOVER_COMPLETED" ||
+        booking.status === "CANCELLED" ||
+        booking.status === "DISPUTED"
+      ) {
+        return apiError(
+          `Cannot pay inspection fee for booking in status '${booking.status}'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const existingInspection = transactions.find(
+        (tx) => tx.stage === "INSPECTION_FEE"
+      );
+      if (
+        existingInspection &&
+        (existingInspection.status === "HELD_IN_ESCROW" ||
+          existingInspection.status === "PAID_OUT")
+      ) {
+        return apiError(
+          "Inspection fee has already been paid for this booking.",
+          "INSPECTION_ALREADY_PAID",
+          409
+        );
+      }
+
+      const paymentMethod =
+        typeof body.payment_method === "string" && body.payment_method.trim()
+          ? body.payment_method.trim()
+          : "SANDBOX_QRIS";
+
+      const { data: createdTx, error: insertErr } = await admin
+        .from("escrow_transactions")
+        .insert({
+          booking_id: booking.id,
+          stage: "INSPECTION_FEE",
+          amount: INSPECTION_FEE_IDR,
+          status: "HELD_IN_ESCROW",
+          payment_method: paymentMethod,
+          updated_at: nowIso,
+        })
+        .select("*")
+        .single();
+
+      if (insertErr) {
+        if (isPgUniqueViolation(insertErr)) {
+          return apiError(
+            "Inspection fee has already been paid for this booking.",
+            "INSPECTION_ALREADY_PAID",
+            409
+          );
+        }
+        return apiError(
+          insertErr.message || "Failed to record inspection escrow payment.",
+          "ESCROW_INSERT_FAILED",
+          400
+        );
+      }
+
+      return apiOk(
+        {
+          transaction: createdTx as EscrowTransaction,
+          booking,
+        },
+        201
+      );
+    }
+
+    if (typedAction === "submit_quote") {
+      if (booking.status !== "ACCEPTED") {
+        return apiError(
+          `Cannot submit quote from booking status '${booking.status}'. Expected 'ACCEPTED'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const sanitizedItems = sanitizeQuoteItems(body.items);
+      if (!sanitizedItems) {
+        return apiError(
+          "Quote items must be a non-empty array where every item has a non-empty label and a positive amount (> 0).",
+          "INVALID_QUOTE_ITEMS",
+          400
+        );
+      }
+
+      // Always recalculate totals on the server; ignore client-computed totals.
+      const totalQuote = sanitizedItems.reduce(
+        (sum, item) => sum + item.amount,
+        0
+      );
+      const remainingAmount = Math.max(0, totalQuote - INSPECTION_FEE_IDR);
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          quote_items: sanitizedItems,
+          total_quote: totalQuote,
+          remaining_amount: remainingAmount,
+          status: "QUOTE_SENT",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "ACCEPTED")
+        .select("*")
+        .single();
+
+      if (updateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; unable to submit quote.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          total_quote: totalQuote,
+          inspection_fee_deducted: INSPECTION_FEE_IDR,
+          remaining_amount: remainingAmount,
+        },
+        200
+      );
+    }
+
+    if (typedAction === "approve_quote") {
+      if (booking.status !== "QUOTE_SENT") {
+        return apiError(
+          `Cannot approve quote from booking status '${booking.status}'. Expected 'QUOTE_SENT'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const inspectionTx = transactions.find(
+        (tx) => tx.stage === "INSPECTION_FEE"
+      );
+      if (!inspectionTx || inspectionTx.status !== "HELD_IN_ESCROW") {
+        return apiError(
+          "Inspection fee (Rp 35,000) must be held in escrow before approving the repair quote.",
+          "INSPECTION_FEE_NOT_HELD",
+          409
+        );
+      }
+
+      const existingRepairTx = transactions.find(
+        (tx) => tx.stage === "REPAIR_BALANCE"
+      );
+      if (
+        existingRepairTx &&
+        (existingRepairTx.status === "HELD_IN_ESCROW" ||
+          existingRepairTx.status === "PAID_OUT")
+      ) {
+        return apiError(
+          "Repair balance has already been paid into escrow.",
+          "REPAIR_BALANCE_ALREADY_PAID",
+          409
+        );
+      }
+
+      const totalQuote = Number(booking.total_quote ?? 0);
+      const remainingAmount = Math.max(0, totalQuote - INSPECTION_FEE_IDR);
+      const paymentMethod =
+        typeof body.payment_method === "string" && body.payment_method.trim()
+          ? body.payment_method.trim()
+          : "SANDBOX_QRIS";
+
+      const { data: createdRepairTx, error: repairErr } = await admin
+        .from("escrow_transactions")
+        .insert({
+          booking_id: booking.id,
+          stage: "REPAIR_BALANCE",
+          amount: remainingAmount,
+          status: "HELD_IN_ESCROW",
+          payment_method: paymentMethod,
+          updated_at: nowIso,
+        })
+        .select("*")
+        .single();
+
+      if (repairErr) {
+        if (isPgUniqueViolation(repairErr)) {
+          return apiError(
+            "Repair balance has already been paid into escrow.",
+            "REPAIR_BALANCE_ALREADY_PAID",
+            409
+          );
+        }
+        return apiError(
+          repairErr.message || "Failed to record repair balance in escrow.",
+          "ESCROW_INSERT_FAILED",
+          400
+        );
+      }
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "IN_PROGRESS",
+          remaining_amount: remainingAmount,
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "QUOTE_SENT")
+        .select("*")
+        .single();
+
+      if (updateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          transaction: createdRepairTx as EscrowTransaction,
+        },
+        200
+      );
+    }
+
+    if (typedAction === "decline_quote") {
+      if (booking.status !== "QUOTE_SENT") {
+        return apiError(
+          `Cannot decline quote from booking status '${booking.status}'. Expected 'QUOTE_SENT'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const { data: updatedBooking, error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "DECLINED_PENDING_REPORT",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "QUOTE_SENT")
+        .select("*")
+        .single();
+
+      if (updateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          inspection_escrow_status: "HELD_IN_ESCROW",
+        },
+        200
+      );
+    }
+
+    if (typedAction === "submit_handover_report") {
+      if (booking.status !== "DECLINED_PENDING_REPORT") {
+        return apiError(
+          `Cannot submit diagnostic handover report from status '${booking.status}'. Expected 'DECLINED_PENDING_REPORT'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const photoUrl =
+        typeof body.photo_url === "string" ? body.photo_url.trim() : "";
+      const rootCause =
+        typeof body.root_cause === "string" ? body.root_cause.trim() : "";
+      const recommendedParts = normalizeRecommendedParts(
+        body.recommended_parts
+      );
+
+      const missingReasons: string[] = [];
+      if (!photoUrl) missingReasons.push("photo_url is required");
+      if (rootCause.length < 10) {
+        missingReasons.push("root_cause must be at least 10 characters");
+      }
+      if (!recommendedParts) {
+        missingReasons.push("recommended_parts is required");
+      }
+
+      if (missingReasons.length > 0) {
+        return apiError(
+          `Incomplete diagnostic handover report: ${missingReasons.join("; ")}.`,
+          "INCOMPLETE_HANDOVER_REPORT",
+          400
+        );
+      }
+
+      const inspectionTx = transactions.find(
+        (tx) => tx.stage === "INSPECTION_FEE"
+      );
+      if (inspectionTx?.status === "PAID_OUT") {
+        return apiError(
+          "Inspection fee has already been paid out.",
+          "ALREADY_PAID_OUT",
+          409
+        );
+      }
+      if (!inspectionTx || inspectionTx.status !== "HELD_IN_ESCROW") {
+        return apiError(
+          "No held Rp 35,000 inspection fee found in escrow to release.",
+          "INSPECTION_FEE_NOT_HELD",
+          409
+        );
+      }
+
+      const reportPayload: DiagnosticHandoverReport = {
+        photo_url: photoUrl,
+        root_cause: rootCause,
+        recommended_parts: recommendedParts,
+        submitted_at: nowIso,
+      };
+
+      const { data: updatedTx, error: txUpdateErr } = await admin
+        .from("escrow_transactions")
+        .update({
+          status: "PAID_OUT",
+          diagnostic_handover_report: reportPayload,
+          updated_at: nowIso,
+        })
+        .eq("id", inspectionTx.id)
+        .eq("status", "HELD_IN_ESCROW")
+        .select("*")
+        .single();
+
+      if (txUpdateErr || !updatedTx) {
+        return apiError(
+          "Failed to release inspection fee from escrow.",
+          "ESCROW_RELEASE_FAILED",
+          409
+        );
+      }
+
+      const { data: updatedBooking, error: bookingUpdateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "HANDOVER_COMPLETED",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "DECLINED_PENDING_REPORT")
+        .select("*")
+        .single();
+
+      if (bookingUpdateErr || !updatedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: false })
+        .eq("id", booking.slot_id);
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          transaction: updatedTx as EscrowTransaction,
+          released_amount: Number(updatedTx.amount ?? INSPECTION_FEE_IDR),
+        },
+        200
+      );
+    }
+
+    if (typedAction === "confirm_complete") {
+      if (booking.status !== "PENDING_CONFIRMATION") {
+        return apiError(
+          `Cannot confirm completion from booking status '${booking.status}'. Expected 'PENDING_CONFIRMATION'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const { data: releasedTxs, error: releaseErr } = await admin
+        .from("escrow_transactions")
+        .update({
+          status: "PAID_OUT",
+          updated_at: nowIso,
+        })
+        .eq("booking_id", booking.id)
+        .eq("status", "HELD_IN_ESCROW")
+        .select("*");
+
+      if (releaseErr) {
+        return apiError(
+          "Failed to release held escrow transactions.",
+          "ESCROW_RELEASE_FAILED",
+          500
+        );
+      }
+
+      const { data: completedBooking, error: completeErr } = await admin
+        .from("bookings")
+        .update({
+          status: "COMPLETED",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "PENDING_CONFIRMATION")
+        .select("*")
+        .single();
+
+      if (completeErr || !completedBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: false })
+        .eq("id", booking.slot_id);
+
+      return apiOk(
+        {
+          booking: completedBooking as Booking,
+          released_transactions: (releasedTxs ?? []) as EscrowTransaction[],
+        },
+        200
+      );
+    }
+
+    // action === "report_issue"
+    const hasPaidOut = transactions.some((tx) => tx.status === "PAID_OUT");
+    if (
+      booking.status === "COMPLETED" ||
+      booking.status === "HANDOVER_COMPLETED" ||
+      hasPaidOut
+    ) {
+      return apiError(
+        "Cannot report an issue after the booking is completed or escrow funds have already been paid out.",
+        "ALREADY_SETTLED",
+        409
+      );
+    }
+
+    if (booking.status !== "PENDING_CONFIRMATION") {
+      return apiError(
+        `Cannot report an issue from booking status '${booking.status}'. Expected 'PENDING_CONFIRMATION'.`,
+        "INVALID_STATE_TRANSITION",
+        409
+      );
+    }
+
+    const reasonRaw =
+      typeof body.reason === "string"
+        ? body.reason
+        : typeof body.description === "string"
+          ? body.description
+          : "";
+    const reason = reasonRaw.trim();
+    if (!reason) {
+      return apiError(
+        "Issue reason or description is required and cannot be empty.",
+        "MISSING_ISSUE_DESCRIPTION",
+        400
+      );
+    }
+
+    const issueReport: IssueReportRecord = {
+      category:
+        typeof body.category === "string" && body.category.trim()
+          ? body.category.trim()
+          : "general",
+      reason,
+      photo_url:
+        typeof body.photo_url === "string" && body.photo_url.trim()
+          ? body.photo_url.trim()
+          : null,
+      reported_by: isValidUuid(body.reported_by)
+        ? body.reported_by.trim()
+        : null,
+      reported_at: nowIso,
+    };
+
+    const { data: frozenTxs, error: freezeErr } = await admin
+      .from("escrow_transactions")
+      .update({
+        status: "DISPUTED",
+        updated_at: nowIso,
+      })
+      .eq("booking_id", booking.id)
+      .eq("status", "HELD_IN_ESCROW")
+      .select("*");
+
+    if (freezeErr) {
+      return apiError(
+        "Failed to freeze escrow transactions for dispute.",
+        "ESCROW_FREEZE_FAILED",
+        500
+      );
+    }
+
+    const { data: disputedBooking, error: disputeErr } = await admin
+      .from("bookings")
+      .update({
+        status: "DISPUTED",
+        issue_report: issueReport,
+        updated_at: nowIso,
+      })
+      .eq("id", booking.id)
+      .eq("status", "PENDING_CONFIRMATION")
+      .select("*")
+      .single();
+
+    if (disputeErr || !disputedBooking) {
+      return apiError(
+        "Booking status changed concurrently; please refresh.",
+        "INVALID_STATE_TRANSITION",
+        409
+      );
+    }
+
+    return apiOk(
+      {
+        booking: disputedBooking as Booking,
+        frozen_transactions: (frozenTxs ?? []) as EscrowTransaction[],
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to process escrow action.";
+    return apiError(message, "ESCROW_ACTION_FAILED", 500);
+  }
 }
