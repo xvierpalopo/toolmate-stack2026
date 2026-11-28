@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronLeft, ShieldCheck } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 
 export default function QuoteApprovalPage() {
   const router = useRouter();
@@ -26,38 +27,38 @@ export default function QuoteApprovalPage() {
   const isApproved = bookingStage === "completed";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-4 @3xl:px-6 @3xl:pt-8">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
           href="/bookings"
           aria-label="Back to tracking"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] hover:border-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <div>
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[24px]">
+        <div className="text-left">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] @3xl:text-[22px]">
             Live Order Tracking
           </h1>
-          <p className="text-[12px] text-[#7A6A65]">#TM-2026-084</p>
+          <p className="text-[12px] text-[#6B625E]">#TM-2026-084</p>
         </div>
       </header>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
         {/* Left Column: Banner + Quote Breakdown */}
-        <div className="space-y-3.5 @3xl:col-span-7">
-          <section className="flex items-center gap-3 rounded-[18px] bg-[#302421] p-3.5 shadow-card">
-            <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[13px] font-extrabold text-[#E63E32]">
+        <div className="space-y-3 @3xl:col-span-7">
+          <section className="flex items-center gap-3 rounded-xl bg-[#302421] p-3.5 text-left">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-center font-display text-[12.5px] font-extrabold text-[#E63E32]">
               {selectedTechInitials}
             </span>
             <p className="text-[13.5px] font-bold leading-snug text-white">
-              {selectedTechName} is On-Site &amp; sent an Itemized Quote
+              {selectedTechName} sent an itemized quote
             </p>
           </section>
 
-          <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-            <div className="flex items-center justify-between text-[12px] text-[#7A6A65]">
+          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <div className="flex items-center justify-between text-[12px] text-[#6B625E]">
               <span className="font-semibold">Itemized Repair Quote</span>
               <span>Sent 11:42</span>
             </div>
@@ -80,28 +81,28 @@ export default function QuoteApprovalPage() {
               ))}
             </div>
 
-            <div className="my-3 h-px bg-[#E5D6CF]" />
+            <div className="my-3 h-px bg-[#EFECE9]" />
 
             <div className="flex items-center justify-between text-[13px] font-semibold text-[#302421]">
               <span>Total Repair Cost</span>
               <span>{formatRupiah(totalCost)}</span>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between text-[13px] font-semibold text-[#16A34A]">
+            <div className="mt-1.5 flex items-center justify-between text-[13px] font-semibold text-[#15803D]">
               <span>Less Inspection Fee Paid</span>
               <span>-Rp 35,000</span>
             </div>
 
-            <div className="mt-3 flex items-center justify-between rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] px-3.5 py-3">
-              <span className="max-w-[150px] text-[12.5px] font-semibold leading-tight text-[#302421]">
-                Remaining to Pay via QRIS
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
+              <span className="text-[13px] font-semibold text-[#302421]">
+                Remaining to Pay
               </span>
               <span className="font-display text-[20px] font-extrabold text-[#302421]">
                 {formatRupiah(remaining)}
               </span>
             </div>
 
-            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-[10px] bg-[#F0FDF4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]">
+            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]">
               <CheckCircle2
                 size={13}
                 strokeWidth={1.65}
@@ -116,10 +117,10 @@ export default function QuoteApprovalPage() {
           </section>
         </div>
 
-        {/* Right Column: Actions */}
+        {/* Right Column: Payment Selector + 1-Row Decline/Approve Actions */}
         <div className="space-y-3 @3xl:col-span-5">
           {isDeclined ? (
-            <div className="space-y-3 rounded-[20px] border border-[#D97706] bg-[#FEF3C7] p-4 text-[13px] text-[#78350F]">
+            <div className="space-y-3 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left text-[13px] text-[#78350F]">
               <p className="font-display font-bold text-[#991B1B]">
                 Quote Declined
               </p>
@@ -132,20 +133,20 @@ export default function QuoteApprovalPage() {
                   setActiveRole("technician");
                   router.push("/tech/inspection-report");
                 }}
-                className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#302421] font-display text-[13.5px] font-bold text-white"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13.5px] font-bold text-white"
               >
                 Open Tech Report (12) →
               </button>
               <button
                 type="button"
                 onClick={reopenQuoteDemo}
-                className="w-full text-center text-[12px] font-bold underline text-[#991B1B]"
+                className="w-full text-center text-[12px] font-bold text-[#991B1B] underline"
               >
                 Reopen Quote (Demo)
               </button>
             </div>
           ) : isApproved ? (
-            <div className="space-y-3 rounded-[20px] border border-[#16A34A] bg-[#F0FDF4] p-4 text-[13px] text-[#15803D]">
+            <div className="space-y-3 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left text-[13px] text-[#15803D]">
               <div className="flex items-center gap-2 font-display font-bold">
                 <CheckCircle2
                   size={18}
@@ -159,38 +160,41 @@ export default function QuoteApprovalPage() {
               </p>
               <Link
                 href="/bookings/complete"
-                className="flex h-11 w-full items-center justify-center rounded-[12px] bg-[#E63E32] font-display text-[14px] font-bold text-white shadow-cta"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] text-center font-display text-[14px] font-bold text-white"
               >
                 Go to Repair Completion →
               </Link>
             </div>
           ) : (
-            <div className="space-y-2.5 rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-              <button
-                type="button"
-                onClick={() => {
-                  approveQuote();
-                  router.push("/bookings/complete");
-                }}
-                className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-              >
-                <ShieldCheck
-                  size={17}
-                  strokeWidth={1.75}
-                  className="shrink-0"
-                />
-                <span>Approve &amp; Pay {formatRupiah(remaining)}</span>
-              </button>
+            <div className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
+              <PaymentMethodSelector />
 
-              <button
-                type="button"
-                onClick={declineQuote}
-                className="flex h-[46px] w-full items-center justify-center rounded-[14px] border border-[#302421] bg-white font-display text-[14px] font-bold text-[#302421] hover:bg-[#FFF1EC]"
-              >
-                Decline Quote
-              </button>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={declineQuote}
+                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[#302421] bg-white px-3 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  Decline
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    approveQuote();
+                    router.push("/bookings/complete");
+                  }}
+                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] sm:text-[13.5px]"
+                >
+                  <ShieldCheck
+                    size={16}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                  />
+                  <span>Approve &amp; Pay {formatRupiah(remaining)}</span>
+                </button>
+              </div>
 
-              <p className="pt-1 text-center text-[12px] text-[#7A6A65]">
+              <p className="text-center text-[11.5px] text-[#6B625E]">
                 Declining requires an inspection report from the tech.
               </p>
             </div>

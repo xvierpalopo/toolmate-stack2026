@@ -13,32 +13,14 @@ export function SonarRebookButton({
   disabled?: boolean;
 }) {
   return (
-    <div className="relative flex w-full items-center justify-center overflow-visible py-1.5">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[16px] border-[1.5px] border-[#E63E32] animate-sonar-ring"
-        style={{ animationDelay: "0ms" }}
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[16px] border-[1.5px] border-[#E63E32] animate-sonar-ring"
-        style={{ animationDelay: "700ms" }}
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[16px] border border-[#E63E32] animate-sonar-ring"
-        style={{ animationDelay: "1400ms" }}
-      />
-
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        className="relative z-10 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[14px] font-bold text-white shadow-cta transition-transform active:scale-[0.98] disabled:opacity-60"
-      >
-        <RefreshCw size={15} strokeWidth={1.75} className="shrink-0" />
-        <span>{label}</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+    >
+      <RefreshCw size={15} strokeWidth={1.75} className="shrink-0" />
+      <span>{label}</span>
+    </button>
   );
 }

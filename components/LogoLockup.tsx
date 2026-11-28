@@ -7,18 +7,17 @@ export function LogoLockup({
   variant?: "light" | "dark";
   size?: "sm" | "md";
 }) {
-  const iconSize = size === "sm" ? 32 : 40;
-  const textClass =
-    size === "sm" ? "text-[18px]" : "text-[22px]";
+  const iconSize = size === "sm" ? 30 : 38;
+  const textClass = size === "sm" ? "text-[18px]" : "text-[22px]";
 
   return (
-    <div className="inline-flex items-center gap-2.5 select-none">
+    <div className="inline-flex items-center gap-2 select-none">
       <img
-        src="/logo/toolmate-icon.svg"
-        alt="ToolMate icon"
+        src="/logo/logo-hat-3d.png"
+        alt="ToolMate 3D cap icon"
         width={iconSize}
         height={iconSize}
-        className="shrink-0 rounded-[10px]"
+        className="shrink-0 object-contain"
       />
       <span
         className={`font-display font-extrabold tracking-tight leading-none ${textClass} ${

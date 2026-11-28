@@ -10,6 +10,7 @@ import {
   Camera,
   Home,
   User,
+  Wrench,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
@@ -21,82 +22,142 @@ export function BottomNav() {
   const showTechNav =
     isTechRoute || (activeRole === "technician" && pathname === "/profile");
 
+  if (showTechNav) {
+    const techTabs = [
+      {
+        label: "Jobs",
+        href: "/tech/jobs",
+        icon: Briefcase,
+        active:
+          pathname.startsWith("/tech/jobs") ||
+          pathname.startsWith("/tech/active-job") ||
+          pathname.startsWith("/tech/quote") ||
+          pathname.startsWith("/tech/report") ||
+          pathname.startsWith("/tech/inspection-report"),
+      },
+      {
+        label: "Schedule",
+        href: "/tech/schedule",
+        icon: Calendar,
+        active: pathname.startsWith("/tech/schedule"),
+      },
+      {
+        label: "Profile",
+        href: "/profile",
+        icon: User,
+        active: pathname === "/profile",
+      },
+    ];
+
+    return (
+      <nav
+        aria-label="Mobile technician navigation"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] @3xl:hidden"
+      >
+        <div className="flex h-[68px] items-center justify-around px-2">
+          {techTabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={`flex h-full flex-1 flex-col items-center justify-center gap-1 rounded-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                  tab.active
+                    ? "text-[#E63E32]"
+                    : "text-[#6B625E] hover:bg-[#FAF8F7]"
+                }`}
+              >
+                <Icon size={20} strokeWidth={1.75} className="shrink-0" />
+                <span className="text-center text-[11px] font-semibold leading-none">
+                  {tab.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
+
   const homeownerTabs = [
     {
       label: "Home",
       href: "/home",
       icon: Home,
+      isScan: false,
       active: pathname === "/home",
+    },
+    {
+      label: "Techs",
+      href: "/technicians",
+      icon: Wrench,
+      isScan: false,
+      active: pathname.startsWith("/technicians"),
     },
     {
       label: "Scan",
       href: "/scan",
       icon: Camera,
+      isScan: true,
       active: pathname.startsWith("/scan") || pathname.startsWith("/diagnosis"),
     },
     {
       label: "Bookings",
       href: "/bookings",
       icon: CalendarCheck,
-      active:
-        pathname.startsWith("/bookings") ||
-        pathname.startsWith("/technicians"),
+      isScan: false,
+      active: pathname.startsWith("/bookings"),
     },
     {
       label: "Profile",
       href: "/profile",
       icon: User,
+      isScan: false,
       active: pathname === "/profile",
     },
   ];
-
-  const techTabs = [
-    {
-      label: "Jobs",
-      href: "/tech/jobs",
-      icon: Briefcase,
-      active:
-        pathname.startsWith("/tech/jobs") ||
-        pathname.startsWith("/tech/active-job") ||
-        pathname.startsWith("/tech/quote") ||
-        pathname.startsWith("/tech/inspection-report"),
-    },
-    {
-      label: "Schedule",
-      href: "/tech/schedule",
-      icon: Calendar,
-      active: pathname.startsWith("/tech/schedule"),
-    },
-    {
-      label: "Profile",
-      href: "/profile",
-      icon: User,
-      active: pathname === "/profile",
-    },
-  ];
-
-  const tabs = showTechNav ? techTabs : homeownerTabs;
 
   return (
     <nav
       aria-label="Mobile navigation"
-      className="pointer-events-none fixed bottom-0 left-1/2 z-30 w-full max-w-[440px] -translate-x-1/2 px-4 pb-[max(14px,env(safe-area-inset-bottom))] @3xl:hidden"
+      className="fixed bottom-0 inset-x-0 z-30 border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] @3xl:hidden"
     >
-      <div className="pointer-events-auto flex h-[68px] items-center justify-between gap-1.5 rounded-[34px] border border-[#EFE3DE]/70 bg-white px-2.5 shadow-nav">
-        {tabs.map((tab) => {
+      <div className="flex h-[68px] items-end justify-between px-1.5 pb-2">
+        {homeownerTabs.map((tab) => {
           const Icon = tab.icon;
+          if (tab.isScan) {
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className="flex flex-1 flex-col items-center justify-end gap-1 rounded-[10px] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                <span className="-mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-[14px] border-[3px] border-white bg-[#E63E32] text-white">
+                  <Icon size={22} strokeWidth={1.75} className="shrink-0" />
+                </span>
+                <span
+                  className={`text-center text-[11px] font-bold leading-none ${
+                    tab.active ? "text-[#E63E32]" : "text-[#302421]"
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </Link>
+            );
+          }
+
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[26px] transition-colors ${
+              className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-1 rounded-[10px] transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                 tab.active
-                  ? "bg-[#FFD5CF] text-[#E63E32]"
-                  : "text-[#7A6A65] hover:bg-[#FFF8F5]"
+                  ? "text-[#E63E32]"
+                  : "text-[#6B625E] hover:bg-[#FAF8F7]"
               }`}
             >
-              <Icon size={20} strokeWidth={1.75} />
-              <span className="text-[11px] font-semibold leading-none">
+              <Icon size={20} strokeWidth={1.75} className="shrink-0" />
+              <span className="text-center text-[11px] font-semibold leading-none">
                 {tab.label}
               </span>
             </Link>

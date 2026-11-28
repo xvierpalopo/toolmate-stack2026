@@ -150,7 +150,7 @@ interface PersistedDemoState {
   notifications: AppNotification[];
 }
 
-const STORAGE_KEY = "toolmate_demo_state_v2";
+const STORAGE_KEY = "toolmate_demo_state_v3";
 
 const DEFAULT_SCHEDULE: ScheduleBlock[] = [
   {
@@ -265,7 +265,7 @@ const DEFAULT_STATE: PersistedDemoState = {
     address: DEMO_USERS.homeowner.fullAddress,
   },
   triageInput: {
-    photoUrl: "/demo/ac-leak.svg",
+    photoUrl: "/demo/ac-leaking.jpg",
     photoFileName: "IMG_2048.jpg • Indoor AC unit, bedroom",
     description:
       "AC is leaking water near the wall socket and blowing warm air.",
@@ -304,7 +304,7 @@ const DEFAULT_STATE: PersistedDemoState = {
     },
   ],
   inspectionReport: {
-    photoUrl: "/demo/ac-inside.svg",
+    photoUrl: "/demo/ac-component.jpg",
     rootCause:
       "Drain pipe severely clogged with sludge and elbow joint cracked, causing water overflow.",
     partsSummary:
@@ -317,7 +317,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   escrowReleased: false,
   reviewSubmitted: false,
   reviewRating: 5,
-  reviewComment: "Fixed it fast & explained every cost clearly.",
+  reviewComment: "",
   reviewTags: ["Transparent Price", "On Time", "Clean Work"],
   notifications: INITIAL_NOTIFICATIONS,
 };
@@ -873,7 +873,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const submitVerifiedReview = useCallback(
     (rating: number, tags: string[], comment: string) => {
-      if (rating < 1 || !comment.trim()) return;
+      if (rating < 1) return;
       setState((prev) => {
         if (prev.reviewSubmitted) return prev;
         return {

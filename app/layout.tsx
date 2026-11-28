@@ -21,9 +21,9 @@ export const metadata: Metadata = {
   description:
     "AI-triage & escrow-protected home repair technician marketplace for Depok & Jakarta.",
   icons: {
-    icon: [{ url: "/logo/toolmate-icon.svg", type: "image/svg+xml" }],
-    shortcut: "/logo/toolmate-icon.svg",
-    apple: "/logo/toolmate-icon.svg",
+    icon: [{ url: "/logo/logo-hat-3d.png", type: "image/png" }],
+    shortcut: "/logo/logo-hat-3d.png",
+    apple: "/logo/logo-hat-3d.png",
   },
   manifest: "/manifest.json",
 };

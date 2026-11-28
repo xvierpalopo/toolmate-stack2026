@@ -3,130 +3,155 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronLeft, Home, Wrench } from "lucide-react";
+import {
+  BadgeCheck,
+  ChevronLeft,
+  Home,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
-import { useDemoApp } from "@/components/DemoAppProvider";
 import { DisplayModeInlineToggle } from "@/components/DisplayModeSwitcher";
+import { useDemoApp } from "@/components/DemoAppProvider";
 
-export default function DemoEntryPage() {
+export default function DemoRoleSelectorPage() {
   const router = useRouter();
-  const { setActiveRole, homeownerProfile, technicianProfile, userLocation } =
-    useDemoApp();
+  const { setActiveRole } = useDemoApp();
+
+  function enterHomeowner() {
+    setActiveRole("homeowner");
+    router.push("/home");
+  }
+
+  function enterTechnician() {
+    setActiveRole("technician");
+    router.push("/tech/jobs");
+  }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#FFF8F5] @3xl:items-center @3xl:justify-center @3xl:px-6 @3xl:py-10">
-      <div className="flex flex-1 flex-col px-5 pt-12 pb-6 @3xl:flex-none @3xl:grid @3xl:w-full @3xl:max-w-4xl @3xl:grid-cols-2 @3xl:overflow-hidden @3xl:rounded-[28px] @3xl:border @3xl:border-[#EFE3DE] @3xl:bg-white @3xl:p-0 @3xl:shadow-card">
-        {/* Desktop Brand Side / Mobile Mascot Bottom */}
-        <div className="hidden @3xl:flex flex-col justify-between bg-cocoa-glow p-9 text-white">
-          <div>
-            <LogoLockup variant="light" />
-            <h2 className="mt-6 font-display text-[26px] font-extrabold leading-tight">
-              Instant Hackathon Demo
-            </h2>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-[#D9CDC9]">
-              Jump straight in as Homeowner {homeownerProfile.fullName} or Technician {technicianProfile.fullName} with shared live state across booking, quote approval, and 1-tap schedule locking.
-            </p>
-          </div>
-          <div className="flex justify-center py-2">
-            <HandyMascot pose="happy" size={168} />
-          </div>
-          <p className="text-[12px] font-medium text-[#D9CDC9]">
-            Depok Area Preview • STACK 2026
-          </p>
-        </div>
-
-        {/* Role Selector Panel */}
-        <div className="flex flex-1 flex-col @3xl:justify-center @3xl:p-9">
-          <div className="flex items-center justify-between @3xl:mb-6">
+    <div className="flex flex-1 flex-col bg-[#F6F6F6]">
+      {/* Solid Dark Cocoa Header */}
+      <header className="w-full bg-[#302421] px-5 pt-10 pb-8 text-white @3xl:px-6 @3xl:pt-8">
+        <div className="mx-auto max-w-4xl">
+          <div className="flex items-center justify-between gap-2">
             <Link
               href="/"
-              aria-label="Back to login"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] hover:border-[#E63E32]"
+              aria-label="Back to log in"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/15"
             >
-              <ChevronLeft size={18} strokeWidth={1.75} />
+              <ChevronLeft size={16} strokeWidth={1.75} />
+              <span>Log In</span>
             </Link>
-            <div className="@3xl:hidden">
-              <LogoLockup variant="dark" size="sm" />
+            <LogoLockup variant="dark" size="sm" />
+          </div>
+
+          <div className="mt-5 flex items-center gap-3.5 text-left">
+            <HandyMascot pose="happy" size={76} className="shrink-0" />
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white">
+                <ShieldCheck size={12} strokeWidth={1.75} />
+                <span>STACK 2026 Interactive Sandbox</span>
+              </span>
+              <h1 className="mt-1.5 font-display text-[22px] font-extrabold text-white">
+                Instant Interactive Demo
+              </h1>
+              <p className="mt-0.5 text-[12.5px] text-white/80">
+                Choose a persona to experience the full live flow—state syncs
+                automatically across roles.
+              </p>
             </div>
-            <div className="w-10" />
           </div>
-
-          <div className="mt-6 @3xl:mt-0">
-            <h1 className="font-display text-[28px] font-extrabold tracking-tight text-[#302421]">
-              Instant Demo
-            </h1>
-            <p className="mt-1 text-[14px] text-[#7A6A65]">
-              Choose a role to preview ToolMate.
-            </p>
-          </div>
-
-          <div className="mt-7 space-y-3.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveRole("homeowner");
-                router.push("/home");
-              }}
-              className="flex h-[96px] w-full items-center gap-3.5 rounded-[20px] border border-[#EFE3DE] bg-white px-4 text-left shadow-card transition-transform hover:border-[#E63E32] active:scale-[0.98]"
-            >
-              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-[#FFE7E3] text-[#E63E32]">
-                <Home size={22} strokeWidth={1.75} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="font-display text-[17px] font-bold text-[#302421]">
-                  Homeowner
-                </div>
-                <div className="mt-0.5 text-[13px] text-[#7A6A65]">
-                  {homeownerProfile.fullName} • {userLocation.area}
-                </div>
-              </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E63E32] text-white">
-                <ArrowRight size={16} strokeWidth={1.75} />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveRole("technician");
-                router.push("/tech/jobs");
-              }}
-              className="flex h-[96px] w-full items-center gap-3.5 rounded-[20px] border border-[#EFE3DE] bg-white px-4 text-left shadow-card transition-transform hover:border-[#302421] active:scale-[0.98]"
-            >
-              <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[16px] bg-[#302421] text-white">
-                <Wrench size={22} strokeWidth={1.75} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="font-display text-[17px] font-bold text-[#302421]">
-                  Technician
-                </div>
-                <div className="mt-0.5 text-[13px] text-[#7A6A65]">
-                  {technicianProfile.fullName} • {technicianProfile.specialty}
-                </div>
-              </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#302421] text-white">
-                <ArrowRight size={16} strokeWidth={1.75} />
-              </span>
-            </button>
-          </div>
-
-          <div className="mt-5">
-            <DisplayModeInlineToggle
-              label="Display Layout"
-              description="Preview frame on laptop"
-            />
-          </div>
-
-          <div className="mt-8 flex flex-1 items-center justify-center @3xl:hidden">
-            <HandyMascot pose="happy" size={158} />
-          </div>
-
-          <p className="pt-4 text-center text-[12px] font-medium text-[#A8968F] @3xl:mt-6">
-            Depok Area Preview
-          </p>
         </div>
-      </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 @3xl:px-6">
+        <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
+          {/* Homeowner Persona Card */}
+          <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[15px] font-extrabold text-white">
+                  R
+                </span>
+                <div>
+                  <div className="inline-flex items-center gap-1 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-0.5 text-[10.5px] font-bold text-[#6B625E]">
+                    <Home size={11} strokeWidth={1.75} />
+                    <span>Homeowner</span>
+                  </div>
+                  <h2 className="mt-1 font-display text-[17px] font-extrabold text-[#302421]">
+                    Rani · Kukusan, Depok
+                  </h2>
+                </div>
+              </div>
+              <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Test AI issue scanning, nearby AC/Plumbing/Electrical matching,
+                direct QRIS / VA checkout, itemized quote approval, and escrow
+                protection.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={enterHomeowner}
+              className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              Enter as Homeowner
+            </button>
+          </section>
+
+          {/* Technician Persona Card */}
+          <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[15px] font-extrabold text-white">
+                  PB
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-0.5 text-[10.5px] font-bold text-[#6B625E]">
+                      <Wrench size={11} strokeWidth={1.75} />
+                      <span>Technician</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
+                      <BadgeCheck size={11} strokeWidth={1.75} />
+                      <span>KTP Verified</span>
+                    </span>
+                  </div>
+                  <h2 className="mt-1 font-display text-[17px] font-extrabold text-[#302421]">
+                    Pak Budi · AC Specialist
+                  </h2>
+                </div>
+              </div>
+              <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Review Rani&apos;s incoming job brief, build an itemized repair
+                quote, submit photo Inspection Reports, and manage weekly time
+                blocks.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={enterTechnician}
+              className="mt-4 flex h-12 w-full items-center justify-center rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              Enter as Technician
+            </button>
+          </section>
+        </div>
+
+        {/* Display Mode Switcher Card */}
+        <div className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-4">
+          <DisplayModeInlineToggle
+            label="Display Layout"
+            description="Switch between full laptop workspace or centered mobile frame"
+          />
+        </div>
+
+        <p className="mt-5 text-center text-[11px] font-medium text-[#6B625E]">
+          Support: help@toolmate.id · Depok Service Area
+        </p>
+      </main>
     </div>
   );
 }

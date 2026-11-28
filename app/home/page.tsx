@@ -4,28 +4,44 @@ import React from "react";
 import Link from "next/link";
 import {
   Camera,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   MapPin,
   Snowflake,
-  Star,
   Wrench,
   Zap,
 } from "lucide-react";
-import { HandyMascot } from "@/components/HandyMascot";
 import { NotificationBell } from "@/components/NotificationCenter";
-import {
-  formatCountdown,
-  getInitials,
-  useDemoApp,
-} from "@/components/DemoAppProvider";
+import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
+
+const SERVICES_LIST = [
+  {
+    label: "AC Repair",
+    desc: "Leaks, weak cooling, routine wash",
+    fee: "Rp 35,000 inspection",
+    category: "ac",
+    icon: Snowflake,
+  },
+  {
+    label: "Plumbing",
+    desc: "Pipe leaks, clogged sinks, pump fix",
+    fee: "Rp 35,000 inspection",
+    category: "plumbing",
+    icon: Wrench,
+  },
+  {
+    label: "Electrical",
+    desc: "Tripping MCB, outlets, wiring check",
+    fee: "Rp 35,000 inspection",
+    category: "electrical",
+    icon: Zap,
+  },
+];
 
 export default function HomeownerHomePage() {
   const {
     homeownerProfile,
-    technicianProfile,
     selectedTechName,
     bookingStage,
     completionStatus,
@@ -37,16 +53,16 @@ export default function HomeownerHomePage() {
 
   const stageLabel =
     completionStatus === "disputed"
-      ? "Payout Paused • Under Review"
+      ? "Payout paused • Under review"
       : completionStatus === "completed"
-        ? "Completed • Escrow Released"
+        ? "Completed • Escrow released"
         : bookingStage === "quote_sent"
-          ? "Itemized Quote Ready"
+          ? "Itemized quote ready"
           : bookingStage === "fallback_rebook"
-            ? "Choose Another Technician"
+            ? "Choose another technician"
             : bookingStage === "completed"
-              ? "Repair Completed • Confirm Release"
-              : `Waiting Confirmation • ${formatCountdown(countdownSeconds)} left`;
+              ? "Repair completed • Confirm release"
+              : `Waiting confirmation · ${formatCountdown(countdownSeconds)} left`;
 
   const bookingHref =
     bookingStage === "quote_sent"
@@ -58,209 +74,134 @@ export default function HomeownerHomePage() {
           : "/bookings";
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col bg-[#FFF8F5] px-4 pt-10 @2xl:px-5 @3xl:px-6 @3xl:pt-8">
-      {/* Header */}
-      <header className="flex min-w-0 items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="font-display text-[22px] font-extrabold leading-tight text-[#302421] @3xl:text-[26px]">
-            Hi, {homeownerProfile.fullName}
-          </h1>
-          <button
-            type="button"
-            onClick={() => setLocationModalOpen(true)}
-            className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full py-0.5 text-[12.5px] font-medium text-[#7A6A65] transition-colors hover:text-[#E63E32]"
-          >
-            <MapPin
-              size={13}
-              strokeWidth={1.65}
-              className="shrink-0 text-[#E63E32]"
-            />
-            <span className="truncate">{userLocation.area}</span>
-            <ChevronDown
-              size={13}
-              strokeWidth={1.65}
-              className="shrink-0"
-            />
-          </button>
-        </div>
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
+      {/* Solid Dark Cocoa GoPay-style Full-Width Header */}
+      <header className="w-full bg-[#302421] px-5 pt-10 pb-9 text-white @3xl:px-6 @3xl:pt-8 @3xl:pb-10">
+        <div className="mx-auto max-w-5xl">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setLocationModalOpen(true)}
+              className="inline-flex h-9 max-w-[78%] items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-left text-[12.5px] font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              <MapPin
+                size={14}
+                strokeWidth={1.65}
+                className="shrink-0 text-[#E63E32]"
+              />
+              <span className="truncate">{userLocation.area}</span>
+              <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
+            </button>
 
-        {/* Bell shows on mobile here; desktop uses TopNavBar bell */}
-        <div className="shrink-0 @3xl:hidden">
-          <NotificationBell />
+            <div className="shrink-0 @3xl:hidden">
+              <NotificationBell darkSurface />
+            </div>
+          </div>
+
+          <div className="mt-5 text-left @3xl:flex @3xl:items-end @3xl:justify-between @3xl:gap-6">
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-semibold text-[#D6CFCB]">
+                Hi, {homeownerProfile.fullName}
+              </p>
+              <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white @3xl:text-[26px]">
+                Verified home repairs in Depok.
+              </h1>
+              <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE] @3xl:text-[14px]">
+                Upfront Rp 35,000 inspection. Pay repair only after approval.
+              </p>
+            </div>
+
+            <Link
+              href="/scan"
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white @3xl:mt-0 @3xl:w-auto @3xl:shrink-0"
+            >
+              <Camera size={17} strokeWidth={1.75} className="shrink-0" />
+              <span>Scan Issue Photo</span>
+            </Link>
+          </div>
         </div>
       </header>
 
-      {/* Responsive 2-column grid on desktop */}
-      <div className="mt-3.5 grid min-w-0 grid-cols-1 gap-4 @5xl:grid-cols-12">
-        {/* Left Column (7/12) */}
-        <div className="min-w-0 space-y-3.5 @5xl:col-span-7">
-          {/* Ask Handy Hero Card */}
-          <section className="relative overflow-hidden rounded-[24px] bg-cocoa-glow p-4 shadow-card @3xl:p-6">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <h2 className="font-display text-[19px] font-extrabold leading-[1.2] text-white @3xl:text-[24px]">
-                  Something broken at home?
-                </h2>
-                <p className="mt-1.5 text-[12.5px] leading-snug text-[#D9CDC9] @3xl:text-[14px]">
-                  Snap a photo. Get instant safety checks &amp; fair price ranges.
-                </p>
-                <Link
-                  href="/scan"
-                  className="mt-3.5 inline-flex h-[42px] max-w-full items-center gap-2 whitespace-nowrap rounded-[14px] bg-[#E63E32] px-3.5 font-display text-[13px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-                >
-                  <Camera size={16} strokeWidth={1.75} className="shrink-0" />
-                  <span>Scan Issue with Handy</span>
-                </Link>
+      {/* Light Content Sheet Overlapping Header */}
+      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-4 @3xl:px-6">
+        <div className="mx-auto max-w-5xl">
+          <div className="grid grid-cols-1 gap-4 @5xl:grid-cols-12">
+            {/* Services: 1 vertical card with 3 flat rows */}
+            <section className="@5xl:col-span-7">
+              <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
+                Services
+              </h2>
+              <div className="mt-2 overflow-hidden rounded-xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
+                {SERVICES_LIST.map((svc) => {
+                  const Icon = svc.icon;
+                  return (
+                    <Link
+                      key={svc.category}
+                      href={`/technicians?category=${svc.category}`}
+                      className="flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    >
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+                        <Icon size={18} strokeWidth={1.75} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-display text-[14.5px] font-bold text-[#302421]">
+                          {svc.label}
+                        </div>
+                        <p className="truncate text-[12px] text-[#6B625E]">
+                          {svc.desc} · {svc.fee}
+                        </p>
+                      </div>
+                      <ChevronRight
+                        size={16}
+                        strokeWidth={1.75}
+                        className="shrink-0 text-[#6B625E]"
+                      />
+                    </Link>
+                  );
+                })}
               </div>
-              <div className="shrink-0 @3xl:mr-2">
-                <HandyMascot
-                  pose="idle"
-                  size={104}
-                  className="@2xl:h-[124px]! @2xl:w-[124px]!"
-                />
-              </div>
-            </div>
-          </section>
+            </section>
 
-          {/* Services */}
-          <section className="min-w-0">
-            <h2 className="font-display text-[15px] font-bold text-[#302421]">
-              Services
-            </h2>
-            <div className="mt-2 grid grid-cols-3 gap-2 @2xl:gap-2.5 @3xl:gap-3.5">
-              {[
-                { label: "AC Repair", category: "ac", icon: Snowflake },
-                { label: "Plumbing", category: "plumbing", icon: Wrench },
-                { label: "Electrical", category: "electrical", icon: Zap },
-              ].map((svc) => {
-                const Icon = svc.icon;
-                return (
-                  <Link
-                    key={svc.category}
-                    href={`/technicians?category=${svc.category}`}
-                    className="flex h-[82px] min-w-0 flex-col items-center justify-center gap-2 rounded-[18px] border border-[#EFE3DE] bg-white px-1.5 text-center shadow-card transition-colors hover:border-[#E63E32] @3xl:h-[96px]"
-                  >
-                    <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] text-[#E63E32]">
-                      <Icon size={18} strokeWidth={1.75} />
-                    </span>
-                    <span className="truncate w-full text-[12px] font-semibold text-[#302421] @3xl:text-[13px]">
-                      {svc.label}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-
-        {/* Right Column (5/12) */}
-        <div className="min-w-0 space-y-4 @5xl:col-span-5">
-          {/* Active Booking */}
-          <section className="min-w-0">
-            <h2 className="font-display text-[15px] font-bold text-[#302421]">
-              Active Booking
-            </h2>
-            <Link
-              href={bookingHref}
-              className="mt-2 flex min-h-[68px] min-w-0 items-center gap-3 rounded-[18px] border border-[#EFE3DE] bg-white px-3.5 py-3 shadow-card transition-colors hover:border-[#E63E32]"
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFD5CF] text-[#E63E32]">
-                <Snowflake size={19} strokeWidth={1.75} />
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="truncate font-display text-[14px] font-bold text-[#302421]">
-                  {triageResult.issue_summary.replace("Indoor Unit ", "")} •{" "}
-                  {selectedTechName}
-                </div>
-                <div className="mt-0.5 flex items-center gap-1 text-[12px] text-[#7A6A65]">
-                  <Clock
-                    size={12}
-                    strokeWidth={1.65}
-                    className="shrink-0 text-[#E63E32]"
-                  />
-                  <span className="truncate">{stageLabel}</span>
-                </div>
-              </div>
-              <ChevronRight
-                size={16}
-                strokeWidth={1.75}
-                className="shrink-0 text-[#7A6A65]"
-              />
-            </Link>
-          </section>
-
-          {/* Technicians Nearby */}
-          <section className="min-w-0 pb-2">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-[15px] font-bold text-[#302421]">
-                Technicians Nearby
+            {/* Active Booking */}
+            <section className="@5xl:col-span-5">
+              <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
+                Active Booking
               </h2>
               <Link
-                href="/technicians?category=ac"
-                className="text-[12.5px] font-bold text-[#E63E32]"
+                href={bookingHref}
+                className="mt-2 flex min-h-[74px] items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                See all
-              </Link>
-            </div>
-
-            <div className="mt-2 grid grid-cols-2 gap-2.5">
-              {[
-                {
-                  initials: getInitials(technicianProfile.fullName),
-                  name: technicianProfile.fullName,
-                  meta: "4.9 • 1.2 km",
-                  dark: true,
-                },
-                {
-                  initials: "MA",
-                  name: "Mas Andi",
-                  meta: "4.8 • 2.4 km",
-                  dark: false,
-                },
-              ].map((tech) => (
-                <Link
-                  key={tech.name}
-                  href="/technicians?category=ac"
-                  className="min-w-0 rounded-[18px] border border-[#EFE3DE] bg-white p-3.5 shadow-card transition-colors hover:border-[#E63E32]"
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-[12px] font-bold ${
-                        tech.dark
-                          ? "bg-[#302421] text-white"
-                          : "bg-[#FFD5CF] text-[#E63E32]"
-                      }`}
-                    >
-                      {tech.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate font-display text-[13px] font-bold text-[#302421]">
-                        {tech.name}
-                      </div>
-                      <div className="flex items-center gap-1 text-[11.5px] text-[#7A6A65]">
-                        <Star
-                          size={11}
-                          strokeWidth={1.65}
-                          className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
-                        />
-                        <span className="truncate">{tech.meta}</span>
-                      </div>
-                    </div>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+                  <Snowflake size={18} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-display text-[14px] font-bold text-[#302421]">
+                    {triageResult.issue_summary.replace("Indoor Unit ", "")} ·{" "}
+                    {selectedTechName}
                   </div>
-                  <span className="mt-2.5 inline-flex items-center gap-1 rounded-[8px] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                    <CheckCircle2
-                      size={11}
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                    <Clock
+                      size={12}
                       strokeWidth={1.65}
-                      className="shrink-0"
+                      className="shrink-0 text-[#E63E32]"
                     />
-                    KTP Verified
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
+                    <span className="truncate">{stageLabel}</span>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[#6B625E]"
+                />
+              </Link>
+            </section>
+          </div>
+
+          <p className="mt-6 text-center text-[11.5px] font-medium text-[#6B625E]">
+            Support: help@toolmate.id · Depok Service Area
+          </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

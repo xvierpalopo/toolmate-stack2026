@@ -1,21 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ClipboardList,
+  BadgeCheck,
+  CalendarDays,
+  ChevronRight,
   Clock,
-  Lock,
+  FileText,
   MapPin,
   ShieldCheck,
-  Wallet,
+  Star,
+  Wrench,
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationCenter";
+import { HandyMascot } from "@/components/HandyMascot";
 import {
   formatCountdown,
   formatRupiah,
@@ -23,289 +24,279 @@ import {
   useDemoApp,
 } from "@/components/DemoAppProvider";
 
-export default function TechIncomingJobsPage() {
+export default function TechJobsPage() {
   const router = useRouter();
   const {
+    technicianProfile,
     isOnline,
     setIsOnline,
-    homeownerProfile,
-    technicianProfile,
-    privacyHideAddress,
     pendingPayout,
-    countdownSeconds,
     bookingStage,
+    countdownSeconds,
     triageInput,
-    selectedSlotLabel,
+    triageResult,
     userLocation,
+    selectedSlotLabel,
     acceptIncomingJob,
     declineIncomingJob,
-    setActiveRole,
   } = useDemoApp();
-  const [submitting, setSubmitting] = useState(false);
+
+  const initials = getInitials(technicianProfile.fullName);
+  const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
+
+  function handleAccept() {
+    acceptIncomingJob();
+    router.push("/tech/active-job");
+  }
+
+  function handleDecline() {
+    declineIncomingJob();
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col bg-[#FFF8F5] @3xl:px-6 @3xl:pt-8">
-      {/* Dark Cocoa Tech Header */}
-      <header className="bg-cocoa-glow px-5 pt-11 pb-5 @3xl:rounded-[24px] @3xl:p-6 @3xl:shadow-card">
-        <div className="flex items-center gap-3">
-          <div className="relative flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[#FFD5CF] font-display text-[16px] font-extrabold text-[#E63E32]">
-            {getInitials(technicianProfile.fullName)}
-            <span
-              className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-[#302421] ${
-                isOnline ? "bg-[#16A34A]" : "bg-[#7A6A65]"
-              }`}
-            />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="truncate font-display text-[16px] font-bold text-white @3xl:text-[20px]">
-              {technicianProfile.fullName} • {technicianProfile.specialty}
-            </h1>
-            <span className="mt-1 inline-flex items-center gap-1 rounded-[7px] bg-[#16A34A] px-2 py-0.5 text-[10.5px] font-bold text-white">
-              <CheckCircle2 size={10} strokeWidth={1.65} className="shrink-0" />
-              KTP Verified
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="@3xl:hidden">
-              <NotificationBell darkSurface />
-            </div>
-
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
+      {/* Solid Dark Cocoa Header */}
+      <header className="w-full bg-[#302421] px-5 pt-10 pb-9 text-white @3xl:px-6 @3xl:pt-8 @3xl:pb-10">
+        <div className="mx-auto max-w-5xl">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setIsOnline(!isOnline)}
-              className="flex h-[51px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-[16px] border border-white/20 bg-white/10"
+              className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-white/15 bg-white/10 px-3 text-[12.5px] font-bold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               <span
-                className={`relative flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                  isOnline ? "bg-[#16A34A]" : "bg-[#7A6A65]"
+                className={`h-2 w-2 rounded-full ${
+                  isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
                 }`}
-              >
-                <span
-                  className={`h-4 w-4 rounded-full bg-white transition-transform ${
-                    isOnline ? "translate-x-4" : "translate-x-0"
-                  }`}
-                />
-              </span>
-              <span className="text-[10.5px] font-semibold text-white">
-                {isOnline ? "Online" : "Offline"}
-              </span>
+              />
+              <span>{isOnline ? "Online · Taking Jobs" : "Offline"}</span>
             </button>
-          </div>
-        </div>
 
-        <div className="mt-3.5 grid grid-cols-2 gap-2.5 @3xl:max-w-md">
-          <div className="rounded-[16px] border border-white/15 bg-white/10 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[#D9CDC9]">
-              <Wallet size={12} strokeWidth={1.65} className="shrink-0" />
-              <span>Pending Payout</span>
-            </div>
-            <div className="mt-1 font-display text-[18px] font-extrabold text-white">
-              {formatRupiah(pendingPayout)}
+            <div className="shrink-0 @3xl:hidden">
+              <NotificationBell darkSurface />
             </div>
           </div>
-          <div className="rounded-[16px] border border-white/15 bg-white/10 p-3">
-            <div className="flex items-center gap-1.5 text-[11px] text-[#D9CDC9]">
-              <Calendar size={12} strokeWidth={1.65} className="shrink-0" />
-              <span>Today&apos;s Jobs</span>
-            </div>
-            <div className="mt-1 font-display text-[18px] font-extrabold text-white">
-              2
+
+          <div className="mt-4 flex items-center gap-3 text-left">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-center font-display text-[15px] font-extrabold text-white">
+              {initials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h1 className="font-display text-[19px] font-extrabold text-white">
+                  {technicianProfile.fullName}
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
+                  <BadgeCheck size={11} strokeWidth={1.75} />
+                  <span>KTP Verified</span>
+                </span>
+              </div>
+              <p className="mt-0.5 text-[12.5px] text-white/80">
+                {technicianProfile.specialty} · Margonda, Depok
+              </p>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 px-5 pt-4 @3xl:px-0">
-        {bookingStage === "declined_report_required" && (
-          <Link
-            href="/tech/inspection-report"
-            className="mb-3 flex items-center justify-between gap-2 rounded-[14px] border border-[#D97706] bg-[#FEF3C7] px-3.5 py-2.5 text-[12px] font-bold text-[#991B1B]"
-          >
-            <span>
-              Quote declined • Submit Inspection Report to claim Rp 35,000
-            </span>
-            <span className="shrink-0 underline">Open →</span>
-          </Link>
-        )}
-
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-[15px] font-bold text-[#302421] @3xl:text-[17px]">
-            Incoming Job Request
-          </h2>
-          <div className="flex items-center gap-2 text-[11.5px] font-bold">
-            <Link href="/tech/active-job" className="text-[#E63E32]">
-              Active Job
-            </Link>
-            <span className="text-[#D6CCC8]">|</span>
-            <Link href="/tech/inspection-report" className="text-[#7A6A65]">
-              Report (12)
-            </Link>
+      {/* Overlapping Flat Sheet */}
+      <main className="mx-auto -mt-5 w-full max-w-5xl flex-1 rounded-t-[20px] bg-[#F6F6F6] px-5 pt-5 pb-8 @3xl:px-6">
+        {/* Flat KPI Strip */}
+        <section className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left">
+            <div className="text-[11.5px] font-semibold text-[#6B625E]">
+              Pending Payout
+            </div>
+            <div className="mt-0.5 font-display text-[18px] font-extrabold text-[#302421]">
+              {formatRupiah(pendingPayout)}
+            </div>
           </div>
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-          <section className="rounded-[20px] border-[1.5px] border-[#E63E32] bg-white p-4 shadow-card @3xl:col-span-7">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold tracking-wide text-[#E63E32]">
-                NEW REQUEST • AC Repair
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-[10px] bg-[#E63E32] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                <Clock size={11} strokeWidth={1.65} className="shrink-0" />
-                Respond in {formatCountdown(countdownSeconds)}
-              </span>
+          <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left">
+            <div className="text-[11.5px] font-semibold text-[#6B625E]">
+              Verified Jobs Done
             </div>
-
-            <div className="mt-3 flex items-center gap-3">
-              <div className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[14px] bg-[#EFE6DF]">
-                <img
-                  src={triageInput.photoUrl || "/demo/ac-leak.svg"}
-                  alt="AC issue"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="min-w-0">
-                <h3 className="font-display text-[15px] font-bold text-[#302421]">
-                  AC Indoor Unit Leaking
-                </h3>
-                <span className="mt-1 inline-flex items-center gap-1 rounded-[8px] border border-[#B91C1C] bg-[#FEE2E2] px-2 py-0.5 text-[11px] font-bold text-[#991B1B]">
-                  <AlertTriangle
-                    size={11}
-                    strokeWidth={1.65}
-                    className="shrink-0"
-                  />
-                  Safety Alert: Near Socket
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 space-y-2 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] p-3 text-[12px]">
-              <div className="flex items-center gap-1.5 font-display font-bold text-[#302421]">
-                <ClipboardList
-                  size={14}
-                  strokeWidth={1.65}
-                  className="shrink-0 text-[#E63E32]"
-                />
-                <span>Pre-Visit Job Brief</span>
-              </div>
-
-              <div className="flex items-start gap-2 text-[#302421]">
-                <MapPin
-                  size={14}
-                  strokeWidth={1.65}
-                  className="mt-0.5 shrink-0 text-[#E63E32]"
-                />
-                <span>
-                  Customer: {homeownerProfile.fullName} • {userLocation.area} (1.2 km)
-                </span>
-              </div>
-
-              <div className="flex items-start gap-2 text-[#7A6A65]">
-                <Lock size={14} strokeWidth={1.65} className="mt-0.5 shrink-0" />
-                <span>
-                  {privacyHideAddress
-                    ? "Address unlocked after you accept"
-                    : userLocation.address}
-                </span>
-              </div>
-
-              <div className="flex items-start gap-2 text-[#302421]">
-                <Clock
-                  size={14}
-                  strokeWidth={1.65}
-                  className="mt-0.5 shrink-0 text-[#E63E32]"
-                />
-                <span>
-                  Slot: Today, {selectedSlotLabel} (+30m travel buffer)
-                </span>
-              </div>
-
-              <div className="flex items-start gap-2 text-[#302421]">
-                <AlertTriangle
-                  size={14}
-                  strokeWidth={1.65}
-                  className="mt-0.5 shrink-0 text-[#D97706]"
-                />
-                <span>
-                  Symptoms: Water dripping from indoor unit, blowing warm air.
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 rounded-[10px] bg-[#F0FDF4] px-2.5 py-1.5 font-bold text-[#15803D]">
-                <ShieldCheck size={14} strokeWidth={1.65} className="shrink-0" />
-                <span>Inspection Fee: Rp 35,000 • Paid</span>
-              </div>
-            </div>
-
-            <div className="mt-3.5 flex gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  if (submitting) return;
-                  setSubmitting(true);
-                  declineIncomingJob();
-                  setActiveRole("homeowner");
-                  router.push("/bookings/fallback");
-                }}
-                className="flex h-[50px] w-[112px] shrink-0 items-center justify-center rounded-[14px] border border-[#7A6A65] bg-white font-display text-[14px] font-bold text-[#7A6A65] hover:bg-[#FFF1EC] disabled:opacity-60"
-              >
-                Decline
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => {
-                  if (submitting) return;
-                  setSubmitting(true);
-                  acceptIncomingJob();
-                  router.push("/tech/active-job");
-                }}
-                className="flex h-[50px] flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98] disabled:opacity-60"
-              >
-                <Check size={17} strokeWidth={1.75} className="shrink-0" />
-                <span>Accept Job</span>
-              </button>
-            </div>
-          </section>
-
-          <div className="space-y-3 @3xl:col-span-5">
-            <div className="flex items-center gap-2.5 rounded-[14px] border border-[#EFE3DE] bg-white p-3.5 text-[12px] leading-snug text-[#7A6A65] shadow-card">
-              <Calendar
-                size={16}
+            <div className="mt-0.5 flex items-center gap-1.5 font-display text-[18px] font-extrabold text-[#302421]">
+              <span>42 jobs · 4.9</span>
+              <Star
+                size={15}
                 strokeWidth={1.75}
-                className="shrink-0 text-[#E63E32]"
+                className="fill-[#F59E0B] text-[#F59E0B]"
               />
-              <span>
-                Accepting auto-locks 11:00 – 13:00 + 30m travel buffer in My
-                Schedule.
-              </span>
+            </div>
+          </div>
+        </section>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+          {/* Left Column: Incoming Job Card */}
+          <div className="@3xl:col-span-7">
+            {bookingStage === "fallback_rebook" ? (
+              <section className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
+                <div className="flex items-center gap-3">
+                  <HandyMascot pose="waiting" size={56} className="shrink-0" />
+                  <div>
+                    <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+                      Request Reassigned
+                    </h2>
+                    <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+                      You declined order #TM-2026-084. Another nearby specialist
+                      is picking it up.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[15px] font-extrabold text-[#302421]">
+                    {bookingStage === "quote_sent"
+                      ? "Active Job · Quote Sent"
+                      : bookingStage === "completed"
+                        ? "Completed Job"
+                        : "New Job Request"}
+                  </span>
+                  <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E63E32] bg-[#FEF2F2] px-2 text-[11.5px] font-bold text-[#E63E32]">
+                    <Clock size={12} strokeWidth={1.75} />
+                    <span>{formatCountdown(countdownSeconds)}</span>
+                  </span>
+                </div>
+
+                {/* Customer Summary */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                  <div className="font-bold text-[#302421]">
+                    Rani · {userLocation.area} (1.2 km)
+                  </div>
+                  <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+                    Rp 35,000 Paid (Escrow)
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                  <MapPin size={13} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+                  <span>Slot {selectedSlotLabel} · Kukusan, Depok</span>
+                </div>
+
+                {/* Field Photo & Handy AI Brief Box */}
+                <div className="mt-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
+                  <div className="flex items-start gap-3">
+                    <img
+                      src={issuePhoto}
+                      alt="Homeowner uploaded issue"
+                      className="h-16 w-16 shrink-0 rounded-lg border border-[#E6E1DE] object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-bold text-[#302421]">
+                        {triageResult.issue_summary}
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[12px] leading-[1.4] text-[#6B625E]">
+                        {triageResult.job_brief}
+                      </p>
+                    </div>
+                  </div>
+                  {triageResult.safety_alert && (
+                    <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-[#B91C1C] bg-[#FEF3C7] p-2 text-[11.5px] font-semibold text-[#302421]">
+                      <AlertTriangle
+                        size={14}
+                        strokeWidth={1.75}
+                        className="mt-0.5 shrink-0 text-[#B91C1C]"
+                      />
+                      <span>{triageResult.safety_alert}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* 1-Row Accept / Decline Buttons */}
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDecline}
+                    className="flex h-12 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAccept}
+                    className="flex h-12 items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    Accept Job
+                  </button>
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Right Column: Quick Links */}
+          <div className="space-y-2.5 @3xl:col-span-5">
+            <h2 className="text-left font-display text-[14.5px] font-extrabold text-[#302421]">
+              Technician Tools
+            </h2>
+            <div className="divide-y divide-[#EFECE9] overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
+              <Link
+                href="/tech/active-job"
+                className="flex items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7]"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]">
+                    <Wrench size={16} strokeWidth={1.65} />
+                  </span>
+                  <div>
+                    <div className="text-[13.5px] font-bold text-[#302421]">
+                      Active Job &amp; Quote Builder
+                    </div>
+                    <div className="text-[11.5px] text-[#6B625E]">
+                      Send itemized parts &amp; labor quote
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={16} strokeWidth={1.75} className="text-[#6B625E]" />
+              </Link>
+
+              <Link
+                href="/tech/inspection-report"
+                className="flex items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7]"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]">
+                    <FileText size={16} strokeWidth={1.65} />
+                  </span>
+                  <div>
+                    <div className="text-[13.5px] font-bold text-[#302421]">
+                      Verified Inspection Report
+                    </div>
+                    <div className="text-[11.5px] text-[#6B625E]">
+                      Upload proof to release Rp 35,000 fee
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={16} strokeWidth={1.75} className="text-[#6B625E]" />
+              </Link>
+
+              <Link
+                href="/tech/schedule"
+                className="flex items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7]"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]">
+                    <CalendarDays size={16} strokeWidth={1.65} />
+                  </span>
+                  <div>
+                    <div className="text-[13.5px] font-bold text-[#302421]">
+                      Manage Schedule Blocks
+                    </div>
+                    <div className="text-[11.5px] text-[#6B625E]">
+                      1-tap block offline jobs &amp; working hours
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={16} strokeWidth={1.75} className="text-[#6B625E]" />
+              </Link>
             </div>
 
-            <div className="hidden @3xl:block rounded-[18px] border border-[#EFE3DE] bg-white p-4 shadow-card">
-              <h3 className="font-display text-[14px] font-bold text-[#302421]">
-                Quick Technician Links
-              </h3>
-              <div className="mt-3 space-y-2 text-[13px] font-semibold">
-                <Link
-                  href="/tech/active-job"
-                  className="block rounded-[12px] bg-[#FFF8F5] px-3 py-2 text-[#302421] hover:bg-[#FFF1EC]"
-                >
-                  Active Job &amp; Send Quote →
-                </Link>
-                <Link
-                  href="/tech/inspection-report"
-                  className="block rounded-[12px] bg-[#FFF8F5] px-3 py-2 text-[#302421] hover:bg-[#FFF1EC]"
-                >
-                  Verified Inspection Report →
-                </Link>
-                <Link
-                  href="/tech/schedule"
-                  className="block rounded-[12px] bg-[#FFF8F5] px-3 py-2 text-[#302421] hover:bg-[#FFF1EC]"
-                >
-                  My Schedule (1-Tap Grid) →
-                </Link>
-              </div>
+            <div className="flex items-center gap-2 rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left text-[12px] text-[#6B625E]">
+              <ShieldCheck size={16} strokeWidth={1.75} className="shrink-0 text-[#15803D]" />
+              <span>
+                Rp 35,000 inspection fees are protected even if homeowner
+                declines full repair.
+              </span>
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ export function DisplayModeFooterSwitcher() {
       <div
         role="group"
         aria-label="Display layout switcher"
-        className="inline-flex items-center gap-1 rounded-full border border-[#EFE3DE] bg-white/95 p-1 shadow-sm"
+        className="inline-flex items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white p-1"
       >
         {OPTIONS.map((opt) => {
           const Icon = opt.icon;
@@ -32,10 +32,10 @@ export function DisplayModeFooterSwitcher() {
               type="button"
               aria-pressed={active}
               onClick={() => setViewMode(opt.id)}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
+              className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] px-3 text-center text-[11.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                 active
                   ? "bg-[#302421] text-white"
-                  : "text-[#7A6A65] hover:bg-[#FFF8F5] hover:text-[#302421]"
+                  : "text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#302421]"
               }`}
             >
               <Icon size={13} strokeWidth={1.65} className="shrink-0" />
@@ -66,13 +66,13 @@ export function DisplayModeInlineToggle({
           {label}
         </span>
         {description && (
-          <span className="text-[11px] text-[#7A6A65]">{description}</span>
+          <span className="text-[11px] text-[#6B625E]">{description}</span>
         )}
       </div>
       <div
         role="group"
         aria-label={label}
-        className={`mt-1.5 grid grid-cols-2 gap-1 rounded-[14px] border border-[#EFE3DE] bg-[#FFF8F5] p-1 ${
+        className={`mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-1 ${
           compact ? "h-10" : "h-11"
         }`}
       >
@@ -85,10 +85,10 @@ export function DisplayModeInlineToggle({
               type="button"
               aria-pressed={active}
               onClick={() => setViewMode(opt.id)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] text-[12.5px] font-bold transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] text-center text-[12.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                 active
-                  ? "border border-[#E63E32] bg-[#FFD5CF] text-[#E63E32]"
-                  : "text-[#7A6A65] hover:text-[#302421]"
+                  ? "border border-[#E63E32] bg-white text-[#E63E32]"
+                  : "text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#302421]"
               }`}
             >
               <Icon size={14} strokeWidth={1.65} className="shrink-0" />

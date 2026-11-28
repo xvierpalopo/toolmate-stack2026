@@ -10,12 +10,14 @@ export function DepokMap({
   onSelectTech,
   onRecenter,
   userAreaLabel = "You · Rani",
+  compact = false,
 }: {
   technicians: TechnicianDirectoryItem[];
   selectedTechId: string;
-  onSelectTech: (tech: TechnicianDirectoryItem) => void;
+  onSelectTech?: (tech: TechnicianDirectoryItem) => void;
   onRecenter?: () => void;
   userAreaLabel?: string;
+  compact?: boolean;
 }) {
   const selectedTech =
     technicians.find((t) => t.id === selectedTechId) || technicians[0];
@@ -25,116 +27,61 @@ export function DepokMap({
     : `You · ${userAreaLabel.split(",")[0]}`;
 
   return (
-    <div className="relative h-[236px] w-full overflow-hidden rounded-[20px] border border-[#EFE3DE] bg-[#F4EEE9] @3xl:h-[430px]">
+    <div
+      className={`relative w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#EAE6E3] ${
+        compact ? "h-[192px] @3xl:h-[240px]" : "h-[224px] @3xl:h-[420px]"
+      }`}
+    >
+      <img
+        src="/demo/map-depok.png"
+        alt="Depok service area map"
+        className="h-full w-full object-cover select-none"
+      />
+      {/* 12% subtle light overlay so route & pins stay high-contrast */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-white/12"
+      />
+
+      {/* Interactive SVG route & pin overlay */}
       <svg
         viewBox="0 0 350 240"
-        preserveAspectRatio="xMidYMid slice"
-        className="h-full w-full select-none"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full select-none"
         role="img"
-        aria-label="Depok service area map"
+        aria-label="Depok technician route overlay"
       >
-        <rect width="350" height="240" fill="#F4EEE9" />
+        {/* Route line between user in Kukusan and selected technician */}
+        {selectedTech && (
+          <path
+            d={`M 80 132 Q ${(80 + selectedTech.map_pin.x) / 2} ${Math.min(132, selectedTech.map_pin.y) - 22} ${selectedTech.map_pin.x} ${selectedTech.map_pin.y}`}
+            fill="none"
+            stroke="#E63E32"
+            strokeWidth="2.5"
+            strokeDasharray="5 4"
+            strokeLinecap="round"
+          />
+        )}
 
-        <rect x="10" y="10" width="54" height="40" rx="6" fill="#ECE3DC" />
-        <rect x="8" y="100" width="40" height="30" rx="6" fill="#ECE3DC" />
-        <rect x="150" y="110" width="50" height="36" rx="6" fill="#ECE3DC" />
-        <rect x="250" y="100" width="34" height="46" rx="6" fill="#ECE3DC" />
-
-        <path
-          d="M116 96 Q155 82 212 96 Q230 132 210 166 Q162 174 122 156 Z"
-          fill="#DCEFD6"
-        />
-        <ellipse cx="170" cy="134" rx="26" ry="14" fill="#CFE3F0" />
-
-        <path
-          d="M-10 72 Q160 66 360 74"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="9"
-          strokeLinecap="round"
-        />
-        <path
-          d="M233 -10 L236 250"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="11"
-          strokeLinecap="round"
-        />
-        <path
-          d="M60 74 Q92 154 118 250"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="7"
-          strokeLinecap="round"
-        />
-        <path
-          d="M-10 180 Q175 174 360 184"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="8"
-          strokeLinecap="round"
-        />
-        <line
-          x1="286"
-          y1="-10"
-          x2="310"
-          y2="250"
-          stroke="#E5DDD7"
-          strokeWidth="3"
-          strokeDasharray="6 6"
-        />
-
-        <text
-          x="128"
-          y="102"
-          fontSize="9"
-          fontWeight="600"
-          fill="#4D7C46"
-          letterSpacing="0.2"
-        >
-          Universitas Indonesia
-        </text>
-        <text
-          x="20"
-          y="159"
-          fontSize="9"
-          fontWeight="700"
-          fill="#7A6A65"
-          letterSpacing="0.8"
-        >
-          KUKUSAN
-        </text>
-        <text
-          x="266"
-          y="22"
-          fontSize="9"
-          fontWeight="700"
-          fill="#7A6A65"
-          letterSpacing="0.8"
-        >
-          PONDOK CINA
-        </text>
-        <text x="300" y="232" fontSize="8.5" fill="#9C8B85">
-          © OSM
-        </text>
-
-        <g transform="translate(70, 140)">
-          <circle r="26" fill="#E63E32" fillOpacity="0.12" />
-          <circle r="9" fill="#2563EB" stroke="#FFFFFF" strokeWidth="1.65" />
+        {/* User marker centered over Kukusan area */}
+        <g transform="translate(80, 132)">
+          <circle r="18" fill="#2563EB" fillOpacity="0.16" />
+          <circle r="7" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
           <rect
-            x="-44"
-            y="-32"
-            width="88"
+            x="-46"
+            y="-30"
+            width="92"
             height="20"
-            rx="10"
+            rx="6"
             fill="#FFFFFF"
-            stroke="#EFE3DE"
+            stroke="#E6E1DE"
+            strokeWidth="1"
           />
           <text
             x="0"
-            y="-19"
+            y="-16.5"
             textAnchor="middle"
-            fontSize="9"
+            fontSize="9.5"
             fontWeight="700"
             fill="#302421"
           >
@@ -142,49 +89,51 @@ export function DepokMap({
           </text>
         </g>
 
+        {/* Technician pins */}
         {technicians.map((tech) => {
           const isSelected = tech.id === selectedTech?.id;
           const px = tech.map_pin.x;
           const py = tech.map_pin.y;
+          const interactive = Boolean(onSelectTech);
           return (
             <g
               key={tech.id}
-              role="button"
-              tabIndex={0}
+              role={interactive ? "button" : undefined}
+              tabIndex={interactive ? 0 : undefined}
               aria-label={`Select ${tech.name} (${tech.distance_km} km)`}
               transform={`translate(${px}, ${py})`}
-              onClick={() => onSelectTech(tech)}
+              onClick={() => onSelectTech?.(tech)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (interactive && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  onSelectTech(tech);
+                  onSelectTech?.(tech);
                 }
               }}
-              className="cursor-pointer focus:outline-none"
+              className={interactive ? "cursor-pointer focus:outline-none" : ""}
             >
               {isSelected ? (
                 <>
                   <path
-                    d="M0 0 C-10 -14 -14 -21 -14 -28 A14 14 0 1 1 14 -28 C14 -21 10 -14 0 0 Z"
+                    d="M0 0 C-9 -12 -12 -18 -12 -24 A12 12 0 1 1 12 -24 C12 -18 9 -12 0 0 Z"
                     fill="#E63E32"
                     stroke="#FFFFFF"
                     strokeWidth="1.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <circle cx="0" cy="-28" r="6" fill="#FFFFFF" />
+                  <circle cx="0" cy="-24" r="4.5" fill="#FFFFFF" />
                   <rect
-                    x="18"
-                    y="-40"
-                    width="112"
-                    height="22"
-                    rx="11"
+                    x="14"
+                    y="-34"
+                    width="110"
+                    height="20"
+                    rx="6"
                     fill="#302421"
                   />
                   <text
-                    x="26"
-                    y="-25"
-                    fontSize="10"
+                    x="22"
+                    y="-20.5"
+                    fontSize="9.5"
                     fontWeight="700"
                     fill="#FFFFFF"
                   >
@@ -194,12 +143,14 @@ export function DepokMap({
               ) : (
                 <>
                   <path
-                    d="M0 0 C-8 -11 -11 -16 -11 -22 A11 11 0 1 1 11 -22 C11 -16 8 -11 0 0 Z"
+                    d="M0 0 C-7 -10 -10 -14 -10 -19 A10 10 0 1 1 10 -19 C10 -14 7 -10 0 0 Z"
                     fill="#FFFFFF"
-                    stroke="#EFE3DE"
-                    strokeWidth="1.5"
+                    stroke="#302421"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
-                  <circle cx="0" cy="-22" r="4.5" fill="#E63E32" />
+                  <circle cx="0" cy="-19" r="3.5" fill="#E63E32" />
                 </>
               )}
             </g>
@@ -207,14 +158,21 @@ export function DepokMap({
         })}
       </svg>
 
-      <button
-        type="button"
-        onClick={onRecenter}
-        aria-label="Recenter map"
-        className="absolute bottom-3 right-3 flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] shadow-card hover:bg-[#FFF8F5]"
-      >
-        <Crosshair size={16} strokeWidth={1.75} />
-      </button>
+      {/* Google Attribution */}
+      <span className="pointer-events-none absolute bottom-1.5 left-2 rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-medium text-[#6B625E]">
+        Map data © Google
+      </span>
+
+      {onRecenter && (
+        <button
+          type="button"
+          onClick={onRecenter}
+          aria-label="Recenter map"
+          className="absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <Crosshair size={16} strokeWidth={1.75} />
+        </button>
+      )}
     </div>
   );
 }

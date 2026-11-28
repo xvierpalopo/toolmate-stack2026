@@ -17,22 +17,22 @@ export function FloatingHandyFAB({
       type="button"
       onClick={() => setQuickChatOpen(true)}
       aria-label="Open Ask Handy quick chat"
-      className={`fixed z-30 h-12 w-12 cursor-pointer rounded-full border border-[#FFD5CF] bg-white shadow-fab animate-fab-float transition-transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#E63E32] @3xl:h-[54px] @3xl:w-[54px] @3xl:bottom-6 @3xl:right-6 ${
-        hasBottomNav ? "bottom-[96px] right-3.5" : "bottom-4 right-3.5"
+      className={`fixed z-40 h-12 w-12 cursor-pointer rounded-[14px] border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] @3xl:h-[54px] @3xl:w-[54px] @3xl:bottom-6 @3xl:right-6 ${
+        hasBottomNav ? "bottom-[86px] right-4" : "bottom-4 right-4"
       }`}
     >
-      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full">
+      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">
         <img
-          src="/mascot/handy-idle.svg"
-          alt="Ask Handy"
-          width={64}
-          height={64}
-          className="h-14 w-14 @3xl:h-[68px] @3xl:w-[68px] translate-y-1.5 object-contain pointer-events-none"
+          src="/mascot/handy-idle.png"
+          alt="Ask Handy 3D"
+          width={48}
+          height={48}
+          className="h-full w-full object-contain pointer-events-none"
         />
       </span>
       <span
         aria-hidden="true"
-        className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#E63E32]"
+        className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#E63E32]"
       />
     </button>
   );

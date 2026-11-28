@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const motionClass = !preferences.subtleAnimations ? "reduce-motion-mode" : "";
   const contentPadding = !hideNav
-    ? "pb-36 @3xl:pb-16"
+    ? "pb-28 @3xl:pb-12"
     : pathname === "/checkout"
       ? "pb-24 @3xl:pb-12"
       : "";
@@ -39,20 +39,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isMobilePreview) {
     return (
       <div
-        className={`min-h-[100dvh] w-full flex flex-col bg-[#FFF8F5] md:bg-[#F5ECE8] md:items-center md:justify-center md:px-4 md:pt-4 md:pb-2 ${motionClass}`}
+        className={`min-h-[100dvh] w-full flex flex-col bg-[#F6F6F6] md:bg-[#EAE6E3] md:items-center md:justify-center md:px-4 md:pt-4 md:pb-2 ${motionClass}`}
       >
         <div
           data-view-mode="mobile-preview"
-          className="@container relative flex w-full min-h-[100dvh] flex-col bg-[#FFF8F5] md:min-h-0 md:w-[430px] md:max-w-[95vw] md:h-[min(840px,calc(100dvh-76px))] md:rounded-[32px] md:border md:border-[#EFE3DE] md:shadow-[0_24px_60px_rgba(48,36,33,0.16)] md:overflow-hidden md:transform-gpu"
+          className="@container relative flex w-full min-h-[100dvh] flex-col bg-[#F6F6F6] md:min-h-0 md:w-[430px] md:max-w-[95vw] md:h-[min(840px,calc(100dvh-76px))] md:rounded-[32px] md:border md:border-[#D6CFCB] md:overflow-hidden md:transform-gpu"
         >
           <div
             ref={frameScrollRef}
-            className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-clip"
+            className="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-clip bg-[#F6F6F6]"
           >
             {!hideNav && <TopNavBar />}
             <div
               key={pathname}
-              className={`flex-1 flex flex-col w-full min-w-0 animate-screen-enter ${contentPadding}`}
+              className={`flex-1 flex flex-col w-full min-w-0 ${contentPadding}`}
             >
               {children}
             </div>
@@ -72,13 +72,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div
       data-view-mode="desktop"
-      className={`@container min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#FFF8F5] ${motionClass}`}
+      className={`@container min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#F6F6F6] ${motionClass}`}
     >
       {!hideNav && <TopNavBar />}
 
       <div
         key={pathname}
-        className={`flex-1 flex flex-col w-full min-w-0 animate-screen-enter ${contentPadding}`}
+        className={`flex-1 flex flex-col w-full min-w-0 ${contentPadding}`}
       >
         {children}
       </div>

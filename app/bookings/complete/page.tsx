@@ -4,359 +4,447 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Check,
+  BadgeCheck,
   CheckCircle2,
   ChevronLeft,
-  Clock,
   HelpCircle,
+  MessageSquare,
   ShieldCheck,
   Star,
   X,
 } from "lucide-react";
+import { HandyMascot } from "@/components/HandyMascot";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
-const PRAISE_OPTIONS = ["Transparent Price", "On Time", "Clean Work"];
+const PRAISE_CHIPS = [
+  "Transparent Price",
+  "On Time",
+  "Clean Work",
+  "Friendly",
+  "Clear Explanation",
+];
 
-export default function CompletionReviewPage() {
+const QUICK_FAQS = [
+  {
+    q: "What happens after I confirm repair complete?",
+    a: "Remaining repair funds in escrow are released immediately to your verified technician.",
+  },
+  {
+    q: "What if the leak returns before escrow auto-releases?",
+    a: "Tap Report an Issue before 48 hours end to pause the payout and attach proof for review.",
+  },
+];
+
+export default function BookingCompletePage() {
   const {
     selectedTechName,
+    selectedTechSpecialty,
     quoteItems,
     completionStatus,
     issueReport,
-    reviewSubmitted,
-    reviewRating,
-    reviewTags,
-    reviewComment,
     confirmRepairComplete,
     submitIssueReport,
     withdrawIssueReport,
+    reviewSubmitted,
+    reviewRating,
+    reviewComment,
+    reviewTags,
     submitVerifiedReview,
+    setQuickChatOpen,
   } = useDemoApp();
 
-  const [rating, setRating] = useState(reviewRating);
-  const [tags, setTags] = useState<string[]>(reviewTags);
-  const [comment, setComment] = useState(reviewComment);
-  const [reviewError, setReviewError] = useState<string | null>(null);
-  const [reportModalOpen, setReportModalOpen] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [rating, setRating] = useState<number>(reviewRating || 5);
+  const [selectedTags, setSelectedTags] = useState<string[]>(
+    reviewTags.length > 0 ? reviewTags : ["Transparent Price", "On Time"]
+  );
+  const [note, setNote] = useState<string>(reviewComment || "");
 
-  const totalPaid = quoteItems.reduce((sum, i) => sum + i.amount, 0);
-  const repairPortion = Math.max(0, totalPaid - 35000);
+  const partsTotal = quoteItems
+    .filter((i) => i.section === "parts")
+    .reduce((sum, i) => sum + i.amount, 0);
+  const laborTotal = quoteItems
+    .filter((i) => i.section === "labor")
+    .reduce((sum, i) => sum + i.amount, 0);
+  const totalPaid = Math.max(partsTotal + laborTotal, 220000);
 
   function toggleTag(tag: string) {
-    if (reviewSubmitted) return;
-    setTags((prev) =>
+    setSelectedTags((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
   }
 
-  function handleSubmitReview() {
-    if (reviewSubmitted) return;
-    if (rating < 1) {
-      setReviewError("Please select at least 1 star.");
-      return;
-    }
-    if (!comment.trim()) {
-      setReviewError("Please write a short review note.");
-      return;
-    }
-    setReviewError(null);
-    submitVerifiedReview(rating, tags, comment);
+  function handleReviewSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    submitVerifiedReview(rating, selectedTags, note);
   }
 
+  const statusPill =
+    completionStatus === "completed"
+      ? {
+          text: "Completed · Escrow Released",
+          cls: "border-[#15803D] bg-[#F0FDF4] text-[#15803D]",
+        }
+      : completionStatus === "disputed"
+        ? {
+            text: "Payout Paused · Under Review",
+            cls: "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]",
+          }
+        : {
+            text: "Pending Confirmation",
+            cls: "border-[#D97706] bg-[#FEF3C7] text-[#B45309]",
+          };
+
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#FFF8F5] px-5 pt-10 @3xl:px-6 @3xl:pt-8">
-      {/* Header */}
-      <header className="flex items-center gap-3">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-10 pb-8 @3xl:px-6 @3xl:pt-8">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-2">
         <Link
-          href="/home"
-          aria-label="Back to home"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-[#EFE3DE] bg-white text-[#302421] hover:border-[#E63E32]"
+          href="/bookings/quote"
+          aria-label="Back to quote review"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <h1 className="font-display text-[20px] font-extrabold text-[#302421] @3xl:text-[24px]">
-          Repair Completed
+        <span
+          className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-center text-[11.5px] font-bold ${statusPill.cls}`}
+        >
+          <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
+          <span>{statusPill.text}</span>
+        </span>
+      </div>
+
+      <div className="mt-3 text-left">
+        <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
+          Completion &amp; Review
         </h1>
-      </header>
+        <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+          Order #TM-2026-084 · {selectedTechName} ({selectedTechSpecialty})
+        </p>
+      </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-        {/* Left Column: Completion Proof + Exclusive Escrow Status */}
-        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card @3xl:col-span-6">
-          <div className="relative h-[96px] w-full overflow-hidden rounded-[14px] bg-[#EFE6DF] @3xl:h-[136px]">
-            <img
-              src="/demo/ac-done.svg"
-              alt="Completed AC repair"
-              className="h-full w-full object-cover"
-            />
-            <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-[10px] bg-[#302421]/90 px-2.5 py-1 text-[11px] font-semibold text-white">
-              <CheckCircle2
-                size={11}
-                strokeWidth={1.65}
-                className="shrink-0 text-[#4ADE80]"
+      <div className="mt-4 grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+        {/* Left Column: Completion Proof & Escrow Release */}
+        <div className="space-y-3.5 @3xl:col-span-6">
+          {/* Proof of Completion Photo Card */}
+          <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
+            <div className="relative h-52 w-full bg-[#302421]">
+              <img
+                src="/demo/ac-fixed.jpg"
+                alt="Completed AC repair proof"
+                className="h-full w-full object-cover"
               />
-              Proof of completion • 12:46
-            </span>
-          </div>
-
-          <p className="mt-3 text-[13.5px] font-bold text-[#302421]">
-            {selectedTechName} marked the AC repair as complete.
-          </p>
-
-          <div className="mt-2.5 space-y-2 rounded-[12px] bg-[#FFF8F5] p-3 text-[12px]">
-            <div className="flex items-start gap-2 text-[#302421]">
-              <ShieldCheck
-                size={15}
-                strokeWidth={1.75}
-                className="mt-0.5 shrink-0 text-[#16A34A]"
-              />
-              <span>
-                Total Paid: {formatRupiah(totalPaid)} (Inspection Rp 35k + Repair{" "}
-                {formatRupiah(repairPortion)})
-              </span>
-            </div>
-            <div className="flex items-start gap-2 text-[#7A6A65]">
-              <Clock size={14} strokeWidth={1.65} className="mt-0.5 shrink-0" />
-              <span>
-                Auto-releases to technician in 48 hours if no issue is reported.
-              </span>
-            </div>
-          </div>
-
-          {/* Mutually Exclusive Completion State Machine */}
-          {completionStatus === "completed" && (
-            <div className="mt-3 space-y-2.5">
-              <div className="flex h-[48px] items-center justify-center gap-2 rounded-[14px] border border-[#16A34A] bg-[#F0FDF4] px-3 font-display text-[13.5px] font-bold text-[#15803D]">
+              <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
                 <CheckCircle2
-                  size={17}
-                  strokeWidth={1.75}
-                  className="shrink-0"
+                  size={13}
+                  strokeWidth={1.85}
+                  className="shrink-0 text-[#15803D]"
                 />
-                <span>Payment Released to {selectedTechName}</span>
+                <span>Proof of completion · 12:46</span>
               </div>
-
+              <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11px] font-bold text-[#15803D]">
+                <BadgeCheck size={13} strokeWidth={1.75} />
+                <span>Dry &amp; Tested</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
+              <div>
+                <div className="text-[13px] font-bold text-[#302421]">
+                  Drain flushed &amp; capacitor replaced
+                </div>
+                <div className="text-[11.5px] text-[#6B625E]">
+                  Indoor unit sealed cleanly with zero drip
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setHelpModalOpen(true)}
-                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] text-[12.5px] font-semibold text-[#7A6A65] hover:border-[#302421] hover:text-[#302421]"
+                onClick={() => setHelpOpen(true)}
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                <HelpCircle size={14} strokeWidth={1.65} className="shrink-0" />
+                <HelpCircle size={14} strokeWidth={1.65} />
                 <span>Need Help?</span>
               </button>
             </div>
-          )}
+          </section>
 
-          {completionStatus === "disputed" && (
-            <div className="mt-3 space-y-2.5 rounded-[16px] border border-[#D97706] bg-[#FEF3C7] p-3.5 text-[#78350F]">
-              <div className="flex items-center gap-2 font-display text-[13.5px] font-extrabold text-[#991B1B]">
+          {/* Escrow Status & Actions */}
+          {completionStatus === "completed" ? (
+            <section className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
+              <div className="flex items-center gap-3">
+                <HandyMascot pose="happy" size={56} className="shrink-0" />
+                <div>
+                  <div className="font-display text-[15px] font-extrabold text-[#15803D]">
+                    Escrow Released to {selectedTechName}
+                  </div>
+                  <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[#302421]">
+                    {formatRupiah(totalPaid)} released safely after your
+                    confirmation. Thank you for booking with ToolMate!
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3.5 flex gap-2">
+                <Link
+                  href="/home"
+                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[#15803D] bg-white px-4 text-center font-display text-[13px] font-bold text-[#15803D] transition-colors hover:bg-[#FAF8F7]"
+                >
+                  Back to Home
+                </Link>
+              </div>
+            </section>
+          ) : completionStatus === "disputed" ? (
+            <section className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-4 text-left">
+              <div className="flex items-start gap-2.5">
                 <AlertTriangle
-                  size={16}
+                  size={18}
                   strokeWidth={1.75}
-                  className="shrink-0 text-[#D97706]"
+                  className="mt-0.5 shrink-0 text-[#B91C1C]"
                 />
-                <span>Payout Paused — Issue Under Review</span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[14px] font-extrabold text-[#B91C1C]">
+                    Payout Paused · Issue Under Review
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-[1.45] text-[#302421]">
+                    <span className="font-bold">{issueReport?.category}:</span>{" "}
+                    {issueReport?.description ||
+                      "Submitted for ToolMate escrow protection review."}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={withdrawIssueReport}
+                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#302421] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                >
+                  Withdraw Issue Report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickChatOpen(true)}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#302421] px-3 text-[12px] font-bold text-white"
+                >
+                  <MessageSquare size={13} strokeWidth={1.75} />
+                  <span>Chat Support</span>
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck
+                  size={18}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[#15803D]"
+                />
+                <div>
+                  <div className="text-[14px] font-bold text-[#302421]">
+                    Total paid {formatRupiah(totalPaid)} · held in escrow
+                  </div>
+                  <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                    Auto-releases in 48 hours if no issue is reported.
+                  </p>
+                </div>
               </div>
 
-              {issueReport && (
-                <div className="rounded-[12px] bg-white/80 p-2.5 text-[12px] text-[#302421]">
-                  <div className="font-bold text-[#991B1B]">
-                    {issueReport.category}
-                  </div>
-                  <p className="mt-0.5 text-[#5B4A45]">
-                    {issueReport.description}
-                  </p>
-                  {issueReport.photoUrl && (
-                    <img
-                      src={issueReport.photoUrl}
-                      alt="Reported issue evidence"
-                      className="mt-2 h-14 w-14 rounded-[8px] object-cover"
-                    />
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={withdrawIssueReport}
-                className="flex h-10 w-full items-center justify-center rounded-[12px] border border-[#302421] bg-white font-display text-[12.5px] font-bold text-[#302421] hover:bg-[#FFF8F5]"
-              >
-                Withdraw Report
-              </button>
-            </div>
+              <div className="mt-4 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={confirmRepairComplete}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  Confirm Repair Complete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIssueOpen(true)}
+                  className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  Report an Issue
+                </button>
+              </div>
+            </section>
           )}
+        </div>
 
-          {completionStatus === "pending_confirm" && (
-            <div className="mt-3 space-y-2.5">
-              <button
-                type="button"
-                onClick={confirmRepairComplete}
-                className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#E63E32] font-display text-[15px] font-bold text-white shadow-cta transition-transform active:scale-[0.98]"
-              >
-                <Check size={17} strokeWidth={1.75} className="shrink-0" />
-                <span>Confirm Repair Complete</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setReportModalOpen(true)}
-                className="w-full py-1 text-center text-[12.5px] font-bold text-[#B91C1C] hover:underline"
-              >
-                Report an Issue
-              </button>
-            </div>
-          )}
-        </section>
-
-        {/* Right Column: Closed-Loop Verified Review */}
-        <section className="rounded-[20px] border border-[#EFE3DE] bg-white p-4 shadow-card @3xl:col-span-6">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-[15px] font-bold text-[#302421]">
-              Rate Your Technician
+        {/* Right Column: Verified Review */}
+        <div className="@3xl:col-span-6">
+          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+              Rate {selectedTechName}
             </h2>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-[7px] bg-[#16A34A] px-2 py-0.5 text-[10.5px] font-bold text-white">
-              <CheckCircle2
-                size={10}
-                strokeWidth={1.65}
-                className="shrink-0"
-              />
-              Verified Booking
-            </span>
-          </div>
-
-          <div className="mt-3 flex items-center gap-2">
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  disabled={reviewSubmitted}
-                  aria-label={`Rate ${n} stars`}
-                  onClick={() => {
-                    setRating(n);
-                    if (reviewError) setReviewError(null);
-                  }}
-                  className="p-0.5 disabled:cursor-default"
-                >
-                  <Star
-                    size={22}
-                    strokeWidth={1.75}
-                    className={
-                      n <= rating
-                        ? "fill-[#F59E0B] text-[#F59E0B]"
-                        : "text-[#D6CCC8]"
-                    }
-                  />
-                </button>
-              ))}
-            </div>
-            <span className="text-[12.5px] font-semibold text-[#7A6A65]">
-              {rating.toFixed(1)} • {rating >= 5 ? "Excellent" : "Good"}
-            </span>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {PRAISE_OPTIONS.map((tag) => {
-              const active = tags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  disabled={reviewSubmitted}
-                  onClick={() => toggleTag(tag)}
-                  className={`rounded-[14px] border px-3 py-1 text-[11.5px] font-semibold transition-colors ${
-                    active
-                      ? "border-[#E63E32] bg-[#FFD5CF] text-[#E63E32]"
-                      : "border-[#EFE3DE] bg-white text-[#7A6A65]"
-                  }`}
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
-
-          <input
-            type="text"
-            disabled={reviewSubmitted}
-            value={comment}
-            onChange={(e) => {
-              setComment(e.target.value);
-              if (reviewError) setReviewError(null);
-            }}
-            placeholder="Share how the repair went..."
-            className="mt-3 h-[44px] w-full rounded-[12px] border border-[#EFE3DE] bg-[#FFF8F5] px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none disabled:opacity-75"
-          />
-
-          {reviewError && (
-            <p className="mt-1.5 text-[12px] font-semibold text-[#B91C1C]">
-              {reviewError}
+            <p className="mt-0.5 text-[12px] text-[#6B625E]">
+              Your verified review helps homeowners in Depok pick trusted pros.
             </p>
-          )}
 
-          <button
-            type="button"
-            disabled={reviewSubmitted}
-            onClick={handleSubmitReview}
-            className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] font-display text-[14px] font-bold transition-colors ${
-              reviewSubmitted
-                ? "border border-[#16A34A] bg-[#F0FDF4] text-[#15803D] cursor-default"
-                : "bg-[#302421] text-white hover:opacity-95"
-            }`}
-          >
-            {reviewSubmitted && (
-              <CheckCircle2
-                size={16}
-                strokeWidth={1.75}
-                className="shrink-0"
-              />
+            {/* Star Rating */}
+            <div className="mt-3 flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => {
+                const active = star <= (reviewSubmitted ? reviewRating : rating);
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    disabled={reviewSubmitted}
+                    onClick={() => setRating(star)}
+                    aria-label={`Rate ${star} stars`}
+                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] disabled:cursor-default"
+                  >
+                    <Star
+                      size={18}
+                      strokeWidth={1.75}
+                      className={
+                        active
+                          ? "fill-[#F59E0B] text-[#F59E0B]"
+                          : "text-[#E6E1DE]"
+                      }
+                    />
+                  </button>
+                );
+              })}
+              <span className="ml-1 text-[12.5px] font-bold text-[#302421]">
+                {reviewSubmitted ? reviewRating : rating}.0 / 5.0
+              </span>
+            </div>
+
+            {/* Praise Chips */}
+            <div className="mt-3.5 flex flex-wrap gap-1.5">
+              {PRAISE_CHIPS.map((tag) => {
+                const activeList = reviewSubmitted ? reviewTags : selectedTags;
+                const active = activeList.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    disabled={reviewSubmitted}
+                    onClick={() => toggleTag(tag)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                      active
+                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#E63E32]"
+                        : "border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7]"
+                    }`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+
+            {reviewSubmitted ? (
+              <div className="mt-4 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-left">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#15803D]">
+                  <CheckCircle2 size={15} strokeWidth={1.75} />
+                  <span>Verified Review Posted</span>
+                </div>
+                {reviewComment ? (
+                  <p className="mt-1 text-[12.5px] text-[#302421]">
+                    &ldquo;{reviewComment}&rdquo;
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[12px] text-[#6B625E]">
+                    Rating &amp; highlights saved with your completed order.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <form onSubmit={handleReviewSubmit} className="mt-3.5 space-y-3">
+                <textarea
+                  rows={3}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Share how the repair went (optional)..."
+                  className="w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#6B625E]/70 focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="flex h-12 w-full items-center justify-center rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  Submit Review
+                </button>
+              </form>
             )}
-            <span>
-              {reviewSubmitted ? "Verified Review Submitted" : "Submit Review"}
-            </span>
-          </button>
-        </section>
+          </section>
+        </div>
       </div>
 
       {/* Report Issue Modal */}
       <ReportIssueModal
-        open={reportModalOpen}
-        onClose={() => setReportModalOpen(false)}
-        onSubmit={(payload) => submitIssueReport(payload)}
+        open={issueOpen}
+        onClose={() => setIssueOpen(false)}
+        onSubmit={(payload) => {
+          submitIssueReport(payload);
+          setIssueOpen(false);
+        }}
       />
 
-      {/* Post-Release Neutral Support Modal */}
-      {helpModalOpen && (
+      {/* Need Help Modal — Locked Vertical Flex Scroll */}
+      {helpOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#302421]/45 p-0 @3xl:items-center @3xl:p-4"
-          role="dialog"
-          aria-modal="true"
+          className="fixed inset-0 z-[65] flex items-end justify-center bg-[#302421]/60 p-0 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHelpOpen(false);
+          }}
         >
-          <div className="w-full max-w-md rounded-t-[24px] bg-white p-5 shadow-card animate-sheet-up @3xl:rounded-[24px]">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-[17px] font-bold text-[#302421]">
-                ToolMate Support
-              </h3>
+          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[20px] border border-[#E6E1DE] bg-white sm:rounded-2xl">
+            {/* Sticky Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
+              <div className="text-left">
+                <div className="font-display text-[16px] font-extrabold text-[#302421]">
+                  Completion Help
+                </div>
+                <div className="text-[11.5px] text-[#6B625E]">
+                  Escrow guarantee &amp; dispute protection
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setHelpModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3ECE9]"
+                aria-label="Close help dialog"
+                onClick={() => setHelpOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7]"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
             </div>
-            <p className="mt-2.5 text-[13px] leading-relaxed text-[#7A6A65]">
-              Payment for order #TM-2026-084 has already been released to{" "}
-              {selectedTechName}. If you need post-service warranty support within
-              7 days, contact ToolMate Depok Support at help@toolmate.id.
-            </p>
-            <button
-              type="button"
-              onClick={() => setHelpModalOpen(false)}
-              className="mt-4 flex h-11 w-full items-center justify-center rounded-[14px] bg-[#E63E32] font-display text-[14px] font-bold text-white"
-            >
-              Close
-            </button>
+
+            {/* Scrollable Body */}
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-5 py-4 text-left">
+              {QUICK_FAQS.map((item) => (
+                <div
+                  key={item.q}
+                  className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+                >
+                  <div className="text-[13px] font-bold text-[#302421]">
+                    {item.q}
+                  </div>
+                  <p className="mt-1 text-[12px] leading-[1.45] text-[#6B625E]">
+                    {item.a}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Pinned Footer */}
+            <div className="shrink-0 space-y-2 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={() => {
+                  setHelpOpen(false);
+                  setQuickChatOpen(true);
+                }}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+              >
+                <MessageSquare size={16} strokeWidth={1.75} />
+                <span>Chat with Handy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[13px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
