@@ -352,7 +352,8 @@ interface DemoAppContextValue extends PersistedDemoState {
   loadingTechnicians: boolean;
   loadingBookings: boolean;
   refreshTechnicians: (
-    category?: TradeCategory | "all"
+    category?: TradeCategory | "all",
+    coordsOverride?: { lat: number; lng: number }
   ) => Promise<TechnicianDirectoryRecord[]>;
   refreshBookings: (roleOverride?: UserRole) => Promise<EnrichedBooking[]>;
   setActiveRole: (role: UserRole) => void;
@@ -730,10 +731,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshTechnicians = useCallback(
-    async (category?: TradeCategory | "all") => {
+    async (
+      category?: TradeCategory | "all",
+      coordsOverride?: { lat: number; lng: number }
+    ) => {
       setLoadingTechnicians(true);
       try {
-        const coords = stateRef.current.userLocation.coords;
+        const coords = coordsOverride ?? stateRef.current.userLocation.coords;
         const params = new URLSearchParams();
         if (category && category !== "all") {
           params.set("category", category);
@@ -888,9 +892,16 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, isOnline: online }));
   }, []);
 
-  const setUserLocation = useCallback((loc: UserLocationState) => {
-    setState((prev) => ({ ...prev, userLocation: loc }));
-  }, []);
+  const setUserLocation = useCallback(
+    (loc: UserLocationState) => {
+      stateRef.current = { ...stateRef.current, userLocation: loc };
+      setState((prev) => ({ ...prev, userLocation: loc }));
+      if (loc.coords) {
+        void refreshTechnicians("all", loc.coords);
+      }
+    },
+    [refreshTechnicians]
+  );
 
   const setTriageInput = useCallback(
     (updater: (prev: TriageInputState) => TriageInputState) => {
