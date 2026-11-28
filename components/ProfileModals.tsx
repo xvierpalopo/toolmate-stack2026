@@ -675,13 +675,13 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
             {
               id: "qris" as const,
               title: "QRIS Instant",
-              desc: "GoPay, OVO, Dana, ShopeePay, or m-Banking",
+              desc: "GoPay, OVO, Dana, or m-Banking",
               icon: QrCode,
             },
             {
               id: "ewallet_va" as const,
               title: "Virtual Account",
-              desc: "BCA, Mandiri, BNI, BRI · Protected in Escrow",
+              desc: "BCA, Mandiri, BNI, or BRI",
               icon: Building2,
             },
           ].map((opt) => {

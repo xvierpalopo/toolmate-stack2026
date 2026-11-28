@@ -22,7 +22,7 @@ export const DEMO_USERS = {
     name: "Pak Budi",
     initials: "PB",
     subtitle: "AC Specialist • KTP Verified",
-    locationLabel: "Margonda, Depok",
+    locationLabel: "Kukusan, Depok",
     email: "budi@toolmate.demo",
   },
 };
@@ -73,11 +73,11 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     is_verified: true,
     rating: 4.9,
     jobs_count: 42,
-    distance_km: 1.2,
-    area: "Margonda, Depok",
+    distance_km: 0.8,
+    area: "Kukusan, Depok",
     base_inspection_fee: 35000,
     inspection_fee: 35000,
-    map_pin: { x: 132, y: 52 },
+    map_pin: { x: 116, y: 166 },
     slots: [
       {
         id: "slot-budi-09",
@@ -613,7 +613,7 @@ export function getFallbackChatReply(
   ) {
     return {
       reply:
-        "I'm Handy, focused specifically on home repairs and ToolMate bookings in Depok (AC, plumbing, electrical, safety checks, and Escrow protection). Tell me what needs fixing at home or snap a quick photo and I'll help right away!",
+        "I'm Handy, focused specifically on home repairs and ToolMate bookings in your area (AC, plumbing, electrical, safety checks, and escrow protection). Tell me what needs fixing at home or snap a quick photo and I'll help right away!",
       suggestScan: pathname !== "/scan",
       suggestedAction: actionIfOther("Scan Issue Photo", "/scan"),
     };
@@ -730,7 +730,7 @@ export function getFallbackChatReply(
     if (/sandbox|real money/.test(q)) {
       return {
         reply:
-          "No real money is charged here—this QRIS screen runs in Sandbox Mode so you can safely test the Escrow flow. Tapping Simulate Payment Success locks Rp 35,000 in demo Escrow and dispatches the booking.",
+          "No real money is charged here—this checkout runs in Sandbox Mode so you can safely test booking protection. Tapping Confirm Payment secures Rp 35,000 in sandbox escrow and dispatches the booking.",
         suggestScan: false,
         suggestedAction: null,
       };
@@ -738,7 +738,7 @@ export function getFallbackChatReply(
     if (/switch/.test(q)) {
       return {
         reply:
-          "Use the Demo Role Switcher card on Profile (or the top-right switcher pill in Laptop View) to jump between Homeowner Rani and Technician Pak Budi while keeping all booking state synced.",
+          "Use the Switch Role control on Profile to jump between Homeowner Rani and Technician Pak Budi while keeping all booking state synced.",
         suggestScan: false,
         suggestedAction: actionIfOther("Open Profile Switcher", "/profile"),
       };
@@ -763,7 +763,7 @@ export function getFallbackChatReply(
   if (/travel|buffer|30m|block slot|offline job|weekly default|hours/.test(q)) {
     return {
       reply:
-        "ToolMate automatically places a 30-minute travel buffer between 2-hour booking blocks so you're never double-booked across Depok. Tap any green slot on My Schedule to block offline jobs, or edit Weekly Default Hours anytime.",
+        "ToolMate automatically places a 30-minute travel buffer between 2-hour booking blocks so you're never double-booked across your service area. Tap any open slot on My Schedule to block offline jobs, or edit Weekly Default Hours anytime.",
       suggestScan: false,
       suggestedAction: actionIfOther("Manage Schedule", "/tech/schedule"),
     };
@@ -802,7 +802,7 @@ export function getFallbackChatReply(
   if (/plumb|pipe|pipa|sink|faucet|mampet|keran|pompa/.test(q)) {
     return {
       reply:
-        "For Depok plumbing issues (leaking pipes, clogged drains, or faucets), typical repairs range around Rp 120,000 – Rp 250,000. Snap a quick photo in Scan so I can check water hazards and attach a Job Brief for nearby plumbers!",
+        "For common plumbing issues (leaking pipes, clogged drains, or faucets), typical repairs range around Rp 120,000 – Rp 250,000. Snap a quick photo in Scan so I can check water hazards and attach a Job Brief for nearby plumbers!",
       suggestScan: pathname !== "/scan",
       suggestedAction: actionIfOther("Scan Plumbing Issue", "/scan"),
     };
@@ -821,7 +821,7 @@ export function getFallbackChatReply(
 
   return {
     reply:
-      "I can help check home repair safety hazards, explain Depok pricing ranges, or walk you through Escrow, 1-Tap Rebook, and quote approvals. Try one of the quick questions above or ask about your current screen!",
+      "I can help check home repair safety hazards, explain local pricing ranges, or walk you through 2-stage payment protection, 1-Tap Rebook, and quote approvals. Try one of the quick questions above or ask about your current screen!",
     suggestScan: pathname === "/home",
     suggestedAction:
       pathname === "/home" ? actionIfOther("Scan Issue Photo", "/scan") : null,

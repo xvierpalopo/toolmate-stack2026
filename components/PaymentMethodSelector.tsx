@@ -11,13 +11,13 @@ export function PaymentMethodSelector() {
     {
       id: "qris" as const,
       title: "QRIS Instant",
-      subtitle: "GoPay, OVO, Dana, ShopeePay, or m-Banking",
+      subtitle: "GoPay, OVO, Dana, or m-Banking",
       icon: QrCode,
     },
     {
       id: "ewallet_va" as const,
       title: "Virtual Account",
-      subtitle: "BCA, Mandiri, BNI, BRI · Protected in Escrow",
+      subtitle: "BCA, Mandiri, BNI, or BRI",
       icon: Building2,
     },
   ];
@@ -57,7 +57,7 @@ export function PaymentMethodSelector() {
                 <div className="font-display text-[13.5px] font-bold text-[#302421]">
                   {opt.title}
                 </div>
-                <p className="truncate text-[11.5px] text-[#6B625E]">
+                <p className="text-[11.5px] text-[#6B625E]">
                   {opt.subtitle}
                 </p>
               </div>

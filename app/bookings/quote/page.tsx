@@ -88,7 +88,7 @@ export default function QuoteApprovalPage() {
         </Link>
         <div className="text-left">
           <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[22px]">
-            Live Order Tracking
+            Review Repair Quote
           </h1>
           <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>

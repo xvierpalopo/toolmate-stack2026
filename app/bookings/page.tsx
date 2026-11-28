@@ -135,6 +135,7 @@ export default function BookingsTrackingPage() {
           <div className="space-y-3 md:col-span-6">
             <DepokMap
               compact
+              hideOtherPins
               technicians={mapTechs}
               selectedTechId={selectedTechId}
               userAreaLabel={`You · ${homeownerProfile.fullName}`}

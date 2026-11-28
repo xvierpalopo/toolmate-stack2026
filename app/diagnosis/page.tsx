@@ -34,9 +34,6 @@ export default function DiagnosisPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-center text-[11.5px] font-bold text-[#6B625E]">
-          Step 2 of 2 · Handy Triage
-        </span>
       </div>
 
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
@@ -125,15 +122,15 @@ export default function DiagnosisPage() {
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#6B625E]">
               <Wallet size={15} strokeWidth={1.65} className="text-[#E63E32]" />
-              <span>Estimated Repair Reference</span>
+              <span>Estimated Market Price Range</span>
             </div>
             <div className="mt-1.5 font-display text-[20px] font-extrabold text-[#302421]">
               {formatRupiah(triageResult.estimated_price_min)} –{" "}
               {formatRupiah(triageResult.estimated_price_max)}
             </div>
             <p className="mt-1 text-[12px] text-[#6B625E]">
-              Actual parts &amp; labor are locked in an itemized quote before
-              work begins.
+              Based on verified pros near you. Actual parts &amp; labor are
+              locked in an itemized quote before work begins.
             </p>
 
             <div className="mt-3.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">

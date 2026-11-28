@@ -58,7 +58,7 @@ export function getHandyPageConfig({
       screenName: "Home",
       quickQuestions: [
         "How does ToolMate work?",
-        "Typical AC leak cost in Depok?",
+        "Typical AC leak cost in your area?",
         "How are technicians verified?",
       ],
       defaultWelcome:
@@ -75,7 +75,7 @@ export function getHandyPageConfig({
         "What if I don't know the cause?",
       ],
       defaultWelcome:
-        "Snap or upload a photo of the problem area—I can check electrical or water hazards and estimate fair Depok costs.",
+        "Snap or upload a photo of the problem area—I can check electrical or water hazards and estimate fair local costs.",
     };
   }
 
@@ -88,7 +88,7 @@ export function getHandyPageConfig({
         "Does the tech see my photo?",
       ],
       defaultWelcome:
-        "I prepared your safety check and Pre-Visit Job Brief. Ask me about the electrical warning or Depok repair pricing!",
+        "I prepared your safety check and Pre-Visit Job Brief. Ask me about the electrical warning or local repair pricing!",
     };
   }
 
@@ -101,7 +101,7 @@ export function getHandyPageConfig({
         "What if my slot isn't available?",
       ],
       defaultWelcome:
-        "All technicians shown here are KTP Verified nearby in Depok with live 2-hour booking slots and 30-min travel buffers.",
+        "All technicians shown here are KTP Verified nearby in your area with live 2-hour booking slots and 30-min travel buffers.",
     };
   }
 
@@ -127,7 +127,7 @@ export function getHandyPageConfig({
         "What happens if I decline the quote?",
       ],
       defaultWelcome:
-        "Review each spare part and labor fee here against my Depok reference range before deciding to approve or decline.",
+        "Review each spare part and labor fee here against my local reference range before deciding to approve or decline.",
     };
   }
 
@@ -204,7 +204,7 @@ export function getHandyPageConfig({
         "How is my address kept private?",
       ],
       defaultWelcome:
-        "Customize your profile, switch between Homeowner and Technician demo roles, or adjust privacy and display layout here.",
+        "Customize your profile, switch between Homeowner and Technician demo roles, or adjust privacy settings here.",
     };
   }
 
@@ -268,10 +268,10 @@ export function getHandyPageConfig({
       activeRole === "technician" ? "Technician Workspace" : "ToolMate Assistant",
     quickQuestions: [
       "How does ToolMate work?",
-      "Typical AC leak cost in Depok?",
+      "Typical AC leak cost in your area?",
       "How does Escrow protect Rp 35k?",
     ],
     defaultWelcome:
-      "Ask me anything about AC, plumbing, or electrical repairs, Depok pricing, or how ToolMate Escrow works.",
+      "Ask me anything about AC, plumbing, or electrical repairs, local pricing, or how ToolMate protection works.",
   };
 }
