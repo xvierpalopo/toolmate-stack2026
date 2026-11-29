@@ -581,7 +581,7 @@ export default function ScanIssuePage() {
               type="button"
               onClick={closeCamera}
               aria-label="Close camera"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
             >
               <X size={18} strokeWidth={2} />
             </button>
