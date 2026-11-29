@@ -1,36 +1,40 @@
 import React from "react";
+import { ToolMateMark } from "@/components/ToolMateMark";
 
 export function LogoLockup({
   variant = "light",
   size = "md",
 }: {
-  variant?: "light" | "dark";
+  variant?: "light" | "dark" | "appIcon";
   size?: "sm" | "md";
 }) {
-  const boxClass = size === "sm" ? "h-9 w-9 rounded-xl" : "h-10 w-10 rounded-xl";
-  const imgSize = size === "sm" ? 24 : 28;
-  const imgClass = size === "sm" ? "h-6 w-6 object-contain" : "h-7 w-7 object-contain";
-  const textClass = size === "sm" ? "text-[18px]" : "text-[22px]";
+  const markSize = size === "sm" ? 32 : 40;
+  const textClass = size === "sm" ? "text-[19px]" : "text-[22px]";
+
+  if (variant === "appIcon") {
+    return (
+      <ToolMateMark
+        variant="appIcon"
+        size={markSize}
+        className="shrink-0 select-none"
+      />
+    );
+  }
 
   return (
-    <div className="inline-flex items-center gap-2.5 select-none">
+    <div className="inline-flex items-center gap-2 select-none">
+      <ToolMateMark variant={variant} size={markSize} className="shrink-0" />
       <span
-        className={`flex shrink-0 items-center justify-center border border-[#E6E1DE] bg-white ${boxClass}`}
+        className={`font-display font-extrabold tracking-[-0.02em] leading-none ${textClass}`}
       >
-        <img
-          src="/logo/logo-hat-3d.png"
-          alt="ToolMate 3D cap icon"
-          width={imgSize}
-          height={imgSize}
-          className={imgClass}
-        />
-      </span>
-      <span
-        className={`font-display font-extrabold tracking-tight leading-none ${textClass} ${
-          variant === "dark" ? "text-white" : "text-[#302421]"
-        }`}
-      >
-        ToolMate
+        {variant === "dark" ? (
+          <span className="text-white">ToolMate</span>
+        ) : (
+          <>
+            <span className="text-[#302421]">Tool</span>
+            <span className="text-[#E63E32]">Mate</span>
+          </>
+        )}
       </span>
     </div>
   );

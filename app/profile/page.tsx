@@ -70,7 +70,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-6">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#302421]">

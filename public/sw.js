@@ -1,4 +1,4 @@
-const STATIC_CACHE = "toolmate-static-v1";
+const STATIC_CACHE = "toolmate-static-v3";
 const PRECACHE_ASSETS = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",
@@ -6,7 +6,8 @@ const PRECACHE_ASSETS = [
   "/icons/icon-maskable-192.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
-  "/logo/logo-hat-3d.png",
+  "/logo/toolmate-icon.svg",
+  "/logo/toolmate-logo.svg",
 ];
 
 self.addEventListener("install", (event) => {
