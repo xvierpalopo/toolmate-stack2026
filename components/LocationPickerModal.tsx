@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, LocateFixed, MapPin, ShieldCheck, X } from "lucide-react";
+import { Check, LocateFixed, Lock, MapPin, ShieldCheck, X } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { DEPOK_PILOT_CENTER, DEPOK_PILOT_LOCATION } from "@/lib/geo";
 
@@ -48,6 +48,8 @@ export function LocationPickerModal() {
     liveGpsActive,
     liveGpsLoading,
     liveGpsError,
+    privacyHideAddress,
+    setPrivacyHideAddress,
     startLiveGps,
     stopLiveGps,
   } = useDemoApp();
@@ -60,6 +62,10 @@ export function LocationPickerModal() {
       liveGpsActive={liveGpsActive}
       liveGpsLoading={liveGpsLoading}
       liveGpsError={liveGpsError}
+      privacyHideAddress={privacyHideAddress}
+      onTogglePrivacyHideAddress={() =>
+        setPrivacyHideAddress(!privacyHideAddress)
+      }
       onStartLiveGps={startLiveGps}
       onStopLiveGps={stopLiveGps}
       onClose={() => setLocationModalOpen(false)}
@@ -76,6 +82,8 @@ function LocationPickerModalInner({
   liveGpsActive,
   liveGpsLoading,
   liveGpsError,
+  privacyHideAddress,
+  onTogglePrivacyHideAddress,
   onStartLiveGps,
   onStopLiveGps,
   onClose,
@@ -89,6 +97,8 @@ function LocationPickerModalInner({
   liveGpsActive: boolean;
   liveGpsLoading: boolean;
   liveGpsError: string | null;
+  privacyHideAddress: boolean;
+  onTogglePrivacyHideAddress: () => void;
   onStartLiveGps: () => void;
   onStopLiveGps: (switchToDepokPilot?: boolean) => void;
   onClose: () => void;
@@ -235,6 +245,38 @@ function LocationPickerModalInner({
                 {liveGpsError}
               </p>
             )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-3 text-left">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+                <Lock size={14} strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-bold text-[#302421]">
+                  Address Privacy
+                </div>
+                <p className="text-[11.5px] text-[#6B625E]">
+                  Hide exact address until technician accepts
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={privacyHideAddress}
+              aria-label="Hide exact address until technician accepts"
+              onClick={onTogglePrivacyHideAddress}
+              className={`relative flex h-6 w-10 shrink-0 items-center rounded-lg p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                privacyHideAddress ? "bg-[#15803D]" : "bg-[#D6CFCB]"
+              }`}
+            >
+              <span
+                className={`h-5 w-4 rounded-md bg-white transition-transform ${
+                  privacyHideAddress ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
           </div>
 
           <div>

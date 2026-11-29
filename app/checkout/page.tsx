@@ -11,7 +11,6 @@ import {
   Clock,
   Copy,
   FileText,
-  FlaskConical,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -162,10 +161,6 @@ export default function CheckoutPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#D97706] bg-[#FEF3C7] px-2.5 text-center text-[11.5px] font-bold text-[#B45309]">
-          <FlaskConical size={13} strokeWidth={1.65} className="shrink-0" />
-          <span>Sandbox Mode</span>
-        </span>
       </div>
 
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
@@ -403,7 +398,7 @@ export default function CheckoutPage() {
                   <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-[#6B625E]">
-                        {activeVa.id} Virtual Account (Sandbox)
+                        {activeVa.id} Virtual Account
                       </div>
                       <div className="truncate font-display text-[15px] font-extrabold tracking-wide text-[#302421]">
                         {activeVa.code}

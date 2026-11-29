@@ -8,7 +8,6 @@ import {
   Bell,
   Building2,
   ChevronDown,
-  FlaskConical,
   HelpCircle,
   MessageSquare,
   Plus,
@@ -553,12 +552,6 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
           ? `Pending balance: ${formatRupiah(pendingPayout)}`
           : "Choose your default checkout option"
       }
-      badge={
-        <span className="inline-flex items-center gap-1 rounded-md border border-[#D97706] bg-[#FEF3C7] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
-          <FlaskConical size={11} strokeWidth={1.65} className="shrink-0" />
-          Sandbox Mode
-        </span>
-      }
       onClose={onClose}
       footer={
         <button
@@ -882,7 +875,7 @@ function ResetConfirmModal({
   return (
     <ModalShell
       title="Reset Demo Data?"
-      subtitle="Restore fresh hackathon demo defaults"
+      subtitle="Restore clean starting demo state"
       onClose={onClose}
       footer={
         <div className="flex gap-2.5">
@@ -904,7 +897,7 @@ function ResetConfirmModal({
       }
     >
       <div className="flex items-start gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#302421]">
           <RotateCcw size={16} strokeWidth={1.75} />
         </span>
         <p className="text-[12.5px] leading-relaxed text-[#6B625E]">

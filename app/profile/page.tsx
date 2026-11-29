@@ -12,7 +12,6 @@ import {
   MapPin,
   Pencil,
   RotateCcw,
-  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Star,
@@ -34,11 +33,7 @@ export default function ProfilePage() {
     setIsOnline,
     homeownerProfile,
     technicianProfile,
-    privacyHideAddress,
-    setPrivacyHideAddress,
-    paymentMethod,
     payoutAccounts,
-    preferences,
     userLocation,
     liveGpsActive,
     consentAt,
@@ -56,7 +51,6 @@ export default function ProfilePage() {
     ? technicianProfile.fullName
     : homeownerProfile.fullName;
   const activeEmail = isTech ? technicianProfile.email : homeownerProfile.email;
-  const activePhone = isTech ? technicianProfile.phone : homeownerProfile.phone;
   const activeInitials = getInitials(activeName);
 
   const primaryPayout =
@@ -76,25 +70,20 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-6">
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
-        <div className="text-left">
-          <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#302421]">
-            Profile
-          </h1>
-          <p className="text-[12px] text-[#6B625E]">
-            Account, safety preferences &amp; demo controls
-          </p>
-        </div>
+        <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#302421]">
+          Profile
+        </h1>
         <button
           type="button"
           onClick={() => setModalKey("preferences")}
           title="Preferences & Notifications"
           aria-label="Open preferences and notifications"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
-          <Settings size={17} strokeWidth={1.75} />
+          <SlidersHorizontal size={17} strokeWidth={1.75} />
         </button>
       </header>
 
@@ -108,434 +97,334 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4">
-        {/* Identity + Attached Dark Switch Strip + Verified Standards */}
-        <div className="space-y-3">
-          <div className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
-            {/* Identity Card Top */}
-            <section className="p-4">
-              <div className="flex items-start gap-3.5">
-                <div
-                  className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-center font-display text-[17px] font-extrabold ${
-                    isTech
-                      ? "bg-[#302421] text-white"
-                      : "bg-[#FEECEB] text-[#E63E32]"
-                  }`}
-                >
-                  {activeInitials}
-                  {isTech && (
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
-                        isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
-                      }`}
-                    />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 text-left">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-display text-[16.5px] font-bold text-[#302421]">
-                      {activeName}
-                    </span>
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-center text-[10.5px] font-bold ${
-                        isTech
-                          ? "bg-[#302421] text-white"
-                          : "bg-[#FEECEB] text-[#E63E32]"
-                      }`}
-                    >
-                      {isTech ? "Technician" : "Homeowner"}
-                    </span>
-                    {isTech && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#F0FDF4] px-2 py-0.5 text-center text-[10.5px] font-semibold text-[#15803D]">
-                        <CheckCircle2
-                          size={11}
-                          strokeWidth={1.65}
-                          className="shrink-0"
-                        />
-                        KTP Verified
-                      </span>
-                    )}
-                  </div>
-
-                  {isTech ? (
-                    <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[#6B625E]">
-                      <span>{technicianProfile.specialty}</span>
-                      <span>·</span>
-                      <Star
-                        size={12}
-                        strokeWidth={1.65}
-                        className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
-                      />
-                      <span>4.9 (42 jobs)</span>
-                    </p>
-                  ) : (
-                    <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
-                      Renter · {userLocation.area}
-                    </p>
-                  )}
-
-                  <p className="mt-0.5 truncate text-[12px] text-[#6B625E]">
-                    {activeEmail} · {activePhone}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setModalKey("edit_profile")}
-                  aria-label="Edit profile"
-                  title="Edit Profile"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-                >
-                  <Pencil size={15} strokeWidth={1.75} />
-                </button>
-              </div>
-
-              {isTech && (
-                <div className="mt-3.5 flex items-center justify-between border-t border-[#EFECE9] pt-3 text-left">
-                  <div className="text-[12px]">
-                    <span className="font-bold text-[#302421]">
-                      Availability Status
-                    </span>
-                    <p className="text-[11px] text-[#6B625E]">
-                      Synced live with Incoming Jobs dashboard
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isOnline}
-                    onClick={() => setIsOnline(!isOnline)}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
-                  >
-                    <span
-                      className={`relative flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                        isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
-                      }`}
-                    >
-                      <span
-                        className={`h-4 w-4 rounded-full bg-white transition-transform ${
-                          isOnline ? "translate-x-4" : "translate-x-0"
-                        }`}
-                      />
-                    </span>
-                    <span>{isOnline ? "Online" : "Offline"}</span>
-                  </button>
-                </div>
-              )}
-            </section>
-
-            {/* Attached Dark Strip: Switch Role */}
-            <section className="flex items-center justify-between gap-3 bg-[#302421] px-4 py-3 text-left">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
-                  <ArrowLeftRight size={15} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0">
-                  <div className="font-display text-[13.5px] font-bold text-white">
-                    Switch Role
-                  </div>
-                  <p className="truncate text-[11.5px] text-[#D6CFCB]">
-                    Currently: {isTech ? "Technician" : "Homeowner"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleSwitchRole}
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] bg-[#E63E32] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
+      <div className="mt-4 space-y-3.5">
+        {/* Merged User + Dark Switch Role Card */}
+        <div className="overflow-hidden rounded-2xl border border-[#E6E1DE] bg-white">
+          <section className="p-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-center font-display text-[17px] font-extrabold ${
+                  isTech
+                    ? "bg-[#302421] text-white"
+                    : "bg-[#F6F6F6] text-[#E63E32]"
+                }`}
               >
-                {isTech ? "To Homeowner" : "To Technician"}
-              </button>
-            </section>
-          </div>
-
-          {/* Clickable Verified Standards Card */}
-          <button
-            type="button"
-            onClick={() => setModalKey("verification")}
-            className="w-full rounded-xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
-                  <ShieldCheck size={18} strokeWidth={1.75} />
-                </div>
-                <div>
-                  <h2 className="font-display text-[14.5px] font-bold text-[#302421]">
-                    Verified Standards
-                  </h2>
-                  <p className="text-[11.5px] text-[#6B625E]">
-                    Every technician passes 3 checks
-                  </p>
-                </div>
+                {activeInitials}
               </div>
-              <ChevronRight
-                size={16}
-                strokeWidth={1.75}
-                className="shrink-0 text-[#6B625E]"
-              />
-            </div>
 
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {["KTP Checked", "Skill Verified", "Verified Bookings"].map(
-                (badge) => (
+              <div className="min-w-0 flex-1 text-left">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate font-display text-[16.5px] font-bold text-[#302421]">
+                    {activeName}
+                  </span>
                   <span
-                    key={badge}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#F0FDF4] px-2.5 py-1 text-center text-[11.5px] font-semibold text-[#15803D]"
+                    className={`rounded-md px-2 py-0.5 text-center text-[10.5px] font-bold ${
+                      isTech
+                        ? "bg-[#302421] text-white"
+                        : "bg-[#F6F6F6] text-[#302421]"
+                    }`}
                   >
-                    <CheckCircle2
+                    {isTech ? "Technician" : "Homeowner"}
+                  </span>
+                </div>
+
+                {isTech ? (
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[#6B625E]">
+                    <span>{technicianProfile.specialty}</span>
+                    <span>·</span>
+                    <Star
                       size={12}
                       strokeWidth={1.65}
-                      className="shrink-0"
+                      className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
                     />
-                    {badge}
-                  </span>
-                )
-              )}
-            </div>
-          </button>
-        </div>
+                    <span>4.9 (42 jobs)</span>
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+                    Renter · {userLocation.area}
+                  </p>
+                )}
 
-        {/* Grouped Settings Menus + Demo Controls & Session */}
-        <div className="space-y-3.5">
-          {/* Group 1: Account & Safety */}
-          <div>
-            <h2 className="mb-1.5 px-1 text-left font-display text-[11.5px] font-bold uppercase tracking-wider text-[#6B625E]">
-              Account &amp; Safety
-            </h2>
-            <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
+                <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                  <span className="truncate">{activeEmail}</span>
+                  <CheckCircle2
+                    size={13}
+                    strokeWidth={1.75}
+                    className="shrink-0 text-[#15803D]"
+                  />
+                </p>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setModalKey("escrow")}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                onClick={() => setModalKey("edit_profile")}
+                aria-label="Edit profile"
+                title="Edit Profile"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
-                  <ShieldCheck size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] font-semibold text-[#302421]">
-                    Payment Protection
-                  </div>
-                  <div className="text-[11.5px] text-[#6B625E]">
-                    Repair payment held until you approve
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
+                <Pencil size={15} strokeWidth={1.75} />
               </button>
+            </div>
 
-              <div>
+            {isTech && (
+              <div className="mt-3.5 flex items-center justify-between border-t border-[#EFECE9] pt-3 text-left">
+                <div className="text-[12px]">
+                  <span className="font-bold text-[#302421]">
+                    Availability Status
+                  </span>
+                  <p className="text-[11px] text-[#6B625E]">
+                    Shown to nearby homeowners
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setLocationModalOpen(true)}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  role="switch"
+                  aria-checked={isOnline}
+                  onClick={() => setIsOnline(!isOnline)}
+                  className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                    <MapPin size={16} strokeWidth={1.75} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#302421]">
-                      <span>Saved Addresses</span>
-                      {liveGpsActive && (
-                        <span className="rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
-                          Live GPS
-                        </span>
-                      )}
-                    </div>
-                    <div className="truncate text-[11.5px] text-[#6B625E]">
-                      {userLocation.area} · {userLocation.address}
-                    </div>
-                  </div>
-                  <ChevronRight
-                    size={16}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-[#6B625E]"
-                  />
-                </button>
-
-                <div className="flex items-center justify-between gap-3 border-t border-[#EFECE9] bg-[#FAF8F7] px-4 py-2.5 text-left">
-                  <div className="flex min-w-0 items-center gap-2 text-[11.5px] text-[#6B625E]">
-                    <Lock
-                      size={13}
-                      strokeWidth={1.65}
-                      className="shrink-0 text-[#E63E32]"
-                    />
-                    <span className="truncate font-medium">
-                      Hide exact address until technician accepts
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={privacyHideAddress}
-                    aria-label="Hide exact address until technician accepts"
-                    onClick={() => setPrivacyHideAddress(!privacyHideAddress)}
-                    className={`relative flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
-                      privacyHideAddress ? "bg-[#15803D]" : "bg-[#D6CFCB]"
+                  <span
+                    className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
+                      isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
                     }`}
                   >
                     <span
-                      className={`h-4 w-4 rounded-full bg-white transition-transform ${
-                        privacyHideAddress ? "translate-x-4" : "translate-x-0"
+                      className={`h-4 w-3.5 rounded-md bg-white transition-transform ${
+                        isOnline ? "translate-x-4" : "translate-x-0"
                       }`}
                     />
-                  </button>
-                </div>
+                  </span>
+                  <span>{isOnline ? "Online" : "Offline"}</span>
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setModalKey("payment_payout")}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                  <Wallet size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] font-semibold text-[#302421]">
-                    {isTech ? "Payout Accounts" : "Payment Method"}
-                  </div>
-                  <div className="truncate text-[11.5px] text-[#6B625E]">
-                    {isTech
-                      ? `${primaryPayout?.bankName} ${primaryPayout?.maskedNumber} · Sandbox Mode`
-                      : `${paymentMethod === "qris" ? "QRIS Instant" : "Virtual Account"} · Sandbox Mode`}
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
-              </button>
-            </section>
-          </div>
-
-          {/* Group 2: App Settings */}
-          <div>
-            <h2 className="mb-1.5 px-1 text-left font-display text-[11.5px] font-bold uppercase tracking-wider text-[#6B625E]">
-              App Settings
-            </h2>
-            <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
-              <button
-                type="button"
-                onClick={() => setModalKey("preferences")}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                  <SlidersHorizontal size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] font-semibold text-[#302421]">
-                    Preferences &amp; Notifications
-                  </div>
-                  <div className="text-[11.5px] text-[#6B625E]">
-                    Alerts {preferences.orderAlerts ? "On" : "Off"} · Handy{" "}
-                    {preferences.showFloatingHandy ? "Visible" : "Hidden"}
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEthicsOpen(true)}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
-                  <Lock size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#302421]">
-                    <span>Privacy &amp; Data Ethics</span>
-                    <span
-                      className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
-                        liveGpsActive
-                          ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
-                          : "border-[#E6E1DE] bg-[#F6F6F6] text-[#6B625E]"
-                      }`}
-                    >
-                      {liveGpsActive ? "Live GPS Active" : "Manual Area"}
-                    </span>
-                  </div>
-                  <div className="text-[11.5px] text-[#6B625E]">
-                    {consentAt
-                      ? "Consent recorded · Address & AI safeguards"
-                      : "Review consent & location controls"}
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModalKey("help_safety")}
-                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                  <HelpCircle size={16} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13.5px] font-semibold text-[#302421]">
-                    Help &amp; Safety Center
-                  </div>
-                  <div className="text-[11.5px] text-[#6B625E]">
-                    FAQs, electrical safety &amp; Ask Handy
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
-              </button>
-            </section>
-          </div>
-
-          {/* Demo Controls & Session */}
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4">
-            <h2 className="text-left font-display text-[11.5px] font-bold uppercase tracking-wider text-[#6B625E]">
-              Demo Controls &amp; Session
-            </h2>
-            <div className="mt-3 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => setModalKey("reset_confirm")}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <RotateCcw
-                  size={15}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
-                />
-                <span>Reset Demo Data</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push("/")}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-[#FEECEB] px-4 text-center font-display text-[13.5px] font-bold text-[#E63E32] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <LogOut size={15} strokeWidth={1.75} className="shrink-0" />
-                <span>Sign Out</span>
-              </button>
-            </div>
+            )}
           </section>
+
+          {/* Attached Dark Strip: Switch Role */}
+          <section className="flex items-center justify-between gap-3 bg-[#302421] px-4 py-3 text-left">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
+                <ArrowLeftRight size={15} strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0">
+                <div className="font-display text-[13.5px] font-bold text-white">
+                  Switch Role
+                </div>
+                <p className="truncate text-[11.5px] text-[#D6CFCB]">
+                  Currently: {isTech ? "Technician" : "Homeowner"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleSwitchRole}
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
+            >
+              {isTech ? "To Homeowner" : "To Technician"}
+            </button>
+          </section>
+        </div>
+
+        {/* Verified Standards Card */}
+        <button
+          type="button"
+          onClick={() => setModalKey("verification")}
+          className="w-full rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0FDF4] text-[#15803D]">
+                <ShieldCheck size={18} strokeWidth={1.75} />
+              </div>
+              <div>
+                <h2 className="font-display text-[14.5px] font-bold text-[#302421]">
+                  Verified Standards
+                </h2>
+                <p className="text-[11.5px] text-[#6B625E]">
+                  Every technician passes 3 checks
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </div>
+
+          <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar min-[410px]:gap-1.5">
+            {["KTP Checked", "Skill Verified", "Verified Bookings"].map(
+              (badge) => (
+                <span
+                  key={badge}
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#F6F6F6] px-1.5 py-1 text-center text-[9.5px] font-semibold tracking-[-0.01em] text-[#15803D] min-[410px]:px-2 min-[410px]:text-[11px] min-[410px]:tracking-normal"
+                >
+                  <CheckCircle2
+                    size={10}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                  />
+                  {badge}
+                </span>
+              )
+            )}
+          </div>
+        </button>
+
+        {/* Single Clean Menu Card */}
+        <section className="overflow-hidden rounded-2xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
+          <button
+            type="button"
+            onClick={() => setModalKey("escrow")}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <ShieldCheck size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[#302421]">
+                Payment Protection
+              </div>
+              <div className="text-[11.5px] text-[#6B625E]">
+                Repair payment held until you approve
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLocationModalOpen(true)}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <MapPin size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#302421]">
+                <span>Saved Addresses</span>
+                {liveGpsActive && (
+                  <span className="rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+                    Live GPS
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-[11.5px] text-[#6B625E]">
+                Home · {userLocation.area}
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModalKey("payment_payout")}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <Wallet size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[#302421]">
+                {isTech ? "Payout Accounts" : "Payment & Refunds"}
+              </div>
+              <div className="truncate text-[11.5px] text-[#6B625E]">
+                {isTech
+                  ? `${primaryPayout?.bankName} ${primaryPayout?.maskedNumber}`
+                  : "QRIS Instant & Virtual Account"}
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setEthicsOpen(true)}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <Lock size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[#302421]">
+                Privacy &amp; Data Ethics
+              </div>
+              <div className="text-[11.5px] text-[#6B625E]">
+                {consentAt
+                  ? "Consent recorded · Location & data controls"
+                  : "Review consent · Location & data controls"}
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModalKey("help_safety")}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <HelpCircle size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[#302421]">
+                Help &amp; Safety
+              </div>
+              <div className="text-[11.5px] text-[#6B625E]">
+                Report an issue or contact support
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+        </section>
+
+        {/* Bottom Action Row */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setModalKey("reset_confirm")}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-center font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <RotateCcw
+              size={14}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+            <span>Reset Demo Data</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-center font-display text-[13px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <LogOut size={14} strokeWidth={1.75} className="shrink-0" />
+            <span>Sign Out</span>
+          </button>
         </div>
       </div>
 
-      <p className="mt-6 text-center text-[11.5px] font-medium text-[#6B625E]">
-        Support: help@toolmate.id · Depok Service Area
+      <p className="mt-5 text-center text-[11.5px] font-medium text-[#6B625E]">
+        Support: help@toolmate.id
       </p>
 
       <ProfileModals
@@ -546,7 +435,7 @@ export default function ProfilePage() {
           const res = await resetDemo();
           showBanner(
             res.ok
-              ? "Demo data reset to initial Depok pilot state."
+              ? "Demo data restored to starting state."
               : res.error || "Unable to reset demo data."
           );
         }}
