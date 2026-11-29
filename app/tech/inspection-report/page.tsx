@@ -80,7 +80,7 @@ export default function TechInspectionReportPage() {
     inspectionReport.submitted || bookingStage === "handover_completed";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -106,9 +106,9 @@ export default function TechInspectionReportPage() {
         </p>
       </div>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Component Inspection Photo */}
-        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-6">
+      <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {/* Component Inspection Photo */}
+        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
               On-Site Component Photo
@@ -188,8 +188,8 @@ export default function TechInspectionReportPage() {
           </div>
         </section>
 
-        {/* Right Column: Diagnosis Form */}
-        <div className="space-y-3.5 md:col-span-6">
+        {/* Diagnosis Form */}
+        <div className="space-y-3.5">
           <form
             noValidate
             onSubmit={handleSubmit}

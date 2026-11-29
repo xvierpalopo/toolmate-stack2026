@@ -128,15 +128,15 @@ export function NotificationBell({
         <>
           <div
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-[65] bg-[#302421]/50 md:hidden"
+            className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] w-full max-w-[430px] bg-[#302421]/50"
           />
 
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed inset-x-0 bottom-0 z-[70] flex max-h-[80dvh] flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:absolute md:inset-auto md:right-0 md:top-11 md:w-[360px] md:max-h-[440px] md:rounded-[16px]"
+            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up"
           >
-            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
+            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
             <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-4 py-3">
               <div className="text-left">
@@ -170,7 +170,7 @@ export function NotificationBell({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close notifications"
-                  className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] md:hidden"
+                  className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421]"
                 >
                   <X size={14} strokeWidth={1.65} />
                 </button>

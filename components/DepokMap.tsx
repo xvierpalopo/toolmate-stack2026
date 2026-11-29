@@ -42,7 +42,7 @@ export function DepokMap({
   return (
     <div
       className={`relative isolate z-0 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] ${
-        compact ? "h-[192px] md:h-[240px]" : "h-[224px] md:h-[420px]"
+        compact ? "h-[192px]" : "h-[224px]"
       }`}
     >
       <InteractiveLeafletMap

@@ -84,8 +84,8 @@ export default function TechJobsPage() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
       {/* Solid Dark Cocoa Header */}
-      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white md:px-6 md:pt-8 md:pb-10">
-        <div className="mx-auto max-w-5xl">
+      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
+        <div className="w-full">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -100,7 +100,7 @@ export default function TechJobsPage() {
               <span>{isOnline ? "Online · Taking Jobs" : "Offline"}</span>
             </button>
 
-            <div className="shrink-0 md:hidden">
+            <div className="shrink-0">
               <NotificationBell darkSurface />
             </div>
           </div>
@@ -128,7 +128,7 @@ export default function TechJobsPage() {
       </header>
 
       {/* Overlapping Flat Sheet */}
-      <main className="mx-auto -mt-5 w-full max-w-5xl flex-1 rounded-t-[20px] bg-[#F6F6F6] px-5 pt-5 pb-8 md:px-6">
+      <main className="-mt-5 w-full flex-1 rounded-t-[20px] bg-[#F6F6F6] px-5 pt-5 pb-8">
         {/* Flat KPI Strip */}
         <section className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left">
@@ -154,9 +154,9 @@ export default function TechJobsPage() {
           </div>
         </section>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
-          {/* Left Column: Incoming or Active Job Card */}
-          <div className="md:col-span-7">
+        <div className="mt-4 grid grid-cols-1 gap-4">
+          {/* Incoming or Active Job Card */}
+          <div>
             {bookingStage === "idle" ? (
               <section className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
                 <div className="flex items-center gap-3">
@@ -308,8 +308,8 @@ export default function TechJobsPage() {
             )}
           </div>
 
-          {/* Right Column: Quick Links */}
-          <div className="space-y-2.5 md:col-span-5">
+          {/* Quick Links */}
+          <div className="space-y-2.5">
             <h2 className="text-left font-display text-[14.5px] font-extrabold text-[#302421]">
               Technician Tools
             </h2>

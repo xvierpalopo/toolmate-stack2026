@@ -177,7 +177,7 @@ export default function ScanIssuePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -202,9 +202,9 @@ export default function ScanIssuePage() {
         </div>
       </section>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Photo Evidence */}
-        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-6">
+      <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {/* Photo Evidence */}
+        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-[14px] font-extrabold text-[#302421]">
               Issue Photo
@@ -256,8 +256,8 @@ export default function ScanIssuePage() {
           </div>
         </section>
 
-        {/* Right Column: Category, Symptoms, Notes & Submit */}
-        <div className="space-y-3.5 md:col-span-6">
+        {/* Category, Symptoms, Notes & Submit */}
+        <div className="space-y-3.5">
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="text-[12.5px] font-bold text-[#302421]">
               Category
@@ -289,7 +289,7 @@ export default function ScanIssuePage() {
             <div className="mt-4 text-[12.5px] font-bold text-[#302421]">
               Visible Symptoms
             </div>
-            <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-1.5">
               {SYMPTOMS_LIST.map((sym) => {
                 const checked = triageInput.symptoms.includes(sym);
                 return (

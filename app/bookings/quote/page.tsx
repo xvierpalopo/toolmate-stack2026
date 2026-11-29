@@ -76,7 +76,7 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -87,16 +87,16 @@ export default function QuoteApprovalPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[22px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
             Review Repair Quote
           </h1>
           <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>
       </header>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Banner + Quote Breakdown */}
-        <div className="space-y-3 md:col-span-7">
+      <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {/* Banner + Quote Breakdown */}
+        <div className="space-y-3">
           <section className="flex items-center gap-3 rounded-xl bg-[#302421] p-3.5 text-left">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-center font-display text-[12.5px] font-extrabold text-[#E63E32]">
               {selectedTechInitials}
@@ -166,8 +166,8 @@ export default function QuoteApprovalPage() {
           </section>
         </div>
 
-        {/* Right Column: Payment Selector + 1-Row Decline/Approve Actions */}
-        <div className="space-y-3 md:col-span-5">
+        {/* Payment Selector + 1-Row Decline/Approve Actions */}
+        <div className="space-y-3">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
@@ -252,7 +252,7 @@ export default function QuoteApprovalPage() {
                   type="button"
                   disabled={submitting || bookingStage !== "quote_sent"}
                   onClick={handleApprove}
-                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60 sm:text-[13.5px]"
+                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   <ShieldCheck
                     size={16}

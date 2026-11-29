@@ -442,7 +442,15 @@ function prependNotifications(
   existing: AppNotification[],
   added: AppNotification[]
 ): AppNotification[] {
-  return [...added, ...existing].slice(0, 20);
+  const seen = new Set<string>();
+  const merged: AppNotification[] = [];
+  for (const item of [...added, ...existing]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push(item);
+    if (merged.length >= 20) break;
+  }
+  return merged;
 }
 
 function mapDbStatusToStage(status: BookingStatus): BookingStage {
@@ -626,7 +634,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const nextNotifId = () => {
     notifCounterRef.current += 1;
-    return `n-${notifCounterRef.current}`;
+    return `n-${Date.now()}-${notifCounterRef.current}`;
   };
 
   // Hydrate client preferences after mount without SSR mismatch
@@ -674,7 +682,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             notifications:
               Array.isArray(parsed.notifications) &&
               parsed.notifications.length > 0
-                ? parsed.notifications
+                ? prependNotifications([], parsed.notifications)
                 : prev.notifications,
             countdownSeconds: Math.max(
               0,

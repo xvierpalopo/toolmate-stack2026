@@ -137,7 +137,7 @@ export default function TechActiveJobPage() {
   )}`;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -156,9 +156,9 @@ export default function TechActiveJobPage() {
         Job Brief &amp; Repair Execution
       </h1>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Customer & Safety Brief */}
-        <div className="space-y-3.5 md:col-span-5">
+      <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {/* Customer & Safety Brief */}
+        <div className="space-y-3.5">
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
@@ -227,8 +227,8 @@ export default function TechActiveJobPage() {
           </Link>
         </div>
 
-        {/* Right Column: Quote Builder OR Completion Proof */}
-        <div className="space-y-3.5 md:col-span-7">
+        {/* Quote Builder OR Completion Proof */}
+        <div className="space-y-3.5">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
@@ -363,14 +363,14 @@ export default function TechActiveJobPage() {
                 {/* Add Line Item */}
                 <form
                   onSubmit={handleAddItem}
-                  className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 sm:grid-cols-12"
+                  className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3"
                 >
                   <input
                     type="text"
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     placeholder="Part or labor description"
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none sm:col-span-5"
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -378,21 +378,21 @@ export default function TechActiveJobPage() {
                     value={newAmount}
                     onChange={(e) => setNewAmount(e.target.value)}
                     placeholder="Amount (Rp)"
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none sm:col-span-3"
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
                   />
                   <select
                     value={newSection}
                     onChange={(e) =>
                       setNewSection(e.target.value as "parts" | "labor")
                     }
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421] sm:col-span-2"
+                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421]"
                   >
                     <option value="parts">Parts</option>
                     <option value="labor">Labor</option>
                   </select>
                   <button
                     type="submit"
-                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[10px] border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white sm:col-span-2"
+                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[10px] border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white"
                   >
                     <Plus size={14} strokeWidth={1.75} />
                     <span>Add</span>

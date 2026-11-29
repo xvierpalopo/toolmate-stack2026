@@ -152,7 +152,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row */}
       <div className="flex items-center justify-between">
         <Link
@@ -172,9 +172,9 @@ export default function CheckoutPage() {
         Booking Summary
       </h1>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Booking Summary */}
-        <div className="space-y-3 md:col-span-6">
+      <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {/* Booking Summary */}
+        <div className="space-y-3">
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
@@ -240,8 +240,8 @@ export default function CheckoutPage() {
           </section>
         </div>
 
-        {/* Right Column: Payment Method Selector + Pay CTA */}
-        <div className="space-y-3 md:col-span-6">
+        {/* Payment Method Selector + Pay CTA */}
+        <div className="space-y-3">
           <PaymentMethodSelector />
 
           {errorBanner && (
@@ -278,7 +278,7 @@ export default function CheckoutPage() {
       {/* Step 2 Payment Bottom Sheet */}
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-[65] flex items-end justify-center p-0 md:items-center md:p-4"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
           role="dialog"
           aria-modal="true"
           aria-label={
@@ -297,8 +297,8 @@ export default function CheckoutPage() {
             className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
           />
 
-          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[20px] border border-[#E6E1DE] bg-white md:rounded-[20px]">
-            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
+          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white">
+            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
             {/* Sticky Header */}
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">

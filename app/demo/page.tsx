@@ -48,8 +48,8 @@ export default function DemoRoleSelectorPage() {
   return (
     <div className="flex flex-1 flex-col bg-[#F6F6F6]">
       {/* Solid Dark Cocoa Header */}
-      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:px-6 md:pt-8">
-        <div className="mx-auto max-w-4xl">
+      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white">
+        <div className="w-full">
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/"
@@ -81,7 +81,7 @@ export default function DemoRoleSelectorPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 md:px-6">
+      <main className="w-full flex-1 px-5 py-6">
         {toastMsg && (
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-4 py-3 text-left text-[13px] font-bold text-[#15803D]">
             <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
@@ -89,7 +89,7 @@ export default function DemoRoleSelectorPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4">
           {/* Homeowner Persona Card */}
           <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
             <div>
@@ -165,7 +165,7 @@ export default function DemoRoleSelectorPage() {
 
         {/* Judge 1-Tap Database Reset */}
         <div className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3">
             <div className="text-left">
               <div className="font-display text-[13.5px] font-bold text-[#302421]">
                 Reset Live Database State

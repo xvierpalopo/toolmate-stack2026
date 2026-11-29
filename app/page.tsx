@@ -3,13 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
+import { Eye, EyeOff, Wrench } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
@@ -37,15 +31,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#F6F6F6] md:grid md:grid-cols-12">
-      {/* Solid Dark Cocoa Hero Column / Header */}
-      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:col-span-5 md:px-8 md:py-12">
+    <div className="flex flex-1 flex-col bg-[#F6F6F6]">
+      {/* Solid Dark Cocoa Header */}
+      <section className="flex flex-col justify-between bg-[#302421] px-6 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white">
         <div>
           <LogoLockup variant="dark" size="md" />
-          <div className="mt-6 flex items-center gap-4 md:flex-col md:items-start">
+          <div className="mt-6 flex items-center gap-4">
             <HandyMascot pose="idle" size={88} className="shrink-0" />
             <div className="text-left">
-              <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white md:text-[26px]">
+              <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white">
                 Trusted home repairs with escrow protection
               </h1>
               <p className="mt-2 text-[13px] leading-[1.5] text-white/80">
@@ -55,26 +49,11 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-
-        <ul className="mt-6 hidden space-y-2.5 border-t border-white/15 pt-5 text-left text-[12.5px] font-medium text-white/90 md:block">
-          <li className="flex items-center gap-2">
-            <ShieldCheck size={15} strokeWidth={1.75} className="shrink-0 text-[#E63E32]" />
-            <span>Rp 35,000 inspection fee protected in Escrow</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0 text-[#15803D]" />
-            <span>Itemized quotes deducted by your Rp 35,000 fee</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0 text-[#F59E0B]" />
-            <span>Handy AI triage before any technician dispatches</span>
-          </li>
-        </ul>
       </section>
 
       {/* White Auth Panel */}
-      <section className="flex flex-1 flex-col justify-center px-5 py-6 md:col-span-7 md:px-10">
-        <div className="mx-auto w-full max-w-[420px]">
+      <section className="flex flex-1 flex-col justify-center px-5 py-6">
+        <div className="w-full">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
             <h2 className="font-display text-[19px] font-extrabold text-[#302421]">
               Sign in to ToolMate

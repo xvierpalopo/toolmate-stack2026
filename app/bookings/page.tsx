@@ -83,7 +83,7 @@ export default function BookingsTrackingPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -94,12 +94,12 @@ export default function BookingsTrackingPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="min-w-0 flex-1 text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[22px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
             Live Order Tracking
           </h1>
           <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>
-        <div className="md:hidden">
+        <div>
           <NotificationBell />
         </div>
       </header>
@@ -130,9 +130,9 @@ export default function BookingsTrackingPage() {
           </div>
         </section>
       ) : (
-        <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-          {/* Left Column: Real Depok Map + Privacy Notice + Solid Timer Card */}
-          <div className="space-y-3 md:col-span-6">
+        <div className="mt-3.5 grid grid-cols-1 gap-4">
+          {/* Real Depok Map + Privacy Notice + Solid Timer Card */}
+          <div className="space-y-3">
             <DepokMap
               compact
               hideOtherPins
@@ -226,8 +226,8 @@ export default function BookingsTrackingPage() {
             )}
           </div>
 
-          {/* Right Column: Vertical Timeline + Demo Shortcuts */}
-          <div className="space-y-3 md:col-span-6">
+          {/* Vertical Timeline + Demo Shortcuts */}
+          <div className="space-y-3">
             <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
               <h2 className="font-display text-[15px] font-bold text-[#302421]">
                 Order Progress

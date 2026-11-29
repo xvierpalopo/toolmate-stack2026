@@ -74,7 +74,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex items-end justify-center p-0 md:items-center md:p-4"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -85,8 +85,8 @@ function ModalShell({
         onClick={onClose}
         className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
       />
-      <div className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:rounded-[20px]">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
+      <div className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
           <div className="min-w-0 text-left">
