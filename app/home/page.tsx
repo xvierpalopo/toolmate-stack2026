@@ -63,11 +63,11 @@ export default function HomeownerHomePage() {
       : completionStatus === "disputed"
         ? "Payout paused • Under review"
         : completionStatus === "completed"
-          ? "Completed • Escrow released"
+          ? "Completed • Payment released"
           : bookingStage === "quote_sent"
             ? "Itemized quote ready"
             : bookingStage === "in_progress"
-              ? "Repair in progress • Escrow held"
+              ? "Repair in progress • Payment protected"
               : bookingStage === "accepted"
                 ? `${selectedTechName} accepted • Preparing visit`
                 : bookingStage === "declined_report_required"

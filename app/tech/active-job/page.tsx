@@ -248,7 +248,7 @@ export default function TechActiveJobPage() {
               </div>
               <p className="text-[12px] text-[#6B625E]">
                 Attach a clean photo of the finished repair so Rani can confirm
-                completion and release your full Escrow payout.
+                completion and release your full payout.
               </p>
 
               <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
@@ -302,7 +302,7 @@ export default function TechActiveJobPage() {
                 <span>Completion Proof Uploaded</span>
               </div>
               <p className="text-[12.5px] text-[#302421]">
-                Waiting for Rani to confirm repair completion and release Escrow
+                Waiting for Rani to confirm repair completion and release your
                 payout.
               </p>
               <button

@@ -115,7 +115,7 @@ export default function BookingsTrackingPage() {
           </h2>
           <p className="mt-1 text-[13px] text-[#6B625E]">
             Scan a home repair issue or choose a verified Depok technician to
-            lock a slot in Escrow.
+            lock a protected slot.
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Link
@@ -284,7 +284,7 @@ export default function BookingsTrackingPage() {
                       Inspection fee paid (Rp 35,000)
                     </div>
                     <div className="text-[11.5px] font-medium text-[#15803D]">
-                      Held safely in Escrow
+                      Held safely until confirmed
                     </div>
                   </div>
                 </div>

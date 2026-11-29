@@ -620,7 +620,7 @@ export function getFallbackChatReply(
   ) {
     return {
       reply:
-        "I'm Handy, focused specifically on home repairs and ToolMate bookings in your area (AC, plumbing, electrical, safety checks, and escrow protection). Tell me what needs fixing at home or snap a quick photo and I'll help right away!",
+        "I'm Handy, focused specifically on home repairs and ToolMate bookings in your area (AC, plumbing, electrical, safety checks, and payment protection). Tell me what needs fixing at home or snap a quick photo and I'll help right away!",
       suggestScan: pathname !== "/scan",
       suggestedAction: actionIfOther("Scan Issue Photo", "/scan"),
     };
@@ -694,7 +694,7 @@ export function getFallbackChatReply(
     (pathname === "/bookings/quote" && /harga|biaya/.test(q))
   ) {
     return {
-      reply: `Your ${formatShortRp(quoteTotal)} itemized quote is within my ${formatShortRp(minEst)}–${formatShortRp(maxEst)} ${area} estimate. Because you already paid Rp 35,000 for inspection, only ${formatShortRp(quoteRem)} remaining goes into Escrow—and work only starts after you approve.`,
+      reply: `Your ${formatShortRp(quoteTotal)} itemized quote is within my ${formatShortRp(minEst)}–${formatShortRp(maxEst)} ${area} estimate. Because you already paid Rp 35,000 for inspection, only ${formatShortRp(quoteRem)} remaining is held safely—and work only starts after you approve.`,
       suggestScan: false,
       suggestedAction: actionIfOther("Review Quote", "/bookings/quote"),
     };
@@ -709,7 +709,7 @@ export function getFallbackChatReply(
     if (/withdraw|paused|during review/.test(q)) {
       return {
         reply:
-          "While an issue is under review, the Escrow payout stays completely paused so your funds are safe. Our team checks your report and photo evidence—and if it's resolved on-site, you can tap Withdraw Report anytime.",
+          "While an issue is under review, the payout stays completely paused so your payment is safe. Our team checks your report and photo evidence—and if it's resolved on-site, you can tap Withdraw Report anytime.",
         suggestScan: false,
         suggestedAction: null,
       };
@@ -717,14 +717,14 @@ export function getFallbackChatReply(
     if (/verified review|later|another/.test(q)) {
       return {
         reply:
-          "Verified Reviews can only be submitted after an Escrow-protected job completes, keeping ratings 100% authentic. If an issue pops up within 7 days after release, use Need Help or scan a new photo for another booking.",
+          "Verified Reviews can only be submitted after a completed job finishes, keeping ratings 100% authentic. If an issue pops up within 7 days after release, use Need Help or scan a new photo for another booking.",
         suggestScan: true,
         suggestedAction: actionIfOther("Scan Another Issue", "/scan"),
       };
     }
     return {
       reply:
-        "After completion, you get a 48-hour Escrow window to test the repair before funds auto-release. If the AC is still leaking or anything feels wrong, tap Report an Issue right away to freeze payout.",
+        "After completion, you get a 48-hour protection window to test the repair before payment auto-releases. If the AC is still leaking or anything feels wrong, tap Report an Issue right away to freeze payout.",
       suggestScan: false,
       suggestedAction: actionIfOther("View Completion Screen", "/bookings/complete"),
     };
@@ -737,7 +737,7 @@ export function getFallbackChatReply(
     if (/sandbox|real money/.test(q)) {
       return {
         reply:
-          "No real money is charged here—this checkout runs in Sandbox Mode so you can safely test booking protection. Tapping Confirm Payment secures Rp 35,000 in sandbox escrow and dispatches the booking.",
+          "No real money is charged here—this checkout runs in Sandbox Mode so you can safely test booking protection. Tapping Confirm Payment secures Rp 35,000 in sandbox mode and dispatches the booking.",
         suggestScan: false,
         suggestedAction: null,
       };
@@ -789,17 +789,17 @@ export function getFallbackChatReply(
   if (/cancel|refund/.test(q)) {
     return {
       reply:
-        "If you cancel before the technician starts an approved repair, your Rp 35,000 deposit stays protected by Escrow—and if a tech declines or times out within 15 minutes, you can take a full instant refund or 1-Tap Rebook.",
+        "If you cancel before the technician starts an approved repair, your Rp 35,000 deposit stays protected—and if a tech declines or times out within 15 minutes, you can take a full instant refund or 1-Tap Rebook.",
       suggestScan: false,
       suggestedAction: null,
     };
   }
 
-  // 10. Escrow & Rp 35,000 fee general explanation
-  if (/escrow|rp 35|35,000|35k|how does toolmate work/.test(q)) {
+  // 10. Payment protection & Rp 35,000 fee general explanation
+  if (/escrow|rp 35|35,000|35k|protected|how does toolmate work/.test(q)) {
     return {
       reply:
-        "ToolMate uses 2-stage Escrow: you pay a flat Rp 35,000 inspection fee first, review an itemized quote on-site (Rp 35k is deducted if approved), and funds only release after you confirm the repair—backed by a 48-hour protection window.",
+        "ToolMate uses 2-stage payment protection: you pay a flat Rp 35,000 inspection fee first, review an itemized quote on-site (Rp 35k is deducted if approved), and funds only release after you confirm the repair—backed by a 48-hour protection window.",
       suggestScan: pathname === "/home",
       suggestedAction: actionIfOther("Scan an Issue", "/scan"),
     };

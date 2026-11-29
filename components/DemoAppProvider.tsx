@@ -222,7 +222,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     role: "homeowner",
     icon: "escrow",
     title: "ToolMate Pilot Ready",
-    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is escrow-protected.",
+    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is payment-protected.",
     timeLabel: "Now",
     href: "/home",
     read: false,
@@ -1186,7 +1186,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ok: false,
           error:
             escrowJson.error ||
-            "Booking created, but inspection escrow payment failed.",
+            "Booking created, but inspection payment failed.",
           code: escrowJson.code,
         };
       }
@@ -1206,7 +1206,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "homeowner",
             icon: "escrow",
             title: "Inspection Payment Secured",
-            body: `Rp 35,000 held in Escrow via ${
+            body: `Rp 35,000 held safely via ${
               snap.paymentMethod === "qris" ? "QRIS Instant" : "Virtual Account"
             }. Waiting for ${prev.selectedTechName}.`,
             timeLabel: "Just now",
@@ -1530,7 +1530,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "homeowner",
             icon: "check",
             title: "Repair Marked Complete",
-            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release escrow.`,
+            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release payment.`,
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,
@@ -1639,7 +1639,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           role: "both",
           icon: "escrow",
           title: `Payment Released to ${prev.selectedTechName}`,
-          body: "Escrow funds have been released cleanly.",
+          body: "Payment has been released cleanly.",
           timeLabel: "Just now",
           href: "/bookings/complete",
           read: false,
@@ -1689,7 +1689,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "both",
             icon: "alert",
             title: "Payout Paused — Issue Under Review",
-            body: `Issue reported (${report.category}). Escrow payout is held safely during review.`,
+            body: `Issue reported (${report.category}). Payout is held safely during review.`,
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,

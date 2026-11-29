@@ -213,7 +213,7 @@ export default function QuoteApprovalPage() {
                 </span>
               </div>
               <p className="text-[12.5px]">
-                Remaining {formatRupiah(remaining)} is secured in Escrow.
+                Remaining {formatRupiah(remaining)} is held safely until confirmed.
               </p>
               <Link
                 href="/bookings/complete"
@@ -261,7 +261,7 @@ export default function QuoteApprovalPage() {
                   />
                   <span>
                     {submitting
-                      ? "Securing Escrow..."
+                      ? "Processing payment..."
                       : `Approve & Pay ${formatRupiah(remaining)}`}
                   </span>
                 </button>

@@ -136,7 +136,7 @@ export default function BookingFallbackPage() {
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
                 {selectedTechName} did not confirm in time or declined. Tap
-                1-Tap Rebook to transfer your held Escrow booking to a verified
+                1-Tap Rebook to transfer your protected booking to a verified
                 Depok specialist at zero extra charge.
               </p>
             </div>

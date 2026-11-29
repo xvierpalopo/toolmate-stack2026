@@ -41,7 +41,7 @@ export default function LoginPage() {
             <HandyMascot pose="idle" size={88} className="shrink-0" />
             <div className="text-left">
               <h1 className="font-display text-[22px] font-extrabold leading-[1.2] text-white">
-                Trusted home repairs with escrow protection
+                Trusted home repairs with payment protection
               </h1>
               <p className="mt-2 text-[13px] leading-[1.5] text-white/80">
                 Scan the issue first, spot electrical or water hazards early,

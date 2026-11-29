@@ -20,7 +20,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "ToolMate — Verified Home Repairs",
   description:
-    "Verified home repairs in Depok with AI photo triage and 2-stage escrow protection.",
+    "Verified home repairs in Depok with AI photo triage and payment protection.",
   applicationName: "ToolMate",
   appleWebApp: {
     capable: true,

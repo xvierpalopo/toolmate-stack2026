@@ -111,7 +111,7 @@ export default function DemoRoleSelectorPage() {
               </div>
               <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
                 Test AI issue scanning, nearby AC/Plumbing/Electrical matching,
-                direct QRIS / VA checkout, itemized quote approval, and escrow
+                direct QRIS / VA checkout, itemized quote approval, and payment
                 protection.
               </p>
             </div>

@@ -37,7 +37,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "When is my Rp 35,000 fee released?",
-    a: "Your Rp 35,000 inspection fee stays protected in Escrow until the technician arrives and either completes an approved repair (where Rp 35,000 is deducted from the total) or submits a Verified Inspection Report.",
+    a: "Your Rp 35,000 inspection fee stays held safely until the technician arrives and either completes an approved repair (where Rp 35,000 is deducted from the total) or submits a Verified Inspection Report.",
   },
   {
     q: "What if I decline the quote?",
@@ -406,7 +406,7 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
     {
       icon: BadgeCheck,
       title: "3. Closed-Loop Real Reviews",
-      desc: "Reviews can only be submitted after an Escrow-protected booking finishes, eliminating fake or paid ratings.",
+      desc: "Reviews can only be submitted after a completed booking finishes, eliminating fake or paid ratings.",
     },
   ];
 
@@ -457,7 +457,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
     {
       num: "1",
       title: "Flat Rp 35,000 inspection fee held safely",
-      desc: "Your booking deposit is protected in ToolMate Escrow—not transferred directly before service.",
+      desc: "Your booking deposit is held safely—not transferred directly before service.",
     },
     {
       num: "2",
@@ -467,7 +467,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
     {
       num: "3",
       title: "Remaining balance held until done",
-      desc: "After approving the quote, remaining funds remain locked safely in Escrow while work happens.",
+      desc: "After approving the quote, remaining funds stay held safely while work happens.",
     },
     {
       num: "4",
@@ -478,7 +478,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      title="How ToolMate Escrow Works"
+      title="How Payment Protection Works"
       subtitle="Zero surprise fees • Protected from visit to warranty"
       badge={
         <span className="inline-flex items-center gap-1 rounded-md bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
@@ -756,7 +756,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
       <div className="space-y-2.5 text-left">
         <ToggleRow
           label="Order & Quote Alerts"
-          description="Show unread badges and live alerts for bookings, quotes, and Escrow updates."
+          description="Show unread badges and live alerts for bookings, quotes, and payment updates."
           checked={preferences.orderAlerts}
           onChange={(orderAlerts) => updatePreferences({ orderAlerts })}
         />
@@ -795,7 +795,7 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell
       title="Help & Safety Center"
-      subtitle="Answers on Escrow, cancellations & home safety"
+      subtitle="Answers on payment protection, cancellations & home safety"
       onClose={onClose}
       footer={
         <button

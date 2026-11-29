@@ -315,7 +315,7 @@ export default function ProfilePage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[13.5px] font-semibold text-[#302421]">
-                    Escrow Protection
+                    Payment Protection
                   </div>
                   <div className="text-[11.5px] text-[#6B625E]">
                     Repair payment held until you approve

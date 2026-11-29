@@ -133,7 +133,7 @@ export default function TechJobsPage() {
         <section className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left">
             <div className="text-[11.5px] font-semibold text-[#6B625E]">
-              Escrow / Payout Total
+              Protected Earnings
             </div>
             <div className="mt-0.5 font-display text-[18px] font-extrabold text-[#302421]">
               {formatRupiah(pendingPayout)}
@@ -217,7 +217,7 @@ export default function TechJobsPage() {
                     Rani · {userLocation.area} (#{shortOrderId})
                   </div>
                   <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
-                    Rp 35,000 Paid (Escrow)
+                    Rp 35,000 Paid · Protected
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[#6B625E]">

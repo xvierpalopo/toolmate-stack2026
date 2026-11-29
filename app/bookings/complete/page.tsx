@@ -30,10 +30,10 @@ const PRAISE_CHIPS = [
 const QUICK_FAQS = [
   {
     q: "What happens after I confirm repair complete?",
-    a: "Remaining repair funds in escrow are released immediately to your verified technician.",
+    a: "Your remaining repair payment is released immediately to your verified technician.",
   },
   {
-    q: "What if the leak returns before escrow auto-releases?",
+    q: "What if the leak returns before automatic release?",
     a: "Tap Report an Issue before 48 hours end to pause the payout and attach proof for review.",
   },
 ];
@@ -256,7 +256,7 @@ export default function BookingCompletePage() {
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[#302421]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
-                      "Submitted for ToolMate escrow protection review."}
+                      "Submitted for ToolMate payment protection review."}
                   </p>
                 </div>
               </div>
@@ -288,10 +288,10 @@ export default function BookingCompletePage() {
                 />
                 <div>
                   <div className="text-[14px] font-bold text-[#302421]">
-                    Total paid {formatRupiah(totalPaid)} · held in escrow
+                    Total paid {formatRupiah(totalPaid)} · Protected
                   </div>
                   <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                    Auto-releases in 48 hours if no issue is reported.
+                    Payment releases automatically in 48 hours if no issue is reported.
                   </p>
                 </div>
               </div>
@@ -443,7 +443,7 @@ export default function BookingCompletePage() {
                   Completion Help
                 </div>
                 <div className="text-[11.5px] text-[#6B625E]">
-                  Escrow guarantee &amp; dispute protection
+                  Payment protection &amp; dispute support
                 </div>
               </div>
               <button

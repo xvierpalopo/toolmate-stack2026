@@ -44,7 +44,7 @@ const ETHICS_PILLARS = [
   },
   {
     icon: Wallet,
-    title: "Transparent Payment & Escrow Compliance",
+    title: "Payment Protection",
     body: "Payments are processed through licensed payment rails (QRIS / Virtual Account) with no internal e-wallet storage; funds are released only after verified handover reports or homeowner completion confirmation.",
   },
 ];
@@ -52,11 +52,11 @@ const ETHICS_PILLARS = [
 const TERMS_CLAUSES = [
   {
     title: "1. Flat Inspection Fee & Repair Credit",
-    body: "Bookings lock a flat Rp 35,000 inspection fee in escrow. If you approve the technician's itemized repair quote, the full Rp 35,000 is deducted from your final repair balance.",
+    body: "Bookings hold a flat Rp 35,000 inspection fee safely. If you approve the technician's itemized repair quote, the full Rp 35,000 is deducted from your final repair balance.",
   },
   {
     title: "2. 15-Minute Confirmation SLA & 1-Tap Rebook",
-    body: "If the assigned technician does not confirm within 15 minutes (or declines before arrival), your Rp 35,000 remains safe in escrow so you can rebook another nearby pro at zero extra cost.",
+    body: "If the assigned technician does not confirm within 15 minutes (or declines before arrival), your Rp 35,000 remains held safely so you can rebook another nearby pro at zero extra cost.",
   },
   {
     title: "3. Quote Declines & Verified Handover",

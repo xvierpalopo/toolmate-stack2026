@@ -116,7 +116,7 @@ export function ReportIssueModal({
                 Report an Issue
               </h2>
               <p className="text-[12px] text-[#6B625E]">
-                Escrow payout pauses automatically during review
+                Payout pauses automatically during review
               </p>
             </div>
           </div>
