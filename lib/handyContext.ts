@@ -111,10 +111,10 @@ export function getHandyPageConfig({
       quickQuestions: [
         "Is real money charged here?",
         "What if the tech declines after I pay?",
-        "How does Escrow protect Rp 35k?",
+        "How is my Rp 35k protected?",
       ],
       defaultWelcome:
-        "You are in Sandbox Mode. Your Rp 35,000 inspection fee stays safely in Escrow and deducts from an approved repair quote.",
+        "You are in Sandbox Mode. Your Rp 35,000 inspection fee stays held safely and deducts from an approved repair quote.",
     };
   }
 
@@ -154,7 +154,7 @@ export function getHandyPageConfig({
           "Can I withdraw my report?",
         ],
         defaultWelcome:
-          "Your Escrow payout is paused safely while your issue report is reviewed. Ask me how resolution or withdrawing works!",
+          "Your payout is paused safely while your issue report is reviewed. Ask me how resolution or withdrawing works!",
       };
     }
 
@@ -167,7 +167,7 @@ export function getHandyPageConfig({
           "How to book another repair?",
         ],
         defaultWelcome:
-          "Repair complete and Escrow released! Leave a Verified Review—only real completed bookings can review technicians.",
+          "Repair complete and payment released! Leave a Verified Review—only real completed bookings can review technicians.",
       };
     }
 
@@ -179,7 +179,7 @@ export function getHandyPageConfig({
         "How do I report an issue?",
       ],
       defaultWelcome:
-        "Inspect the completed repair before confirming. You have a 48-hour Escrow window to confirm or report an issue.",
+        "Inspect the completed repair before confirming. Your payment stays protected for 48 hours to confirm or report an issue.",
     };
   }
 
@@ -269,7 +269,7 @@ export function getHandyPageConfig({
     quickQuestions: [
       "How does ToolMate work?",
       "Typical AC leak cost in your area?",
-      "How does Escrow protect Rp 35k?",
+      "How is my Rp 35k protected?",
     ],
     defaultWelcome:
       "Ask me anything about AC, plumbing, or electrical repairs, local pricing, or how ToolMate protection works.",

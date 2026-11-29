@@ -48,6 +48,7 @@ export default function HomeownerHomePage() {
     countdownSeconds,
     triageResult,
     userLocation,
+    liveGpsActive,
     setLocationModalOpen,
     refreshBookings,
   } = useDemoApp();
@@ -62,11 +63,11 @@ export default function HomeownerHomePage() {
       : completionStatus === "disputed"
         ? "Payout paused • Under review"
         : completionStatus === "completed"
-          ? "Completed • Escrow released"
+          ? "Completed • Payment released"
           : bookingStage === "quote_sent"
             ? "Itemized quote ready"
             : bookingStage === "in_progress"
-              ? "Repair in progress • Escrow held"
+              ? "Repair in progress • Payment protected"
               : bookingStage === "accepted"
                 ? `${selectedTechName} accepted • Preparing visit`
                 : bookingStage === "declined_report_required"
@@ -96,8 +97,8 @@ export default function HomeownerHomePage() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
       {/* Solid Dark Cocoa GoPay-style Full-Width Header */}
-      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white md:px-6 md:pt-8 md:pb-10">
-        <div className="mx-auto max-w-5xl">
+      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
+        <div className="w-full">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -110,30 +111,44 @@ export default function HomeownerHomePage() {
                 className="shrink-0 text-[#E63E32]"
               />
               <span className="truncate">{userLocation.area}</span>
+              {liveGpsActive && (
+                <span className="shrink-0 rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+                  Live GPS
+                </span>
+              )}
               <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
             </button>
 
-            <div className="shrink-0 md:hidden">
+            <div className="shrink-0">
               <NotificationBell darkSurface />
             </div>
           </div>
 
-          <div className="mt-5 text-left md:flex md:items-end md:justify-between md:gap-6">
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-semibold text-[#D6CFCB]">
-                Hi, {homeownerProfile.fullName}
-              </p>
-              <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white md:text-[26px]">
-                Safe, verified home repairs.
-              </h1>
-              <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE] md:text-[14px]">
-                Upfront Rp 35,000 inspection. Pay repair only after approval.
-              </p>
+          <div className="mt-5 text-left">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold text-[#D6CFCB]">
+                  Hi, {homeownerProfile.fullName}
+                </p>
+                <h1 className="mt-1 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
+                  {"Safe, verified\nhome repairs."}
+                </h1>
+                <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE]">
+                  Rp 35,000 flat inspection. Pay repair after approval.
+                </p>
+              </div>
+              <img
+                src="/mascot/handy-idle.png"
+                alt="Handy mascot"
+                width={76}
+                height={76}
+                className="h-[76px] w-[76px] shrink-0 object-contain select-none"
+              />
             </div>
 
             <Link
               href="/scan"
-              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white md:mt-0 md:w-auto md:shrink-0"
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
               <span>Scan Issue Photo</span>
@@ -143,11 +158,11 @@ export default function HomeownerHomePage() {
       </header>
 
       {/* Light Content Sheet Overlapping Header */}
-      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-4 md:px-6">
-        <div className="mx-auto max-w-5xl">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-4">
+        <div className="w-full">
+          <div className="grid grid-cols-1 gap-4">
             {/* Services: 1 vertical card with 3 flat rows */}
-            <section className="lg:col-span-7">
+            <section>
               <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
                 Services
               </h2>
@@ -183,7 +198,7 @@ export default function HomeownerHomePage() {
             </section>
 
             {/* Active Booking */}
-            <section className="lg:col-span-5">
+            <section>
               <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
                 Active Booking
               </h2>

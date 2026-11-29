@@ -15,6 +15,12 @@ import {
   FALLBACK_TECHNICIANS,
   type TechnicianDirectoryItem,
 } from "@/lib/demoFallback";
+import {
+  DEPOK_PILOT_LOCATION,
+  haversineMeters,
+  isOutsideDepokPilotCoords,
+  reverseGeocodeNominatim,
+} from "@/lib/geo";
 import type {
   AvailabilitySlot,
   Booking,
@@ -191,6 +197,7 @@ interface PersistedDemoState {
   reviewComment: string;
   reviewTags: string[];
   notifications: AppNotification[];
+  consentAt: string | null;
 }
 
 const STORAGE_KEY = "toolmate_demo_state_v4";
@@ -215,7 +222,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     role: "homeowner",
     icon: "escrow",
     title: "ToolMate Pilot Ready",
-    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is escrow-protected.",
+    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is payment-protected.",
     timeLabel: "Now",
     href: "/home",
     read: false,
@@ -277,8 +284,8 @@ const DEFAULT_STATE: PersistedDemoState = {
     coords: { lat: -6.3645, lng: 106.824 },
   },
   triageInput: {
-    photoUrl: "/demo/ac-leaking.jpg",
-    photoFileName: "AC Leaking Demo.jpg",
+    photoUrl: "",
+    photoFileName: "",
     description:
       "AC is leaking water near the wall socket and blowing warm air.",
     symptoms: [
@@ -338,6 +345,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   reviewComment: "",
   reviewTags: ["Transparent Price", "On Time", "Clean Work"],
   notifications: INITIAL_NOTIFICATIONS,
+  consentAt: null,
 };
 
 interface DemoAppContextValue extends PersistedDemoState {
@@ -351,6 +359,13 @@ interface DemoAppContextValue extends PersistedDemoState {
   liveBooking: EnrichedBooking | null;
   loadingTechnicians: boolean;
   loadingBookings: boolean;
+  liveGpsActive: boolean;
+  liveGpsLoading: boolean;
+  liveGpsError: string | null;
+  isOutsideDepokPilot: boolean;
+  startLiveGps: () => void;
+  stopLiveGps: (switchToDepokPilot?: boolean) => void;
+  recordConsent: (iso?: string) => void;
   refreshTechnicians: (
     category?: TradeCategory | "all",
     coordsOverride?: { lat: number; lng: number }
@@ -442,7 +457,15 @@ function prependNotifications(
   existing: AppNotification[],
   added: AppNotification[]
 ): AppNotification[] {
-  return [...added, ...existing].slice(0, 20);
+  const seen = new Set<string>();
+  const merged: AppNotification[] = [];
+  for (const item of [...added, ...existing]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push(item);
+    if (merged.length >= 20) break;
+  }
+  return merged;
 }
 
 function mapDbStatusToStage(status: BookingStatus): BookingStage {
@@ -615,18 +638,40 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [liveBookings, setLiveBookings] = useState<EnrichedBooking[]>([]);
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
   const [loadingBookings, setLoadingBookings] = useState(false);
+  const [liveGpsActive, setLiveGpsActive] = useState(false);
+  const [liveGpsLoading, setLiveGpsLoading] = useState(false);
+  const [liveGpsError, setLiveGpsError] = useState<string | null>(null);
+
+  const watchIdRef = useRef<number | null>(null);
+  const lastGpsFixRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastGeocodeFixRef = useRef<{ lat: number; lng: number } | null>(null);
+  const liveGpsActiveRef = useRef(false);
 
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
+  useEffect(() => {
+    return () => {
+      if (
+        watchIdRef.current !== null &&
+        typeof navigator !== "undefined" &&
+        navigator.geolocation
+      ) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      liveGpsActiveRef.current = false;
+    };
+  }, []);
+
   const notifCounterRef = useRef(10);
   const payoutCounterRef = useRef(10);
 
   const nextNotifId = () => {
     notifCounterRef.current += 1;
-    return `n-${notifCounterRef.current}`;
+    return `n-${Date.now()}-${notifCounterRef.current}`;
   };
 
   // Hydrate client preferences after mount without SSR mismatch
@@ -662,7 +707,19 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...prev.userLocation,
               ...(parsed.userLocation || {}),
             },
-            triageInput: { ...prev.triageInput, ...(parsed.triageInput || {}) },
+            triageInput: (() => {
+              const merged = {
+                ...prev.triageInput,
+                ...(parsed.triageInput || {}),
+              };
+              if (
+                merged.photoFileName === "AC Leaking Demo.jpg" &&
+                merged.photoUrl === "/demo/ac-leaking.jpg"
+              ) {
+                return { ...merged, photoUrl: "", photoFileName: "" };
+              }
+              return merged;
+            })(),
             triageResult: {
               ...prev.triageResult,
               ...(parsed.triageResult || {}),
@@ -674,7 +731,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             notifications:
               Array.isArray(parsed.notifications) &&
               parsed.notifications.length > 0
-                ? parsed.notifications
+                ? prependNotifications([], parsed.notifications)
                 : prev.notifications,
             countdownSeconds: Math.max(
               0,
@@ -768,6 +825,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           if (matchedTech) {
             setState((prev) => ({
               ...prev,
+              selectedTechDistance:
+                matchedTech.id === prev.selectedTechId
+                  ? matchedTech.distance_km
+                  : prev.selectedTechDistance,
               weeklyHours: matchedTech.weekly_hours || prev.weeklyHours,
               techSchedule: matchedTech.slots.map((s) => ({
                 id: s.id,
@@ -892,16 +953,131 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, isOnline: online }));
   }, []);
 
+  const clearGpsWatcher = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    lastGpsFixRef.current = null;
+    lastGeocodeFixRef.current = null;
+    liveGpsActiveRef.current = false;
+    setLiveGpsActive(false);
+    setLiveGpsLoading(false);
+  }, []);
+
   const setUserLocation = useCallback(
     (loc: UserLocationState) => {
+      clearGpsWatcher();
+      setLiveGpsError(null);
       stateRef.current = { ...stateRef.current, userLocation: loc };
       setState((prev) => ({ ...prev, userLocation: loc }));
       if (loc.coords) {
         void refreshTechnicians("all", loc.coords);
       }
     },
-    [refreshTechnicians]
+    [clearGpsWatcher, refreshTechnicians]
   );
+
+  const stopLiveGps = useCallback(
+    (switchToDepokPilot = false) => {
+      clearGpsWatcher();
+      setLiveGpsError(null);
+      if (switchToDepokPilot) {
+        stateRef.current = {
+          ...stateRef.current,
+          userLocation: DEPOK_PILOT_LOCATION,
+        };
+        setState((prev) => ({ ...prev, userLocation: DEPOK_PILOT_LOCATION }));
+        void refreshTechnicians("all", DEPOK_PILOT_LOCATION.coords);
+      }
+    },
+    [clearGpsWatcher, refreshTechnicians]
+  );
+
+  const startLiveGps = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLiveGpsError(
+        "GPS is unavailable in this browser — using your Depok preset."
+      );
+      return;
+    }
+
+    clearGpsWatcher();
+    setLiveGpsLoading(true);
+    setLiveGpsError(null);
+    liveGpsActiveRef.current = true;
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!liveGpsActiveRef.current) return;
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const nextCoords = { lat, lng };
+
+        setLiveGpsActive(true);
+        setLiveGpsLoading(false);
+        setLiveGpsError(null);
+
+        const prevFix = lastGpsFixRef.current;
+        const movedEnough =
+          !prevFix ||
+          haversineMeters(prevFix.lat, prevFix.lng, lat, lng) > 50;
+
+        if (movedEnough) {
+          lastGpsFixRef.current = nextCoords;
+          const nextLoc: UserLocationState = {
+            ...stateRef.current.userLocation,
+            coords: nextCoords,
+          };
+          stateRef.current = { ...stateRef.current, userLocation: nextLoc };
+          setState((prev) => ({
+            ...prev,
+            userLocation: { ...prev.userLocation, coords: nextCoords },
+          }));
+          void refreshTechnicians("all", nextCoords);
+
+          const prevGeocode = lastGeocodeFixRef.current;
+          const shouldGeocode =
+            !prevGeocode ||
+            haversineMeters(prevGeocode.lat, prevGeocode.lng, lat, lng) > 150;
+
+          if (shouldGeocode) {
+            lastGeocodeFixRef.current = nextCoords;
+            void reverseGeocodeNominatim(lat, lng).then(({ area, address }) => {
+              if (!liveGpsActiveRef.current) return;
+              const syncedCoords = lastGpsFixRef.current ?? nextCoords;
+              const geocodedLoc: UserLocationState = {
+                area,
+                address,
+                coords: syncedCoords,
+              };
+              stateRef.current = {
+                ...stateRef.current,
+                userLocation: geocodedLoc,
+              };
+              setState((prev) => ({ ...prev, userLocation: geocodedLoc }));
+            });
+          }
+        }
+      },
+      () => {
+        clearGpsWatcher();
+        setLiveGpsError(
+          "Location permission denied or unavailable — using your Depok preset."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+    );
+  }, [clearGpsWatcher, refreshTechnicians]);
+
+  const recordConsent = useCallback((iso?: string) => {
+    const timestamp = iso ?? new Date().toISOString();
+    setState((prev) => ({ ...prev, consentAt: timestamp }));
+  }, []);
 
   const setTriageInput = useCallback(
     (updater: (prev: TriageInputState) => TriageInputState) => {
@@ -972,7 +1148,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               description:
                 snap.triageInput.description.trim() ||
                 snap.triageResult.issue_summary,
-              photo_url: snap.triageInput.photoUrl,
+              photo_url: snap.triageInput.photoUrl || "/demo/ac-leaking.jpg",
               ai_triage_json: snap.triageResult,
             }),
       });
@@ -1022,7 +1198,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ok: false,
           error:
             escrowJson.error ||
-            "Booking created, but inspection escrow payment failed.",
+            "Booking created, but inspection payment failed.",
           code: escrowJson.code,
         };
       }
@@ -1042,7 +1218,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "homeowner",
             icon: "escrow",
             title: "Inspection Payment Secured",
-            body: `Rp 35,000 held in Escrow via ${
+            body: `Rp 35,000 held safely via ${
               snap.paymentMethod === "qris" ? "QRIS Instant" : "Virtual Account"
             }. Waiting for ${prev.selectedTechName}.`,
             timeLabel: "Just now",
@@ -1366,7 +1542,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "homeowner",
             icon: "check",
             title: "Repair Marked Complete",
-            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release escrow.`,
+            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release payment.`,
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,
@@ -1475,7 +1651,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           role: "both",
           icon: "escrow",
           title: `Payment Released to ${prev.selectedTechName}`,
-          body: "Escrow funds have been released cleanly.",
+          body: "Payment has been released cleanly.",
           timeLabel: "Just now",
           href: "/bookings/complete",
           read: false,
@@ -1525,7 +1701,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "both",
             icon: "alert",
             title: "Payout Paused — Issue Under Review",
-            body: `Issue reported (${report.category}). Escrow payout is held safely during review.`,
+            body: `Issue reported (${report.category}). Payout is held safely during review.`,
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,
@@ -1818,9 +1994,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore storage errors
       }
+      clearGpsWatcher();
+      setLiveGpsError(null);
+      stateRef.current = DEFAULT_STATE;
       setState(DEFAULT_STATE);
       setLiveBookings([]);
-      await refreshTechnicians("all");
+      await refreshTechnicians("all", DEFAULT_STATE.userLocation.coords);
       if (!json.ok) {
         return {
           ok: false,
@@ -1836,7 +2015,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         code: "RESET_NETWORK_ERROR",
       };
     }
-  }, [refreshTechnicians]);
+  }, [clearGpsWatcher, refreshTechnicians]);
 
   const liveBooking = useMemo(() => {
     if (liveBookings.length === 0) return null;
@@ -1845,6 +2024,11 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveBookings[0]
     );
   }, [liveBookings, state.activeBookingId]);
+
+  const isOutsideDepokPilot = useMemo(
+    () => isOutsideDepokPilotCoords(state.userLocation.coords),
+    [state.userLocation.coords]
+  );
 
   const value = useMemo<DemoAppContextValue>(
     () => ({
@@ -1859,6 +2043,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveBooking,
       loadingTechnicians,
       loadingBookings,
+      liveGpsActive,
+      liveGpsLoading,
+      liveGpsError,
+      isOutsideDepokPilot,
+      startLiveGps,
+      stopLiveGps,
+      recordConsent,
       refreshTechnicians,
       refreshBookings,
       setActiveRole,
@@ -1912,6 +2103,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveBooking,
       loadingTechnicians,
       loadingBookings,
+      liveGpsActive,
+      liveGpsLoading,
+      liveGpsError,
+      isOutsideDepokPilot,
+      startLiveGps,
+      stopLiveGps,
+      recordConsent,
       refreshTechnicians,
       refreshBookings,
       setActiveRole,

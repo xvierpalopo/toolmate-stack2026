@@ -8,7 +8,6 @@ import {
   Bell,
   Building2,
   ChevronDown,
-  FlaskConical,
   HelpCircle,
   MessageSquare,
   Plus,
@@ -37,7 +36,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "When is my Rp 35,000 fee released?",
-    a: "Your Rp 35,000 inspection fee stays protected in Escrow until the technician arrives and either completes an approved repair (where Rp 35,000 is deducted from the total) or submits a Verified Inspection Report.",
+    a: "Your Rp 35,000 inspection fee stays held safely until the technician arrives and either completes an approved repair (where Rp 35,000 is deducted from the total) or submits a Verified Inspection Report.",
   },
   {
     q: "What if I decline the quote?",
@@ -74,7 +73,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex items-end justify-center p-0 md:items-center md:p-4"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -85,8 +84,8 @@ function ModalShell({
         onClick={onClose}
         className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
       />
-      <div className="relative z-[70] flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:rounded-[20px]">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
+      <div className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
           <div className="min-w-0 text-left">
@@ -406,7 +405,7 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
     {
       icon: BadgeCheck,
       title: "3. Closed-Loop Real Reviews",
-      desc: "Reviews can only be submitted after an Escrow-protected booking finishes, eliminating fake or paid ratings.",
+      desc: "Reviews can only be submitted after a completed booking finishes, eliminating fake or paid ratings.",
     },
   ];
 
@@ -457,7 +456,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
     {
       num: "1",
       title: "Flat Rp 35,000 inspection fee held safely",
-      desc: "Your booking deposit is protected in ToolMate Escrow—not transferred directly before service.",
+      desc: "Your booking deposit is held safely—not transferred directly before service.",
     },
     {
       num: "2",
@@ -467,7 +466,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
     {
       num: "3",
       title: "Remaining balance held until done",
-      desc: "After approving the quote, remaining funds remain locked safely in Escrow while work happens.",
+      desc: "After approving the quote, remaining funds stay held safely while work happens.",
     },
     {
       num: "4",
@@ -478,7 +477,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      title="How ToolMate Escrow Works"
+      title="How Payment Protection Works"
       subtitle="Zero surprise fees • Protected from visit to warranty"
       badge={
         <span className="inline-flex items-center gap-1 rounded-md bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
@@ -552,12 +551,6 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
         isTech
           ? `Pending balance: ${formatRupiah(pendingPayout)}`
           : "Choose your default checkout option"
-      }
-      badge={
-        <span className="inline-flex items-center gap-1 rounded-md border border-[#D97706] bg-[#FEF3C7] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
-          <FlaskConical size={11} strokeWidth={1.65} className="shrink-0" />
-          Sandbox Mode
-        </span>
       }
       onClose={onClose}
       footer={
@@ -756,7 +749,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
       <div className="space-y-2.5 text-left">
         <ToggleRow
           label="Order & Quote Alerts"
-          description="Show unread badges and live alerts for bookings, quotes, and Escrow updates."
+          description="Show unread badges and live alerts for bookings, quotes, and payment updates."
           checked={preferences.orderAlerts}
           onChange={(orderAlerts) => updatePreferences({ orderAlerts })}
         />
@@ -795,7 +788,7 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell
       title="Help & Safety Center"
-      subtitle="Answers on Escrow, cancellations & home safety"
+      subtitle="Answers on payment protection, cancellations & home safety"
       onClose={onClose}
       footer={
         <button
@@ -882,7 +875,7 @@ function ResetConfirmModal({
   return (
     <ModalShell
       title="Reset Demo Data?"
-      subtitle="Restore fresh hackathon demo defaults"
+      subtitle="Restore clean starting demo state"
       onClose={onClose}
       footer={
         <div className="flex gap-2.5">
@@ -904,7 +897,7 @@ function ResetConfirmModal({
       }
     >
       <div className="flex items-start gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#302421]">
           <RotateCcw size={16} strokeWidth={1.75} />
         </span>
         <p className="text-[12.5px] leading-relaxed text-[#6B625E]">

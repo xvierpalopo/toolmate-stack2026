@@ -193,7 +193,7 @@ export function HandyQuickChatSheet() {
 
   return (
     <div
-      className="fixed inset-0 z-[65] flex flex-col justify-end md:pointer-events-none"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] flex-col justify-end"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Handy Quick Chat"
@@ -203,12 +203,12 @@ export function HandyQuickChatSheet() {
         type="button"
         aria-label="Close chat"
         onClick={() => setQuickChatOpen(false)}
-        className="absolute inset-0 z-[65] bg-[#302421]/50 md:bg-transparent md:pointer-events-auto"
+        className="absolute inset-0 z-[65] bg-[#302421]/50"
       />
 
       {/* Sheet container z-[70] */}
-      <div className="relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-[#E6E1DE] bg-white animate-sheet-up md:pointer-events-auto md:fixed md:bottom-24 md:right-6 md:h-[540px] md:w-[396px] md:rounded-[20px]">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE] md:hidden" />
+      <div className="relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         {/* Header */}
         <div className="flex shrink-0 items-center gap-3 border-b border-[#EFECE9] px-4 pt-3 pb-2.5">

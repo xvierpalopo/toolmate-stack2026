@@ -142,7 +142,7 @@ export default function TechSchedulePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -197,9 +197,9 @@ export default function TechSchedulePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <div className="mt-4 grid grid-cols-1 gap-4">
         {/* Time Blocks List */}
-        <section className="space-y-2.5 md:col-span-7">
+        <section className="space-y-2.5">
           {visibleBlocks.map((block) => {
             const isBooked = block.status === "booked";
             const isBlocked = block.status === "blocked";
@@ -264,7 +264,7 @@ export default function TechSchedulePage() {
         </section>
 
         {/* Weekly Working Hours */}
-        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left md:col-span-5">
+        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
@@ -294,15 +294,16 @@ export default function TechSchedulePage() {
       {/* Edit Weekly Hours Modal — Locked Vertical Flex Scroll */}
       {hoursModalOpen && (
         <div
-          className="fixed inset-0 z-[65] flex items-end justify-center bg-[#302421]/60 p-0 sm:items-center sm:p-4"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center bg-[#302421]/60"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHoursModalOpen(false);
           }}
         >
           <form
             onSubmit={handleSaveHours}
-            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[20px] border border-[#E6E1DE] bg-white sm:rounded-2xl"
+            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white"
           >
+            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
             <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
               <div className="font-display text-[16px] font-extrabold text-[#302421]">
                 Edit Working Hours

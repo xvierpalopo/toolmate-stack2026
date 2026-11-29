@@ -3,7 +3,6 @@
 import React from "react";
 import { usePathname } from "next/navigation";
 import { useDemoApp } from "@/components/DemoAppProvider";
-import { TopNavBar } from "@/components/TopNavBar";
 import { BottomNav } from "@/components/BottomNav";
 import { FloatingHandyFAB } from "@/components/FloatingHandyFAB";
 import { HandyQuickChatSheet } from "@/components/HandyQuickChatSheet";
@@ -22,28 +21,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const motionClass = !preferences.subtleAnimations ? "reduce-motion-mode" : "";
   const contentPadding = !hideNav
-    ? "pb-28 md:pb-12"
+    ? "pb-28"
     : pathname === "/checkout"
-      ? "pb-24 md:pb-12"
+      ? "pb-24"
       : "";
 
   return (
     <div
-      className={`min-h-[100dvh] w-full max-w-full overflow-x-clip flex flex-col bg-[#F6F6F6] ${motionClass}`}
+      className={`min-h-dvh w-full bg-[#F6F6F6] md:bg-[#EAE6E3] ${motionClass}`}
     >
-      {!hideNav && <TopNavBar />}
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-clip bg-[#F6F6F6] md:border-x md:border-[#E6E1DE]">
+        <div
+          key={pathname}
+          className={`flex flex-1 flex-col w-full min-w-0 ${contentPadding}`}
+        >
+          {children}
+        </div>
 
-      <div
-        key={pathname}
-        className={`flex-1 flex flex-col w-full min-w-0 ${contentPadding}`}
-      >
-        {children}
+        {!hideNav && <BottomNav />}
+        {showFab && <FloatingHandyFAB hasBottomNav={!hideNav} />}
+        <HandyQuickChatSheet />
+        <LocationPickerModal />
       </div>
-
-      {!hideNav && <BottomNav />}
-      {showFab && <FloatingHandyFAB hasBottomNav={!hideNav} />}
-      <HandyQuickChatSheet />
-      <LocationPickerModal />
     </div>
   );
 }

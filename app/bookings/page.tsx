@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   Clock,
   Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
@@ -29,6 +30,9 @@ export default function BookingsTrackingPage() {
     countdownSeconds,
     bookingStage,
     liveTechnicians,
+    isOutsideDepokPilot,
+    liveGpsActive,
+    stopLiveGps,
     setActiveRole,
     refreshBookings,
     refreshTechnicians,
@@ -83,7 +87,7 @@ export default function BookingsTrackingPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -94,12 +98,12 @@ export default function BookingsTrackingPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="min-w-0 flex-1 text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421] md:text-[22px]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
             Live Order Tracking
           </h1>
           <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
         </div>
-        <div className="md:hidden">
+        <div>
           <NotificationBell />
         </div>
       </header>
@@ -111,7 +115,7 @@ export default function BookingsTrackingPage() {
           </h2>
           <p className="mt-1 text-[13px] text-[#6B625E]">
             Scan a home repair issue or choose a verified Depok technician to
-            lock a slot in Escrow.
+            lock a protected slot.
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Link
@@ -130,12 +134,15 @@ export default function BookingsTrackingPage() {
           </div>
         </section>
       ) : (
-        <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-12">
-          {/* Left Column: Real Depok Map + Privacy Notice + Solid Timer Card */}
-          <div className="space-y-3 md:col-span-6">
+        <div className="mt-3.5 grid grid-cols-1 gap-4">
+          {/* Real Depok Map + Privacy Notice + Solid Timer Card */}
+          <div className="space-y-3">
             <DepokMap
               compact
               hideOtherPins
+              animateTechnicianAlongRoute={
+                bookingStage === "accepted" || bookingStage === "in_progress"
+              }
               technicians={mapTechs}
               selectedTechId={selectedTechId}
               userLat={userLocation.coords?.lat}
@@ -143,16 +150,47 @@ export default function BookingsTrackingPage() {
               userAreaLabel={`You · ${homeownerProfile.fullName}`}
             />
 
+            {isOutsideDepokPilot && (
+              <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-left">
+                <p className="min-w-0 text-[11.5px] font-medium text-[#302421]">
+                  {liveGpsActive
+                    ? "Live GPS active · Showing real distance to our Depok pilot pros."
+                    : "Showing real distance to our Depok pilot pros."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => stopLiveGps(true)}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#302421] bg-white px-2.5 text-[11px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6]"
+                >
+                  Switch to Depok Pilot
+                </button>
+              </div>
+            )}
+
             <section className="flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                <Lock size={14} strokeWidth={1.65} className="shrink-0" />
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  techAccepted
+                    ? "bg-[#F0FDF4] text-[#15803D]"
+                    : "bg-[#FEECEB] text-[#E63E32]"
+                }`}
+              >
+                {techAccepted ? (
+                  <ShieldCheck size={14} strokeWidth={1.75} className="shrink-0" />
+                ) : (
+                  <Lock size={14} strokeWidth={1.65} className="shrink-0" />
+                )}
               </span>
-              <p className="text-[12px] text-[#302421]">
-                {techAccepted
-                  ? `Address unlocked for ${selectedTechName} · `
-                  : `Address hidden until ${selectedTechName} accepts · `}
-                <span className="text-[#6B625E]">{userLocation.area}</span>
-              </p>
+              <div className="min-w-0 text-[12px] text-[#302421]">
+                <div className="font-semibold">
+                  {techAccepted
+                    ? `Address shared with ${selectedTechName} for active job`
+                    : "Exact address hidden until technician accepts"}
+                </div>
+                <div className="truncate text-[11px] text-[#6B625E]">
+                  {techAccepted ? userLocation.address : userLocation.area}
+                </div>
+              </div>
             </section>
 
             <section className="rounded-xl bg-[#302421] p-4 text-left">
@@ -226,8 +264,8 @@ export default function BookingsTrackingPage() {
             )}
           </div>
 
-          {/* Right Column: Vertical Timeline + Demo Shortcuts */}
-          <div className="space-y-3 md:col-span-6">
+          {/* Vertical Timeline + Demo Shortcuts */}
+          <div className="space-y-3">
             <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
               <h2 className="font-display text-[15px] font-bold text-[#302421]">
                 Order Progress
@@ -246,7 +284,7 @@ export default function BookingsTrackingPage() {
                       Inspection fee paid (Rp 35,000)
                     </div>
                     <div className="text-[11.5px] font-medium text-[#15803D]">
-                      Held safely in Escrow
+                      Held safely until confirmed
                     </div>
                   </div>
                 </div>

@@ -4,30 +4,30 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  BadgeCheck,
+  ArrowRight,
   CheckCircle2,
   ChevronLeft,
   Home,
   RotateCcw,
-  ShieldCheck,
   Wrench,
 } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
-import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
-  const { setActiveRole, resetDemo } = useDemoApp();
+  const { setActiveRole, resetDemo, consentAt, recordConsent } = useDemoApp();
   const [resetting, setResetting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   function enterHomeowner() {
+    if (!consentAt) recordConsent();
     setActiveRole("homeowner");
     router.push("/home");
   }
 
   function enterTechnician() {
+    if (!consentAt) recordConsent();
     setActiveRole("technician");
     router.push("/tech/jobs");
   }
@@ -40,157 +40,118 @@ export default function DemoRoleSelectorPage() {
     setResetting(false);
     setToastMsg(
       res.ok
-        ? "Demo data reset to initial Depok pilot state."
+        ? "Demo data restored to starting state."
         : res.error || "Unable to reset demo data."
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-[#F6F6F6]">
-      {/* Solid Dark Cocoa Header */}
-      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 text-white md:px-6 md:pt-8">
-        <div className="mx-auto max-w-4xl">
-          <div className="flex items-center justify-between gap-2">
-            <Link
-              href="/"
-              aria-label="Back to log in"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/15"
-            >
-              <ChevronLeft size={16} strokeWidth={1.75} />
-              <span>Log In</span>
-            </Link>
-            <LogoLockup variant="dark" size="sm" />
-          </div>
-
-          <div className="mt-5 flex items-center gap-3.5 text-left">
-            <HandyMascot pose="happy" size={76} className="shrink-0" />
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white">
-                <ShieldCheck size={12} strokeWidth={1.75} />
-                <span>STACK 2026 Interactive Sandbox</span>
-              </span>
-              <h1 className="mt-1.5 font-display text-[22px] font-extrabold text-white">
-                Instant Interactive Demo
-              </h1>
-              <p className="mt-0.5 text-[12.5px] text-white/80">
-                Choose a persona to experience the full live Supabase flow—state
-                syncs across roles.
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="flex min-h-dvh w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] pb-8">
+      {/* Top Bar */}
+      <header className="relative flex min-h-[40px] items-center justify-center">
+        <Link
+          href="/"
+          aria-label="Back to sign in"
+          className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <ChevronLeft size={18} strokeWidth={1.75} />
+        </Link>
+        <LogoLockup variant="light" size="sm" />
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-6 md:px-6">
-        {toastMsg && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-4 py-3 text-left text-[13px] font-bold text-[#15803D]">
-            <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
-            <span>{toastMsg}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* Homeowner Persona Card */}
-          <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[15px] font-extrabold text-white">
-                  R
-                </span>
-                <div>
-                  <div className="inline-flex items-center gap-1 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-0.5 text-[10.5px] font-bold text-[#6B625E]">
-                    <Home size={11} strokeWidth={1.75} />
-                    <span>Homeowner</span>
-                  </div>
-                  <h2 className="mt-1 font-display text-[17px] font-extrabold text-[#302421]">
-                    Rani · Kukusan, Depok
-                  </h2>
-                </div>
-              </div>
-              <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
-                Test AI issue scanning, nearby AC/Plumbing/Electrical matching,
-                direct QRIS / VA checkout, itemized quote approval, and escrow
-                protection.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={enterHomeowner}
-              className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              Enter as Homeowner
-            </button>
-          </section>
-
-          {/* Technician Persona Card */}
-          <section className="flex flex-col justify-between rounded-xl border border-[#E6E1DE] bg-white p-5 text-left">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[15px] font-extrabold text-white">
-                  PB
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-0.5 text-[10.5px] font-bold text-[#6B625E]">
-                      <Wrench size={11} strokeWidth={1.75} />
-                      <span>Technician</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
-                      <BadgeCheck size={11} strokeWidth={1.75} />
-                      <span>KTP Verified</span>
-                    </span>
-                  </div>
-                  <h2 className="mt-1 font-display text-[17px] font-extrabold text-[#302421]">
-                    Pak Budi · AC Specialist
-                  </h2>
-                </div>
-              </div>
-              <p className="mt-3 text-[12.5px] leading-[1.45] text-[#6B625E]">
-                Review incoming job briefs, accept or decline bookings, build
-                itemized repair quotes, submit Inspection Reports, and manage
-                slots.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={enterTechnician}
-              className="mt-4 flex h-12 w-full items-center justify-center rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              Enter as Technician
-            </button>
-          </section>
-        </div>
-
-        {/* Judge 1-Tap Database Reset */}
-        <div className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-left">
-              <div className="font-display text-[13.5px] font-bold text-[#302421]">
-                Reset Live Database State
-              </div>
-              <p className="text-[12px] text-[#6B625E]">
-                Restore the 7 profiles, 6 Depok technicians, and 12 clean slots
-                in Supabase before a new judge walkthrough.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={resetting}
-              onClick={handleResetDemo}
-              className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-            >
-              <RotateCcw size={14} strokeWidth={1.75} className="shrink-0" />
-              <span>{resetting ? "Resetting..." : "Reset Demo Data"}</span>
-            </button>
-          </div>
-        </div>
-
-        <p className="mt-5 text-center text-[11px] font-medium text-[#6B625E]">
-          Support: help@toolmate.id · Depok Service Area
+      {/* Title */}
+      <div className="mt-6 text-left">
+        <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#302421]">
+          Instant Demo
+        </h1>
+        <p className="mt-1 text-[13px] text-[#6B625E]">
+          Choose a role to preview ToolMate.
         </p>
-      </main>
+      </div>
+
+      {toastMsg && (
+        <div
+          role="status"
+          className="mt-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3.5 py-2.5 text-left text-[12.5px] font-semibold text-[#15803D]"
+        >
+          <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Compact Horizontal Role Cards */}
+      <div className="mt-5 space-y-3">
+        <button
+          type="button"
+          onClick={enterHomeowner}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+              <Home size={20} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+                Homeowner
+              </div>
+              <div className="truncate text-[12.5px] text-[#6B625E]">
+                Rani · Kukusan, Depok
+              </div>
+            </div>
+          </div>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] text-white">
+            <ArrowRight size={18} strokeWidth={2} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={enterTechnician}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-white">
+              <Wrench size={20} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+                Technician
+              </div>
+              <div className="truncate text-[12.5px] text-[#6B625E]">
+                Pak Budi · AC Specialist
+              </div>
+            </div>
+          </div>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-white">
+            <ArrowRight size={18} strokeWidth={2} />
+          </span>
+        </button>
+      </div>
+
+      {/* Mascot */}
+      <img
+        src="/mascot/handy-happy.png"
+        alt="Handy mascot"
+        width={144}
+        height={144}
+        className="mx-auto my-auto h-36 w-36 object-contain py-4 select-none"
+      />
+
+      {/* Calm Secondary Reset & Support */}
+      <footer className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+        <button
+          type="button"
+          disabled={resetting}
+          onClick={handleResetDemo}
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#6B625E] transition-colors hover:bg-[#EFECE9] hover:text-[#302421] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+        >
+          <RotateCcw size={13} strokeWidth={1.75} className="shrink-0" />
+          <span>{resetting ? "Resetting..." : "Reset Demo Data"}</span>
+        </button>
+        <p className="text-center text-[11.5px] font-medium text-[#6B625E]">
+          Support: help@toolmate.id
+        </p>
+      </footer>
     </div>
   );
 }

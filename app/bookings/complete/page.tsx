@@ -30,10 +30,10 @@ const PRAISE_CHIPS = [
 const QUICK_FAQS = [
   {
     q: "What happens after I confirm repair complete?",
-    a: "Remaining repair funds in escrow are released immediately to your verified technician.",
+    a: "Your remaining repair payment is released immediately to your verified technician.",
   },
   {
-    q: "What if the leak returns before escrow auto-releases?",
+    q: "What if the leak returns before automatic release?",
     a: "Tap Report an Issue before 48 hours end to pause the payout and attach proof for review.",
   },
 ];
@@ -112,7 +112,7 @@ export default function BookingCompletePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8 md:px-6 md:pt-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -133,9 +133,9 @@ export default function BookingCompletePage() {
         </p>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
-        {/* Left Column: Completion Proof & Escrow Release */}
-        <div className="space-y-3.5 md:col-span-6">
+      <div className="mt-4 grid grid-cols-1 gap-4">
+        {/* Completion Proof & Escrow Release */}
+        <div className="space-y-3.5">
           {/* Proof of Completion Photo Card */}
           <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
             <div className="relative h-52 w-full bg-[#302421]">
@@ -256,7 +256,7 @@ export default function BookingCompletePage() {
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[#302421]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
-                      "Submitted for ToolMate escrow protection review."}
+                      "Submitted for ToolMate payment protection review."}
                   </p>
                 </div>
               </div>
@@ -288,10 +288,10 @@ export default function BookingCompletePage() {
                 />
                 <div>
                   <div className="text-[14px] font-bold text-[#302421]">
-                    Total paid {formatRupiah(totalPaid)} · held in escrow
+                    Total paid {formatRupiah(totalPaid)} · Protected
                   </div>
                   <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                    Auto-releases in 48 hours if no issue is reported.
+                    Payment releases automatically in 48 hours if no issue is reported.
                   </p>
                 </div>
               </div>
@@ -319,8 +319,8 @@ export default function BookingCompletePage() {
           )}
         </div>
 
-        {/* Right Column: Verified Review */}
-        <div className="md:col-span-6">
+        {/* Verified Review */}
+        <div>
           <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
             <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
               Rate {selectedTechName}
@@ -429,12 +429,13 @@ export default function BookingCompletePage() {
       {/* Need Help Modal — Locked Vertical Flex Scroll */}
       {helpOpen && (
         <div
-          className="fixed inset-0 z-[65] flex items-end justify-center bg-[#302421]/60 p-0 sm:items-center sm:p-4"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center bg-[#302421]/60"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHelpOpen(false);
           }}
         >
-          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[20px] border border-[#E6E1DE] bg-white sm:rounded-2xl">
+          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white">
+            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
             {/* Sticky Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
               <div className="text-left">
@@ -442,7 +443,7 @@ export default function BookingCompletePage() {
                   Completion Help
                 </div>
                 <div className="text-[11.5px] text-[#6B625E]">
-                  Escrow guarantee &amp; dispute protection
+                  Payment protection &amp; dispute support
                 </div>
               </div>
               <button

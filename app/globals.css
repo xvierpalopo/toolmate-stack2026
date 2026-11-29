@@ -44,6 +44,13 @@ body {
   overflow-x: clip;
 }
 
+@media (min-width: 768px) {
+  html,
+  body {
+    background-color: #EAE6E3;
+  }
+}
+
 .font-display {
   font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 }
