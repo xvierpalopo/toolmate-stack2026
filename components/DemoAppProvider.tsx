@@ -284,8 +284,8 @@ const DEFAULT_STATE: PersistedDemoState = {
     coords: { lat: -6.3645, lng: 106.824 },
   },
   triageInput: {
-    photoUrl: "/demo/ac-leaking.jpg",
-    photoFileName: "AC Leaking Demo.jpg",
+    photoUrl: "",
+    photoFileName: "",
     description:
       "AC is leaking water near the wall socket and blowing warm air.",
     symptoms: [
@@ -707,7 +707,19 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...prev.userLocation,
               ...(parsed.userLocation || {}),
             },
-            triageInput: { ...prev.triageInput, ...(parsed.triageInput || {}) },
+            triageInput: (() => {
+              const merged = {
+                ...prev.triageInput,
+                ...(parsed.triageInput || {}),
+              };
+              if (
+                merged.photoFileName === "AC Leaking Demo.jpg" &&
+                merged.photoUrl === "/demo/ac-leaking.jpg"
+              ) {
+                return { ...merged, photoUrl: "", photoFileName: "" };
+              }
+              return merged;
+            })(),
             triageResult: {
               ...prev.triageResult,
               ...(parsed.triageResult || {}),
@@ -1136,7 +1148,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               description:
                 snap.triageInput.description.trim() ||
                 snap.triageResult.issue_summary,
-              photo_url: snap.triageInput.photoUrl,
+              photo_url: snap.triageInput.photoUrl || "/demo/ac-leaking.jpg",
               ai_triage_json: snap.triageResult,
             }),
       });

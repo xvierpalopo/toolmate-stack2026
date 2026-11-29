@@ -125,16 +125,25 @@ export default function HomeownerHomePage() {
           </div>
 
           <div className="mt-5 text-left">
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-semibold text-[#D6CFCB]">
-                Hi, {homeownerProfile.fullName}
-              </p>
-              <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
-                Safe, verified home repairs.
-              </h1>
-              <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE]">
-                Upfront Rp 35,000 inspection. Pay repair only after approval.
-              </p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold text-[#D6CFCB]">
+                  Hi, {homeownerProfile.fullName}
+                </p>
+                <h1 className="mt-1 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
+                  {"Safe, verified\nhome repairs."}
+                </h1>
+                <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE]">
+                  Rp 35,000 flat inspection. Pay repair after approval.
+                </p>
+              </div>
+              <img
+                src="/mascot/handy-idle.png"
+                alt="Handy mascot"
+                width={76}
+                height={76}
+                className="h-[76px] w-[76px] shrink-0 object-contain select-none"
+              />
             </div>
 
             <Link
