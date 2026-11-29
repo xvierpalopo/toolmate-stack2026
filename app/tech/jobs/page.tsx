@@ -110,13 +110,19 @@ export default function TechJobsPage() {
               {initials}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className="font-display text-[19px] font-extrabold text-white">
+              <div className="flex items-center gap-1.5">
+                <h1 className="truncate font-display text-[19px] font-extrabold text-white">
                   {selectedTechName || technicianProfile.fullName}
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
-                  <BadgeCheck size={11} strokeWidth={1.75} />
-                  <span>KTP Verified</span>
+                <span
+                  title="KTP & skill verified"
+                  className="inline-flex shrink-0 items-center"
+                >
+                  <BadgeCheck
+                    aria-label="KTP & skill verified"
+                    strokeWidth={2}
+                    className="h-4 w-4 shrink-0 text-[#22C55E]"
+                  />
                 </span>
               </div>
               <p className="mt-0.5 text-[12.5px] text-white/80">

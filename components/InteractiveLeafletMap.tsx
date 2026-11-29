@@ -716,8 +716,8 @@ export default function InteractiveLeafletMap({
             {animateTechnicianAlongRoute
               ? progressRatio >= 1
                 ? "Arrived at your location"
-                : `En route · ${remainingDistanceKm.toFixed(1)} km · ~${remainingEtaMin} min`
-              : `${activeRoute.distanceKm.toFixed(1)} km road · ~${activeRoute.durationMin} min`}
+                : `En route · ~${remainingEtaMin} min by road`
+              : `~${activeRoute.durationMin} min by road`}
           </span>
         </div>
       )}

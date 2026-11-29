@@ -159,13 +159,19 @@ export default function BookingFallbackPage() {
                   {primaryCandidate.tech.initials}
                 </span>
                 <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-display text-[15px] font-extrabold text-[#302421]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-display text-[15px] font-extrabold text-[#302421]">
                       {primaryCandidate.tech.name}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[10.5px] font-bold text-[#15803D]">
-                      <BadgeCheck size={11} strokeWidth={1.75} />
-                      <span>KTP Verified</span>
+                    <span
+                      title="KTP & skill verified"
+                      className="inline-flex shrink-0 items-center"
+                    >
+                      <BadgeCheck
+                        aria-label="KTP & skill verified"
+                        strokeWidth={2}
+                        className="h-4 w-4 shrink-0 text-[#15803D]"
+                      />
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
