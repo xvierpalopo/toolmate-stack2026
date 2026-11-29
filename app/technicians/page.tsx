@@ -160,12 +160,17 @@ function TechnicianPickerInner() {
         </button>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <h1 className="text-left font-display text-[22px] font-extrabold text-[#302421]">
-          Verified Technicians Nearby
-        </h1>
+      <div className="mt-3 flex items-start justify-between gap-2">
+        <div className="text-left">
+          <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
+            Verified Technicians Nearby
+          </h1>
+          <p className="mt-0.5 text-xs text-[#6B625E]">
+            All pros pass KTP &amp; skill verification
+          </p>
+        </div>
         {loadingTechnicians && (
-          <span className="text-[11.5px] font-semibold text-[#6B625E]">
+          <span className="shrink-0 pt-1 text-[11.5px] font-semibold text-[#6B625E]">
             Syncing live slots...
           </span>
         )}
@@ -259,13 +264,19 @@ function TechnicianPickerInner() {
                     {tech.initials}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-display text-[14.5px] font-extrabold text-[#302421]">
                         {tech.name}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[10.5px] font-bold text-[#15803D]">
-                        <BadgeCheck size={11} strokeWidth={1.75} />
-                        <span>KTP Verified</span>
+                      <span
+                        title="KTP & skill verified"
+                        className="inline-flex shrink-0 items-center"
+                      >
+                        <BadgeCheck
+                          aria-label="KTP & skill verified"
+                          strokeWidth={2}
+                          className="h-4 w-4 shrink-0 text-[#15803D]"
+                        />
                       </span>
                     </div>
                     <div className="mt-0.5 text-[12px] text-[#6B625E]">
