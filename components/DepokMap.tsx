@@ -29,6 +29,7 @@ export function DepokMap({
   compact = false,
   hideOtherPins = false,
   animateTechnicianAlongRoute = false,
+  isLoading = false,
 }: {
   technicians: TechnicianDirectoryItem[];
   selectedTechId: string;
@@ -40,6 +41,7 @@ export function DepokMap({
   compact?: boolean;
   hideOtherPins?: boolean;
   animateTechnicianAlongRoute?: boolean;
+  isLoading?: boolean;
 }) {
   return (
     <div
@@ -58,6 +60,7 @@ export function DepokMap({
         compact={compact}
         hideOtherPins={hideOtherPins}
         animateTechnicianAlongRoute={animateTechnicianAlongRoute}
+        isLoading={isLoading}
       />
     </div>
   );
