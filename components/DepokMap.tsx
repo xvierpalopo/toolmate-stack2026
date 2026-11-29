@@ -28,6 +28,7 @@ export function DepokMap({
   userAreaLabel = "You · Rani",
   compact = false,
   hideOtherPins = false,
+  animateTechnicianAlongRoute = false,
 }: {
   technicians: TechnicianDirectoryItem[];
   selectedTechId: string;
@@ -38,6 +39,7 @@ export function DepokMap({
   userAreaLabel?: string;
   compact?: boolean;
   hideOtherPins?: boolean;
+  animateTechnicianAlongRoute?: boolean;
 }) {
   return (
     <div
@@ -55,6 +57,7 @@ export function DepokMap({
         userAreaLabel={userAreaLabel}
         compact={compact}
         hideOtherPins={hideOtherPins}
+        animateTechnicianAlongRoute={animateTechnicianAlongRoute}
       />
     </div>
   );

@@ -18,16 +18,18 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
-  const { setActiveRole, resetDemo } = useDemoApp();
+  const { setActiveRole, resetDemo, consentAt, recordConsent } = useDemoApp();
   const [resetting, setResetting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   function enterHomeowner() {
+    if (!consentAt) recordConsent();
     setActiveRole("homeowner");
     router.push("/home");
   }
 
   function enterTechnician() {
+    if (!consentAt) recordConsent();
     setActiveRole("technician");
     router.push("/tech/jobs");
   }

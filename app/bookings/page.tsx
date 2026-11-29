@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   Clock,
   Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
@@ -29,6 +30,9 @@ export default function BookingsTrackingPage() {
     countdownSeconds,
     bookingStage,
     liveTechnicians,
+    isOutsideDepokPilot,
+    liveGpsActive,
+    stopLiveGps,
     setActiveRole,
     refreshBookings,
     refreshTechnicians,
@@ -136,6 +140,9 @@ export default function BookingsTrackingPage() {
             <DepokMap
               compact
               hideOtherPins
+              animateTechnicianAlongRoute={
+                bookingStage === "accepted" || bookingStage === "in_progress"
+              }
               technicians={mapTechs}
               selectedTechId={selectedTechId}
               userLat={userLocation.coords?.lat}
@@ -143,16 +150,47 @@ export default function BookingsTrackingPage() {
               userAreaLabel={`You · ${homeownerProfile.fullName}`}
             />
 
+            {isOutsideDepokPilot && (
+              <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-left">
+                <p className="min-w-0 text-[11.5px] font-medium text-[#302421]">
+                  {liveGpsActive
+                    ? "Live GPS active · Showing real distance to our Depok pilot pros."
+                    : "Showing real distance to our Depok pilot pros."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => stopLiveGps(true)}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#302421] bg-white px-2.5 text-[11px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6]"
+                >
+                  Switch to Depok Pilot
+                </button>
+              </div>
+            )}
+
             <section className="flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                <Lock size={14} strokeWidth={1.65} className="shrink-0" />
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  techAccepted
+                    ? "bg-[#F0FDF4] text-[#15803D]"
+                    : "bg-[#FEECEB] text-[#E63E32]"
+                }`}
+              >
+                {techAccepted ? (
+                  <ShieldCheck size={14} strokeWidth={1.75} className="shrink-0" />
+                ) : (
+                  <Lock size={14} strokeWidth={1.65} className="shrink-0" />
+                )}
               </span>
-              <p className="text-[12px] text-[#302421]">
-                {techAccepted
-                  ? `Address unlocked for ${selectedTechName} · `
-                  : `Address hidden until ${selectedTechName} accepts · `}
-                <span className="text-[#6B625E]">{userLocation.area}</span>
-              </p>
+              <div className="min-w-0 text-[12px] text-[#302421]">
+                <div className="font-semibold">
+                  {techAccepted
+                    ? `Address shared with ${selectedTechName} for active job`
+                    : "Exact address hidden until technician accepts"}
+                </div>
+                <div className="truncate text-[11px] text-[#6B625E]">
+                  {techAccepted ? userLocation.address : userLocation.area}
+                </div>
+              </div>
             </section>
 
             <section className="rounded-xl bg-[#302421] p-4 text-left">

@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Crosshair } from "lucide-react";
+import { Crosshair, Navigation } from "lucide-react";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
+import { haversineKm, parseGeoLocation } from "@/lib/geo";
 
 const DEFAULT_USER_LAT = -6.3645;
 const DEFAULT_USER_LNG = 106.824;
@@ -26,7 +27,14 @@ const AREA_FALLBACK_OFFSETS: Array<{ lat: number; lng: number }> = [
   { lat: -6.3578, lng: 106.8185 },
 ];
 
-const routeCache = new Map<string, [number, number][]>();
+interface CachedRoute {
+  key: string;
+  latLngs: [number, number][];
+  distanceKm: number;
+  durationMin: number;
+}
+
+const routeCache = new Map<string, CachedRoute>();
 
 function escapeHtml(value: string): string {
   return value
@@ -41,16 +49,69 @@ function resolveTechCoords(
   tech: TechnicianDirectoryItem,
   index: number
 ): { lat: number; lng: number } {
-  if (
-    tech.location &&
-    Number.isFinite(tech.location.lat) &&
-    Number.isFinite(tech.location.lng)
-  ) {
-    return { lat: tech.location.lat, lng: tech.location.lng };
-  }
+  const parsed = parseGeoLocation(tech.location);
+  if (parsed) return parsed;
   const seeded = SEEDED_COORDS_BY_ID[tech.id];
   if (seeded) return seeded;
   return AREA_FALLBACK_OFFSETS[index % AREA_FALLBACK_OFFSETS.length];
+}
+
+function estimateFallbackEtaMin(distanceKm: number): number {
+  return Math.max(2, Math.round((distanceKm / 20) * 60));
+}
+
+function interpolatePolyline(
+  latLngs: [number, number][],
+  progress: number
+): { pos: [number, number]; remainingLatLngs: [number, number][] } {
+  if (latLngs.length === 0) {
+    return { pos: [DEFAULT_USER_LAT, DEFAULT_USER_LNG], remainingLatLngs: [] };
+  }
+  if (latLngs.length === 1 || progress <= 0) {
+    return { pos: latLngs[0], remainingLatLngs: latLngs };
+  }
+  if (progress >= 1) {
+    const end = latLngs[latLngs.length - 1];
+    return { pos: end, remainingLatLngs: [end] };
+  }
+
+  const segLengths: number[] = [];
+  let totalLen = 0;
+  for (let i = 0; i < latLngs.length - 1; i++) {
+    const dLat = latLngs[i + 1][0] - latLngs[i][0];
+    const dLng = latLngs[i + 1][1] - latLngs[i][1];
+    const len = Math.hypot(dLat, dLng);
+    segLengths.push(len);
+    totalLen += len;
+  }
+
+  if (totalLen === 0) {
+    return { pos: latLngs[0], remainingLatLngs: latLngs };
+  }
+
+  const target = progress * totalLen;
+  let walked = 0;
+  for (let i = 0; i < segLengths.length; i++) {
+    const segLen = segLengths[i];
+    if (walked + segLen >= target || i === segLengths.length - 1) {
+      const localRatio = segLen > 0 ? (target - walked) / segLen : 0;
+      const clamped = Math.max(0, Math.min(1, localRatio));
+      const [lat1, lng1] = latLngs[i];
+      const [lat2, lng2] = latLngs[i + 1];
+      const pos: [number, number] = [
+        lat1 + (lat2 - lat1) * clamped,
+        lng1 + (lng2 - lng1) * clamped,
+      ];
+      return {
+        pos,
+        remainingLatLngs: [pos, ...latLngs.slice(i + 1)],
+      };
+    }
+    walked += segLen;
+  }
+
+  const end = latLngs[latLngs.length - 1];
+  return { pos: end, remainingLatLngs: [end] };
 }
 
 function buildUserMarkerHtml(label: string): string {
@@ -67,17 +128,20 @@ function buildUserMarkerHtml(label: string): string {
 
 function buildSelectedTechMarkerHtml(
   name: string,
-  distanceKm: number
+  distanceKm: number,
+  etaMin?: number | null
 ): string {
   const safeName = escapeHtml(name);
   const safeDist = Number.isFinite(distanceKm)
     ? distanceKm.toFixed(1)
     : "0.8";
+  const etaPart =
+    typeof etaMin === "number" && etaMin > 0 ? ` · ~${etaMin}m` : "";
   return `
     <div style="position:relative;width:0;height:0;pointer-events:auto;">
       <button type="button" aria-label="${safeName} (${safeDist} km)" style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);border:none;background:transparent;padding:0;margin:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;">
         <span style="margin-bottom:4px;white-space:nowrap;border-radius:6px;background:#302421;padding:3px 8px;font-family:var(--font-jakarta),ui-sans-serif,system-ui,sans-serif;font-size:11px;font-weight:700;line-height:1.2;color:#FFFFFF;">
-          ${safeName} · ${safeDist} km
+          ${safeName} · ${safeDist} km${etaPart}
         </span>
         <svg width="26" height="32" viewBox="0 0 26 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
           <path d="M13 31C13 31 24 20.5 24 12.5C24 6.14873 19.0751 1 13 1C6.92487 1 2 6.14873 2 12.5C2 20.5 13 31 13 31Z" fill="#E63E32" stroke="#FFFFFF" stroke-width="2"/>
@@ -115,6 +179,7 @@ export interface InteractiveLeafletMapProps {
   userAreaLabel?: string;
   compact?: boolean;
   hideOtherPins?: boolean;
+  animateTechnicianAlongRoute?: boolean;
 }
 
 export default function InteractiveLeafletMap({
@@ -126,12 +191,21 @@ export default function InteractiveLeafletMap({
   userLng,
   userAreaLabel = "You · Rani",
   hideOtherPins = false,
+  animateTechnicianAlongRoute = false,
 }: InteractiveLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const selectedMarkerRef = useRef<L.Marker | null>(null);
+  const routePolylineRef = useRef<L.Polyline | null>(null);
+
   const [mapReady, setMapReady] = useState(false);
+  const [fetchedRoute, setFetchedRoute] = useState<CachedRoute | null>(null);
+  const [animProgress, setAnimProgress] = useState<{
+    key: string;
+    value: number;
+  }>({ key: "", value: 0 });
 
   const onSelectTechRef = useRef(onSelectTech);
   const onRecenterRef = useRef(onRecenter);
@@ -187,6 +261,70 @@ export default function InteractiveLeafletMap({
     [hideOtherPins, resolvedEntries, selectedEntry]
   );
 
+  const selectedCoordsLat = selectedEntry?.coords.lat;
+  const selectedCoordsLng = selectedEntry?.coords.lng;
+
+  const currentRouteKey =
+    typeof selectedCoordsLat === "number" &&
+    typeof selectedCoordsLng === "number"
+      ? `${selectedCoordsLat.toFixed(5)},${selectedCoordsLng.toFixed(5)}->${originLat.toFixed(5)},${originLng.toFixed(5)}`
+      : "";
+
+  const fallbackRoute = useMemo<CachedRoute | null>(() => {
+    if (
+      typeof selectedCoordsLat !== "number" ||
+      typeof selectedCoordsLng !== "number"
+    ) {
+      return null;
+    }
+    const straightKm = Math.max(
+      0.1,
+      Math.round(
+        haversineKm(selectedCoordsLat, selectedCoordsLng, originLat, originLng) *
+          10
+      ) / 10
+    );
+    return {
+      key: currentRouteKey,
+      latLngs: [
+        [selectedCoordsLat, selectedCoordsLng],
+        [originLat, originLng],
+      ],
+      distanceKm: straightKm,
+      durationMin: estimateFallbackEtaMin(straightKm),
+    };
+  }, [
+    currentRouteKey,
+    originLat,
+    originLng,
+    selectedCoordsLat,
+    selectedCoordsLng,
+  ]);
+
+  const activeRoute: CachedRoute | null =
+    fetchedRoute && fetchedRoute.key === currentRouteKey
+      ? fetchedRoute
+      : routeCache.get(currentRouteKey) ?? fallbackRoute;
+
+  const progressRatio = animateTechnicianAlongRoute
+    ? animProgress.key === currentRouteKey
+      ? animProgress.value
+      : 0
+    : 0;
+
+  const remainingDistanceKm = activeRoute
+    ? Math.max(
+        0,
+        Math.round(activeRoute.distanceKm * (1 - progressRatio) * 10) / 10
+      )
+    : 0;
+
+  const remainingEtaMin = activeRoute
+    ? progressRatio >= 1
+      ? 0
+      : Math.max(1, Math.round(activeRoute.durationMin * (1 - progressRatio)))
+    : 0;
+
   const fitBoundsToPoints = useCallback(
     (points: [number, number][], animate: boolean) => {
       const map = mapRef.current;
@@ -197,7 +335,7 @@ export default function InteractiveLeafletMap({
       }
       const bounds = L.latLngBounds(points);
       map.fitBounds(bounds, {
-        paddingTopLeft: [44, 52],
+        paddingTopLeft: [44, 58],
         paddingBottomRight: [56, 48],
         maxZoom: 15,
         animate,
@@ -258,6 +396,8 @@ export default function InteractiveLeafletMap({
       mapRef.current = null;
       routeLayerRef.current = null;
       markersLayerRef.current = null;
+      selectedMarkerRef.current = null;
+      routePolylineRef.current = null;
       lastListKeyRef.current = "";
       lastSelectedKeyRef.current = "";
       setMapReady(false);
@@ -273,6 +413,7 @@ export default function InteractiveLeafletMap({
     if (!mapReady || !map || !markersLayer) return;
 
     markersLayer.clearLayers();
+    selectedMarkerRef.current = null;
 
     const userIcon = L.divIcon({
       className: "tm-map-div-icon",
@@ -289,13 +430,17 @@ export default function InteractiveLeafletMap({
 
     for (const { tech, coords } of visibleEntries) {
       const isSelected = tech.id === selectedEntry?.tech.id;
+      const initialDist =
+        typeof tech.distance_km === "number" && Number.isFinite(tech.distance_km)
+          ? tech.distance_km
+          : 0.8;
       const icon = L.divIcon({
         className: "tm-map-div-icon",
         iconSize: [0, 0],
         iconAnchor: [0, 0],
         html: isSelected
-          ? buildSelectedTechMarkerHtml(tech.name, tech.distance_km)
-          : buildOtherTechMarkerHtml(tech.name, tech.distance_km),
+          ? buildSelectedTechMarkerHtml(tech.name, initialDist)
+          : buildOtherTechMarkerHtml(tech.name, initialDist),
       });
 
       const marker = L.marker([coords.lat, coords.lng], {
@@ -303,6 +448,10 @@ export default function InteractiveLeafletMap({
         zIndexOffset: isSelected ? 900 : 400,
         interactive: true,
       }).addTo(markersLayer);
+
+      if (isSelected) {
+        selectedMarkerRef.current = marker;
+      }
 
       marker.on("click", () => {
         onSelectTechRef.current?.(tech);
@@ -348,39 +497,30 @@ export default function InteractiveLeafletMap({
     visibleEntries,
   ]);
 
-  // Draw OSRM real driving road route (with fast silent fallback on failure/timeout)
-  const selectedCoordsLat = selectedEntry?.coords.lat;
-  const selectedCoordsLng = selectedEntry?.coords.lng;
-
+  // Fetch OSRM driving route + distance/duration (cached per coordinate pair)
   useEffect(() => {
     const routeLayer = routeLayerRef.current;
     if (!mapReady || !routeLayer) return;
 
     routeLayer.clearLayers();
-    if (
-      typeof selectedCoordsLat !== "number" ||
-      typeof selectedCoordsLng !== "number"
-    ) {
-      return;
-    }
+    routePolylineRef.current = null;
 
-    const fallbackLatLngs: [number, number][] = [
-      [selectedCoordsLat, selectedCoordsLng],
-      [originLat, originLng],
-    ];
+    if (!currentRouteKey || !fallbackRoute) return;
 
-    const cacheKey = `${selectedCoordsLat.toFixed(5)},${selectedCoordsLng.toFixed(5)}->${originLat.toFixed(5)},${originLng.toFixed(5)}`;
-    const cached = routeCache.get(cacheKey);
-
-    const polyline = L.polyline(cached ?? fallbackLatLngs, {
-      color: "#E63E32",
-      weight: 3,
-      dashArray: "6 6",
-      opacity: 0.9,
-      lineCap: "round",
-      lineJoin: "round",
-      interactive: false,
-    }).addTo(routeLayer);
+    const cached = routeCache.get(currentRouteKey);
+    const polyline = L.polyline(
+      cached?.latLngs ?? fallbackRoute.latLngs,
+      {
+        color: "#E63E32",
+        weight: 3,
+        dashArray: "6 6",
+        opacity: 0.9,
+        lineCap: "round",
+        lineJoin: "round",
+        interactive: false,
+      }
+    ).addTo(routeLayer);
+    routePolylineRef.current = polyline;
 
     if (cached) return;
 
@@ -396,23 +536,43 @@ export default function InteractiveLeafletMap({
         (
           json: {
             routes?: Array<{
+              distance?: number;
+              duration?: number;
               geometry?: { coordinates?: Array<[number, number]> };
             }>;
           } | null
         ) => {
           if (!active || !json) return;
-          const coords = json.routes?.[0]?.geometry?.coordinates;
+          const route = json.routes?.[0];
+          const coords = route?.geometry?.coordinates;
           if (!Array.isArray(coords) || coords.length < 2) return;
+
           const latLngs: [number, number][] = coords.map(([lng, lat]) => [
             lat,
             lng,
           ]);
-          routeCache.set(cacheKey, latLngs);
+          const distanceKm =
+            typeof route?.distance === "number" && Number.isFinite(route.distance)
+              ? Math.max(0.1, Math.round((route.distance / 1000) * 10) / 10)
+              : fallbackRoute.distanceKm;
+          const durationMin =
+            typeof route?.duration === "number" && Number.isFinite(route.duration)
+              ? Math.max(1, Math.round(route.duration / 60))
+              : estimateFallbackEtaMin(distanceKm);
+
+          const parsedRoute: CachedRoute = {
+            key: currentRouteKey,
+            latLngs,
+            distanceKm,
+            durationMin,
+          };
+          routeCache.set(currentRouteKey, parsedRoute);
+          setFetchedRoute(parsedRoute);
           polyline.setLatLngs(latLngs);
         }
       )
       .catch(() => {
-        // Silent fallback keeps straight dashed line if OSRM is unreachable or times out
+        // Keep straight fallback dashed line cleanly
       })
       .finally(() => {
         window.clearTimeout(timeoutId);
@@ -423,7 +583,91 @@ export default function InteractiveLeafletMap({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [mapReady, originLat, originLng, selectedCoordsLat, selectedCoordsLng]);
+  }, [
+    currentRouteKey,
+    fallbackRoute,
+    mapReady,
+    originLat,
+    originLng,
+    selectedCoordsLat,
+    selectedCoordsLng,
+  ]);
+
+  // Smoothly advance live technician marker along OSRM road coordinates when active order is in progress
+  useEffect(() => {
+    if (!animateTechnicianAlongRoute || !currentRouteKey) return;
+
+    const intervalId = window.setInterval(() => {
+      setAnimProgress((prev) => {
+        const currentVal = prev.key === currentRouteKey ? prev.value : 0;
+        if (currentVal >= 1) return prev;
+        const nextVal = Math.min(1, Number((currentVal + 0.04).toFixed(2)));
+        return { key: currentRouteKey, value: nextVal };
+      });
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [animateTechnicianAlongRoute, currentRouteKey]);
+
+  // Reflect current OSRM route distance/ETA & animated technician coordinate on the active Leaflet marker/polyline
+  useEffect(() => {
+    const marker = selectedMarkerRef.current;
+    const polyline = routePolylineRef.current;
+    if (!mapReady || !marker || !selectedEntry || !activeRoute) return;
+
+    const techName = selectedEntry.tech.name;
+
+    if (animateTechnicianAlongRoute) {
+      const { pos, remainingLatLngs } = interpolatePolyline(
+        activeRoute.latLngs,
+        progressRatio
+      );
+      marker.setLatLng(pos);
+      polyline?.setLatLngs(remainingLatLngs);
+      marker.setIcon(
+        L.divIcon({
+          className: "tm-map-div-icon",
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: buildSelectedTechMarkerHtml(
+            techName,
+            remainingDistanceKm,
+            remainingEtaMin
+          ),
+        })
+      );
+    } else {
+      marker.setLatLng([selectedEntry.coords.lat, selectedEntry.coords.lng]);
+      polyline?.setLatLngs(activeRoute.latLngs);
+      const displayDist =
+        typeof selectedEntry.tech.distance_km === "number" &&
+        Number.isFinite(selectedEntry.tech.distance_km)
+          ? selectedEntry.tech.distance_km
+          : activeRoute.distanceKm;
+      marker.setIcon(
+        L.divIcon({
+          className: "tm-map-div-icon",
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: buildSelectedTechMarkerHtml(
+            techName,
+            displayDist,
+            activeRoute.durationMin
+          ),
+        })
+      );
+    }
+  }, [
+    activeRoute,
+    animateTechnicianAlongRoute,
+    mapReady,
+    progressRatio,
+    remainingDistanceKm,
+    remainingEtaMin,
+    selectedEntry,
+  ]);
 
   function handleRecenterClick() {
     const points: [number, number][] = hideOtherPins
@@ -450,6 +694,34 @@ export default function InteractiveLeafletMap({
         className="h-full w-full"
         aria-label="Depok interactive service area map"
       />
+
+      {activeRoute && (
+        <div
+          className={`pointer-events-none absolute top-2.5 left-2.5 z-[1001] inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+            animateTechnicianAlongRoute && progressRatio >= 1
+              ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
+              : "border-[#E6E1DE] bg-white text-[#302421]"
+          }`}
+        >
+          <Navigation
+            size={11}
+            strokeWidth={2}
+            className={
+              animateTechnicianAlongRoute && progressRatio >= 1
+                ? "shrink-0 text-[#15803D]"
+                : "shrink-0 text-[#E63E32]"
+            }
+          />
+          <span>
+            {animateTechnicianAlongRoute
+              ? progressRatio >= 1
+                ? "Arrived at your location"
+                : `En route · ${remainingDistanceKm.toFixed(1)} km · ~${remainingEtaMin} min`
+              : `${activeRoute.distanceKm.toFixed(1)} km road · ~${activeRoute.durationMin} min`}
+          </span>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={handleRecenterClick}

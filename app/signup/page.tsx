@@ -3,16 +3,24 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Wrench } from "lucide-react";
+import { AlertCircle, ChevronLeft, ShieldCheck, Wrench } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyMascot } from "@/components/HandyMascot";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  PrivacyEthicsModal,
+  type PrivacyEthicsTab,
+} from "@/components/PrivacyEthicsModal";
 import type { UserRole } from "@/types/database";
 
 export default function SignUpPage() {
   const router = useRouter();
-  const { setActiveRole, updateHomeownerProfile, updateTechnicianProfile } =
-    useDemoApp();
+  const {
+    setActiveRole,
+    updateHomeownerProfile,
+    updateTechnicianProfile,
+    recordConsent,
+  } = useDemoApp();
 
   const [role, setRole] = useState<UserRole>("homeowner");
   const [fullName, setFullName] = useState("Rani");
@@ -20,6 +28,10 @@ export default function SignUpPage() {
   const [phone, setPhone] = useState("+62 812-3456-7890");
   const [specialty, setSpecialty] = useState("AC Specialist");
   const [password, setPassword] = useState("secret-pass");
+  const [agreedTerms, setAgreedTerms] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [ethicsOpen, setEthicsOpen] = useState(false);
+  const [ethicsTab, setEthicsTab] = useState<PrivacyEthicsTab>("privacy");
 
   function handleRoleToggle(nextRole: UserRole) {
     setRole(nextRole);
@@ -34,6 +46,14 @@ export default function SignUpPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!agreedTerms) {
+      setConsentError(
+        "Please agree to ToolMate's Terms of Service and Privacy & Data Ethics Policy to continue."
+      );
+      return;
+    }
+    setConsentError(null);
+    recordConsent();
     if (role === "technician") {
       updateTechnicianProfile({ fullName, email, phone, specialty });
       setActiveRole("technician");
@@ -196,6 +216,74 @@ export default function SignUpPage() {
                 />
               </div>
 
+              {/* Mandatory Terms & Data Ethics Consent */}
+              <div className="space-y-2 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3">
+                <label
+                  htmlFor="signup-consent-checkbox"
+                  className="flex cursor-pointer items-start gap-2.5 text-left"
+                >
+                  <input
+                    id="signup-consent-checkbox"
+                    type="checkbox"
+                    checked={agreedTerms}
+                    onChange={(e) => {
+                      setAgreedTerms(e.target.checked);
+                      if (e.target.checked) setConsentError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#E6E1DE] accent-[#E63E32]"
+                  />
+                  <span className="text-[12px] leading-[1.45] text-[#302421]">
+                    I agree to ToolMate&apos;s{" "}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setEthicsTab("terms");
+                        setEthicsOpen(true);
+                      }}
+                      className="font-bold text-[#E63E32] underline underline-offset-2"
+                    >
+                      Terms of Service
+                    </button>{" "}
+                    and{" "}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setEthicsTab("privacy");
+                        setEthicsOpen(true);
+                      }}
+                      className="font-bold text-[#E63E32] underline underline-offset-2"
+                    >
+                      Privacy &amp; Data Ethics Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+
+                <div className="flex items-start gap-1.5 text-[11px] leading-[1.4] text-[#6B625E]">
+                  <ShieldCheck
+                    size={13}
+                    strokeWidth={1.75}
+                    className="mt-0.5 shrink-0 text-[#15803D]"
+                  />
+                  <span>
+                    Your exact address stays hidden until a verified technician
+                    accepts your order.
+                  </span>
+                </div>
+
+                {consentError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-1.5 rounded-lg border border-[#B91C1C]/30 bg-[#FEF2F2] px-2.5 py-2 text-[11.5px] font-semibold text-[#B91C1C]"
+                  >
+                    <AlertCircle size={13} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+                    <span>{consentError}</span>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="submit"
                 className="mt-1 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
@@ -204,11 +292,7 @@ export default function SignUpPage() {
               </button>
             </form>
 
-            <p className="mt-3 text-center text-[11px] text-[#6B625E]">
-              By signing up you agree to ToolMate&apos;s Escrow Protection &amp;
-              Safety Terms.
-            </p>
-            <p className="mt-2 text-center text-[12.5px] text-[#6B625E]">
+            <p className="mt-3 text-center text-[12.5px] text-[#6B625E]">
               Already have an account?{" "}
               <Link
                 href="/"
@@ -220,6 +304,17 @@ export default function SignUpPage() {
           </div>
         </div>
       </section>
+
+      <PrivacyEthicsModal
+        open={ethicsOpen}
+        defaultTab={ethicsTab}
+        showAcceptAction
+        onAccept={() => {
+          setAgreedTerms(true);
+          setConsentError(null);
+        }}
+        onClose={() => setEthicsOpen(false)}
+      />
     </div>
   );
 }

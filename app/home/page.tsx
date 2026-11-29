@@ -48,6 +48,7 @@ export default function HomeownerHomePage() {
     countdownSeconds,
     triageResult,
     userLocation,
+    liveGpsActive,
     setLocationModalOpen,
     refreshBookings,
   } = useDemoApp();
@@ -110,6 +111,11 @@ export default function HomeownerHomePage() {
                 className="shrink-0 text-[#E63E32]"
               />
               <span className="truncate">{userLocation.area}</span>
+              {liveGpsActive && (
+                <span className="shrink-0 rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+                  Live GPS
+                </span>
+              )}
               <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
             </button>
 

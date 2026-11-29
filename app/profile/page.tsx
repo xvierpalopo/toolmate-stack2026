@@ -23,6 +23,7 @@ import {
   ProfileModals,
   type ProfileModalKey,
 } from "@/components/ProfileModals";
+import { PrivacyEthicsModal } from "@/components/PrivacyEthicsModal";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -39,11 +40,15 @@ export default function ProfilePage() {
     payoutAccounts,
     preferences,
     userLocation,
+    liveGpsActive,
+    consentAt,
+    recordConsent,
     setLocationModalOpen,
     resetDemo,
   } = useDemoApp();
 
   const [modalKey, setModalKey] = useState<ProfileModalKey>(null);
+  const [ethicsOpen, setEthicsOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const isTech = activeRole === "technician";
@@ -333,8 +338,13 @@ export default function ProfilePage() {
                     <MapPin size={16} strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-semibold text-[#302421]">
-                      Saved Addresses
+                    <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#302421]">
+                      <span>Saved Addresses</span>
+                      {liveGpsActive && (
+                        <span className="rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+                          Live GPS
+                        </span>
+                      )}
                     </div>
                     <div className="truncate text-[11.5px] text-[#6B625E]">
                       {userLocation.area} · {userLocation.address}
@@ -436,6 +446,40 @@ export default function ProfilePage() {
 
               <button
                 type="button"
+                onClick={() => setEthicsOpen(true)}
+                className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
+                  <Lock size={16} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#302421]">
+                    <span>Privacy &amp; Data Ethics</span>
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
+                        liveGpsActive
+                          ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
+                          : "border-[#E6E1DE] bg-[#F6F6F6] text-[#6B625E]"
+                      }`}
+                    >
+                      {liveGpsActive ? "Live GPS Active" : "Manual Area"}
+                    </span>
+                  </div>
+                  <div className="text-[11.5px] text-[#6B625E]">
+                    {consentAt
+                      ? "Consent recorded · Address & AI safeguards"
+                      : "Review consent & location controls"}
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[#6B625E]"
+                />
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setModalKey("help_safety")}
                 className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
@@ -506,6 +550,19 @@ export default function ProfilePage() {
               : res.error || "Unable to reset demo data."
           );
         }}
+      />
+
+      <PrivacyEthicsModal
+        open={ethicsOpen}
+        onClose={() => setEthicsOpen(false)}
+        showAcceptAction={!consentAt}
+        onAccept={() => {
+          recordConsent();
+          showBanner("Privacy & Data Ethics consent recorded.");
+        }}
+        consentAt={consentAt}
+        liveGpsActive={liveGpsActive}
+        locationArea={userLocation.area}
       />
     </div>
   );

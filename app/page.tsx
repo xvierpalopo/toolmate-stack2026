@@ -11,7 +11,7 @@ import type { UserRole } from "@/types/database";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setActiveRole } = useDemoApp();
+  const { setActiveRole, consentAt, recordConsent } = useDemoApp();
   const [role, setRole] = useState<UserRole>("homeowner");
   const [email, setEmail] = useState("rani.demo@toolmate.id");
   const [password, setPassword] = useState("demo-password");
@@ -26,6 +26,7 @@ export default function LoginPage() {
 
   function handleLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (!consentAt) recordConsent();
     setActiveRole(role);
     router.push(role === "technician" ? "/tech/jobs" : "/home");
   }

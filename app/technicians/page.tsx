@@ -46,6 +46,9 @@ function TechnicianPickerInner() {
     liveTechnicians,
     loadingTechnicians,
     refreshTechnicians,
+    liveGpsActive,
+    isOutsideDepokPilot,
+    stopLiveGps,
   } = useDemoApp();
 
   const initialCategory: CategoryFilter =
@@ -145,10 +148,15 @@ function TechnicianPickerInner() {
         <button
           type="button"
           onClick={() => setLocationModalOpen(true)}
-          className="inline-flex h-9 max-w-[75%] items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+          className="inline-flex h-9 max-w-[78%] items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
         >
           <MapPin size={14} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
           <span className="truncate">{userLocation.area}</span>
+          {liveGpsActive && (
+            <span className="shrink-0 rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+              Live GPS
+            </span>
+          )}
         </button>
       </div>
 
@@ -212,6 +220,23 @@ function TechnicianPickerInner() {
             userLng={userLocation.coords?.lng}
             userAreaLabel={userLocation.area}
           />
+
+          {isOutsideDepokPilot && (
+            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-left">
+              <p className="min-w-0 text-[11.5px] font-medium text-[#302421]">
+                {liveGpsActive
+                  ? "Live GPS active · Showing real distance to our Depok pilot pros."
+                  : "Showing real distance to our Depok pilot pros."}
+              </p>
+              <button
+                type="button"
+                onClick={() => stopLiveGps(true)}
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#302421] bg-white px-2.5 text-[11px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6]"
+              >
+                Switch to Depok Pilot
+              </button>
+            </div>
+          )}
 
           <div className="space-y-2.5">
             {filteredTechs.map((tech) => {
