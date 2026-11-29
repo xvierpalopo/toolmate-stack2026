@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   ChevronLeft,
   Clock,
+  Loader2,
   MapPin,
   RefreshCw,
   Star,
@@ -57,19 +58,34 @@ function TechnicianPickerInner() {
       : triageResult.trade_category || "ac";
 
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
-  const [directory, setDirectory] = useState<TechnicianDirectoryItem[]>([]);
+  const [categoryCache, setCategoryCache] = useState<
+    Partial<Record<CategoryFilter, TechnicianDirectoryItem[]>>
+  >({});
+  const [displayedCategory, setDisplayedCategory] =
+    useState<CategoryFilter>(initialCategory);
+  const [settledRequestKey, setSettledRequestKey] = useState<string>("");
   const [pickedId, setPickedId] = useState<string>(selectedTechId);
   const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
+  const requestKey = `${category}|${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}|${reloadNonce}`;
+  const isSyncing = loadingTechnicians || settledRequestKey !== requestKey;
+
   useEffect(() => {
     let active = true;
+    const categoryFallback =
+      category === "all"
+        ? FALLBACK_TECHNICIANS
+        : FALLBACK_TECHNICIANS.filter((t) => t.trade_category === category);
+
     refreshTechnicians(category, userLocation.coords)
       .then((list) => {
         if (!active) return;
+        const resolved = list.length > 0 ? list : categoryFallback;
+        setCategoryCache((prev) => ({ ...prev, [category]: resolved }));
+        setDisplayedCategory(category);
         if (list.length > 0) {
-          setDirectory(list);
           setFetchError(null);
         } else {
           setFetchError(
@@ -79,28 +95,52 @@ function TechnicianPickerInner() {
       })
       .catch(() => {
         if (!active) return;
+        setCategoryCache((prev) => ({ ...prev, [category]: categoryFallback }));
+        setDisplayedCategory(category);
         setFetchError(
           "Unable to reach technicians API. Showing saved directory."
         );
+      })
+      .finally(() => {
+        if (active) {
+          setSettledRequestKey(requestKey);
+        }
       });
     return () => {
       active = false;
     };
-  }, [category, userLocation.coords, reloadNonce, refreshTechnicians]);
+  }, [
+    category,
+    userLocation.coords,
+    reloadNonce,
+    requestKey,
+    refreshTechnicians,
+  ]);
 
   const filteredTechs = useMemo<TechnicianDirectoryItem[]>(() => {
-    const source =
-      directory.length > 0
-        ? directory
-        : liveTechnicians.length > 0
-          ? liveTechnicians
-          : FALLBACK_TECHNICIANS;
-    const base =
-      category === "all"
-        ? source
-        : source.filter((t) => t.trade_category === category);
-    return base.length > 0 ? base : FALLBACK_TECHNICIANS;
-  }, [category, directory, liveTechnicians]);
+    const cachedTarget = categoryCache[category];
+    if (cachedTarget && cachedTarget.length > 0) {
+      return cachedTarget;
+    }
+
+    const cachedPrev = categoryCache[displayedCategory];
+    if (cachedPrev && cachedPrev.length > 0) {
+      return cachedPrev;
+    }
+
+    const filterByCategory = (
+      list: TechnicianDirectoryItem[],
+      cat: CategoryFilter
+    ) => (cat === "all" ? list : list.filter((t) => t.trade_category === cat));
+
+    const fromLive = filterByCategory(liveTechnicians, category);
+    if (fromLive.length > 0) {
+      return fromLive;
+    }
+
+    const fromFallback = filterByCategory(FALLBACK_TECHNICIANS, category);
+    return fromFallback.length > 0 ? fromFallback : FALLBACK_TECHNICIANS;
+  }, [category, categoryCache, displayedCategory, liveTechnicians]);
 
   const activeTech =
     filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0];
@@ -160,20 +200,26 @@ function TechnicianPickerInner() {
         </button>
       </div>
 
-      <div className="mt-3 flex items-start justify-between gap-2">
-        <div className="text-left">
-          <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
-            Verified Technicians Nearby
-          </h1>
-          <p className="mt-0.5 text-xs text-[#6B625E]">
-            All pros pass KTP &amp; skill verification
-          </p>
+      <div className="mt-3 w-full text-left">
+        <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[#302421]">
+          Verified Technicians Nearby
+        </h1>
+        <div className="mt-1 flex min-h-[18px] items-center">
+          {isSyncing ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold leading-[18px] text-[#6B625E]">
+              <Loader2
+                size={12}
+                strokeWidth={2}
+                className="shrink-0 animate-spin text-[#E63E32]"
+              />
+              <span>Syncing live slots...</span>
+            </span>
+          ) : (
+            <p className="text-xs leading-[18px] text-[#6B625E]">
+              All pros pass KTP &amp; skill verification
+            </p>
+          )}
         </div>
-        {loadingTechnicians && (
-          <span className="shrink-0 pt-1 text-[11.5px] font-semibold text-[#6B625E]">
-            Syncing live slots...
-          </span>
-        )}
       </div>
 
       {fetchError && (
@@ -224,6 +270,7 @@ function TechnicianPickerInner() {
             userLat={userLocation.coords?.lat}
             userLng={userLocation.coords?.lng}
             userAreaLabel={userLocation.area}
+            isLoading={isSyncing}
           />
 
           {isOutsideDepokPilot && (

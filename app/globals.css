@@ -112,6 +112,15 @@ body {
   }
 }
 
+@keyframes map-loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
 .animate-waiting-dot {
   animation: waiting-dot 1.2s ease-in-out infinite;
 }
@@ -124,10 +133,15 @@ body {
   animation: screen-enter 140ms ease-out both;
 }
 
+.animate-map-loading {
+  animation: map-loading-bar 1.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-waiting-dot,
   .animate-sheet-up,
-  .animate-screen-enter {
+  .animate-screen-enter,
+  .animate-map-loading {
     animation: none !important;
     transition: none !important;
   }
@@ -136,6 +150,7 @@ body {
 .reduce-motion-mode .animate-waiting-dot,
 .reduce-motion-mode .animate-sheet-up,
 .reduce-motion-mode .animate-screen-enter,
+.reduce-motion-mode .animate-map-loading,
 .reduce-motion-mode * {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;

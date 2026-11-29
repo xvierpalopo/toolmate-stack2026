@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Crosshair, Navigation } from "lucide-react";
+import { Crosshair, Loader2, Navigation } from "lucide-react";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 import { haversineKm, parseGeoLocation } from "@/lib/geo";
 
@@ -140,12 +140,12 @@ function buildSelectedTechMarkerHtml(
   return `
     <div style="position:relative;width:0;height:0;pointer-events:auto;">
       <button type="button" aria-label="${safeName} (${safeDist} km)" style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);border:none;background:transparent;padding:0;margin:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;">
-        <span style="margin-bottom:4px;white-space:nowrap;border-radius:6px;background:#302421;padding:3px 8px;font-family:var(--font-jakarta),ui-sans-serif,system-ui,sans-serif;font-size:11px;font-weight:700;line-height:1.2;color:#FFFFFF;">
+        <span style="margin-bottom:3px;white-space:nowrap;border-radius:6px;background:#302421;padding:3px 8px;font-family:var(--font-jakarta),ui-sans-serif,system-ui,sans-serif;font-size:11px;font-weight:700;line-height:1.2;color:#FFFFFF;">
           ${safeName} · ${safeDist} km${etaPart}
         </span>
-        <svg width="26" height="32" viewBox="0 0 26 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
-          <path d="M13 31C13 31 24 20.5 24 12.5C24 6.14873 19.0751 1 13 1C6.92487 1 2 6.14873 2 12.5C2 20.5 13 31 13 31Z" fill="#E63E32" stroke="#FFFFFF" stroke-width="2"/>
-          <circle cx="13" cy="12" r="4.25" fill="#FFFFFF"/>
+        <svg width="24" height="28" viewBox="0 0 24 28" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+          <path d="M12 27C12 27 22 17.8 22 10.8C22 5.38761 17.5228 1 12 1C6.47715 1 2 5.38761 2 10.8C2 17.8 12 27 12 27Z" fill="#E63E32" stroke="#FFFFFF" stroke-width="2"/>
+          <circle cx="12" cy="10.5" r="3.8" fill="#FFFFFF"/>
         </svg>
       </button>
     </div>
@@ -180,6 +180,7 @@ export interface InteractiveLeafletMapProps {
   compact?: boolean;
   hideOtherPins?: boolean;
   animateTechnicianAlongRoute?: boolean;
+  isLoading?: boolean;
 }
 
 export default function InteractiveLeafletMap({
@@ -190,8 +191,10 @@ export default function InteractiveLeafletMap({
   userLat,
   userLng,
   userAreaLabel = "You · Rani",
+  compact = false,
   hideOtherPins = false,
   animateTechnicianAlongRoute = false,
+  isLoading = false,
 }: InteractiveLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -199,9 +202,12 @@ export default function InteractiveLeafletMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const selectedMarkerRef = useRef<L.Marker | null>(null);
   const routePolylineRef = useRef<L.Polyline | null>(null);
+  const hasInitialFitRef = useRef(false);
+  const cameraTimerRef = useRef<number | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
   const [fetchedRoute, setFetchedRoute] = useState<CachedRoute | null>(null);
+  const [settledRouteKey, setSettledRouteKey] = useState<string>("");
   const [animProgress, setAnimProgress] = useState<{
     key: string;
     value: number;
@@ -325,23 +331,64 @@ export default function InteractiveLeafletMap({
       : Math.max(1, Math.round(activeRoute.durationMin * (1 - progressRatio)))
     : 0;
 
+  const isRouting =
+    Boolean(currentRouteKey) &&
+    !routeCache.get(currentRouteKey) &&
+    settledRouteKey !== currentRouteKey;
+  const showLoading = Boolean(isLoading) || isRouting;
+
   const fitBoundsToPoints = useCallback(
     (points: [number, number][], animate: boolean) => {
       const map = mapRef.current;
       if (!map || points.length === 0) return;
-      if (points.length === 1) {
-        map.setView(points[0], 15, { animate });
+
+      if (cameraTimerRef.current !== null) {
+        window.clearTimeout(cameraTimerRef.current);
+        cameraTimerRef.current = null;
+      }
+
+      const paddingTopLeft: L.PointExpression = compact ? [28, 76] : [28, 88];
+      const paddingBottomRight: L.PointExpression = compact
+        ? [28, 40]
+        : [28, 48];
+
+      if (!animate) {
+        map.stop();
+        if (points.length === 1) {
+          map.setView(points[0], 15, { animate: false });
+          return;
+        }
+        map.fitBounds(L.latLngBounds(points), {
+          paddingTopLeft,
+          paddingBottomRight,
+          maxZoom: 15,
+          animate: false,
+        });
         return;
       }
-      const bounds = L.latLngBounds(points);
-      map.fitBounds(bounds, {
-        paddingTopLeft: [44, 58],
-        paddingBottomRight: [56, 48],
-        maxZoom: 15,
-        animate,
-      });
+
+      cameraTimerRef.current = window.setTimeout(() => {
+        cameraTimerRef.current = null;
+        const currentMap = mapRef.current;
+        if (!currentMap) return;
+        currentMap.stop();
+        if (points.length === 1) {
+          currentMap.flyTo(points[0], 15, {
+            duration: 0.55,
+            easeLinearity: 0.25,
+          });
+          return;
+        }
+        currentMap.flyToBounds(L.latLngBounds(points), {
+          paddingTopLeft,
+          paddingBottomRight,
+          maxZoom: 15,
+          duration: 0.55,
+          easeLinearity: 0.25,
+        });
+      }, 90);
     },
-    []
+    [compact]
   );
 
   // Initialize Leaflet map once on client mount
@@ -392,12 +439,17 @@ export default function InteractiveLeafletMap({
 
     return () => {
       resizeObserver?.disconnect();
+      if (cameraTimerRef.current !== null) {
+        window.clearTimeout(cameraTimerRef.current);
+        cameraTimerRef.current = null;
+      }
       map.remove();
       mapRef.current = null;
       routeLayerRef.current = null;
       markersLayerRef.current = null;
       selectedMarkerRef.current = null;
       routePolylineRef.current = null;
+      hasInitialFitRef.current = false;
       lastListKeyRef.current = "";
       lastSelectedKeyRef.current = "";
       setMapReady(false);
@@ -465,8 +517,8 @@ export default function InteractiveLeafletMap({
       ? `${selectedEntry.tech.id}@${selectedEntry.coords.lat.toFixed(4)},${selectedEntry.coords.lng.toFixed(4)}`
       : "";
 
-    if (lastListKeyRef.current !== listKey) {
-      const animate = lastListKeyRef.current !== "";
+    if (!hasInitialFitRef.current) {
+      hasInitialFitRef.current = true;
       lastListKeyRef.current = listKey;
       lastSelectedKeyRef.current = selectedKey;
       const allPoints: [number, number][] = [
@@ -475,8 +527,22 @@ export default function InteractiveLeafletMap({
           (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
         ),
       ];
-      fitBoundsToPoints(allPoints, animate);
-    } else if (lastSelectedKeyRef.current !== selectedKey && selectedEntry) {
+      fitBoundsToPoints(allPoints, false);
+    } else if (!isLoading && lastListKeyRef.current !== listKey) {
+      lastListKeyRef.current = listKey;
+      lastSelectedKeyRef.current = selectedKey;
+      const allPoints: [number, number][] = [
+        [originLat, originLng],
+        ...visibleEntries.map(
+          (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
+        ),
+      ];
+      fitBoundsToPoints(allPoints, true);
+    } else if (
+      !isLoading &&
+      lastSelectedKeyRef.current !== selectedKey &&
+      selectedEntry
+    ) {
       lastSelectedKeyRef.current = selectedKey;
       fitBoundsToPoints(
         [
@@ -490,6 +556,7 @@ export default function InteractiveLeafletMap({
     badgeLabel,
     fitBoundsToPoints,
     hideOtherPins,
+    isLoading,
     mapReady,
     originLat,
     originLng,
@@ -576,6 +643,9 @@ export default function InteractiveLeafletMap({
       })
       .finally(() => {
         window.clearTimeout(timeoutId);
+        if (active) {
+          setSettledRouteKey(currentRouteKey);
+        }
       });
 
     return () => {
@@ -689,36 +759,58 @@ export default function InteractiveLeafletMap({
 
   return (
     <div className="toolmate-leaflet-container relative h-full w-full select-none">
+      {showLoading && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-[1002] h-[2.5px] overflow-hidden bg-[#E63E32]/15"
+        >
+          <div className="h-full w-1/3 bg-[#E63E32] animate-map-loading" />
+        </div>
+      )}
+
       <div
         ref={containerRef}
         className="h-full w-full"
         aria-label="Depok interactive service area map"
       />
 
-      {activeRoute && (
+      {(showLoading || activeRoute) && (
         <div
           className={`pointer-events-none absolute top-2.5 left-2.5 z-[1001] inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-            animateTechnicianAlongRoute && progressRatio >= 1
+            !showLoading && animateTechnicianAlongRoute && progressRatio >= 1
               ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
               : "border-[#E6E1DE] bg-white text-[#302421]"
           }`}
         >
-          <Navigation
-            size={11}
-            strokeWidth={2}
-            className={
-              animateTechnicianAlongRoute && progressRatio >= 1
-                ? "shrink-0 text-[#15803D]"
-                : "shrink-0 text-[#E63E32]"
-            }
-          />
-          <span>
-            {animateTechnicianAlongRoute
-              ? progressRatio >= 1
-                ? "Arrived at your location"
-                : `En route · ~${remainingEtaMin} min by road`
-              : `~${activeRoute.durationMin} min by road`}
-          </span>
+          {showLoading && !(animateTechnicianAlongRoute && progressRatio >= 1) ? (
+            <>
+              <Loader2
+                size={11}
+                strokeWidth={2.25}
+                className="shrink-0 animate-spin text-[#E63E32]"
+              />
+              <span>{isLoading ? "Updating map..." : "Routing..."}</span>
+            </>
+          ) : (
+            <>
+              <Navigation
+                size={11}
+                strokeWidth={2}
+                className={
+                  animateTechnicianAlongRoute && progressRatio >= 1
+                    ? "shrink-0 text-[#15803D]"
+                    : "shrink-0 text-[#E63E32]"
+                }
+              />
+              <span>
+                {animateTechnicianAlongRoute
+                  ? progressRatio >= 1
+                    ? "Arrived at your location"
+                    : `En route · ~${remainingEtaMin} min by road`
+                  : `~${activeRoute?.durationMin ?? 0} min by road`}
+              </span>
+            </>
+          )}
         </div>
       )}
 
