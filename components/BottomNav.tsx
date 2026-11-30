@@ -7,8 +7,8 @@ import {
   Briefcase,
   Calendar,
   CalendarCheck,
-  Camera,
   Home,
+  ScanLine,
   User,
   Wrench,
 } from "lucide-react";
@@ -95,7 +95,7 @@ export function BottomNav() {
     {
       label: "Scan",
       href: "/scan",
-      icon: Camera,
+      icon: ScanLine,
       isScan: true,
       active: pathname.startsWith("/scan") || pathname.startsWith("/diagnosis"),
     },

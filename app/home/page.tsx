@@ -158,7 +158,7 @@ export default function HomeownerHomePage() {
       </header>
 
       {/* Light Content Sheet Overlapping Header */}
-      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-4">
+      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-12">
         <div className="w-full">
           <div className="grid grid-cols-1 gap-4">
             {/* Services: 1 vertical card with 3 flat rows */}

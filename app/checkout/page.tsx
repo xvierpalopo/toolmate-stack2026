@@ -151,7 +151,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
       <div className="flex items-center justify-between">
         <Link
@@ -407,7 +407,7 @@ export default function CheckoutPage() {
                     <button
                       type="button"
                       onClick={handleCopyVa}
-                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
                     >
                       <Copy size={12} strokeWidth={1.65} className="shrink-0" />
                       <span>{copied ? "Copied" : "Copy"}</span>

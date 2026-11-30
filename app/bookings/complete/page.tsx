@@ -112,7 +112,7 @@ export default function BookingCompletePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -173,7 +173,7 @@ export default function BookingCompletePage() {
               <button
                 type="button"
                 onClick={() => setHelpOpen(true)}
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
                 <HelpCircle size={14} strokeWidth={1.65} />
                 <span>Need Help?</span>
@@ -405,7 +405,7 @@ export default function BookingCompletePage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Share how the repair went (optional)..."
-                  className="w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#6B625E]/70 focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="submit"
