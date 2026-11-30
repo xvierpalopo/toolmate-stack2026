@@ -137,7 +137,7 @@ export default function TechActiveJobPage() {
   )}`;
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
       <div className="flex items-center justify-between gap-2">
         <Link
@@ -179,7 +179,7 @@ export default function TechActiveJobPage() {
                 href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
               >
                 <ExternalLink size={13} strokeWidth={1.75} />
                 <span>Open Maps</span>
@@ -207,11 +207,11 @@ export default function TechActiveJobPage() {
             </div>
 
             {triageResult.safety_alert && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-3 text-[12px] font-semibold text-[#302421]">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#E63E32] bg-[#FEECEB] p-3 text-[12px] font-semibold text-[#302421]">
                 <AlertTriangle
                   size={15}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#B91C1C]"
+                  className="mt-0.5 shrink-0 text-[#E63E32]"
                 />
                 <span>{triageResult.safety_alert}</span>
               </div>
@@ -370,7 +370,7 @@ export default function TechActiveJobPage() {
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     placeholder="Part or labor description"
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
+                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -378,21 +378,21 @@ export default function TechActiveJobPage() {
                     value={newAmount}
                     onChange={(e) => setNewAmount(e.target.value)}
                     placeholder="Amount (Rp)"
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
+                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
                   />
                   <select
                     value={newSection}
                     onChange={(e) =>
                       setNewSection(e.target.value as "parts" | "labor")
                     }
-                    className="h-9 rounded-[10px] border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421]"
+                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421]"
                   >
                     <option value="parts">Parts</option>
                     <option value="labor">Labor</option>
                   </select>
                   <button
                     type="submit"
-                    className="inline-flex h-9 items-center justify-center gap-1 rounded-[10px] border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white"
+                    className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white"
                   >
                     <Plus size={14} strokeWidth={1.75} />
                     <span>Add</span>

@@ -286,8 +286,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   triageInput: {
     photoUrl: "",
     photoFileName: "",
-    description:
-      "AC is leaking water near the wall socket and blowing warm air.",
+    description: "",
     symptoms: [
       "Water dripping from indoor unit",
       "Near electrical outlet / socket",

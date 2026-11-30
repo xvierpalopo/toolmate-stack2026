@@ -138,7 +138,9 @@ export async function POST(request: Request) {
     const contentType = request.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
-      description = String(formData.get("description") || "");
+      description = String(formData.get("description") || "")
+        .trim()
+        .slice(0, 300);
       const rawSymptoms = formData.get("symptoms");
       if (typeof rawSymptoms === "string" && rawSymptoms.trim()) {
         try {
@@ -208,7 +210,10 @@ export async function POST(request: Request) {
         photoDataUrl?: string;
         mimeType?: string;
       };
-      description = body.description || "";
+      description =
+        typeof body.description === "string"
+          ? body.description.trim().slice(0, 300)
+          : "";
       symptoms = Array.isArray(body.symptoms) ? body.symptoms.map(String) : [];
       if (body.photoUrl) photoUrl = body.photoUrl;
       if (body.photoBase64) {
@@ -291,7 +296,7 @@ export async function POST(request: Request) {
           photo_url: photoUrl,
           description:
             description.trim() ||
-            "AC is leaking water near the wall socket and blowing warm air.",
+            (symptoms.length > 0 ? symptoms.join("; ") : triage.issue_summary),
           ai_triage_json: triage,
         })
         .select("id")

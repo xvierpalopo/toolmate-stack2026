@@ -7,6 +7,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronLeft,
+  Lock,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -14,6 +15,7 @@ import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 export default function TechInspectionReportPage() {
   const {
+    activeBookingId,
     inspectionReport,
     submitInspectionReport,
     pendingPayout,
@@ -78,40 +80,55 @@ export default function TechInspectionReportPage() {
 
   const isCompleted =
     inspectionReport.submitted || bookingStage === "handover_completed";
+  const shortOrderId = activeBookingId
+    ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
+    : "TM-PILOT";
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-3">
         <Link
           href="/tech/jobs"
           aria-label="Back to jobs"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11.5px] font-bold text-[#15803D]">
-          <ShieldCheck size={13} strokeWidth={1.75} />
-          <span>Fee Claim Verified</span>
+        <div className="text-left">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
+            Verified Inspection Report
+          </h1>
+          <p className="text-[12px] text-[#6B625E]">
+            Order #{shortOrderId} · On-Site Inspection
+          </p>
+        </div>
+      </div>
+
+      {/* Diagnostic Handover Status Pill Bar */}
+      <div className="mt-3.5">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-bold ${
+            isCompleted
+              ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
+              : "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
+          }`}
+        >
+          <ShieldCheck size={13} strokeWidth={1.9} className="shrink-0" />
+          <span>
+            {isCompleted
+              ? "Quote Declined · Diagnostic Handover Verified"
+              : "Quote Declined · Diagnostic Handover Required"}
+          </span>
         </span>
       </div>
 
-      <div className="mt-3 text-left">
-        <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
-          Verified Inspection Report
-        </h1>
-        <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
-          Attach photo &amp; root cause findings to release your{" "}
-          {formatRupiah(35000)} inspection fee.
-        </p>
-      </div>
-
       <div className="mt-3.5 grid grid-cols-1 gap-4">
-        {/* Component Inspection Photo */}
-        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-          <div className="flex items-center justify-between">
+        {/* 1. On-Site Fault Photo */}
+        <section className="space-y-3 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
-              On-Site Component Photo
+              1. On-Site Fault Photo
             </h2>
             <span className="text-[11.5px] font-semibold text-[#15803D]">
               Required Proof
@@ -125,19 +142,19 @@ export default function TechInspectionReportPage() {
                 alt="Inspected AC component photo"
                 className="h-full w-full object-cover"
               />
-              <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
+              <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-xl bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
                 <CheckCircle2
                   size={13}
                   strokeWidth={1.85}
                   className="shrink-0 text-[#15803D]"
                 />
-                <span>1 Photo Uploaded</span>
+                <span>✓ Fault photo verified</span>
               </span>
             </div>
           ) : (
-            <div className="flex h-56 w-full flex-col items-center justify-center rounded-xl border border-dashed border-[#B91C1C] bg-[#FEF2F2] p-4 text-center">
-              <Camera size={24} strokeWidth={1.65} className="text-[#B91C1C]" />
-              <div className="mt-2 text-[13px] font-bold text-[#991B1B]">
+            <div className="flex h-56 w-full flex-col items-center justify-center rounded-xl border border-dashed border-[#E63E32] bg-[#FEECEB] p-4 text-center">
+              <Camera size={24} strokeWidth={1.65} className="text-[#E63E32]" />
+              <div className="mt-2 text-[13px] font-bold text-[#302421]">
                 No component photo attached
               </div>
               <p className="mt-0.5 text-[11.5px] text-[#6B625E]">
@@ -158,7 +175,7 @@ export default function TechInspectionReportPage() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
             >
               <Camera size={14} strokeWidth={1.75} />
               <span>{photoUrl ? "Replace Photo" : "Upload Photo"}</span>
@@ -168,7 +185,7 @@ export default function TechInspectionReportPage() {
               <button
                 type="button"
                 onClick={() => setPhotoUrl("")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7]"
               >
                 <Trash2 size={14} strokeWidth={1.75} />
                 <span>Remove Photo</span>
@@ -180,7 +197,7 @@ export default function TechInspectionReportPage() {
                   setPhotoUrl("/demo/ac-component.jpg");
                   setErrorMsg(null);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
               >
                 <span>Use Sample Photo</span>
               </button>
@@ -188,19 +205,23 @@ export default function TechInspectionReportPage() {
           </div>
         </section>
 
-        {/* Diagnosis Form */}
+        {/* 2. Diagnostic Findings */}
         <div className="space-y-3.5">
           <form
             noValidate
             onSubmit={handleSubmit}
-            className="space-y-3.5 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left"
+            className="space-y-3.5 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left"
           >
+            <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+              2. Diagnostic Findings
+            </h2>
+
             <div>
               <label
                 htmlFor="root-cause-input"
-                className="block text-[12.5px] font-bold text-[#302421]"
+                className="block text-[10.5px] font-extrabold tracking-wider text-[#9A908C] uppercase"
               >
-                Root Cause Found (min 10 chars)
+                ROOT CAUSE
               </label>
               <textarea
                 id="root-cause-input"
@@ -210,16 +231,17 @@ export default function TechInspectionReportPage() {
                   setRootCause(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                placeholder="Describe the primary issue found during inspection..."
+                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-white p-3 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
               />
             </div>
 
             <div>
               <label
                 htmlFor="parts-summary-input"
-                className="block text-[12.5px] font-bold text-[#302421]"
+                className="block text-[10.5px] font-extrabold tracking-wider text-[#9A908C] uppercase"
               >
-                Recommended Repair &amp; Parts
+                REQUIRED PARTS &amp; ACTION
               </label>
               <textarea
                 id="parts-summary-input"
@@ -229,7 +251,8 @@ export default function TechInspectionReportPage() {
                   setPartsSummary(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                placeholder="List recommended repair steps or spare parts..."
+                className="mt-1.5 w-full rounded-xl border border-[#E6E1DE] bg-white p-3 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
               />
             </div>
 
@@ -245,12 +268,14 @@ export default function TechInspectionReportPage() {
             )}
 
             {isCompleted ? (
-              <div className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5">
-                <div className="flex items-center gap-2 text-[13px] font-extrabold text-[#15803D]">
-                  <CheckCircle2 size={16} strokeWidth={1.75} />
+              <div className="rounded-2xl border border-[#15803D] bg-[#F0FDF4] p-3.5">
+                <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[#15803D]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 size={16} strokeWidth={1.85} />
+                    <span>Inspection Payout Unlocked</span>
+                  </span>
                   <span>
-                    Rp 35,000 Released to Payout Balance (
-                    {formatRupiah(Math.max(pendingPayout, 35000))})
+                    {formatRupiah(Math.max(pendingPayout, 35000))}
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-[#302421]">
@@ -258,15 +283,26 @@ export default function TechInspectionReportPage() {
                 </p>
               </div>
             ) : (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-              >
-                {submitting
-                  ? "Verifying & Releasing Fee..."
-                  : "Submit Report & Claim Rp 35,000"}
-              </button>
+              <div className="space-y-3">
+                <div className="rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3.5 py-2.5 text-[12px] text-[#15803D]">
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Lock size={13} strokeWidth={1.9} />
+                      <span>Inspection Payout Unlocked on Submit</span>
+                    </span>
+                    <span>Rp 35,000</span>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  {submitting
+                    ? "Verifying & Releasing Fee..."
+                    : "Submit Report & Claim Rp 35,000"}
+                </button>
+              </div>
             )}
           </form>
         </div>

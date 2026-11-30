@@ -8,8 +8,8 @@ import {
   Check,
   ChevronLeft,
   Image as ImageIcon,
-  Snowflake,
-  Wrench,
+  RotateCcw,
+  ShieldCheck,
   X,
   Zap,
 } from "lucide-react";
@@ -18,45 +18,20 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 import { getFallbackTriageResult } from "@/lib/demoFallback";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
 
-const SYMPTOMS_LIST = [
-  "Water dripping indoors",
-  "Near wall power socket",
-  "Weak cooling / warm air",
-  "Loud vibration / noise",
-  "Burning smell / sparks",
-  "MCB trips repeatedly",
+const SYMPTOMS_LIST: { label: string; hazard: boolean }[] = [
+  { label: "Water dripping from indoor unit", hazard: false },
+  { label: "Near electrical outlet / socket", hazard: true },
+  { label: "Strange burning smell or sparks", hazard: true },
+  { label: "Weak cooling / blowing warm air", hazard: false },
+  { label: "Pipe leak or clogged drain", hazard: false },
+  { label: "MCB breaker trips repeatedly", hazard: true },
 ];
 
-const QUICK_CATEGORIES: {
-  id: TradeCategory;
-  label: string;
-  icon: typeof Snowflake;
-}[] = [
-  { id: "ac", label: "AC Repair", icon: Snowflake },
-  { id: "plumbing", label: "Plumbing", icon: Wrench },
-  { id: "electrical", label: "Electrical", icon: Zap },
-];
-
-const QUICK_PROMPTS = [
-  {
-    label: "AC leaking near socket",
-    category: "ac" as TradeCategory,
-    text: "AC indoor unit is leaking water steadily right above my wall socket.",
-    symptoms: ["Water dripping indoors", "Near wall power socket"],
-  },
-  {
-    label: "Pipe leak under sink",
-    category: "plumbing" as TradeCategory,
-    text: "Pipe joint under the kitchen sink keeps dripping when faucet runs.",
-    symptoms: ["Water dripping indoors"],
-  },
-  {
-    label: "MCB trips repeatedly",
-    category: "electrical" as TradeCategory,
-    text: "Bedroom MCB breaker keeps tripping with a faint warm smell near outlet.",
-    symptoms: ["MCB trips repeatedly", "Burning smell / sparks"],
-  },
-];
+const CATEGORY_LABELS: Record<TradeCategory, string> = {
+  ac: "AC Repair",
+  plumbing: "Plumbing",
+  electrical: "Electrical",
+};
 
 export default function ScanIssuePage() {
   const router = useRouter();
@@ -251,12 +226,13 @@ export default function ScanIssuePage() {
         if (resolvedTriage) {
           setTriageResult(resolvedTriage);
           setServiceRequestId(data.requestId ?? null);
-          if (data.photoUrl && data.photoUrl.startsWith("http")) {
-            setTriageInput((prev) => ({
-              ...prev,
-              photoUrl: data.photoUrl as string,
-            }));
-          }
+          setTriageInput((prev) => ({
+            ...prev,
+            category: resolvedTriage.trade_category,
+            ...(data.photoUrl && data.photoUrl.startsWith("http")
+              ? { photoUrl: data.photoUrl as string }
+              : {}),
+          }));
           router.push("/diagnosis");
           return;
         }
@@ -268,6 +244,10 @@ export default function ScanIssuePage() {
         triageInput.symptoms
       );
       setTriageResult(fallback);
+      setTriageInput((prev) => ({
+        ...prev,
+        category: fallback.trade_category,
+      }));
       setServiceRequestId(null);
       router.push("/diagnosis");
     } finally {
@@ -277,219 +257,199 @@ export default function ScanIssuePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-3">
         <Link
           href="/home"
           aria-label="Back to Home"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
+        <h1 className="font-display text-[19px] font-extrabold text-[#302421]">
+          Ask Handy
+        </h1>
       </div>
 
-      {/* Handy Header Card */}
-      <section className="mt-3 flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-        <HandyMascot pose="curious" size={56} className="shrink-0" />
-        <div className="min-w-0">
-          <h1 className="font-display text-[19px] font-extrabold text-[#302421]">
-            Snap or Describe Issue
-          </h1>
-          <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+      {/* Handy Mascot Speech Row */}
+      <section className="mt-3.5 flex items-center gap-3">
+        <HandyMascot pose="curious" size={64} className="shrink-0" />
+        <div className="min-w-0 flex-1 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
+          <div className="text-[11px] font-bold text-[#E63E32]">Handy</div>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-[#302421]">
             Handy checks safety hazards &amp; matches verified local pros.
           </p>
         </div>
       </section>
 
-      <div className="mt-3.5 grid grid-cols-1 gap-4">
-        {/* Photo Evidence */}
-        <section className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-[14px] font-extrabold text-[#302421]">
-              Issue Photo
-            </h2>
-            <span className="text-[11.5px] font-medium text-[#6B625E]">
-              Optional
-            </span>
-          </div>
-
-          {!hasPhoto ? (
-            <button
-              type="button"
-              onClick={() => setPhotoSheetOpen(true)}
-              className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D6CFCA] bg-[#FAFAFA] px-4 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FEECEB] text-[#E63E32]">
-                <Camera size={20} strokeWidth={1.75} />
-              </span>
-              <div>
-                <p className="font-display text-[13.5px] font-bold text-[#302421]">
-                  Tap to add issue photo
-                </p>
-                <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                  Camera or photo library
-                </p>
-              </div>
-            </button>
-          ) : (
-            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
-              <img
-                src={triageInput.photoUrl}
-                alt="Issue photo preview"
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPhotoSheetOpen(true)}
-                  className="inline-flex h-8 items-center rounded-lg bg-[#302421]/85 px-2.5 text-[11.5px] font-bold text-white backdrop-blur-xs transition-colors hover:bg-[#302421] focus-visible:outline-2 focus-visible:outline-white"
-                >
-                  Change
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRemovePhoto}
-                  aria-label="Remove photo"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#302421]/85 text-white backdrop-blur-xs transition-colors hover:bg-[#E63E32] focus-visible:outline-2 focus-visible:outline-white"
-                >
-                  <X size={15} strokeWidth={2} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-          <input
-            ref={cameraFallbackInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-        </section>
-
-        {/* Category, Symptoms, Notes & Submit */}
-        <div className="space-y-3.5">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-            <div className="text-[12.5px] font-bold text-[#302421]">
-              Category
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {QUICK_CATEGORIES.map((cat) => {
-                const Icon = cat.icon;
-                const active = triageInput.category === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() =>
-                      setTriageInput((prev) => ({ ...prev, category: cat.id }))
-                    }
-                    className={`flex h-10 items-center justify-center gap-1.5 rounded-lg border px-2 text-center text-[12px] font-bold transition-colors ${
-                      active
-                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
-                    }`}
-                  >
-                    <Icon size={14} strokeWidth={1.75} className="shrink-0" />
-                    <span className="truncate">{cat.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 text-[12.5px] font-bold text-[#302421]">
-              Visible Symptoms
-            </div>
-            <div className="mt-2 grid grid-cols-1 gap-1.5">
-              {SYMPTOMS_LIST.map((sym) => {
-                const checked = triageInput.symptoms.includes(sym);
-                return (
-                  <button
-                    key={sym}
-                    type="button"
-                    onClick={() => toggleSymptom(sym)}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[12px] font-semibold transition-colors ${
-                      checked
-                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#302421]"
-                        : "border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7]"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                        checked
-                          ? "border-[#E63E32] bg-[#E63E32] text-white"
-                          : "border-[#E6E1DE] bg-white"
-                      }`}
-                    >
-                      {checked && <Check size={11} strokeWidth={2} />}
-                    </span>
-                    <span className="min-w-0 truncate">{sym}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex items-center justify-between gap-2">
-              <label
-                htmlFor="triage-notes"
-                className="text-[12.5px] font-bold text-[#302421]"
-              >
-                Describe what happened
-              </label>
-            </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {QUICK_PROMPTS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() =>
-                    setTriageInput((prev) => ({
-                      ...prev,
-                      category: p.category,
-                      description: p.text,
-                      symptoms: p.symptoms,
-                    }))
-                  }
-                  className="rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-1 text-[11px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <textarea
-              id="triage-notes"
-              rows={3}
-              value={triageInput.description}
-              onChange={(e) =>
-                setTriageInput((prev) => ({
-                  ...prev,
-                  description: e.target.value,
-                }))
-              }
-              placeholder="e.g. AC unit dripping water right above my bedroom wall socket..."
-              className="mt-2 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#6B625E]/70 focus:border-[#E63E32] focus:bg-white focus:outline-none"
-            />
-          </section>
-
+      {/* Photo Evidence */}
+      <section className="mt-3.5 rounded-2xl border border-[#E6E1DE] bg-white p-3 text-left">
+        {!hasPhoto ? (
           <button
             type="button"
-            disabled={analyzing}
-            onClick={handleAnalyze}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+            onClick={() => setPhotoSheetOpen(true)}
+            className="flex min-h-[164px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#D6CFCA] bg-[#F6F6F6] px-4 py-6 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            {analyzing ? "Analyzing issue..." : "Analyze Issue"}
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFECE9] text-[#302421]">
+              <Camera size={20} strokeWidth={1.75} />
+            </span>
+            <div>
+              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                Tap to add issue photo
+              </p>
+              <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                Camera or photo library
+              </p>
+            </div>
           </button>
+        ) : (
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
+            <img
+              src={triageInput.photoUrl}
+              alt="Issue photo preview"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#302421]">
+              <Check size={12} strokeWidth={2.2} className="text-[#15803D]" />
+              <span>
+                Detected: {CATEGORY_LABELS[triageInput.category] || "AC Repair"}
+              </span>
+            </div>
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPhotoSheetOpen(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#302421]/85 px-2.5 text-[11.5px] font-bold text-white backdrop-blur-xs transition-colors hover:bg-[#302421] focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <RotateCcw size={12} strokeWidth={1.9} />
+                <span>Change</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                aria-label="Remove photo"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#302421]/85 text-white backdrop-blur-xs transition-colors hover:bg-[#E63E32] focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <X size={15} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <input
+          ref={cameraFallbackInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+      </section>
+
+      {/* Optional Description (Mic-Free) */}
+      <section className="mt-4 text-left">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="triage-notes"
+            className="font-display text-[13.5px] font-bold text-[#302421]"
+          >
+            Optional Description
+          </label>
+          <span className="text-[11.5px] font-medium text-[#9A908C]">
+            Optional
+          </span>
         </div>
-      </div>
+        <div className="mt-2 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 pt-3 pb-2.5 focus-within:border-[#E63E32]">
+          <textarea
+            id="triage-notes"
+            rows={3}
+            maxLength={300}
+            value={triageInput.description}
+            onChange={(e) =>
+              setTriageInput((prev) => ({
+                ...prev,
+                description: e.target.value.slice(0, 300),
+              }))
+            }
+            placeholder="e.g., Water dripping near wall socket, blowing warm air..."
+            className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:outline-none"
+          />
+          <div className="mt-1 flex justify-end text-[11px] font-medium text-[#9A908C]">
+            {triageInput.description.length} / 300
+          </div>
+        </div>
+      </section>
+
+      {/* Confirm Symptoms */}
+      <section className="mt-4 text-left">
+        <h2 className="font-display text-[13.5px] font-bold text-[#302421]">
+          Confirm Symptoms{" "}
+          <span className="font-normal text-[#9A908C]">
+            (Tap all that apply)
+          </span>
+        </h2>
+        <div className="mt-2 space-y-2">
+          {SYMPTOMS_LIST.map((sym) => {
+            const checked = triageInput.symptoms.includes(sym.label);
+            return (
+              <button
+                key={sym.label}
+                type="button"
+                onClick={() => toggleSymptom(sym.label)}
+                className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                  checked
+                    ? "border-[#E63E32] bg-[#FAF8F7] text-[#302421]"
+                    : "border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7]"
+                }`}
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      checked
+                        ? "border-[#E63E32] bg-[#E63E32] text-white"
+                        : "border-[#D6CFCA] bg-white"
+                    }`}
+                  >
+                    {checked && <Check size={10} strokeWidth={2.5} />}
+                  </span>
+                  <span className="min-w-0 truncate text-[12.5px] font-semibold">
+                    {sym.label}
+                  </span>
+                </span>
+                {sym.hazard && (
+                  <Zap
+                    size={15}
+                    strokeWidth={1.85}
+                    className={
+                      checked
+                        ? "shrink-0 text-[#E63E32]"
+                        : "shrink-0 text-[#9A908C]"
+                    }
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <button
+        type="button"
+        disabled={analyzing}
+        onClick={handleAnalyze}
+        className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+      >
+        <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
+        <span>{analyzing ? "Analyzing issue..." : "Analyze Issue"}</span>
+      </button>
 
       {/* 2-Option Photo Action Sheet */}
       {photoSheetOpen && (
@@ -514,20 +474,20 @@ export default function ScanIssuePage() {
                 type="button"
                 onClick={() => setPhotoSheetOpen(false)}
                 aria-label="Close photo options"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E6E1DE] text-[#6B625E] hover:bg-[#FAF8F7]"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E6E1DE] text-[#6B625E] hover:bg-[#FAF8F7]"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="mt-3 space-y-2">
+            <div className="mt-3 space-y-2.5">
               <button
                 type="button"
                 disabled={cameraBusy}
                 onClick={handleTakePhoto}
-                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
                   <Camera size={18} strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -546,9 +506,9 @@ export default function ScanIssuePage() {
                   setPhotoSheetOpen(false);
                   fileInputRef.current?.click();
                 }}
-                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F6F6F6] text-[#302421]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
                   <ImageIcon size={18} strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0 flex-1">

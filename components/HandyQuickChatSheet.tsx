@@ -290,7 +290,7 @@ export function HandyQuickChatSheet() {
                         setQuickChatOpen(false);
                         router.push(actionBtn.href);
                       }}
-                      className="mt-2.5 inline-flex h-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-center text-[12px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-3 text-center text-[12px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
                       {actionBtn.label} →
                     </button>
@@ -323,7 +323,7 @@ export function HandyQuickChatSheet() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={`Ask about ${pageConfig.screenName.toLowerCase()}...`}
-            className="h-11 flex-1 min-w-0 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+            className="h-11 flex-1 min-w-0 rounded-xl border border-[#E6E1DE] bg-white px-3.5 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
           />
           <button
             type="submit"

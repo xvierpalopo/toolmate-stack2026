@@ -4,53 +4,58 @@ import React from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
+  Check,
   CheckCircle2,
   ChevronLeft,
+  Lock,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
-const TRADE_LABELS = {
+const TRADE_LABELS: Record<string, string> = {
   ac: "AC Repair",
   plumbing: "Plumbing",
   electrical: "Electrical",
+  appliance: "Appliance",
+  general: "General Repair",
 };
 
 export default function DiagnosisPage() {
   const { triageInput, triageResult } = useDemoApp();
   const hasSafetyAlert = Boolean(triageResult.safety_alert);
   const thumbUrl = triageInput.photoUrl || "/demo/ac-leaking.jpg";
+  const userNote = triageInput.description.trim();
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-3">
         <Link
           href="/scan"
           aria-label="Back to issue scan"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
+        <h1 className="font-display text-[20px] font-extrabold text-[#302421]">
+          Safety &amp; Job Brief
+        </h1>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
-        Safety &amp; Job Brief
-      </h1>
-
-      <div className="mt-3.5 grid grid-cols-1 gap-4">
+      <div className="mt-4 grid grid-cols-1 gap-3.5">
         {/* Safety Banner & Issue Summary */}
         <div className="space-y-3.5">
           {hasSafetyAlert ? (
-            <section className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-4 text-left">
-              <div className="flex items-start gap-3">
-                <HandyMascot pose="panic" size={60} className="shrink-0" />
+            <section className="rounded-2xl border border-[#E63E32] bg-[#FEECEB] p-4 text-left">
+              <div className="flex items-center gap-3.5">
+                <HandyMascot pose="panic" size={68} className="shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="inline-flex items-center gap-1 rounded-md border border-[#B91C1C] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#B91C1C]">
-                    <AlertTriangle size={12} strokeWidth={1.75} />
-                    <span>Safety Warning</span>
+                  <div className="inline-flex items-center gap-1 rounded-md bg-[#E63E32] px-2 py-0.5 text-[11px] font-extrabold text-white">
+                    <AlertTriangle size={12} strokeWidth={2} />
+                    <span>Safety Alert</span>
                   </div>
                   <p className="mt-1.5 text-[13px] font-semibold leading-[1.45] text-[#302421]">
                     {triageResult.safety_alert}
@@ -59,12 +64,12 @@ export default function DiagnosisPage() {
               </div>
             </section>
           ) : (
-            <section className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
-              <div className="flex items-start gap-3">
-                <HandyMascot pose="happy" size={60} className="shrink-0" />
+            <section className="rounded-2xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
+              <div className="flex items-center gap-3.5">
+                <HandyMascot pose="happy" size={68} className="shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="inline-flex items-center gap-1 rounded-md border border-[#15803D] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#15803D]">
-                    <CheckCircle2 size={12} strokeWidth={1.75} />
+                  <div className="inline-flex items-center gap-1 rounded-md bg-[#15803D] px-2 py-0.5 text-[11px] font-extrabold text-white">
+                    <CheckCircle2 size={12} strokeWidth={2} />
                     <span>Safe to Inspect</span>
                   </div>
                   <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-[#302421]">
@@ -77,8 +82,12 @@ export default function DiagnosisPage() {
           )}
 
           {/* Attached Job Brief */}
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-            <div className="flex items-start gap-3">
+          <section className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <div className="text-[10.5px] font-extrabold tracking-wider text-[#9A908C] uppercase">
+              PRE-VISIT JOB BRIEF
+            </div>
+
+            <div className="mt-2.5 flex items-start gap-3">
               <img
                 src={thumbUrl}
                 alt="Submitted issue photo"
@@ -97,29 +106,41 @@ export default function DiagnosisPage() {
               </div>
             </div>
 
-            {triageResult.symptom_checklist.length > 0 && (
-              <div className="mt-3.5 border-t border-[#EFECE9] pt-3">
-                <div className="text-[11.5px] font-bold text-[#6B625E]">
-                  Detected Symptoms
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {triageResult.symptom_checklist.map((sym) => (
-                    <span
-                      key={sym}
-                      className="rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#302421]"
-                    >
-                      {sym}
-                    </span>
-                  ))}
-                </div>
+            {userNote && (
+              <div className="mt-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2 text-[12px] leading-[1.4] text-[#302421]">
+                <span className="font-bold text-[#6B625E]">Your note: </span>
+                <span>{userNote}</span>
               </div>
             )}
+
+            {triageResult.symptom_checklist.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#EFECE9] pt-3">
+                {triageResult.symptom_checklist.map((sym) => (
+                  <span
+                    key={sym}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2.5 py-1 text-[11.5px] font-semibold text-[#302421]"
+                  >
+                    <Check
+                      size={12}
+                      strokeWidth={2.2}
+                      className="shrink-0 text-[#E63E32]"
+                    />
+                    <span>{sym}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]">
+              <CheckCircle2 size={13} strokeWidth={1.85} className="shrink-0" />
+              <span>Auto-attached to technician dispatch</span>
+            </div>
           </section>
         </div>
 
         {/* Reference Price & Action CTA */}
         <div className="space-y-3.5">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
             <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#6B625E]">
               <Wallet size={15} strokeWidth={1.65} className="text-[#E63E32]" />
               <span>Estimated Market Price Range</span>
@@ -135,28 +156,30 @@ export default function DiagnosisPage() {
 
             <div className="mt-3.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
               <div className="flex items-center justify-between text-[12.5px]">
-                <span className="font-semibold text-[#6B625E]">
-                  On-site Inspection Fee
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#302421]">
+                  <Lock size={13} strokeWidth={1.85} className="text-[#E63E32]" />
+                  <span>On-site Inspection</span>
                 </span>
-                <span className="font-bold text-[#302421]">Rp 35,000</span>
+                <span className="font-bold text-[#302421]">Rp 35,000 flat</span>
               </div>
               <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]">
                 <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
-                <span>Deducted from total if you approve the quote</span>
+                <span>Credited to your repair if approved</span>
               </div>
             </div>
           </section>
 
           <Link
             href={`/technicians?category=${triageResult.trade_category}`}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            Find Verified Technicians
+            <span>Find Verified Technicians</span>
+            <ArrowRight size={16} strokeWidth={2} />
           </Link>
 
           <Link
             href="/scan"
-            className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+            className="flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
           >
             Edit Issue Details
           </Link>

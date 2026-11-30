@@ -76,7 +76,7 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-4">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
@@ -97,8 +97,8 @@ export default function QuoteApprovalPage() {
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Banner + Quote Breakdown */}
         <div className="space-y-3">
-          <section className="flex items-center gap-3 rounded-xl bg-[#302421] p-3.5 text-left">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-center font-display text-[12.5px] font-extrabold text-[#E63E32]">
+          <section className="flex items-center gap-3 rounded-2xl bg-[#302421] p-3.5 text-left">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-center font-display text-[13px] font-extrabold text-[#E63E32]">
               {selectedTechInitials}
             </span>
             <p className="text-[13.5px] font-bold leading-snug text-white">
@@ -106,10 +106,14 @@ export default function QuoteApprovalPage() {
             </p>
           </section>
 
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-            <div className="flex items-center justify-between text-[12px] text-[#6B625E]">
-              <span className="font-semibold">Itemized Repair Quote</span>
-              <span>Server-Verified Total</span>
+          <section className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-extrabold tracking-wider text-[#9A908C] uppercase">
+                ITEMIZED REPAIR QUOTE
+              </span>
+              <span className="font-semibold text-[#6B625E]">
+                Server-Verified Total
+              </span>
             </div>
 
             <h2 className="mt-2 font-display text-[16px] font-extrabold leading-snug text-[#302421]">
@@ -137,12 +141,19 @@ export default function QuoteApprovalPage() {
               <span>{formatRupiah(totalCost)}</span>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between text-[13px] font-semibold text-[#15803D]">
-              <span>Less Inspection Fee Paid</span>
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3.5 py-2.5 text-[12.5px] font-bold text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2
+                  size={14}
+                  strokeWidth={2}
+                  className="shrink-0"
+                />
+                <span>Inspection Fee Credited</span>
+              </span>
               <span>-Rp 35,000</span>
             </div>
 
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
               <span className="text-[13px] font-semibold text-[#302421]">
                 Remaining to Pay
               </span>
