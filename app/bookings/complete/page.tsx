@@ -13,10 +13,12 @@ import {
   MessageSquare,
   ShieldCheck,
   Star,
-  X,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
+import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { QuickStatusMorphPills } from "@/components/QuickStatusMorphPills";
+import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 const PRAISE_CHIPS = [
@@ -297,20 +299,18 @@ export default function BookingCompletePage() {
               </div>
 
               <div className="mt-4 space-y-2.5">
-                <button
-                  type="button"
+                <SwipeToConfirm
+                  label="Swipe to Release Payment"
+                  submittingLabel="Releasing protected payment..."
+                  fallbackButtonLabel="Or tap to confirm repair complete"
                   disabled={confirming}
-                  onClick={handleConfirmComplete}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                >
-                  {confirming
-                    ? "Confirming..."
-                    : "Confirm Repair Complete"}
-                </button>
+                  submitting={confirming}
+                  onConfirm={handleConfirmComplete}
+                />
                 <button
                   type="button"
                   onClick={() => setIssueOpen(true)}
-                  className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                 >
                   Report an Issue
                 </button>
@@ -328,6 +328,20 @@ export default function BookingCompletePage() {
             <p className="mt-0.5 text-[12px] text-[#6B625E]">
               Your verified review helps homeowners near you pick trusted pros.
             </p>
+
+            {/* Quick Check-in Pills (Moods FLIP Morph Expand) */}
+            {!reviewSubmitted && (
+              <QuickStatusMorphPills
+                onApplyFeedback={({ rating: nextRating, tag, note: nextNote }) => {
+                  setRating(nextRating);
+                  setSelectedTags((prev) =>
+                    prev.includes(tag) ? prev : [...prev, tag]
+                  );
+                  setNote(nextNote);
+                }}
+                onOpenReportIssue={() => setIssueOpen(true)}
+              />
+            )}
 
             {/* Star Rating */}
             <div className="mt-3 flex items-center gap-1.5">
@@ -426,77 +440,53 @@ export default function BookingCompletePage() {
         onSubmit={(payload) => submitIssueReport(payload)}
       />
 
-      {/* Need Help Modal — Locked Vertical Flex Scroll */}
-      {helpOpen && (
-        <div
-          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center bg-[#302421]/60"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setHelpOpen(false);
-          }}
-        >
-          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white">
-            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
-            {/* Sticky Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
-              <div className="text-left">
-                <div className="font-display text-[16px] font-extrabold text-[#302421]">
-                  Completion Help
-                </div>
-                <div className="text-[11.5px] text-[#6B625E]">
-                  Payment protection &amp; dispute support
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close help dialog"
-                onClick={() => setHelpOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7]"
-              >
-                <X size={16} strokeWidth={1.75} />
-              </button>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-5 py-4 text-left">
-              {QUICK_FAQS.map((item) => (
-                <div
-                  key={item.q}
-                  className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
-                >
-                  <div className="text-[13px] font-bold text-[#302421]">
-                    {item.q}
-                  </div>
-                  <p className="mt-1 text-[12px] leading-[1.45] text-[#6B625E]">
-                    {item.a}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Pinned Footer */}
-            <div className="shrink-0 space-y-2 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              <button
-                type="button"
-                onClick={() => {
-                  setHelpOpen(false);
-                  setQuickChatOpen(true);
-                }}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
-              >
-                <MessageSquare size={16} strokeWidth={1.75} />
-                <span>Chat with Handy</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(false)}
-                className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[13px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
-              >
-                Done
-              </button>
-            </div>
+      {/* Need Help Modal — Plasma Duo Floating Bottom Sheet */}
+      <FloatingBottomSheet
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Completion Help"
+        subtitle="Payment protection & dispute support"
+        statusBadge="48h Protection"
+        ariaLabel="Completion help"
+        footer={
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setHelpOpen(false);
+                setQuickChatOpen(true);
+              }}
+              className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+            >
+              <MessageSquare size={16} strokeWidth={1.75} />
+              <span>Chat with Handy</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(false)}
+              className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[13px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+            >
+              Done
+            </button>
           </div>
+        }
+      >
+        <div className="space-y-2.5 text-left">
+          {QUICK_FAQS.map((item) => (
+            <div
+              key={item.q}
+              className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+            >
+              <div className="text-[13px] font-bold text-[#302421]">
+                {item.q}
+              </div>
+              <p className="mt-1 text-[12px] leading-[1.45] text-[#6B625E]">
+                {item.a}
+              </p>
+            </div>
+          ))}
         </div>
-      )}
+      </FloatingBottomSheet>
     </div>
   );
 }

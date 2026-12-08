@@ -193,7 +193,7 @@ export function HandyQuickChatSheet() {
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] flex-col justify-end"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] flex-col justify-end px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Handy Quick Chat"
@@ -203,11 +203,11 @@ export function HandyQuickChatSheet() {
         type="button"
         aria-label="Close chat"
         onClick={() => setQuickChatOpen(false)}
-        className="absolute inset-0 z-[65] bg-[#302421]/50"
+        className="tm-plasma-scrim-in absolute inset-0 z-[65] bg-[#302421]/45"
       />
 
       {/* Sheet container z-[70] */}
-      <div className="relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
+      <div className="tm-plasma-sheet-in relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-[28px] border border-[#E6E1DE] bg-white">
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         {/* Header */}

@@ -6,16 +6,20 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Calendar,
-  CheckCircle2,
   ChevronLeft,
   Clock,
   Copy,
   FileText,
   RefreshCw,
-  X,
 } from "lucide-react";
 import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
+import { EscrowLockBadge } from "@/components/EscrowLockBadge";
+import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import {
+  CredConfirmationView,
+  SwipeToConfirm,
+} from "@/components/SwipeToConfirm";
 
 const VA_BANKS = [
   { id: "BCA", code: "88010 8123 4567 890" },
@@ -134,9 +138,12 @@ export default function CheckoutPage() {
 
       idempotencyRef.current = null;
       setConfirmed(true);
+      const reduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       navTimeoutRef.current = window.setTimeout(() => {
         router.push("/bookings");
-      }, 1100);
+      }, reduced ? 900 : 2400);
     } finally {
       setSubmitting(false);
     }
@@ -229,9 +236,13 @@ export default function CheckoutPage() {
                 Rp 35,000
               </span>
             </div>
-            <p className="mt-1.5 text-[12px] text-[#6B625E]">
-              Credited to your repair if you approve
-            </p>
+            <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-2.5">
+              <EscrowLockBadge size="sm" />
+              <p className="text-[12px] leading-snug text-[#6B625E]">
+                Held safely in 2-stage escrow. Credited to your repair if you
+                approve the quote.
+              </p>
+            </div>
           </section>
         </div>
 
@@ -263,191 +274,162 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleOpenPaymentSheet}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             Pay Rp 35,000
           </button>
         </div>
       </div>
 
-      {/* Step 2 Payment Bottom Sheet */}
-      {sheetOpen && (
-        <div
-          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            confirmed
-              ? "Payment Confirmed"
-              : isQris
-                ? "Scan QRIS"
-                : "Virtual Account"
-          }
-        >
-          <button
-            type="button"
-            aria-label="Close payment sheet"
-            disabled={submitting}
-            onClick={() => setSheetOpen(false)}
-            className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
+      {/* Step 2 Payment Bottom Sheet (Plasma Duo + CRED Swipe to Confirm) */}
+      <FloatingBottomSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        disableClose={submitting}
+        title={
+          confirmed
+            ? "Payment Confirmed"
+            : isQris
+              ? "Scan QRIS"
+              : "Virtual Account"
+        }
+        statusBadge={confirmed ? "Escrow Active" : "2-Stage Escrow"}
+        ariaLabel={
+          confirmed
+            ? "Payment Confirmed"
+            : isQris
+              ? "Scan QRIS"
+              : "Virtual Account"
+        }
+        footer={
+          confirmed ? (
+            <button
+              type="button"
+              onClick={() => router.push("/bookings")}
+              className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+            >
+              View Order Tracking
+            </button>
+          ) : (
+            <SwipeToConfirm
+              label="Swipe to Pay Rp 35,000"
+              submittingLabel="Confirming escrow payment..."
+              fallbackButtonLabel="Or tap to confirm payment"
+              disabled={submitting || isExpired}
+              submitting={submitting}
+              onConfirm={handleConfirmPayment}
+            />
+          )
+        }
+      >
+        {confirmed ? (
+          <CredConfirmationView
+            title="Payment Confirmed"
+            amountLabel="Rp 35,000"
+            subtitle="Held safely until inspection & repair are confirmed."
+            receiptMeta={[
+              {
+                label: "Method",
+                value: isQris ? "QRIS Instant" : `${activeVa.id} Virtual Account`,
+              },
+              { label: "Technician", value: selectedTechName },
+              { label: "Protection", value: "2-Stage Escrow Active" },
+            ]}
           />
+        ) : isQris ? (
+          <div className="flex flex-col items-center text-center">
+            <span className="text-[12px] font-semibold text-[#6B625E]">
+              Scan with GoPay, OVO, Dana, or m-Banking
+            </span>
 
-          <div className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white">
-            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
+            <div className="tm-plasma-hero mt-3 flex h-[156px] w-[156px] items-center justify-center rounded-xl border border-[#E6E1DE] bg-white p-2">
+              <img
+                src="/demo/qris-dynamic.svg"
+                alt="ToolMate Dynamic QRIS code"
+                width={140}
+                height={140}
+                className={`h-[140px] w-[140px] ${isExpired ? "opacity-30" : ""}`}
+              />
+            </div>
 
-            {/* Sticky Header */}
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
-              <h2 className="font-display text-[17px] font-extrabold text-[#302421]">
-                {confirmed
-                  ? "Payment Confirmed"
-                  : isQris
-                    ? "Scan QRIS"
-                    : "Virtual Account"}
-              </h2>
+            <div className="mt-3 font-display text-[22px] font-extrabold text-[#302421]">
+              Rp 35,000
+            </div>
+
+            {isExpired ? (
               <button
                 type="button"
-                aria-label="Close"
-                disabled={submitting}
-                onClick={() => setSheetOpen(false)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] disabled:opacity-50"
+                onClick={resetQrisTimer}
+                className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#D97706] bg-[#FEF3C7] px-3 text-[12px] font-bold text-[#B45309]"
               >
-                <X size={16} strokeWidth={1.75} />
+                <RefreshCw
+                  size={12}
+                  strokeWidth={1.65}
+                  className="shrink-0"
+                />
+                <span>QR Expired — Generate New QR</span>
+              </button>
+            ) : (
+              <div className="mt-1.5 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#FEECEB] px-3 text-center text-[12px] font-bold text-[#E63E32]">
+                <Clock size={12} strokeWidth={1.65} className="shrink-0" />
+                <span>Expires in {formatCountdown(qrisSeconds)}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-left">
+            <div className="text-[12px] font-semibold text-[#6B625E]">
+              Select a bank for sandbox transfer
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+              {VA_BANKS.map((bank) => {
+                const active = bank.id === vaBank;
+                return (
+                  <button
+                    key={bank.id}
+                    type="button"
+                    onClick={() => setVaBank(bank.id)}
+                    className={`h-9 rounded-[10px] border text-center text-[12px] font-bold transition-all active:scale-95 ${
+                      active
+                        ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
+                        : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                    }`}
+                  >
+                    {bank.id}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-[#6B625E]">
+                  {activeVa.id} Virtual Account
+                </div>
+                <div className="truncate font-display text-[15px] font-extrabold tracking-wide text-[#302421]">
+                  {activeVa.code}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyVa}
+                className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              >
+                <Copy size={12} strokeWidth={1.65} className="shrink-0" />
+                <span>{copied ? "Copied" : "Copy"}</span>
               </button>
             </div>
 
-            {/* Scrollable Body */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-              {confirmed ? (
-                <div className="flex flex-col items-center py-4 text-center">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#15803D] bg-[#F0FDF4] text-[#15803D]">
-                    <CheckCircle2 size={26} strokeWidth={1.85} />
-                  </span>
-                  <h3 className="mt-3 font-display text-[18px] font-extrabold text-[#302421]">
-                    Payment Confirmed
-                  </h3>
-                  <p className="mt-1 text-[13px] text-[#6B625E]">
-                    Rp 35,000 held safely until repair is confirmed
-                  </p>
-                </div>
-              ) : isQris ? (
-                <div className="flex flex-col items-center text-center">
-                  <span className="text-[12px] font-semibold text-[#6B625E]">
-                    Scan with GoPay, OVO, Dana, or m-Banking
-                  </span>
-
-                  <div className="mt-3 flex h-[156px] w-[156px] items-center justify-center rounded-xl border border-[#E6E1DE] bg-white p-2">
-                    <img
-                      src="/demo/qris-dynamic.svg"
-                      alt="ToolMate Dynamic QRIS code"
-                      width={140}
-                      height={140}
-                      className={`h-[140px] w-[140px] ${isExpired ? "opacity-30" : ""}`}
-                    />
-                  </div>
-
-                  <div className="mt-3 font-display text-[22px] font-extrabold text-[#302421]">
-                    Rp 35,000
-                  </div>
-
-                  {isExpired ? (
-                    <button
-                      type="button"
-                      onClick={resetQrisTimer}
-                      className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#D97706] bg-[#FEF3C7] px-3 text-[12px] font-bold text-[#B45309]"
-                    >
-                      <RefreshCw
-                        size={12}
-                        strokeWidth={1.65}
-                        className="shrink-0"
-                      />
-                      <span>QR Expired — Generate New QR</span>
-                    </button>
-                  ) : (
-                    <div className="mt-1.5 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#FEECEB] px-3 text-center text-[12px] font-bold text-[#E63E32]">
-                      <Clock size={12} strokeWidth={1.65} className="shrink-0" />
-                      <span>Expires in {formatCountdown(qrisSeconds)}</span>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="text-left">
-                  <div className="text-[12px] font-semibold text-[#6B625E]">
-                    Select a bank for sandbox transfer
-                  </div>
-
-                  <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-                    {VA_BANKS.map((bank) => {
-                      const active = bank.id === vaBank;
-                      return (
-                        <button
-                          key={bank.id}
-                          type="button"
-                          onClick={() => setVaBank(bank.id)}
-                          className={`h-9 rounded-[10px] border text-center text-[12px] font-bold transition-colors ${
-                            active
-                              ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                              : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
-                          }`}
-                        >
-                          {bank.id}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-[#6B625E]">
-                        {activeVa.id} Virtual Account
-                      </div>
-                      <div className="truncate font-display text-[15px] font-extrabold tracking-wide text-[#302421]">
-                        {activeVa.code}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleCopyVa}
-                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
-                    >
-                      <Copy size={12} strokeWidth={1.65} className="shrink-0" />
-                      <span>{copied ? "Copied" : "Copy"}</span>
-                    </button>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between border-t border-[#EFECE9] pt-3 text-[13px]">
-                    <span className="text-[#6B625E]">Amount Due</span>
-                    <span className="font-display text-[20px] font-extrabold text-[#302421]">
-                      Rp 35,000
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Sticky Footer */}
-            <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              {confirmed ? (
-                <button
-                  type="button"
-                  onClick={() => router.push("/bookings")}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
-                >
-                  View Order Tracking
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={submitting || isExpired}
-                  onClick={handleConfirmPayment}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                >
-                  {submitting ? "Confirming payment..." : "Confirm Payment"}
-                </button>
-              )}
+            <div className="mt-4 flex items-center justify-between border-t border-[#EFECE9] pt-3 text-[13px]">
+              <span className="text-[#6B625E]">Amount Due</span>
+              <span className="font-display text-[20px] font-extrabold text-[#302421]">
+                Rp 35,000
+              </span>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </FloatingBottomSheet>
     </div>
   );
 }

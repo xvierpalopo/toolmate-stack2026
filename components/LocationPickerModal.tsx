@@ -135,7 +135,7 @@ function LocationPickerModalInner({
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-label="Choose Service Location"
@@ -144,10 +144,10 @@ function LocationPickerModalInner({
         type="button"
         aria-label="Close location modal"
         onClick={onClose}
-        className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
+        className="tm-plasma-scrim-in absolute inset-0 z-[65] cursor-default bg-[#302421]/45"
       />
 
-      <div className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
+      <div className="tm-plasma-sheet-in relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-[28px] border border-[#E6E1DE] bg-white">
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">

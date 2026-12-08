@@ -14,6 +14,12 @@ import {
   Zap,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
+import { TriageLoadingCard } from "@/components/TriageLoadingCard";
+import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import {
+  ISSUE_HIGHLIGHT_ZONES,
+  IssueHighlightGuide,
+} from "@/components/IssueHighlightGuide";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { getFallbackTriageResult } from "@/lib/demoFallback";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
@@ -48,6 +54,8 @@ export default function ScanIssuePage() {
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraBusy, setCameraBusy] = useState(false);
+  const [descFocused, setDescFocused] = useState(false);
+  const [guideIdx, setGuideIdx] = useState(0);
 
   const hasPhoto = Boolean(triageInput.photoUrl);
 
@@ -367,19 +375,31 @@ export default function ScanIssuePage() {
             Optional
           </span>
         </div>
+
+        <IssueHighlightGuide
+          paused={descFocused || triageInput.description.length > 0}
+          activeIndex={guideIdx}
+          onIndexChange={setGuideIdx}
+        />
+
         <div className="mt-2 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 pt-3 pb-2.5 focus-within:border-[#E63E32]">
           <textarea
             id="triage-notes"
             rows={3}
             maxLength={300}
             value={triageInput.description}
+            onFocus={() => setDescFocused(true)}
+            onBlur={() => setDescFocused(false)}
             onChange={(e) =>
               setTriageInput((prev) => ({
                 ...prev,
                 description: e.target.value.slice(0, 300),
               }))
             }
-            placeholder="e.g., Water dripping near wall socket, blowing warm air..."
+            placeholder={
+              ISSUE_HIGHLIGHT_ZONES[guideIdx]?.placeholder ||
+              "e.g., Water dripping near wall socket, blowing warm air..."
+            }
             className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:outline-none"
           />
           <div className="mt-1 flex justify-end text-[11px] font-medium text-[#9A908C]">
@@ -441,89 +461,71 @@ export default function ScanIssuePage() {
         </div>
       </section>
 
-      <button
-        type="button"
-        disabled={analyzing}
-        onClick={handleAnalyze}
-        className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-      >
-        <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
-        <span>{analyzing ? "Analyzing issue..." : "Analyze Issue"}</span>
-      </button>
-
-      {/* 2-Option Photo Action Sheet */}
-      {photoSheetOpen && (
-        <>
-          <div
-            role="presentation"
-            onClick={() => setPhotoSheetOpen(false)}
-            className="fixed inset-0 z-[65] bg-[#302421]/50"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Add issue photo"
-            className="fixed inset-x-0 bottom-0 z-[70] mx-auto w-full max-w-[430px] rounded-t-2xl border border-b-0 border-[#E6E1DE] bg-white px-5 pt-3 pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+1rem))] text-left"
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#D6CFCA]" />
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-[15px] font-extrabold text-[#302421]">
-                Add Issue Photo
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPhotoSheetOpen(false)}
-                aria-label="Close photo options"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E6E1DE] text-[#6B625E] hover:bg-[#FAF8F7]"
-              >
-                <X size={16} strokeWidth={1.75} />
-              </button>
-            </div>
-
-            <div className="mt-3 space-y-2.5">
-              <button
-                type="button"
-                disabled={cameraBusy}
-                onClick={handleTakePhoto}
-                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
-                  <Camera size={18} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-display text-[13.5px] font-bold text-[#302421]">
-                    Take Photo
-                  </p>
-                  <p className="text-[12px] text-[#6B625E]">
-                    Use your device camera
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPhotoSheetOpen(false);
-                  fileInputRef.current?.click();
-                }}
-                className="flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
-                  <ImageIcon size={18} strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-display text-[13.5px] font-bold text-[#302421]">
-                    Choose from Gallery / Files
-                  </p>
-                  <p className="text-[12px] text-[#6B625E]">
-                    Pick an existing photo
-                  </p>
-                </div>
-              </button>
-            </div>
-          </div>
-        </>
+      {analyzing ? (
+        <TriageLoadingCard variant="full" className="mt-4" />
+      ) : (
+        <button
+          type="button"
+          disabled={analyzing}
+          onClick={handleAnalyze}
+          className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+        >
+          <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
+          <span>Analyze Issue</span>
+        </button>
       )}
+
+      {/* 2-Option Photo Action Sheet (Plasma Duo Floating Sheet) */}
+      <FloatingBottomSheet
+        open={photoSheetOpen}
+        onClose={() => setPhotoSheetOpen(false)}
+        title="Add Issue Photo"
+        subtitle="Clear photos help Handy flag safety hazards."
+        statusBadge="AI Photo Triage"
+        ariaLabel="Add issue photo"
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            disabled={cameraBusy}
+            onClick={handleTakePhoto}
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
+              <Camera size={18} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                Take Photo
+              </p>
+              <p className="text-[12px] text-[#6B625E]">
+                Use your device camera
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPhotoSheetOpen(false);
+              fileInputRef.current?.click();
+            }}
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
+              <ImageIcon size={18} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                Choose from Gallery / Files
+              </p>
+              <p className="text-[12px] text-[#6B625E]">
+                Pick an existing photo
+              </p>
+            </div>
+          </button>
+        </div>
+      </FloatingBottomSheet>
 
       {/* Live Camera Viewfinder Overlay */}
       {cameraOpen && (

@@ -137,13 +137,577 @@ body {
   animation: map-loading-bar 1.1s ease-in-out infinite;
 }
 
+/* =====================================================================
+   ToolMate Flat V3 Motion Choreography (Pure CSS GPU-accelerated)
+   ===================================================================== */
+
+/* Tactile press utility */
+.tm-tactile {
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+.tm-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* 1. Grok Splash Orbit & Micro-Expressions */
+@keyframes tm-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tm-orbit-ccw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes tm-eye-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  91% {
+    transform: scaleY(0.08);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes tm-bot-glance {
+  0%,
+  72%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  78% {
+    transform: translate3d(0, -2px, 0) rotate(-4deg) scale(1.03, 0.96);
+  }
+  86% {
+    transform: translate3d(0, -1px, 0) rotate(3deg) scale(0.98, 1.02);
+  }
+  93% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes tm-eye-glance {
+  0%,
+  72%,
+  100% {
+    transform: translateX(0);
+  }
+  78% {
+    transform: translateX(-3px);
+  }
+  86% {
+    transform: translateX(3px);
+  }
+  93% {
+    transform: translateX(0);
+  }
+}
+
+.tm-orbit-ring {
+  animation: tm-orbit-cw 120s linear infinite;
+}
+
+.tm-orbit-item {
+  animation: tm-orbit-ccw 120s linear infinite;
+}
+
+.tm-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tm-eye-blink var(--blink-dur, 4.3s) cubic-bezier(0.4, 0, 0.2, 1) var(--blink-delay, 0s) infinite;
+}
+
+.tm-bot-glance {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tm-bot-glance var(--glance-dur, 5.1s) cubic-bezier(0.34, 1.56, 0.64, 1) var(--glance-delay, 0s) infinite;
+}
+
+.tm-eye-glance {
+  animation: tm-eye-glance var(--glance-dur, 5.1s) cubic-bezier(0.4, 0, 0.2, 1) var(--glance-delay, 0s) infinite;
+}
+
+/* 2. Runmo Enable Notifications / Pre-Permission Nudge Spring */
+@keyframes tm-nudge-spring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.9);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.tm-nudge-spring {
+  animation: tm-nudge-spring 340ms cubic-bezier(0.22, 1.18, 0.36, 1) 280ms backwards;
+}
+
+/* 3. Revolut Coachmark Border Sweep & Text Crossfade */
+@keyframes tm-border-sweep {
+  0% {
+    stroke-dashoffset: 1000;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+  }
+}
+
+@keyframes tm-tour-text-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tm-border-sweep {
+  animation: tm-border-sweep 850ms cubic-bezier(0.4, 0, 0.2, 1) 180ms 1 both;
+}
+
+.tm-tour-text-in {
+  animation: tm-tour-text-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 4. Uber Conveyor Loader */
+@keyframes tm-uber-circle {
+  0%,
+  22% {
+    transform: translate3d(12px, 0, 0) scale(1);
+    z-index: 2;
+  }
+  40%,
+  72% {
+    transform: translate3d(-12px, 0, 0) scale(1);
+    z-index: 2;
+  }
+  81% {
+    transform: translate3d(0, 0, 0) scale(0.72);
+    z-index: 1;
+  }
+  91%,
+  100% {
+    transform: translate3d(12px, 0, 0) scale(1);
+    z-index: 2;
+  }
+}
+
+@keyframes tm-uber-square {
+  0%,
+  22% {
+    transform: translate3d(-12px, 0, 0) scale(1);
+    z-index: 1;
+  }
+  31% {
+    transform: translate3d(0, 0, 0) scale(0.72);
+    z-index: 1;
+  }
+  40%,
+  72% {
+    transform: translate3d(12px, 0, 0) scale(1);
+    z-index: 2;
+  }
+  91%,
+  100% {
+    transform: translate3d(-12px, 0, 0) scale(1);
+    z-index: 1;
+  }
+}
+
+@keyframes tm-uber-accent {
+  0%,
+  24%,
+  42%,
+  74%,
+  92%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0);
+    opacity: 0;
+  }
+  33% {
+    transform: translate3d(22px, 0, 0) scale(0.45);
+    opacity: 0.85;
+  }
+  83% {
+    transform: translate3d(-22px, 0, 0) scale(0.45);
+    opacity: 0.85;
+  }
+}
+
+@keyframes tm-uber-pulse-rm {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tm-uber-circle {
+  animation: tm-uber-circle 1600ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.tm-uber-square {
+  animation: tm-uber-square 1600ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.tm-uber-accent {
+  animation: tm-uber-accent 1600ms cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+/* 5. Plasma Duo Floating Bottom Sheet */
+@keyframes tm-plasma-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tm-plasma-scrim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tm-plasma-sheet-in {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0) scale(0.96);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tm-plasma-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0) scale(0.98);
+  }
+}
+
+@keyframes tm-plasma-stagger {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tm-plasma-hero {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tm-plasma-badge {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.tm-plasma-scrim-in {
+  animation: tm-plasma-scrim-in 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.tm-plasma-scrim-out {
+  animation: tm-plasma-scrim-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.tm-plasma-sheet-in {
+  animation: tm-plasma-sheet-in 460ms cubic-bezier(0.22, 1.08, 0.36, 1) both;
+}
+
+.tm-plasma-sheet-out {
+  animation: tm-plasma-sheet-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.tm-plasma-stagger {
+  animation: tm-plasma-stagger 280ms cubic-bezier(0.16, 1, 0.3, 1) 130ms backwards;
+}
+
+.tm-plasma-hero {
+  animation: tm-plasma-hero 280ms cubic-bezier(0.16, 1, 0.3, 1) 230ms backwards;
+}
+
+.tm-plasma-badge {
+  animation: tm-plasma-badge 220ms cubic-bezier(0.16, 1, 0.3, 1) 330ms backwards;
+}
+
+/* 6. Airbnb Tactile Tab Staggered Card Reveal */
+@keyframes tm-card-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tm-card-reveal {
+  animation: tm-card-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 45ms) backwards;
+}
+
+/* 7. Aave 2D Flat Padlock Unlock / Hold / Slam / Squash-Rebound */
+@keyframes tm-lock-shackle {
+  0%,
+  22% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  26% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  33%,
+  64% {
+    transform: translate3d(0, -10px, 0) rotate(26deg);
+  }
+  72% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+  }
+  77%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes tm-lock-body {
+  0%,
+  24% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1);
+  }
+  30% {
+    transform: translate3d(0, -2px, 0) rotate(-5deg) scale(1, 1);
+  }
+  36% {
+    transform: translate3d(0, 0, 0) rotate(2deg) scale(1, 1);
+  }
+  42%,
+  63% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1);
+  }
+  69% {
+    transform: translate3d(0, -1px, 0) rotate(-4deg) scale(1, 1);
+  }
+  77% {
+    transform: translate3d(0, 3px, 0) rotate(4deg) scale(1.06, 0.92);
+  }
+  83% {
+    transform: translate3d(0, -2px, 0) rotate(-1deg) scale(0.98, 1.03);
+  }
+  89%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1);
+  }
+}
+
+.tm-lock-shackle {
+  transform-box: fill-box;
+  transform-origin: 72% 85%;
+  animation: tm-lock-shackle 8000ms cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+}
+
+.tm-lock-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tm-lock-body 8000ms cubic-bezier(0.22, 1.4, 0.36, 1) infinite;
+}
+
+/* 8. CRED Swipe-to-Pay Confirmation Choreography */
+@keyframes tm-cred-pill-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, -16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes tm-cred-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes tm-cred-flip {
+  0% {
+    transform: perspective(600px) rotateY(0deg);
+  }
+  50% {
+    transform: perspective(600px) rotateY(90deg);
+  }
+  100% {
+    transform: perspective(600px) rotateY(180deg);
+  }
+}
+
+@keyframes tm-cred-check {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tm-cred-halo {
+  from {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  to {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes tm-cred-meta {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.tm-cred-pill-in {
+  animation: tm-cred-pill-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.tm-cred-bloom {
+  animation: tm-cred-bloom 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms backwards;
+}
+
+.tm-cred-flip {
+  animation: tm-cred-flip 320ms cubic-bezier(0.4, 0, 0.2, 1) 360ms both;
+}
+
+.tm-cred-check {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: tm-cred-check 280ms cubic-bezier(0.4, 0, 0.2, 1) 620ms forwards;
+}
+
+.tm-cred-halo {
+  animation: tm-cred-halo 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 640ms forwards;
+}
+
+.tm-cred-meta {
+  animation: tm-cred-meta 240ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 80ms + 320ms) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-waiting-dot,
   .animate-sheet-up,
   .animate-screen-enter,
-  .animate-map-loading {
+  .animate-map-loading,
+  .tm-orbit-ring,
+  .tm-orbit-item,
+  .tm-eye-blink,
+  .tm-bot-glance,
+  .tm-eye-glance,
+  .tm-nudge-spring,
+  .tm-border-sweep,
+  .tm-tour-text-in,
+  .tm-plasma-scrim-in,
+  .tm-plasma-scrim-out,
+  .tm-plasma-sheet-in,
+  .tm-plasma-sheet-out,
+  .tm-plasma-stagger,
+  .tm-plasma-hero,
+  .tm-plasma-badge,
+  .tm-card-reveal,
+  .tm-lock-shackle,
+  .tm-lock-body,
+  .tm-cred-pill-in,
+  .tm-cred-bloom,
+  .tm-cred-flip,
+  .tm-cred-halo,
+  .tm-cred-meta {
     animation: none !important;
-    transition: none !important;
+    transition: opacity 150ms ease-out !important;
+  }
+
+  .tm-cred-check {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .tm-uber-circle,
+  .tm-uber-square,
+  .tm-uber-accent {
+    animation: tm-uber-pulse-rm 1800ms ease-in-out infinite !important;
+  }
+
+  .tm-tactile:active:not(:disabled) {
+    transform: none !important;
   }
 }
 
@@ -151,10 +715,40 @@ body {
 .reduce-motion-mode .animate-sheet-up,
 .reduce-motion-mode .animate-screen-enter,
 .reduce-motion-mode .animate-map-loading,
+.reduce-motion-mode .tm-orbit-ring,
+.reduce-motion-mode .tm-orbit-item,
+.reduce-motion-mode .tm-eye-blink,
+.reduce-motion-mode .tm-bot-glance,
+.reduce-motion-mode .tm-eye-glance,
+.reduce-motion-mode .tm-nudge-spring,
+.reduce-motion-mode .tm-border-sweep,
+.reduce-motion-mode .tm-tour-text-in,
+.reduce-motion-mode .tm-uber-circle,
+.reduce-motion-mode .tm-uber-square,
+.reduce-motion-mode .tm-uber-accent,
+.reduce-motion-mode .tm-plasma-scrim-in,
+.reduce-motion-mode .tm-plasma-scrim-out,
+.reduce-motion-mode .tm-plasma-sheet-in,
+.reduce-motion-mode .tm-plasma-sheet-out,
+.reduce-motion-mode .tm-plasma-stagger,
+.reduce-motion-mode .tm-plasma-hero,
+.reduce-motion-mode .tm-plasma-badge,
+.reduce-motion-mode .tm-card-reveal,
+.reduce-motion-mode .tm-lock-shackle,
+.reduce-motion-mode .tm-lock-body,
+.reduce-motion-mode .tm-cred-pill-in,
+.reduce-motion-mode .tm-cred-bloom,
+.reduce-motion-mode .tm-cred-flip,
+.reduce-motion-mode .tm-cred-halo,
+.reduce-motion-mode .tm-cred-meta,
 .reduce-motion-mode * {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+.reduce-motion-mode .tm-cred-check {
+  stroke-dashoffset: 0 !important;
 }
 
 /* ToolMate V2 flat Leaflet styling & Tailwind preflight tile safety */

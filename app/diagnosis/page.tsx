@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
+import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 const TRADE_LABELS: Record<string, string> = {
@@ -154,24 +155,27 @@ export default function DiagnosisPage() {
               locked in an itemized quote before work begins.
             </p>
 
-            <div className="mt-3.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
-              <div className="flex items-center justify-between text-[12.5px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#302421]">
-                  <Lock size={13} strokeWidth={1.85} className="text-[#E63E32]" />
-                  <span>On-site Inspection</span>
-                </span>
-                <span className="font-bold text-[#302421]">Rp 35,000 flat</span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]">
-                <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
-                <span>Credited to your repair if approved</span>
+            <div className="mt-3.5 flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
+              <EscrowLockBadge size="sm" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#302421]">
+                    <Lock size={13} strokeWidth={1.85} className="text-[#E63E32]" />
+                    <span>On-site Inspection</span>
+                  </span>
+                  <span className="font-bold text-[#302421]">Rp 35,000 flat</span>
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]">
+                  <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
+                  <span>Credited to your repair if approved</span>
+                </div>
               </div>
             </div>
           </section>
 
           <Link
             href={`/technicians?category=${triageResult.trade_category}`}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <span>Find Verified Technicians</span>
             <ArrowRight size={16} strokeWidth={2} />
