@@ -148,7 +148,8 @@ export default function HomeownerHomePage() {
 
             <Link
               href="/scan"
-              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
+              data-tour="scan-cta"
+              className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
               <span>Scan Issue Photo</span>
@@ -162,7 +163,7 @@ export default function HomeownerHomePage() {
         <div className="w-full">
           <div className="grid grid-cols-1 gap-4">
             {/* Services: 1 vertical card with 3 flat rows */}
-            <section>
+            <section data-tour="verified-pros">
               <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
                 Services
               </h2>
@@ -173,7 +174,7 @@ export default function HomeownerHomePage() {
                     <Link
                       key={svc.category}
                       href={`/technicians?category=${svc.category}`}
-                      className="flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      className="tm-tactile flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
                         <Icon size={18} strokeWidth={1.75} />

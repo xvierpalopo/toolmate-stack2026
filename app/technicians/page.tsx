@@ -8,12 +8,12 @@ import {
   BadgeCheck,
   ChevronLeft,
   Clock,
-  Loader2,
   MapPin,
   RefreshCw,
   Star,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
+import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   FALLBACK_TECHNICIANS,
@@ -206,14 +206,10 @@ function TechnicianPickerInner() {
         </h1>
         <div className="mt-1 flex min-h-[18px] items-center">
           {isSyncing ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold leading-[18px] text-[#6B625E]">
-              <Loader2
-                size={12}
-                strokeWidth={2}
-                className="shrink-0 animate-spin text-[#E63E32]"
-              />
-              <span>Syncing live slots...</span>
-            </span>
+            <TriageLoadingCard
+              variant="compact"
+              title="Syncing live slots..."
+            />
           ) : (
             <p className="text-xs leading-[18px] text-[#6B625E]">
               All pros pass KTP &amp; skill verification
@@ -239,7 +235,7 @@ function TechnicianPickerInner() {
         </div>
       )}
 
-      {/* Category Pills */}
+      {/* Category Pills (Airbnb Tactile Tabs) */}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {FILTER_OPTIONS.map((opt) => {
           const active = category === opt.id;
@@ -248,9 +244,9 @@ function TechnicianPickerInner() {
               key={opt.id}
               type="button"
               onClick={() => setCategory(opt.id)}
-              className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+              className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-all duration-150 active:scale-95 ${
                 active
-                  ? "border-[#302421] bg-[#302421] text-white"
+                  ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
                   : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
               }`}
             >
@@ -290,8 +286,8 @@ function TechnicianPickerInner() {
             </div>
           )}
 
-          <div className="space-y-2.5">
-            {filteredTechs.map((tech) => {
+          <div key={category} className="space-y-2.5">
+            {filteredTechs.map((tech, idx) => {
               const isSelected = tech.id === activeTech.id;
               const openCount = tech.slots.filter(
                 (s) => !isSlotUnavailable(s)
@@ -301,7 +297,12 @@ function TechnicianPickerInner() {
                   key={tech.id}
                   type="button"
                   onClick={() => handleSelectTech(tech)}
-                  className={`flex w-full items-center gap-3 rounded-xl border bg-white p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                  style={
+                    idx < 4
+                      ? ({ "--i": idx } as React.CSSProperties)
+                      : undefined
+                  }
+                  className={`${idx < 4 ? "tm-card-reveal" : ""} tm-tactile flex w-full items-center gap-3 rounded-xl border bg-white p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                     isSelected
                       ? "border-[1.5px] border-[#E63E32]"
                       : "border-[#E6E1DE] hover:bg-[#FAF8F7]"

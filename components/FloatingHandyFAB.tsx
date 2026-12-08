@@ -22,9 +22,10 @@ export function FloatingHandyFAB({
     >
       <button
         type="button"
+        data-tour="handy-fab"
         onClick={() => setQuickChatOpen(true)}
         aria-label="Open Ask Handy quick chat"
-        className="pointer-events-auto relative h-12 w-12 cursor-pointer rounded-[14px] border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        className="tm-tactile pointer-events-auto relative h-12 w-12 cursor-pointer rounded-[14px] border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
       >
         <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">
           <img

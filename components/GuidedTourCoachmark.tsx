@@ -1,0 +1,275 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { ArrowRight, Check } from "lucide-react";
+import {
+  ONBOARDING_DONE_KEY,
+  TOUR_DONE_KEY,
+  setStorageFlag,
+  useStorageFlag,
+} from "@/components/onboardingStorage";
+
+interface TourStep {
+  target: string;
+  title: string;
+  body: string;
+}
+
+const TOUR_STEPS: TourStep[] = [
+  {
+    target: "scan-cta",
+    title: "Start with a quick photo",
+    body: "Snap the leaking pipe, AC, or breaker. Handy checks safety risks and gives a fair price range.",
+  },
+  {
+    target: "verified-pros",
+    title: "Pick a verified local pro",
+    body: "Browse KTP-checked AC, plumbing, and electrical pros in Depok with live 2-hour arrival slots.",
+  },
+  {
+    target: "handy-fab",
+    title: "Ask Handy anytime",
+    body: "Need quick safety tips or help checking a quote? Tap Handy from any screen.",
+  },
+];
+
+interface SpotlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Revolut Coachmark Border Pulse adapted to ToolMate Flat V3.
+ * Highlights 3 Home elements via data-tour attributes with #E63E32 SVG stroke-dashoffset
+ * border sweep, dimmed backdrop, and vertical text crossfade.
+ */
+export function GuidedTourCoachmark() {
+  const pathname = usePathname();
+  const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
+  const tourDone = useStorageFlag(TOUR_DONE_KEY);
+
+  const [stepIdx, setStepIdx] = useState(0);
+  const [rect, setRect] = useState<SpotlightRect | null>(null);
+  const [exiting, setExiting] = useState(false);
+
+  const active = pathname === "/home" && onboardingDone && !tourDone;
+  const currentStep = TOUR_STEPS[stepIdx] || TOUR_STEPS[0];
+
+  const measureTarget = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-tour="${currentStep.target}"]`
+    );
+    if (!el) {
+      setRect(null);
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    setRect({
+      top: r.top,
+      left: r.left,
+      width: r.width,
+      height: r.height,
+    });
+  }, [currentStep.target]);
+
+  useEffect(() => {
+    if (!active) return;
+
+    const el = document.querySelector<HTMLElement>(
+      `[data-tour="${currentStep.target}"]`
+    );
+    if (el && currentStep.target !== "handy-fab") {
+      const reduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      el.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "center",
+      });
+    }
+
+    const rafId = window.requestAnimationFrame(measureTarget);
+    const timerId = window.setTimeout(measureTarget, 260);
+
+    const onUpdate = () => window.requestAnimationFrame(measureTarget);
+    window.addEventListener("resize", onUpdate);
+    window.addEventListener("scroll", onUpdate, { passive: true });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      window.removeEventListener("resize", onUpdate);
+      window.removeEventListener("scroll", onUpdate);
+    };
+  }, [active, currentStep.target, measureTarget]);
+
+  const closeTour = useCallback(() => {
+    if (exiting) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setStorageFlag(TOUR_DONE_KEY, true);
+      setStepIdx(0);
+      return;
+    }
+    setExiting(true);
+    window.setTimeout(() => {
+      setStorageFlag(TOUR_DONE_KEY, true);
+      setExiting(false);
+      setStepIdx(0);
+    }, 260);
+  }, [exiting]);
+
+  useEffect(() => {
+    if (!active) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") closeTour();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [active, closeTour]);
+
+  if (!active) return null;
+
+  const isLast = stepIdx === TOUR_STEPS.length - 1;
+  const pad = 6;
+  const hasRect = Boolean(rect && rect.width > 0 && rect.height > 0);
+  const placeCardAbove =
+    hasRect && rect ? rect.top > window.innerHeight * 0.52 : false;
+
+  const cardStyle: React.CSSProperties =
+    hasRect && rect
+      ? placeCardAbove
+        ? {
+            bottom: Math.max(
+              24,
+              window.innerHeight - rect.top + pad + 14
+            ),
+          }
+        : {
+            top: Math.min(
+              window.innerHeight - 210,
+              rect.top + rect.height + pad + 14
+            ),
+          }
+      : { bottom: 108 };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Home guided tour"
+      className={`fixed inset-0 z-[75] transition-opacity duration-300 ${
+        exiting ? "opacity-0" : "opacity-100"
+      }`}
+    >
+      {/* Dimmed Backdrop */}
+      <button
+        type="button"
+        aria-label="Skip guided tour"
+        onClick={closeTour}
+        className="absolute inset-0 cursor-default bg-[#302421]/55"
+      />
+
+      {/* Spotlight Ring + Revolut #E63E32 SVG Border Sweep */}
+      {hasRect && rect && (
+        <div
+          aria-hidden="true"
+          style={{
+            top: rect.top - pad,
+            left: rect.left - pad,
+            width: rect.width + pad * 2,
+            height: rect.height + pad * 2,
+          }}
+          className="pointer-events-none fixed z-[76] rounded-2xl bg-[#FEECEB]/15 ring-2 ring-[#E63E32]/40"
+        >
+          <svg
+            key={currentStep.target}
+            width="100%"
+            height="100%"
+            className="absolute inset-0 overflow-visible"
+          >
+            <rect
+              x="1"
+              y="1"
+              width={Math.max(2, rect.width + pad * 2 - 2)}
+              height={Math.max(2, rect.height + pad * 2 - 2)}
+              rx="16"
+              ry="16"
+              fill="none"
+              stroke="#E63E32"
+              strokeWidth="2.5"
+              strokeDasharray="1000"
+              className="tm-border-sweep"
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* Positioned Tooltip Card clamped inside max-w-[430px] */}
+      <div
+        style={cardStyle}
+        className="fixed left-1/2 z-[78] w-[calc(100%-2rem)] max-w-[398px] -translate-x-1/2 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {TOUR_STEPS.map((s, idx) => (
+              <span
+                key={s.target}
+                className={`h-1.5 rounded-full transition-all duration-200 ${
+                  idx === stepIdx ? "w-5 bg-[#E63E32]" : "w-1.5 bg-[#E6E1DE]"
+                }`}
+              />
+            ))}
+            <span className="ml-1 text-[11px] font-bold text-[#6B625E]">
+              {stepIdx + 1} of {TOUR_STEPS.length}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={closeTour}
+            className="rounded-lg px-2 py-1 text-[11.5px] font-bold text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#302421]"
+          >
+            Skip Tour
+          </button>
+        </div>
+
+        <div key={currentStep.target} className="tm-tour-text-in mt-2.5">
+          <h3 className="font-display text-[16px] font-extrabold text-[#302421]">
+            {currentStep.title}
+          </h3>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B625E]">
+            {currentStep.body}
+          </p>
+        </div>
+
+        <div className="mt-3.5 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (isLast) {
+                closeTour();
+              } else {
+                setStepIdx((prev) => prev + 1);
+              }
+            }}
+            className="tm-tactile inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-4 font-display text-[13px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span>{isLast ? "Done" : "Next"}</span>
+            {isLast ? (
+              <Check size={15} strokeWidth={2.2} />
+            ) : (
+              <ArrowRight size={15} strokeWidth={2.2} />
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

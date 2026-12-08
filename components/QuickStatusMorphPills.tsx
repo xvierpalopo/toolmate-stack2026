@@ -1,0 +1,303 @@
+"use client";
+
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, CheckCircle2, AlertTriangle, Clock, X } from "lucide-react";
+
+type StatusId = "smooth" | "minor" | "issue";
+
+interface StatusOption {
+  id: StatusId;
+  label: string;
+  accentBorder: string;
+  accentBg: string;
+  accentText: string;
+  subOptions: { label: string; rating: number; tag: string; note: string }[];
+}
+
+const STATUS_OPTIONS: StatusOption[] = [
+  {
+    id: "smooth",
+    label: "Smooth Fix",
+    accentBorder: "border-[#15803D]",
+    accentBg: "bg-[#F0FDF4]",
+    accentText: "text-[#15803D]",
+    subOptions: [
+      {
+        label: "Cold & leak-free",
+        rating: 5,
+        tag: "Clean Work",
+        note: "AC is cold and completely leak-free after the fix.",
+      },
+      {
+        label: "Fair upfront price",
+        rating: 5,
+        tag: "Transparent Price",
+        note: "Quote matched the final price with no surprises.",
+      },
+      {
+        label: "Tidy cleanup",
+        rating: 5,
+        tag: "Friendly",
+        note: "Technician kept the room clean and explained the repair clearly.",
+      },
+    ],
+  },
+  {
+    id: "minor",
+    label: "Minor Note",
+    accentBorder: "border-[#D97706]",
+    accentBg: "bg-[#FEF3C7]",
+    accentText: "text-[#B45309]",
+    subOptions: [
+      {
+        label: "Arrived slightly late",
+        rating: 4,
+        tag: "Clear Explanation",
+        note: "Repair worked well, though arrival was slightly behind schedule.",
+      },
+      {
+        label: "Extra wipe-down needed",
+        rating: 4,
+        tag: "Transparent Price",
+        note: "Issue is fixed, needed a quick extra wipe-down around the unit.",
+      },
+    ],
+  },
+  {
+    id: "issue",
+    label: "Still Has Issue",
+    accentBorder: "border-[#E63E32]",
+    accentBg: "bg-[#FEECEB]",
+    accentText: "text-[#E63E32]",
+    subOptions: [
+      {
+        label: "Leak returned",
+        rating: 2,
+        tag: "Report",
+        note: "Water drip returned shortly after repair.",
+      },
+      {
+        label: "Still not cooling",
+        rating: 2,
+        tag: "Report",
+        note: "Unit is still blowing warm air.",
+      },
+    ],
+  },
+];
+
+function StatusIcon({ id }: { id: StatusId }) {
+  if (id === "smooth") return <CheckCircle2 size={14} strokeWidth={2} />;
+  if (id === "minor") return <Clock size={14} strokeWidth={2} />;
+  return <AlertTriangle size={14} strokeWidth={2} />;
+}
+
+/**
+ * Moods Faster Pills Morph Expand adapted to ToolMate Flat V3.
+ * Uses FLIP (getBoundingClientRect + CSS transform) without animating raw width/height.
+ */
+export function QuickStatusMorphPills({
+  onApplyFeedback,
+  onOpenReportIssue,
+}: {
+  onApplyFeedback: (payload: {
+    rating: number;
+    tag: string;
+    note: string;
+  }) => void;
+  onOpenReportIssue: () => void;
+}) {
+  const [expandedId, setExpandedId] = useState<StatusId | null>(null);
+  const [selectedSubIdx, setSelectedSubIdx] = useState(0);
+  const [collapsing, setCollapsing] = useState(false);
+
+  const pillRefs = useRef<Partial<Record<StatusId, HTMLButtonElement | null>>>(
+    {}
+  );
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const originRectRef = useRef<DOMRect | null>(null);
+
+  const activeOption =
+    STATUS_OPTIONS.find((opt) => opt.id === expandedId) || null;
+
+  useLayoutEffect(() => {
+    if (!expandedId || !cardRef.current || !originRectRef.current) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+
+    const card = cardRef.current;
+    const targetRect = card.getBoundingClientRect();
+    const origin = originRectRef.current;
+
+    const dx = origin.left - targetRect.left;
+    const dy = origin.top - targetRect.top;
+    const sx = Math.max(0.25, origin.width / Math.max(1, targetRect.width));
+    const sy = Math.max(0.25, origin.height / Math.max(1, targetRect.height));
+
+    card.style.transition = "none";
+    card.style.transformOrigin = "top left";
+    card.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (!cardRef.current) return;
+      cardRef.current.style.transition =
+        "transform 380ms cubic-bezier(0.34, 1.32, 0.64, 1)";
+      cardRef.current.style.transform = "translate3d(0, 0, 0) scale(1, 1)";
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [expandedId]);
+
+  function handleExpand(id: StatusId) {
+    const el = pillRefs.current[id];
+    originRectRef.current = el ? el.getBoundingClientRect() : null;
+    setSelectedSubIdx(0);
+    setCollapsing(false);
+    setExpandedId(id);
+  }
+
+  function handleCollapse() {
+    if (!expandedId) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setExpandedId(null);
+      return;
+    }
+    setCollapsing(true);
+    window.setTimeout(() => {
+      setExpandedId(null);
+      setCollapsing(false);
+    }, 220);
+  }
+
+  function handleSubmitSub() {
+    if (!activeOption) return;
+    const sub = activeOption.subOptions[selectedSubIdx] || activeOption.subOptions[0];
+    if (activeOption.id === "issue") {
+      handleCollapse();
+      onOpenReportIssue();
+      return;
+    }
+    onApplyFeedback({
+      rating: sub.rating,
+      tag: sub.tag,
+      note: sub.note,
+    });
+    handleCollapse();
+  }
+
+  return (
+    <div className="relative mt-3">
+      <div className="text-[11.5px] font-bold text-[#6B625E]">
+        Quick Check-in
+      </div>
+
+      {/* Row of Pills */}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {STATUS_OPTIONS.map((opt) => {
+          const isOtherDimmed = expandedId !== null && expandedId !== opt.id;
+          return (
+            <button
+              key={opt.id}
+              ref={(el) => {
+                pillRefs.current[opt.id] = el;
+              }}
+              type="button"
+              onClick={() => handleExpand(opt.id)}
+              className={`tm-tactile inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-bold transition-all duration-200 ${opt.accentBorder} ${opt.accentBg} ${opt.accentText} ${
+                isOtherDimmed
+                  ? "scale-[0.88] opacity-25"
+                  : "scale-100 opacity-100"
+              }`}
+            >
+              <StatusIcon id={opt.id} />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Expanded FLIP Morph Card */}
+      {activeOption && (
+        <div className="relative mt-2.5">
+          {/* Soft static light backdrop tint (no blur) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1.5 rounded-2xl opacity-45 transition-opacity duration-200"
+            style={{
+              background:
+                activeOption.id === "smooth"
+                  ? "radial-gradient(circle at 50% 40%, #DCFCE7 0%, transparent 72%)"
+                  : activeOption.id === "minor"
+                    ? "radial-gradient(circle at 50% 40%, #FEF3C7 0%, transparent 72%)"
+                    : "radial-gradient(circle at 50% 40%, #FEECEB 0%, transparent 72%)",
+            }}
+          />
+
+          <div
+            ref={cardRef}
+            className={`relative rounded-2xl border bg-white p-3.5 text-left transition-opacity duration-150 ${activeOption.accentBorder} ${
+              collapsing ? "opacity-0" : "opacity-100"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-bold ${activeOption.accentBg} ${activeOption.accentText}`}
+              >
+                <StatusIcon id={activeOption.id} />
+                <span>{activeOption.label}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleCollapse}
+                aria-label="Close quick check-in"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6E1DE] text-[#6B625E] hover:bg-[#FAF8F7]"
+              >
+                <X size={14} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {activeOption.subOptions.map((sub, idx) => {
+                const picked = idx === selectedSubIdx;
+                return (
+                  <button
+                    key={sub.label}
+                    type="button"
+                    onClick={() => setSelectedSubIdx(idx)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                      picked
+                        ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
+                        : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSubmitSub}
+              className="tm-tactile mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] px-3 font-display text-[12.5px] font-bold text-white"
+            >
+              <span>
+                {activeOption.id === "issue"
+                  ? "Open Issue Report"
+                  : "Apply to Review"}
+              </span>
+              <ArrowRight size={14} strokeWidth={2} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

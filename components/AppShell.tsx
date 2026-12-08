@@ -7,6 +7,8 @@ import { BottomNav } from "@/components/BottomNav";
 import { FloatingHandyFAB } from "@/components/FloatingHandyFAB";
 import { HandyQuickChatSheet } from "@/components/HandyQuickChatSheet";
 import { LocationPickerModal } from "@/components/LocationPickerModal";
+import { OnboardingModal } from "@/components/OnboardingModal";
+import { GuidedTourCoachmark } from "@/components/GuidedTourCoachmark";
 
 const HIDE_NAV_ROUTES = new Set(["/", "/demo", "/signup", "/checkout"]);
 const HIDE_FAB_ROUTES = new Set(["/", "/demo", "/signup"]);
@@ -42,6 +44,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {showFab && <FloatingHandyFAB hasBottomNav={!hideNav} />}
         <HandyQuickChatSheet />
         <LocationPickerModal />
+        <OnboardingModal />
+        <GuidedTourCoachmark />
       </div>
     </div>
   );

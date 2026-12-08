@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   ChevronRight,
+  Compass,
   HelpCircle,
   Lock,
   LogOut,
@@ -23,6 +24,7 @@ import {
   type ProfileModalKey,
 } from "@/components/ProfileModals";
 import { PrivacyEthicsModal } from "@/components/PrivacyEthicsModal";
+import { resetOnboardingAndTour } from "@/components/onboardingStorage";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -388,6 +390,33 @@ export default function ProfilePage() {
               </div>
               <div className="text-[11.5px] text-[#6B625E]">
                 Report an issue or contact support
+              </div>
+            </div>
+            <ChevronRight
+              size={16}
+              strokeWidth={1.75}
+              className="shrink-0 text-[#6B625E]"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetOnboardingAndTour();
+              setActiveRole("homeowner");
+              router.push("/home");
+            }}
+            className="tm-tactile flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+              <Compass size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-[#302421]">
+                Replay Welcome &amp; Tour
+              </div>
+              <div className="text-[11.5px] text-[#6B625E]">
+                Preview first-time onboarding and home tour
               </div>
             </div>
             <ChevronRight
