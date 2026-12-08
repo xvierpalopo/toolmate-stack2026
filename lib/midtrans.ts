@@ -1,0 +1,402 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
+export type MidtransPaymentMethod = "QRIS" | "VA";
+export type MidtransVaBank = "BCA" | "MANDIRI" | "BNI" | "BRI";
+
+export const VALID_MIDTRANS_METHODS: readonly MidtransPaymentMethod[] = [
+  "QRIS",
+  "VA",
+];
+
+export const VALID_MIDTRANS_BANKS: readonly MidtransVaBank[] = [
+  "BCA",
+  "MANDIRI",
+  "BNI",
+  "BRI",
+];
+
+export interface CreateMidtransChargeInput {
+  orderId: string;
+  grossAmount: number;
+  method: MidtransPaymentMethod;
+  bank?: MidtransVaBank;
+  customerName?: string;
+  itemName?: string;
+}
+
+export interface MidtransChargeResult {
+  mode: "midtrans_sandbox" | "local_fallback";
+  reason?: string;
+  orderId: string;
+  transactionId: string;
+  method: MidtransPaymentMethod;
+  bank: MidtransVaBank | null;
+  amount: number;
+  qrUrl: string | null;
+  qrString: string | null;
+  vaNumber: string | null;
+  billerCode: string | null;
+  billKey: string | null;
+  expiryTime: string | null;
+  simulatorUrl: string;
+}
+
+export interface MidtransStatusResult {
+  ok: boolean;
+  mode: "midtrans_sandbox" | "local_fallback";
+  reason?: string;
+  order_id: string;
+  transaction_id?: string | null;
+  transaction_status?: string;
+  fraud_status?: string;
+  status_code?: string;
+  gross_amount?: string;
+  payment_type?: string;
+  settlement_time?: string | null;
+}
+
+export interface MidtransSignaturePayload {
+  order_id: string;
+  status_code: string;
+  gross_amount: string;
+  signature_key: string;
+}
+
+const MIDTRANS_TIMEOUT_MS = 6000;
+const HEX_SHA512_REGEX = /^[0-9a-f]{128}$/i;
+
+function getMidtransBaseUrl(): string {
+  return process.env.MIDTRANS_IS_PRODUCTION === "true"
+    ? "https://api.midtrans.com"
+    : "https://api.sandbox.midtrans.com";
+}
+
+function buildBasicAuthHeader(serverKey: string): string {
+  return `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`;
+}
+
+export function getMidtransSimulatorUrl(
+  method: MidtransPaymentMethod,
+  bank?: MidtransVaBank | null
+): string {
+  if (method === "QRIS") {
+    return "https://simulator.sandbox.midtrans.com/qris/index";
+  }
+  switch (bank) {
+    case "BCA":
+      return "https://simulator.sandbox.midtrans.com/bca/va/index";
+    case "BNI":
+      return "https://simulator.sandbox.midtrans.com/bni/va/index";
+    case "BRI":
+      return "https://simulator.sandbox.midtrans.com/bri/va/index";
+    case "MANDIRI":
+      return "https://simulator.sandbox.midtrans.com/mandiri/bill/index";
+    default:
+      return "https://simulator.sandbox.midtrans.com/";
+  }
+}
+
+function buildLocalFallbackCharge(
+  input: CreateMidtransChargeInput,
+  reason: string
+): MidtransChargeResult {
+  const amount = Math.max(0, Math.round(input.grossAmount));
+  const bank: MidtransVaBank | null =
+    input.method === "VA" ? input.bank ?? "BCA" : null;
+  const numericSeed = input.orderId.replace(/\D/g, "").slice(-10).padStart(10, "7");
+  const expiryTime = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+  return {
+    mode: "local_fallback",
+    reason,
+    orderId: input.orderId,
+    transactionId: `local-${input.orderId}`,
+    method: input.method,
+    bank,
+    amount,
+    qrUrl: null,
+    qrString:
+      input.method === "QRIS"
+        ? `TOOLMATE-LOCAL-QRIS|${input.orderId}|IDR${amount}`
+        : null,
+    vaNumber:
+      input.method === "VA" && bank !== "MANDIRI"
+        ? `88010${numericSeed}`
+        : null,
+    billerCode: input.method === "VA" && bank === "MANDIRI" ? "70012" : null,
+    billKey:
+      input.method === "VA" && bank === "MANDIRI" ? `99${numericSeed}` : null,
+    expiryTime,
+    simulatorUrl: getMidtransSimulatorUrl(input.method, bank),
+  };
+}
+
+export async function createMidtransCharge(
+  input: CreateMidtransChargeInput
+): Promise<MidtransChargeResult> {
+  const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() || "";
+  if (!serverKey) {
+    return buildLocalFallbackCharge(
+      input,
+      "MIDTRANS_SERVER_KEY is not configured"
+    );
+  }
+
+  const amount = Math.max(0, Math.round(input.grossAmount));
+  const bank: MidtransVaBank | null =
+    input.method === "VA" ? input.bank ?? "BCA" : null;
+  const itemName = (input.itemName || "ToolMate Escrow").slice(0, 50);
+  const customerName = (input.customerName || "ToolMate Homeowner").slice(0, 50);
+
+  const payload: Record<string, unknown> = {
+    transaction_details: {
+      order_id: input.orderId,
+      gross_amount: amount,
+    },
+    customer_details: {
+      first_name: customerName,
+    },
+    item_details: [
+      {
+        id: input.orderId.slice(0, 40),
+        price: amount,
+        quantity: 1,
+        name: itemName,
+      },
+    ],
+  };
+
+  if (input.method === "QRIS") {
+    payload.payment_type = "qris";
+    payload.qris = { acquirer: "gopay" };
+  } else if (bank === "MANDIRI") {
+    payload.payment_type = "echannel";
+    payload.echannel = {
+      bill_info1: "ToolMate Escrow",
+      bill_info2: itemName.slice(0, 30),
+    };
+  } else {
+    payload.payment_type = "bank_transfer";
+    payload.bank_transfer = {
+      bank: (bank ?? "BCA").toLowerCase(),
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), MIDTRANS_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(`${getMidtransBaseUrl()}/v2/charge`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: buildBasicAuthHeader(serverKey),
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+
+    const statusCode =
+      typeof data?.status_code === "string" ? data.status_code : "";
+    if (!res.ok || (statusCode !== "201" && statusCode !== "200")) {
+      const msg =
+        typeof data?.status_message === "string"
+          ? data.status_message
+          : `Midtrans charge failed with HTTP ${res.status}`;
+      return buildLocalFallbackCharge(input, msg);
+    }
+
+    const actions = Array.isArray(data?.actions)
+      ? (data.actions as Array<{ name?: string; url?: string }>)
+      : [];
+    const qrAction =
+      actions.find((a) => a?.name === "generate-qr-code") ??
+      actions.find((a) => a?.name === "generate-qr-code-v2");
+
+    const vaNumbers = Array.isArray(data?.va_numbers)
+      ? (data.va_numbers as Array<{ bank?: string; va_number?: string }>)
+      : [];
+    const vaNumber =
+      vaNumbers[0]?.va_number
+        ? String(vaNumbers[0].va_number)
+        : typeof data?.permata_va_number === "string"
+          ? data.permata_va_number
+          : null;
+
+    return {
+      mode: "midtrans_sandbox",
+      orderId:
+        typeof data?.order_id === "string" ? data.order_id : input.orderId,
+      transactionId:
+        typeof data?.transaction_id === "string"
+          ? data.transaction_id
+          : input.orderId,
+      method: input.method,
+      bank,
+      amount,
+      qrUrl: typeof qrAction?.url === "string" ? qrAction.url : null,
+      qrString: typeof data?.qr_string === "string" ? data.qr_string : null,
+      vaNumber,
+      billerCode:
+        typeof data?.biller_code === "string" ? data.biller_code : null,
+      billKey: typeof data?.bill_key === "string" ? data.bill_key : null,
+      expiryTime:
+        typeof data?.expiry_time === "string" ? data.expiry_time : null,
+      simulatorUrl: getMidtransSimulatorUrl(input.method, bank),
+    };
+  } catch (err) {
+    const reason =
+      err instanceof Error && err.name === "AbortError"
+        ? `Midtrans charge timed out after ${MIDTRANS_TIMEOUT_MS}ms`
+        : "Midtrans charge request failed";
+    return buildLocalFallbackCharge(input, reason);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function getMidtransTransactionStatus(
+  orderId: string
+): Promise<MidtransStatusResult> {
+  const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() || "";
+  if (!serverKey) {
+    return {
+      ok: false,
+      mode: "local_fallback",
+      reason: "MIDTRANS_SERVER_KEY is not configured",
+      order_id: orderId,
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), MIDTRANS_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(
+      `${getMidtransBaseUrl()}/v2/${encodeURIComponent(orderId)}/status`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: buildBasicAuthHeader(serverKey),
+        },
+        signal: controller.signal,
+      }
+    );
+
+    const data = (await res.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+
+    if (!res.ok || !data) {
+      return {
+        ok: false,
+        mode: "midtrans_sandbox",
+        reason:
+          typeof data?.status_message === "string"
+            ? data.status_message
+            : `Midtrans status check failed with HTTP ${res.status}`,
+        order_id: orderId,
+        status_code:
+          typeof data?.status_code === "string" ? data.status_code : undefined,
+      };
+    }
+
+    return {
+      ok: true,
+      mode: "midtrans_sandbox",
+      order_id: typeof data.order_id === "string" ? data.order_id : orderId,
+      transaction_id:
+        typeof data.transaction_id === "string" ? data.transaction_id : null,
+      transaction_status:
+        typeof data.transaction_status === "string"
+          ? data.transaction_status
+          : undefined,
+      fraud_status:
+        typeof data.fraud_status === "string" ? data.fraud_status : undefined,
+      status_code:
+        typeof data.status_code === "string" ? data.status_code : undefined,
+      gross_amount:
+        typeof data.gross_amount === "string" ? data.gross_amount : undefined,
+      payment_type:
+        typeof data.payment_type === "string" ? data.payment_type : undefined,
+      settlement_time:
+        typeof data.settlement_time === "string" ? data.settlement_time : null,
+    };
+  } catch (err) {
+    const reason =
+      err instanceof Error && err.name === "AbortError"
+        ? `Midtrans status check timed out after ${MIDTRANS_TIMEOUT_MS}ms`
+        : "Midtrans status check failed";
+    return {
+      ok: false,
+      mode: "local_fallback",
+      reason,
+      order_id: orderId,
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export function verifyMidtransSignature(
+  payload: MidtransSignaturePayload,
+  keysOverride?: { signatureSecretKey?: string; serverKey?: string }
+): boolean {
+  const { order_id, status_code, gross_amount, signature_key } = payload;
+
+  if (
+    typeof order_id !== "string" ||
+    !order_id ||
+    typeof status_code !== "string" ||
+    !status_code ||
+    typeof gross_amount !== "string" ||
+    !gross_amount ||
+    typeof signature_key !== "string" ||
+    !HEX_SHA512_REGEX.test(signature_key)
+  ) {
+    return false;
+  }
+
+  const rawCandidates = [
+    keysOverride?.signatureSecretKey ??
+      process.env.MIDTRANS_SIGNATURE_SECRET_KEY,
+    keysOverride?.serverKey ?? process.env.MIDTRANS_SERVER_KEY,
+  ];
+  const candidateKeys = Array.from(
+    new Set(
+      rawCandidates
+        .map((k) => (typeof k === "string" ? k.trim() : ""))
+        .filter(Boolean)
+    )
+  );
+
+  if (candidateKeys.length === 0) {
+    return false;
+  }
+
+  const providedBuf = Buffer.from(signature_key.toLowerCase(), "hex");
+  const baseString = `${order_id}${status_code}${gross_amount}`;
+
+  for (const key of candidateKeys) {
+    const expectedHex = createHash("sha512")
+      .update(`${baseString}${key}`)
+      .digest("hex");
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    if (
+      expectedBuf.length === providedBuf.length &&
+      timingSafeEqual(expectedBuf, providedBuf)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}

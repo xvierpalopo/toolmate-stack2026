@@ -1,0 +1,91 @@
+import { apiError, apiOk, createSupabaseAdmin, parseJsonBody } from "@/lib/supabase";
+import { verifyMidtransSignature } from "@/lib/midtrans";
+import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
+
+export async function POST(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON webhook payload.", "INVALID_JSON", 400);
+    }
+
+    const orderId = typeof body.order_id === "string" ? body.order_id.trim() : "";
+    const statusCode =
+      typeof body.status_code === "string" ? body.status_code.trim() : "";
+    const grossAmount =
+      typeof body.gross_amount === "string" ? body.gross_amount.trim() : "";
+    const signatureKey =
+      typeof body.signature_key === "string" ? body.signature_key.trim() : "";
+    const transactionStatus =
+      typeof body.transaction_status === "string"
+        ? body.transaction_status.trim()
+        : "";
+    const fraudStatus =
+      typeof body.fraud_status === "string" ? body.fraud_status.trim() : undefined;
+    const transactionId =
+      typeof body.transaction_id === "string"
+        ? body.transaction_id.trim()
+        : null;
+    const paymentType =
+      typeof body.payment_type === "string" ? body.payment_type.trim() : undefined;
+
+    const isValidSignature = verifyMidtransSignature({
+      order_id: orderId,
+      status_code: statusCode,
+      gross_amount: grossAmount,
+      signature_key: signatureKey,
+    });
+
+    if (!isValidSignature) {
+      return apiError(
+        "Invalid Midtrans webhook signature.",
+        "INVALID_SIGNATURE",
+        403
+      );
+    }
+
+    if (!transactionStatus) {
+      return apiError(
+        "Missing transaction_status in webhook payload.",
+        "MISSING_TRANSACTION_STATUS",
+        400
+      );
+    }
+
+    const admin = createSupabaseAdmin();
+    const syncResult = await syncMidtransTransactionUpdate(admin, {
+      orderId,
+      transactionId,
+      transactionStatus,
+      fraudStatus,
+      statusCode,
+      grossAmount,
+      paymentType,
+      source: "midtrans_webhook",
+    });
+
+    if (!syncResult.found) {
+      return apiError(
+        "No escrow transaction matched the webhook order_id.",
+        "ORDER_NOT_FOUND",
+        404
+      );
+    }
+
+    return apiOk(
+      {
+        order_id: orderId,
+        transaction_status: transactionStatus,
+        settled: syncResult.settled,
+        failed_or_expired: syncResult.failedOrExpired,
+        escrow: syncResult.escrow ?? null,
+        booking: syncResult.booking ?? null,
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to process Midtrans webhook.";
+    return apiError(message, "WEBHOOK_PROCESS_FAILED", 500);
+  }
+}

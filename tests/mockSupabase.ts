@@ -1,0 +1,255 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export type MockRow = Record<string, unknown>;
+
+export interface MockSupabaseStore {
+  bookings: MockRow[];
+  availability_slots: MockRow[];
+  service_requests: MockRow[];
+  escrow_transactions: MockRow[];
+  technicians: MockRow[];
+  profiles: MockRow[];
+}
+
+export type MockTableName = keyof MockSupabaseStore;
+
+interface QueryError {
+  code?: string;
+  message: string;
+}
+
+interface QueryResult {
+  data: unknown;
+  error: QueryError | null;
+}
+
+type FilterFn = (row: MockRow) => boolean;
+
+function nextUuid(counter: number): string {
+  const tail = counter.toString(16).padStart(12, "0");
+  return `aaaaaaaa-aaaa-4aaa-8aaa-${tail}`;
+}
+
+function parseOrFilter(expr: string): FilterFn {
+  const clauses = expr
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return (row: MockRow) =>
+    clauses.some((clause) => {
+      const match = clause.match(/^([^.]+)\.eq\.(.+)$/);
+      if (!match) return false;
+      const [, col, val] = match;
+      return String(row[col] ?? "") === val;
+    });
+}
+
+export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
+  const store: MockSupabaseStore = {
+    bookings: (seed?.bookings ?? []).map((r) => ({ ...r })),
+    availability_slots: (seed?.availability_slots ?? []).map((r) => ({ ...r })),
+    service_requests: (seed?.service_requests ?? []).map((r) => ({ ...r })),
+    escrow_transactions: (seed?.escrow_transactions ?? []).map((r) => ({ ...r })),
+    technicians: (seed?.technicians ?? []).map((r) => ({ ...r })),
+    profiles: (seed?.profiles ?? []).map((r) => ({ ...r })),
+  };
+
+  let idCounter = 1;
+  let nextInsertError: { table: MockTableName; error: QueryError } | null = null;
+
+  function setNextInsertError(table: MockTableName, error: QueryError | null) {
+    nextInsertError = error ? { table, error } : null;
+  }
+
+  class QueryBuilder implements PromiseLike<QueryResult> {
+    private action: "select" | "insert" | "update" = "select";
+    private selectCols = "*";
+    private payload: MockRow | MockRow[] | null = null;
+    private filters: FilterFn[] = [];
+    private orderSpec: { col: string; ascending: boolean } | null = null;
+    private mode: "many" | "single" | "maybeSingle" = "many";
+
+    constructor(private readonly table: MockTableName) {}
+
+    select(cols = "*") {
+      this.selectCols = cols;
+      return this;
+    }
+
+    insert(payload: MockRow | MockRow[]) {
+      this.action = "insert";
+      this.payload = payload;
+      return this;
+    }
+
+    update(patch: MockRow) {
+      this.action = "update";
+      this.payload = patch;
+      return this;
+    }
+
+    eq(col: string, val: unknown) {
+      this.filters.push((row) => row[col] === val);
+      return this;
+    }
+
+    neq(col: string, val: unknown) {
+      this.filters.push((row) => row[col] !== val);
+      return this;
+    }
+
+    in(col: string, vals: unknown[]) {
+      const allowed = new Set(vals);
+      this.filters.push((row) => allowed.has(row[col]));
+      return this;
+    }
+
+    or(expr: string) {
+      this.filters.push(parseOrFilter(expr));
+      return this;
+    }
+
+    order(col: string, opts?: { ascending?: boolean }) {
+      this.orderSpec = { col, ascending: opts?.ascending ?? true };
+      return this;
+    }
+
+    single() {
+      this.mode = "single";
+      return this;
+    }
+
+    maybeSingle() {
+      this.mode = "maybeSingle";
+      return this;
+    }
+
+    private formatRows(rows: MockRow[]): MockRow[] {
+      let result = rows.map((row) => {
+        const copy = { ...row };
+        if (
+          this.table === "technicians" &&
+          this.selectCols.includes("profiles")
+        ) {
+          const profile = store.profiles.find((p) => p.id === row.user_id);
+          if (profile) {
+            copy.profiles = { ...profile };
+          }
+        }
+        return copy;
+      });
+
+      if (this.orderSpec) {
+        const { col, ascending } = this.orderSpec;
+        result = [...result].sort((a, b) => {
+          const aVal = String(a[col] ?? "");
+          const bVal = String(b[col] ?? "");
+          return ascending
+            ? aVal.localeCompare(bVal)
+            : bVal.localeCompare(aVal);
+        });
+      }
+
+      return result;
+    }
+
+    private execute(): QueryResult {
+      const tableRows = store[this.table];
+
+      if (this.action === "insert") {
+        if (nextInsertError && nextInsertError.table === this.table) {
+          const err = nextInsertError.error;
+          nextInsertError = null;
+          return { data: null, error: err };
+        }
+
+        const rawItems = Array.isArray(this.payload)
+          ? this.payload
+          : this.payload
+            ? [this.payload]
+            : [];
+        const nowIso = new Date().toISOString();
+        const inserted: MockRow[] = rawItems.map((item) => {
+          const row: MockRow = {
+            id: typeof item.id === "string" ? item.id : nextUuid(idCounter++),
+            created_at:
+              typeof item.created_at === "string" ? item.created_at : nowIso,
+            updated_at:
+              typeof item.updated_at === "string" ? item.updated_at : nowIso,
+            ...item,
+          };
+          tableRows.push(row);
+          return { ...row };
+        });
+
+        if (this.mode === "single" || this.mode === "maybeSingle") {
+          return { data: inserted[0] ?? null, error: null };
+        }
+        return { data: inserted, error: null };
+      }
+
+      if (this.action === "update") {
+        const patch = (this.payload ?? {}) as MockRow;
+        const matched: MockRow[] = [];
+        for (const row of tableRows) {
+          if (this.filters.every((fn) => fn(row))) {
+            Object.assign(row, patch);
+            matched.push({ ...row });
+          }
+        }
+
+        if (this.mode === "single") {
+          if (matched.length === 0) {
+            return {
+              data: null,
+              error: { code: "PGRST116", message: "No rows updated" },
+            };
+          }
+          return { data: matched[0], error: null };
+        }
+        if (this.mode === "maybeSingle") {
+          return { data: matched[0] ?? null, error: null };
+        }
+        return { data: matched, error: null };
+      }
+
+      // select
+      const filtered = tableRows.filter((row) =>
+        this.filters.every((fn) => fn(row))
+      );
+      const formatted = this.formatRows(filtered);
+
+      if (this.mode === "single") {
+        if (formatted.length === 0) {
+          return {
+            data: null,
+            error: { code: "PGRST116", message: "Row not found" },
+          };
+        }
+        return { data: formatted[0], error: null };
+      }
+      if (this.mode === "maybeSingle") {
+        return { data: formatted[0] ?? null, error: null };
+      }
+      return { data: formatted, error: null };
+    }
+
+    then<TResult1 = QueryResult, TResult2 = never>(
+      onfulfilled?:
+        | ((value: QueryResult) => TResult1 | PromiseLike<TResult1>)
+        | null,
+      onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+    ): Promise<TResult1 | TResult2> {
+      return Promise.resolve(this.execute()).then(onfulfilled, onrejected);
+    }
+  }
+
+  const client = {
+    from(table: MockTableName) {
+      return new QueryBuilder(table);
+    },
+  } as unknown as SupabaseClient;
+
+  return { client, store, setNextInsertError };
+}

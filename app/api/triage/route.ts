@@ -1,17 +1,23 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { createSupabaseAdmin } from "@/lib/supabase";
 import { DEMO_USERS, getFallbackTriageResult } from "@/lib/demoFallback";
-import type { HandyTriageResult } from "@/types/database";
+import {
+  OPTIMAL_HAZARD_THRESHOLD,
+  clampHazardScore,
+  evaluateDeterministicSafety,
+  resolveFinalHazardDecision,
+  type DeterministicSafetyResult,
+  type TriageWithSafety,
+} from "@/lib/safetyRules";
 
 function getTriageModels(): string[] {
-  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
   return Array.from(
     new Set([
       primary,
-      "gemini-2.0-flash",
-      "gemini-3.6-flash",
-      "gemini-3.1-flash-lite",
       "gemini-3.5-flash",
+      "gemini-2.0-flash",
+      "gemini-3.1-flash-lite",
     ])
   );
 }
@@ -60,6 +66,11 @@ const TRIAGE_RESPONSE_SCHEMA = {
     estimated_price_min: { type: Type.INTEGER },
     estimated_price_max: { type: Type.INTEGER },
     job_brief: { type: Type.STRING },
+    hazard_score: { type: Type.INTEGER },
+    hazard_reasons: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
   },
   required: [
     "trade_category",
@@ -69,13 +80,16 @@ const TRIAGE_RESPONSE_SCHEMA = {
     "estimated_price_min",
     "estimated_price_max",
     "job_brief",
+    "hazard_score",
+    "hazard_reasons",
   ],
 };
 
 function sanitizeTriage(
-  raw: Partial<HandyTriageResult>,
-  fallback: HandyTriageResult
-): HandyTriageResult {
+  raw: Partial<TriageWithSafety>,
+  fallback: TriageWithSafety,
+  ruleResult: DeterministicSafetyResult
+): TriageWithSafety {
   const category =
     raw.trade_category === "ac" ||
     raw.trade_category === "plumbing" ||
@@ -93,14 +107,41 @@ function sanitizeTriage(
       ? Math.round(raw.estimated_price_max)
       : Math.max(minPrice + 100000, fallback.estimated_price_max);
 
+  const rawAlert =
+    raw.safety_alert === null || raw.safety_alert === undefined
+      ? null
+      : cleanText(String(raw.safety_alert)) || null;
+
+  const hazardScore = clampHazardScore(
+    raw.hazard_score,
+    rawAlert ? 75 : fallback.hazard_score
+  );
+
+  const sanitizedReasons = Array.isArray(raw.hazard_reasons)
+    ? raw.hazard_reasons
+        .map((item) => cleanText(String(item)))
+        .filter(Boolean)
+        .slice(0, 3)
+    : [];
+
+  if (sanitizedReasons.length === 0 && ruleResult.triggered) {
+    sanitizedReasons.push(
+      `Deterministic safety rule matched: ${ruleResult.matchedRules.slice(0, 2).join(", ")}`
+    );
+  }
+
+  const decision = resolveFinalHazardDecision(
+    hazardScore,
+    rawAlert,
+    ruleResult,
+    OPTIMAL_HAZARD_THRESHOLD
+  );
+
   return {
     trade_category: category,
     issue_summary:
       cleanText(raw.issue_summary || "") || fallback.issue_summary,
-    safety_alert:
-      raw.safety_alert === null
-        ? null
-        : cleanText(raw.safety_alert || "") || fallback.safety_alert,
+    safety_alert: decision.safety_alert,
     symptom_checklist:
       Array.isArray(raw.symptom_checklist) && raw.symptom_checklist.length > 0
         ? raw.symptom_checklist
@@ -111,6 +152,12 @@ function sanitizeTriage(
     estimated_price_min: minPrice,
     estimated_price_max: maxPrice,
     job_brief: cleanText(raw.job_brief || "") || fallback.job_brief,
+    hazard_score: hazardScore,
+    hazard_reasons: sanitizedReasons,
+    is_hazard: decision.is_hazard,
+    decision_source: decision.decision_source,
+    threshold_used: decision.threshold_used,
+    matched_safety_rules: decision.matched_safety_rules,
   };
 }
 
@@ -125,7 +172,11 @@ Rules:
 - Output 100% in clear, concise English (even if user input is in Indonesian).
 - Never include sparkle/star characters or uppercase database enum names.
 - Provide realistic Depok repair reference price integers in Indonesian Rupiah (e.g. 120000 to 350000).
-- Set safety_alert to null only if no immediate electrical/water/fire hazard is present.`;
+- Set hazard_score as an integer from 0 to 100 estimating immediate safety hazard likelihood/severity (electrical shock, short circuit, water near live outlet/wiring, sparks, burning smell, smoke, fire, tripping MCB, gas leak).
+- Safety-biased calibration: missing a real hazard is far more dangerous than a false alarm. If uncertain between safe and hazardous, assign hazard_score >= 45.
+- Provide hazard_reasons as an array of up to 3 concise visual or contextual reasons explaining the score (empty array [] only if clearly routine and safe).
+- Keep safety_alert focused on immediate stabilization only (turn off breaker/valve if safely reachable, stay clear, wait for a verified technician) with no risky DIY repair instructions.
+- Set safety_alert to null only if clearly safe (hazard_score < 35 and no immediate electrical/water/fire/gas hazard).`;
 
 export async function POST(request: Request) {
   let description = "";
@@ -237,8 +288,9 @@ export async function POST(request: Request) {
     // Keep defaults for fallback
   }
 
+  const ruleResult = evaluateDeterministicSafety(symptoms, description);
   const fallback = getFallbackTriageResult(description, symptoms);
-  let triage: HandyTriageResult = fallback;
+  let triage: TriageWithSafety = fallback;
   let source: "gemini" | "fallback" = "fallback";
   let modelUsed: string | null = null;
 
@@ -267,14 +319,14 @@ export async function POST(request: Request) {
               systemInstruction: TRIAGE_SYSTEM_INSTRUCTION,
               responseMimeType: "application/json",
               responseSchema: TRIAGE_RESPONSE_SCHEMA,
-              temperature: 0.2,
+              temperature: 0,
             },
           }),
           4500
         );
         if (res.text) {
-          const parsed = JSON.parse(res.text) as Partial<HandyTriageResult>;
-          triage = sanitizeTriage(parsed, fallback);
+          const parsed = JSON.parse(res.text) as Partial<TriageWithSafety>;
+          triage = sanitizeTriage(parsed, fallback, ruleResult);
           source = "gemini";
           modelUsed = model;
           break;

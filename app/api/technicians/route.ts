@@ -11,11 +11,13 @@ import {
   isValidTradeCategory,
   parsePostgisPoint,
 } from "@/lib/supabase";
+import { resolveTechnicianVerification } from "@/lib/technicianTrust";
 import type {
   AvailabilitySlot,
   TechnicianDirectoryRecord,
   TechnicianSlotView,
   TradeCategory,
+  VerificationProfile,
 } from "@/types/database";
 
 interface RawTechnicianRow {
@@ -26,6 +28,8 @@ interface RawTechnicianRow {
   phone: string | null;
   trade_category: TradeCategory;
   is_verified: boolean;
+  verification_tier?: number | null;
+  verification_profile?: VerificationProfile | null;
   rating: number | string;
   base_inspection_fee: number;
   specialty?: string | null;
@@ -144,6 +148,12 @@ async function fetchTechniciansWithFallback(
       phone: userRel?.phone ?? null,
       trade_category: record.trade_category as TradeCategory,
       is_verified: Boolean(record.is_verified),
+      verification_tier:
+        typeof record.verification_tier === "number"
+          ? record.verification_tier
+          : null,
+      verification_profile:
+        (record.verification_profile as VerificationProfile | null) ?? null,
       rating: Number(record.rating ?? 5),
       base_inspection_fee: Number(record.base_inspection_fee ?? 35000),
       specialty: (record.specialty as string | null) ?? null,
@@ -281,6 +291,14 @@ export async function GET(request: Request) {
             new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime()
         );
 
+        const trust = resolveTechnicianVerification(
+          row.id,
+          row.verification_tier,
+          row.verification_profile,
+          row.area,
+          row.jobs_count
+        );
+
         return {
           id: row.id,
           user_id: row.user_id,
@@ -293,6 +311,8 @@ export async function GET(request: Request) {
           specialty:
             row.specialty || DEFAULT_SPECIALTY_BY_CATEGORY[row.trade_category],
           is_verified: Boolean(row.is_verified),
+          verification_tier: trust.verification_tier,
+          verification_profile: trust.verification_profile,
           rating,
           jobs_count: Number(row.jobs_count ?? 0),
           distance_km: distanceKm,

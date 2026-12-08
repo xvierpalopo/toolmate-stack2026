@@ -22,7 +22,9 @@ export type EscrowStatus =
   | "HELD_IN_ESCROW"
   | "PAID_OUT"
   | "REFUNDED"
-  | "DISPUTED";
+  | "DISPUTED"
+  | "EXPIRED"
+  | "FAILED";
 
 export interface GeoPoint {
   type: "Point";
@@ -51,11 +53,41 @@ export interface Profile {
 
 export type UserProfile = Profile;
 
+export interface VerificationTier1Identity {
+  ktp_verified: boolean;
+  domicile_area: string;
+  verified_at: string;
+}
+
+export interface VerificationTier2Competency {
+  tool_kit_verified: boolean;
+  tool_kit_items: string[];
+  local_vouch_source: string;
+  trade_screening_score: number;
+  trade_screening_passed: boolean;
+  bnsp_certified: boolean;
+  certificate_label: string | null;
+}
+
+export interface VerificationTier3TrackRecord {
+  completed_jobs: number;
+  dispute_free_rate: number;
+  avg_response_minutes: number;
+}
+
+export interface VerificationProfile {
+  tier1_identity: VerificationTier1Identity;
+  tier2_competency: VerificationTier2Competency;
+  tier3_track_record: VerificationTier3TrackRecord;
+}
+
 export interface Technician {
   id: string;
   user_id: string;
   trade_category: TradeCategory;
   is_verified: boolean;
+  verification_tier?: number;
+  verification_profile?: VerificationProfile;
   rating: number;
   location: GeoPoint | string | null;
   base_inspection_fee: number;
@@ -115,6 +147,9 @@ export interface Booking {
   status: BookingStatus;
   idempotency_key: string;
   expires_at: string | null;
+  masked_area?: string | null;
+  full_address?: string | null;
+  address_masked?: boolean;
   quote_items?: QuoteLineItem[] | null;
   total_quote?: number | null;
   remaining_amount?: number | null;
@@ -125,6 +160,18 @@ export interface Booking {
   updated_at?: string;
 }
 
+export interface EscrowAuditEvent {
+  event: string;
+  actor_role: string;
+  timestamp: string;
+  amount?: number;
+  stage?: EscrowStage;
+  gateway_order_id?: string | null;
+  gateway_transaction_id?: string | null;
+  transaction_status?: string;
+  note?: string;
+}
+
 export interface EscrowTransaction {
   id: string;
   booking_id: string;
@@ -132,6 +179,11 @@ export interface EscrowTransaction {
   amount: number;
   status: EscrowStatus;
   payment_method?: string;
+  gateway_provider?: string | null;
+  gateway_order_id?: string | null;
+  gateway_transaction_id?: string | null;
+  actor_role?: string | null;
+  webhook_event_log?: EscrowAuditEvent[];
   diagnostic_handover_report: DiagnosticHandoverReport | null;
   created_at?: string;
   updated_at: string;
@@ -160,6 +212,8 @@ export interface TechnicianDirectoryRecord {
   trade_category: TradeCategory;
   specialty: string;
   is_verified: boolean;
+  verification_tier?: number;
+  verification_profile?: VerificationProfile;
   rating: number;
   jobs_count: number;
   distance_km: number;

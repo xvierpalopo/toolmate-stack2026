@@ -13,6 +13,11 @@ import {
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
+import {
+  deriveMaskedArea,
+  maskBookingAddressForRole,
+} from "@/lib/bookingPrivacy";
+import { resolveTechnicianVerification } from "@/lib/technicianTrust";
 import type {
   AvailabilitySlot,
   Booking,
@@ -148,9 +153,7 @@ export async function GET(request: Request) {
       admin.from("service_requests").select("*").in("id", requestIds),
       admin
         .from("technicians")
-        .select(
-          "id, user_id, trade_category, is_verified, rating, base_inspection_fee, specialty, area, profiles!inner(id, full_name, email, phone)"
-        )
+        .select("*, profiles!inner(id, full_name, email, phone)")
         .in("id", techIds),
       admin
         .from("availability_slots")
@@ -175,6 +178,13 @@ export async function GET(request: Request) {
       const profile = t.profiles as
         | { id: string; full_name: string; email: string; phone: string | null }
         | undefined;
+      const trust = resolveTechnicianVerification(
+        String(t.id),
+        typeof t.verification_tier === "number" ? t.verification_tier : null,
+        t.verification_profile,
+        typeof t.area === "string" ? t.area : null,
+        typeof t.jobs_count === "number" ? t.jobs_count : null
+      );
       techMap.set(String(t.id), {
         id: String(t.id),
         user_id: String(t.user_id),
@@ -183,6 +193,8 @@ export async function GET(request: Request) {
         phone: profile?.phone ?? null,
         trade_category: t.trade_category,
         is_verified: Boolean(t.is_verified),
+        verification_tier: trust.verification_tier,
+        verification_profile: trust.verification_profile,
         rating: Number(t.rating ?? 5),
         base_inspection_fee: Number(t.base_inspection_fee ?? 35000),
         specialty: t.specialty ?? null,
@@ -213,14 +225,17 @@ export async function GET(request: Request) {
 
     const enriched = bookings.map((b) => {
       const txs = escrowMap.get(b.id) ?? [];
-      return {
-        ...b,
-        service_request: requestMap.get(b.request_id) ?? null,
-        technician: techMap.get(b.technician_id) ?? null,
-        slot: slotMap.get(b.slot_id) ?? null,
-        escrow_transactions: txs,
-        latest_escrow: txs[0] ?? null,
-      };
+      return maskBookingAddressForRole(
+        {
+          ...b,
+          service_request: requestMap.get(b.request_id) ?? null,
+          technician: techMap.get(b.technician_id) ?? null,
+          slot: slotMap.get(b.slot_id) ?? null,
+          escrow_transactions: txs,
+          latest_escrow: txs[0] ?? null,
+        },
+        typedRole
+      );
     });
 
     return apiOk(enriched, 200);
@@ -423,25 +438,56 @@ export async function POST(request: Request) {
       requestId = String(createdReq.id);
     }
 
-    // 5. Insert booking with WAITING_TECH and +15 min expires_at
+    // 5. Insert booking with WAITING_TECH, +15 min expires_at, and masked/full address
     const now = new Date();
     const expiresAt = new Date(
       now.getTime() + BOOKING_EXPIRY_MINUTES * 60 * 1000
     ).toISOString();
 
-    const { data: createdBooking, error: insertErr } = await admin
+    const rawFullAddress =
+      typeof body.full_address === "string" && body.full_address.trim()
+        ? body.full_address.trim()
+        : typeof body.address === "string" && body.address.trim()
+          ? body.address.trim()
+          : null;
+    const maskedArea = deriveMaskedArea(
+      rawFullAddress,
+      typeof body.masked_area === "string" ? body.masked_area : null
+    );
+
+    const baseBookingInsert = {
+      request_id: requestId,
+      technician_id: technicianId,
+      slot_id: slotId,
+      status: "WAITING_TECH",
+      idempotency_key: idempotencyKey,
+      expires_at: expiresAt,
+      updated_at: now.toISOString(),
+    };
+
+    let { data: createdBooking, error: insertErr } = await admin
       .from("bookings")
       .insert({
-        request_id: requestId,
-        technician_id: technicianId,
-        slot_id: slotId,
-        status: "WAITING_TECH",
-        idempotency_key: idempotencyKey,
-        expires_at: expiresAt,
-        updated_at: now.toISOString(),
+        ...baseBookingInsert,
+        masked_area: maskedArea,
+        full_address: rawFullAddress,
       })
       .select("*")
       .single();
+
+    // Pre-migration v3 fallback if address columns are not yet present in DB
+    if (
+      insertErr &&
+      (insertErr.code === "PGRST204" || insertErr.code === "42703")
+    ) {
+      const retry = await admin
+        .from("bookings")
+        .insert(baseBookingInsert)
+        .select("*")
+        .single();
+      createdBooking = retry.data;
+      insertErr = retry.error;
+    }
 
     if (insertErr) {
       if (isPgUniqueViolation(insertErr)) {

@@ -6,6 +6,7 @@ import {
   buildTomorrowWibSlotWindow,
   createSupabaseAdmin,
 } from "@/lib/supabase";
+import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
 
 const PILOT_PROFILES = [
   {
@@ -226,9 +227,28 @@ export async function POST() {
       );
     }
 
-    const { error: techErr } = await admin
+    const pilotTechPayload = PILOT_TECHNICIANS.map((tech) => {
+      const trust = PILOT_VERIFICATION_BY_TECH_ID[tech.id];
+      return trust
+        ? {
+            ...tech,
+            verification_tier: trust.verification_tier,
+            verification_profile: trust.verification_profile,
+          }
+        : { ...tech };
+    });
+
+    let { error: techErr } = await admin
       .from("technicians")
-      .upsert([...PILOT_TECHNICIANS], { onConflict: "id" });
+      .upsert(pilotTechPayload, { onConflict: "id" });
+
+    // Pre-migration v3 fallback if verification columns are not yet present in DB
+    if (techErr && (techErr.code === "PGRST204" || techErr.code === "42703")) {
+      const retry = await admin
+        .from("technicians")
+        .upsert([...PILOT_TECHNICIANS], { onConflict: "id" });
+      techErr = retry.error;
+    }
 
     if (techErr) {
       return apiError(

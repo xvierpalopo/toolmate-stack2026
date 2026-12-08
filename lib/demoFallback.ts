@@ -1,4 +1,15 @@
-import type { HandyTriageResult, TradeCategory } from "@/types/database";
+import type {
+  HandyTriageResult,
+  TradeCategory,
+  VerificationProfile,
+} from "@/types/database";
+import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
+import {
+  OPTIMAL_HAZARD_THRESHOLD,
+  evaluateDeterministicSafety,
+  resolveFinalHazardDecision,
+  type TriageWithSafety,
+} from "@/lib/safetyRules";
 import type {
   HandyAppSnapshot,
   HandyPageContextPayload,
@@ -50,6 +61,8 @@ export interface TechnicianDirectoryItem {
   trade_category: TradeCategory;
   specialty: string;
   is_verified: boolean;
+  verification_tier?: number;
+  verification_profile?: VerificationProfile;
   rating: number;
   jobs_count: number;
   distance_km: number;
@@ -71,6 +84,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "ac",
     specialty: "AC Specialist",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222201"],
     rating: 4.9,
     jobs_count: 42,
     distance_km: 0.8,
@@ -122,6 +136,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "ac",
     specialty: "AC & Cooling Tech",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222202"],
     rating: 4.8,
     jobs_count: 35,
     distance_km: 2.4,
@@ -173,6 +188,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "ac",
     specialty: "AC Technician",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["tech-ac-reza"],
     rating: 4.8,
     jobs_count: 29,
     distance_km: 3.1,
@@ -224,6 +240,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "plumbing",
     specialty: "Plumbing Specialist",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222203"],
     rating: 4.85,
     jobs_count: 31,
     distance_km: 1.5,
@@ -275,6 +292,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "plumbing",
     specialty: "Pipe & Drain Tech",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222204"],
     rating: 4.75,
     jobs_count: 24,
     distance_km: 2.8,
@@ -326,6 +344,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "electrical",
     specialty: "Electrical Specialist",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222205"],
     rating: 4.95,
     jobs_count: 51,
     distance_km: 1.4,
@@ -377,6 +396,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     trade_category: "electrical",
     specialty: "MCB & Wiring Tech",
     is_verified: true,
+    ...PILOT_VERIFICATION_BY_TECH_ID["22222222-2222-4222-8222-222222222206"],
     rating: 4.8,
     jobs_count: 27,
     distance_km: 2.9,
@@ -422,7 +442,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
   },
 ];
 
-export const DEFAULT_TRIAGE_RESULT: HandyTriageResult = {
+export const DEFAULT_TRIAGE_RESULT: TriageWithSafety = {
   trade_category: "ac",
   issue_summary: "AC Indoor Unit Leaking",
   safety_alert:
@@ -435,13 +455,56 @@ export const DEFAULT_TRIAGE_RESULT: HandyTriageResult = {
   estimated_price_max: 300000,
   job_brief:
     "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.",
+  hazard_score: 90,
+  hazard_reasons: [
+    "Water dripping from indoor AC unit near wall electrical outlet",
+    "High risk of electrical short circuit or shock",
+  ],
+  is_hazard: true,
+  decision_source: "deterministic_rule_override",
+  threshold_used: OPTIMAL_HAZARD_THRESHOLD,
+  matched_safety_rules: ["chip:near electrical outlet", "chip:socket"],
 };
 
 export function getFallbackTriageResult(
   description: string,
   symptoms: string[] = []
-): HandyTriageResult {
+): TriageWithSafety {
   const combined = `${description} ${symptoms.join(" ")}`.toLowerCase();
+  const ruleResult = evaluateDeterministicSafety(symptoms, description);
+
+  const finalizeFallbackTriage = (
+    base: HandyTriageResult,
+    heuristicScore: number,
+    heuristicReasons: string[]
+  ): TriageWithSafety => {
+    const decision = resolveFinalHazardDecision(
+      heuristicScore,
+      base.safety_alert,
+      ruleResult,
+      OPTIMAL_HAZARD_THRESHOLD
+    );
+    const reasons = heuristicReasons.filter(Boolean).slice(0, 3);
+    if (reasons.length === 0 && ruleResult.triggered) {
+      reasons.push(
+        `Matched deterministic safety rule: ${ruleResult.matchedRules.slice(0, 2).join(", ")}`
+      );
+    }
+    return {
+      ...base,
+      safety_alert: decision.safety_alert,
+      hazard_score: ruleResult.triggered
+        ? Math.max(heuristicScore, 85)
+        : heuristicScore,
+      hazard_reasons: reasons,
+      is_hazard: decision.is_hazard,
+      decision_source: ruleResult.triggered
+        ? "deterministic_rule_override"
+        : "fallback_keyword",
+      threshold_used: decision.threshold_used,
+      matched_safety_rules: decision.matched_safety_rules,
+    };
+  };
 
   const hasSparkOrBurning =
     /spark|burning|smoke|gosong|percikan|api|short circuit|korslet/.test(
@@ -462,54 +525,77 @@ export function getFallbackTriageResult(
 
   // Case 1: Electrical hazard or MCB/outlet fault (without AC leak)
   if ((hasSparkOrBurning || hasElectricalContext) && !hasAcContext) {
-    return {
-      trade_category: "electrical",
-      issue_summary: hasSparkOrBurning
-        ? "Electrical Socket & Spark Hazard"
-        : "Tripping MCB & Circuit Fault",
-      safety_alert:
-        "Switch off the affected room MCB breaker immediately. Do not touch warm, wet, or sparking outlets before a verified electrician inspects.",
-      symptom_checklist:
-        symptoms.length > 0
-          ? symptoms
-          : hasSparkOrBurning
-            ? ["Burning smell or sparks near outlet", "Unsafe branch circuit"]
-            : ["Breaker trips under load", "Outlet or switch failure"],
-      estimated_price_min: 150000,
-      estimated_price_max: 350000,
-      job_brief: hasSparkOrBurning
-        ? "Critical outlet arcing or overheating risk. Needs immediate circuit isolation, terminal replacement, and insulation resistance check."
-        : "Likely overloaded branch circuit, worn breaker, or loose socket terminal. Needs multimeter load test and component check.",
-    };
+    return finalizeFallbackTriage(
+      {
+        trade_category: "electrical",
+        issue_summary: hasSparkOrBurning
+          ? "Electrical Socket & Spark Hazard"
+          : "Tripping MCB & Circuit Fault",
+        safety_alert:
+          "Switch off the affected room MCB breaker immediately. Do not touch warm, wet, or sparking outlets before a verified electrician inspects.",
+        symptom_checklist:
+          symptoms.length > 0
+            ? symptoms
+            : hasSparkOrBurning
+              ? ["Burning smell or sparks near outlet", "Unsafe branch circuit"]
+              : ["Breaker trips under load", "Outlet or switch failure"],
+        estimated_price_min: 150000,
+        estimated_price_max: 350000,
+        job_brief: hasSparkOrBurning
+          ? "Critical outlet arcing or overheating risk. Needs immediate circuit isolation, terminal replacement, and insulation resistance check."
+          : "Likely overloaded branch circuit, worn breaker, or loose socket terminal. Needs multimeter load test and component check.",
+      },
+      hasSparkOrBurning ? 95 : 75,
+      hasSparkOrBurning
+        ? [
+            "Reported burning smell, smoke, or sparks near electrical fixture",
+            "Immediate fire and electric shock risk",
+          ]
+        : [
+            "Reported circuit fault or tripping MCB breaker",
+            "Potential overload or loose electrical terminal",
+          ]
+    );
   }
 
   // Case 2: Plumbing (leaking pipe, clogged sink/drain, broken faucet, pump)
   if (hasPlumbingContext && !hasAcContext) {
     const isClog = /clog|mampet|saluran|slow drain/.test(combined);
     const isPump = /pump|pompa/.test(combined);
-    return {
-      trade_category: "plumbing",
-      issue_summary: isPump
-        ? "Water Pump Pressure & Motor Issue"
-        : isClog
-          ? "Clogged Sink & Drain Line"
-          : "Leaking Pipe & Faucet Joint",
-      safety_alert:
-        "Close the nearest angle stop valve or main water supply before clearing pooled water around electrical appliances.",
-      symptom_checklist:
-        symptoms.length > 0
-          ? symptoms
+    return finalizeFallbackTriage(
+      {
+        trade_category: "plumbing",
+        issue_summary: isPump
+          ? "Water Pump Pressure & Motor Issue"
           : isClog
-            ? ["Standing water in sink/drain", "Slow drainage or odor"]
-            : ["Steady drip at pipe joint or faucet", "Damp under-sink area"],
-      estimated_price_min: 120000,
-      estimated_price_max: isPump ? 350000 : 250000,
-      job_brief: isPump
-        ? "Suspected faulty pressure switch, capacitor, or air lock in household water pump. Recommend pressure & impeller check."
-        : isClog
-          ? "Suspected grease/debris blockage in P-trap or branch drain. Recommend mechanical snaking and seal inspection."
-          : "Likely worn P-trap gasket, broken faucet cartridge, or loose PVC joint. Recommend seal replacement and leak test.",
-    };
+            ? "Clogged Sink & Drain Line"
+            : "Leaking Pipe & Faucet Joint",
+        safety_alert: isClog
+          ? null
+          : "Close the nearest angle stop valve or main water supply before clearing pooled water around electrical appliances.",
+        symptom_checklist:
+          symptoms.length > 0
+            ? symptoms
+            : isClog
+              ? ["Standing water in sink/drain", "Slow drainage or odor"]
+              : ["Steady drip at pipe joint or faucet", "Damp under-sink area"],
+        estimated_price_min: 120000,
+        estimated_price_max: isPump ? 350000 : 250000,
+        job_brief: isPump
+          ? "Suspected faulty pressure switch, capacitor, or air lock in household water pump. Recommend pressure & impeller check."
+          : isClog
+            ? "Suspected grease/debris blockage in P-trap or branch drain. Recommend mechanical snaking and seal inspection."
+            : "Likely worn P-trap gasket, broken faucet cartridge, or loose PVC joint. Recommend seal replacement and leak test.",
+      },
+      isClog ? 20 : 45,
+      isClog
+        ? []
+        : [
+            isPump
+              ? "Water pump motor and pressurized water proximity"
+              : "Active water leak may pool near household electrical appliances",
+          ]
+    );
   }
 
   // Case 3: AC not cooling / musty smell / noisy outdoor unit (no water-near-socket)
@@ -520,24 +606,28 @@ export function getFallbackTriageResult(
 
   if (hasAcContext && !hasLeakNearSocket) {
     const isNoisy = /noise|noisy|berisik|vibrat|getar|rattle|loud/.test(combined);
-    return {
-      trade_category: "ac",
-      issue_summary: isNoisy
-        ? "Noisy AC Fan & Outdoor Unit"
-        : "AC Blowing Warm Air & Musty Odor",
-      safety_alert: null,
-      symptom_checklist:
-        symptoms.length > 0
-          ? symptoms
-          : isNoisy
-            ? ["Loud vibration from outdoor fan", "Unbalanced mounting/bearing"]
-            : ["Unit blows warm air", "Musty odor from indoor vents"],
-      estimated_price_min: 120000,
-      estimated_price_max: 280000,
-      job_brief: isNoisy
-        ? "Likely worn fan bearing, loose bracket, or obstructed outdoor condenser blade. Recommend bracket tightening and fan check."
-        : "Likely dusty evaporator coils, clogged filter, or low refrigerant pressure. Recommend chemical wash and pressure check.",
-    };
+    return finalizeFallbackTriage(
+      {
+        trade_category: "ac",
+        issue_summary: isNoisy
+          ? "Noisy AC Fan & Outdoor Unit"
+          : "AC Blowing Warm Air & Musty Odor",
+        safety_alert: null,
+        symptom_checklist:
+          symptoms.length > 0
+            ? symptoms
+            : isNoisy
+              ? ["Loud vibration from outdoor fan", "Unbalanced mounting/bearing"]
+              : ["Unit blows warm air", "Musty odor from indoor vents"],
+        estimated_price_min: 120000,
+        estimated_price_max: 280000,
+        job_brief: isNoisy
+          ? "Likely worn fan bearing, loose bracket, or obstructed outdoor condenser blade. Recommend bracket tightening and fan check."
+          : "Likely dusty evaporator coils, clogged filter, or low refrigerant pressure. Recommend chemical wash and pressure check.",
+      },
+      15,
+      []
+    );
   }
 
   // Case 4: AC leaking water near socket OR unclear generic fallback
@@ -545,20 +635,27 @@ export function getFallbackTriageResult(
     !hasAcContext && !hasPlumbingContext && !hasElectricalContext && description.trim().length > 0;
 
   if (isUnclearGeneric) {
-    return {
-      trade_category: "ac",
-      issue_summary: "Home Repair Pre-Visit Assessment",
-      safety_alert: hasSparkOrBurning || /wet|water|air|bocor/.test(combined)
-        ? "Keep water away from power outlets and turn off the nearby MCB breaker before any hands-on inspection."
-        : null,
-      symptom_checklist:
-        symptoms.length > 0
-          ? symptoms
-          : ["Visual inspection required on-site", "Pre-visit photo attached"],
-      estimated_price_min: 120000,
-      estimated_price_max: 280000,
-      job_brief: `Homeowner note: "${description.trim().slice(0, 140)}". Recommended verified on-site inspection (Rp 35,000 flat fee deducted from approved quote).`,
-    };
+    const hasWaterOrSpark = hasSparkOrBurning || /wet|water|air|bocor/.test(combined);
+    return finalizeFallbackTriage(
+      {
+        trade_category: "ac",
+        issue_summary: "Home Repair Pre-Visit Assessment",
+        safety_alert: hasWaterOrSpark
+          ? "Keep water away from power outlets and turn off the nearby MCB breaker before any hands-on inspection."
+          : null,
+        symptom_checklist:
+          symptoms.length > 0
+            ? symptoms
+            : ["Visual inspection required on-site", "Pre-visit photo attached"],
+        estimated_price_min: 120000,
+        estimated_price_max: 280000,
+        job_brief: `Homeowner note: "${description.trim().slice(0, 140)}". Recommended verified on-site inspection (Rp 35,000 flat fee deducted from approved quote).`,
+      },
+      hasWaterOrSpark ? 50 : 20,
+      hasWaterOrSpark
+        ? ["Unclear repair context involving water or potential electrical risk"]
+        : []
+    );
   }
 
   const hasElectricalHazard =
@@ -566,24 +663,30 @@ export function getFallbackTriageResult(
     /socket|outlet|stopkontak/.test(combined) ||
     symptoms.length === 0;
 
-  return {
-    trade_category: "ac",
-    issue_summary: "AC Indoor Unit Leaking",
-    safety_alert: hasElectricalHazard
-      ? "Water is leaking near a wall outlet. Turn off the room MCB breaker immediately. Do not open the AC unit yourself."
-      : null,
-    symptom_checklist:
-      symptoms.length > 0
-        ? symptoms
-        : [
-            "Water dripping from indoor unit",
-            "Near electrical outlet / socket",
-          ],
-    estimated_price_min: 150000,
-    estimated_price_max: 300000,
-    job_brief:
-      "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.",
-  };
+  return finalizeFallbackTriage(
+    {
+      trade_category: "ac",
+      issue_summary: "AC Indoor Unit Leaking",
+      safety_alert: hasElectricalHazard
+        ? "Water is leaking near a wall outlet. Turn off the room MCB breaker immediately. Do not open the AC unit yourself."
+        : null,
+      symptom_checklist:
+        symptoms.length > 0
+          ? symptoms
+          : [
+              "Water dripping from indoor unit",
+              "Near electrical outlet / socket",
+            ],
+      estimated_price_min: 150000,
+      estimated_price_max: 300000,
+      job_brief:
+        "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.",
+    },
+    hasElectricalHazard ? 85 : 25,
+    hasElectricalHazard
+      ? ["Water leaking near electrical outlet or unverified indoor AC leak"]
+      : []
+  );
 }
 
 function formatShortRp(amount: number): string {

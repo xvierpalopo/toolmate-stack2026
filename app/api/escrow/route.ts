@@ -7,9 +7,11 @@ import {
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
+import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
 import type {
   Booking,
   DiagnosticHandoverReport,
+  EscrowAuditEvent,
   EscrowTransaction,
   IssueReportRecord,
   QuoteLineItem,
@@ -173,18 +175,82 @@ export async function POST(request: Request) {
           ? body.payment_method.trim()
           : "SANDBOX_QRIS";
 
-      const { data: createdTx, error: insertErr } = await admin
-        .from("escrow_transactions")
-        .insert({
-          booking_id: booking.id,
-          stage: "INSPECTION_FEE",
-          amount: INSPECTION_FEE_IDR,
-          status: "HELD_IN_ESCROW",
-          payment_method: paymentMethod,
-          updated_at: nowIso,
-        })
-        .select("*")
-        .single();
+      const auditEntry: EscrowAuditEvent = {
+        event: "pay_inspection",
+        actor_role: "homeowner",
+        timestamp: nowIso,
+        amount: INSPECTION_FEE_IDR,
+        stage: "INSPECTION_FEE",
+      };
+
+      let createdTx: EscrowTransaction | null = null;
+      let insertErr: { code?: string; message?: string } | null = null;
+
+      if (existingInspection) {
+        const nextLog = appendAuditLog(
+          existingInspection.webhook_event_log,
+          auditEntry
+        );
+        let res = await admin
+          .from("escrow_transactions")
+          .update({
+            amount: INSPECTION_FEE_IDR,
+            status: "HELD_IN_ESCROW",
+            payment_method: paymentMethod,
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", existingInspection.id)
+          .select("*")
+          .single();
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .update({
+              amount: INSPECTION_FEE_IDR,
+              status: "HELD_IN_ESCROW",
+              payment_method: paymentMethod,
+              updated_at: nowIso,
+            })
+            .eq("id", existingInspection.id)
+            .select("*")
+            .single();
+        }
+        createdTx = res.data as EscrowTransaction | null;
+        insertErr = res.error;
+      } else {
+        let res = await admin
+          .from("escrow_transactions")
+          .insert({
+            booking_id: booking.id,
+            stage: "INSPECTION_FEE",
+            amount: INSPECTION_FEE_IDR,
+            status: "HELD_IN_ESCROW",
+            payment_method: paymentMethod,
+            actor_role: "homeowner",
+            webhook_event_log: [auditEntry],
+            updated_at: nowIso,
+          })
+          .select("*")
+          .single();
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .insert({
+              booking_id: booking.id,
+              stage: "INSPECTION_FEE",
+              amount: INSPECTION_FEE_IDR,
+              status: "HELD_IN_ESCROW",
+              payment_method: paymentMethod,
+              updated_at: nowIso,
+            })
+            .select("*")
+            .single();
+        }
+        createdTx = res.data as EscrowTransaction | null;
+        insertErr = res.error;
+      }
 
       if (insertErr) {
         if (isPgUniqueViolation(insertErr)) {
@@ -257,6 +323,30 @@ export async function POST(request: Request) {
         );
       }
 
+      const inspectionTxForAudit = transactions.find(
+        (tx) => tx.stage === "INSPECTION_FEE"
+      );
+      if (inspectionTxForAudit) {
+        const nextLog = appendAuditLog(
+          inspectionTxForAudit.webhook_event_log,
+          {
+            event: "submit_quote",
+            actor_role: "technician",
+            timestamp: nowIso,
+            amount: totalQuote,
+            stage: "INSPECTION_FEE",
+          }
+        );
+        await admin
+          .from("escrow_transactions")
+          .update({
+            actor_role: "technician",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", inspectionTxForAudit.id);
+      }
+
       return apiOk(
         {
           booking: updatedBooking as Booking,
@@ -310,18 +400,82 @@ export async function POST(request: Request) {
           ? body.payment_method.trim()
           : "SANDBOX_QRIS";
 
-      const { data: createdRepairTx, error: repairErr } = await admin
-        .from("escrow_transactions")
-        .insert({
-          booking_id: booking.id,
-          stage: "REPAIR_BALANCE",
-          amount: remainingAmount,
-          status: "HELD_IN_ESCROW",
-          payment_method: paymentMethod,
-          updated_at: nowIso,
-        })
-        .select("*")
-        .single();
+      const auditEntry: EscrowAuditEvent = {
+        event: "approve_quote",
+        actor_role: "homeowner",
+        timestamp: nowIso,
+        amount: remainingAmount,
+        stage: "REPAIR_BALANCE",
+      };
+
+      let createdRepairTx: EscrowTransaction | null = null;
+      let repairErr: { code?: string; message?: string } | null = null;
+
+      if (existingRepairTx) {
+        const nextLog = appendAuditLog(
+          existingRepairTx.webhook_event_log,
+          auditEntry
+        );
+        let res = await admin
+          .from("escrow_transactions")
+          .update({
+            amount: remainingAmount,
+            status: "HELD_IN_ESCROW",
+            payment_method: paymentMethod,
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", existingRepairTx.id)
+          .select("*")
+          .single();
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .update({
+              amount: remainingAmount,
+              status: "HELD_IN_ESCROW",
+              payment_method: paymentMethod,
+              updated_at: nowIso,
+            })
+            .eq("id", existingRepairTx.id)
+            .select("*")
+            .single();
+        }
+        createdRepairTx = res.data as EscrowTransaction | null;
+        repairErr = res.error;
+      } else {
+        let res = await admin
+          .from("escrow_transactions")
+          .insert({
+            booking_id: booking.id,
+            stage: "REPAIR_BALANCE",
+            amount: remainingAmount,
+            status: "HELD_IN_ESCROW",
+            payment_method: paymentMethod,
+            actor_role: "homeowner",
+            webhook_event_log: [auditEntry],
+            updated_at: nowIso,
+          })
+          .select("*")
+          .single();
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .insert({
+              booking_id: booking.id,
+              stage: "REPAIR_BALANCE",
+              amount: remainingAmount,
+              status: "HELD_IN_ESCROW",
+              payment_method: paymentMethod,
+              updated_at: nowIso,
+            })
+            .select("*")
+            .single();
+        }
+        createdRepairTx = res.data as EscrowTransaction | null;
+        repairErr = res.error;
+      }
 
       if (repairErr) {
         if (isPgUniqueViolation(repairErr)) {
@@ -395,6 +549,30 @@ export async function POST(request: Request) {
         );
       }
 
+      const inspectionTxForDecline = transactions.find(
+        (tx) => tx.stage === "INSPECTION_FEE"
+      );
+      if (inspectionTxForDecline) {
+        const nextLog = appendAuditLog(
+          inspectionTxForDecline.webhook_event_log,
+          {
+            event: "decline_quote",
+            actor_role: "homeowner",
+            timestamp: nowIso,
+            amount: inspectionTxForDecline.amount,
+            stage: "INSPECTION_FEE",
+          }
+        );
+        await admin
+          .from("escrow_transactions")
+          .update({
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", inspectionTxForDecline.id);
+      }
+
       return apiOk(
         {
           booking: updatedBooking as Booking,
@@ -463,17 +641,46 @@ export async function POST(request: Request) {
         submitted_at: nowIso,
       };
 
-      const { data: updatedTx, error: txUpdateErr } = await admin
+      const handoverAuditLog = appendAuditLog(
+        inspectionTx.webhook_event_log,
+        {
+          event: "submit_handover_report",
+          actor_role: "technician",
+          timestamp: nowIso,
+          amount: Number(inspectionTx.amount ?? INSPECTION_FEE_IDR),
+          stage: "INSPECTION_FEE",
+        }
+      );
+
+      let txUpdateRes = await admin
         .from("escrow_transactions")
         .update({
           status: "PAID_OUT",
           diagnostic_handover_report: reportPayload,
+          actor_role: "technician",
+          webhook_event_log: handoverAuditLog,
           updated_at: nowIso,
         })
         .eq("id", inspectionTx.id)
         .eq("status", "HELD_IN_ESCROW")
         .select("*")
         .single();
+
+      if (isMissingColumnError(txUpdateRes.error)) {
+        txUpdateRes = await admin
+          .from("escrow_transactions")
+          .update({
+            status: "PAID_OUT",
+            diagnostic_handover_report: reportPayload,
+            updated_at: nowIso,
+          })
+          .eq("id", inspectionTx.id)
+          .eq("status", "HELD_IN_ESCROW")
+          .select("*")
+          .single();
+      }
+
+      const { data: updatedTx, error: txUpdateErr } = txUpdateRes;
 
       if (txUpdateErr || !updatedTx) {
         return apiError(
@@ -526,22 +733,55 @@ export async function POST(request: Request) {
         );
       }
 
-      const { data: releasedTxs, error: releaseErr } = await admin
-        .from("escrow_transactions")
-        .update({
-          status: "PAID_OUT",
-          updated_at: nowIso,
-        })
-        .eq("booking_id", booking.id)
-        .eq("status", "HELD_IN_ESCROW")
-        .select("*");
+      const heldTxsToRelease = transactions.filter(
+        (tx) => tx.status === "HELD_IN_ESCROW"
+      );
+      const releasedTxs: EscrowTransaction[] = [];
 
-      if (releaseErr) {
-        return apiError(
-          "Failed to release held escrow transactions.",
-          "ESCROW_RELEASE_FAILED",
-          500
-        );
+      for (const tx of heldTxsToRelease) {
+        const nextLog = appendAuditLog(tx.webhook_event_log, {
+          event: "confirm_complete",
+          actor_role: "homeowner",
+          timestamp: nowIso,
+          amount: tx.amount,
+          stage: tx.stage,
+        });
+        let res = await admin
+          .from("escrow_transactions")
+          .update({
+            status: "PAID_OUT",
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", tx.id)
+          .eq("status", "HELD_IN_ESCROW")
+          .select("*")
+          .maybeSingle();
+
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .update({
+              status: "PAID_OUT",
+              updated_at: nowIso,
+            })
+            .eq("id", tx.id)
+            .eq("status", "HELD_IN_ESCROW")
+            .select("*")
+            .maybeSingle();
+        }
+
+        if (res.error) {
+          return apiError(
+            "Failed to release held escrow transactions.",
+            "ESCROW_RELEASE_FAILED",
+            500
+          );
+        }
+        if (res.data) {
+          releasedTxs.push(res.data as EscrowTransaction);
+        }
       }
 
       const { data: completedBooking, error: completeErr } = await admin
@@ -630,22 +870,55 @@ export async function POST(request: Request) {
       reported_at: nowIso,
     };
 
-    const { data: frozenTxs, error: freezeErr } = await admin
-      .from("escrow_transactions")
-      .update({
-        status: "DISPUTED",
-        updated_at: nowIso,
-      })
-      .eq("booking_id", booking.id)
-      .eq("status", "HELD_IN_ESCROW")
-      .select("*");
+    const heldTxsToFreeze = transactions.filter(
+      (tx) => tx.status === "HELD_IN_ESCROW"
+    );
+    const frozenTxs: EscrowTransaction[] = [];
 
-    if (freezeErr) {
-      return apiError(
-        "Failed to freeze escrow transactions for dispute.",
-        "ESCROW_FREEZE_FAILED",
-        500
-      );
+    for (const tx of heldTxsToFreeze) {
+      const nextLog = appendAuditLog(tx.webhook_event_log, {
+        event: "report_issue",
+        actor_role: "homeowner",
+        timestamp: nowIso,
+        amount: tx.amount,
+        stage: tx.stage,
+      });
+      let res = await admin
+        .from("escrow_transactions")
+        .update({
+          status: "DISPUTED",
+          actor_role: "homeowner",
+          webhook_event_log: nextLog,
+          updated_at: nowIso,
+        })
+        .eq("id", tx.id)
+        .eq("status", "HELD_IN_ESCROW")
+        .select("*")
+        .maybeSingle();
+
+      if (isMissingColumnError(res.error)) {
+        res = await admin
+          .from("escrow_transactions")
+          .update({
+            status: "DISPUTED",
+            updated_at: nowIso,
+          })
+          .eq("id", tx.id)
+          .eq("status", "HELD_IN_ESCROW")
+          .select("*")
+          .maybeSingle();
+      }
+
+      if (res.error) {
+        return apiError(
+          "Failed to freeze escrow transactions for dispute.",
+          "ESCROW_FREEZE_FAILED",
+          500
+        );
+      }
+      if (res.data) {
+        frozenTxs.push(res.data as EscrowTransaction);
+      }
     }
 
     const { data: disputedBooking, error: disputeErr } = await admin

@@ -1,0 +1,281 @@
+import type { VerificationProfile } from "@/types/database";
+
+export interface TechnicianTrustBundle {
+  verification_tier: number;
+  verification_profile: VerificationProfile;
+}
+
+export const PILOT_VERIFICATION_BY_TECH_ID: Record<string, TechnicianTrustBundle> = {
+  "22222222-2222-4222-8222-222222222201": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Margonda, Depok",
+        verified_at: "2026-01-12T08:30:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "Manifold Gauge R32/R410A",
+          "Clamp Meter Digital",
+          "High-Pressure AC Jet Cleaner",
+          "Vacuum Pump 1/4 HP",
+        ],
+        local_vouch_source:
+          "Ketua RT 04/RW 07 Kemiri Muka & Pengelola Kos Wisma Margonda",
+        trade_screening_score: 94,
+        trade_screening_passed: true,
+        bnsp_certified: true,
+        certificate_label: "BNSP Teknisi Tata Udara Level II",
+      },
+      tier3_track_record: {
+        completed_jobs: 42,
+        dispute_free_rate: 98.5,
+        avg_response_minutes: 6,
+      },
+    },
+  },
+  "22222222-2222-4222-8222-222222222202": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Pondok Cina, Depok",
+        verified_at: "2026-01-18T09:15:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "Manifold Gauge Dual",
+          "Thermometer Infrared",
+          "Flaring & Swaging Kit",
+          "AC Steam Cover",
+        ],
+        local_vouch_source:
+          "Pengelola Kos Graha UI Pondok Cina & Toko Sparepart AC Sejuk Depok",
+        trade_screening_score: 91,
+        trade_screening_passed: true,
+        bnsp_certified: false,
+        certificate_label: "BLK Kota Depok — Pelatihan Servis AC Split",
+      },
+      tier3_track_record: {
+        completed_jobs: 35,
+        dispute_free_rate: 97.1,
+        avg_response_minutes: 8,
+      },
+    },
+  },
+  "22222222-2222-4222-8222-222222222203": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Beji, Depok",
+        verified_at: "2026-01-20T10:00:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "Pipe Wrench 14-inch",
+          "Drain Auger / Spiral 10m",
+          "PPR Pipe Welder",
+          "Water Pressure Gauge",
+        ],
+        local_vouch_source:
+          "Pengurus RW 03 Tanah Baru & TB Bangunan Jaya Beji",
+        trade_screening_score: 92,
+        trade_screening_passed: true,
+        bnsp_certified: true,
+        certificate_label: "BNSP Pelaksana Lapangan Pekerjaan Plambing",
+      },
+      tier3_track_record: {
+        completed_jobs: 31,
+        dispute_free_rate: 96.8,
+        avg_response_minutes: 9,
+      },
+    },
+  },
+  "22222222-2222-4222-8222-222222222204": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Kukusan, Depok",
+        verified_at: "2026-02-02T07:45:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "PVC Pipe Cutter",
+          "Flexible Drain Snake 5m",
+          "Sealant & Teflon Kit",
+          "Submersible Test Pump",
+        ],
+        local_vouch_source:
+          "Ketua RT 02/RW 05 Kukusan Teknik & 3 Pemilik Kos Kukel",
+        trade_screening_score: 88,
+        trade_screening_passed: true,
+        bnsp_certified: false,
+        certificate_label: null,
+      },
+      tier3_track_record: {
+        completed_jobs: 24,
+        dispute_free_rate: 95.8,
+        avg_response_minutes: 7,
+      },
+    },
+  },
+  "22222222-2222-4222-8222-222222222205": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Cinere, Depok",
+        verified_at: "2026-01-09T08:00:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "True-RMS Digital Multimeter",
+          "Insulation Resistance Tester (Megger)",
+          "Insulated VDE Screwdriver Set",
+          "Non-Contact Voltage Detector",
+        ],
+        local_vouch_source:
+          "Paguyuban Teknisi Listrik Cinere & Ketua RW 06 Gandul",
+        trade_screening_score: 96,
+        trade_screening_passed: true,
+        bnsp_certified: true,
+        certificate_label:
+          "BNSP Teknisi Instalasi Pemanfaatan Tenaga Listrik",
+      },
+      tier3_track_record: {
+        completed_jobs: 51,
+        dispute_free_rate: 99.2,
+        avg_response_minutes: 5,
+      },
+    },
+  },
+  "22222222-2222-4222-8222-222222222206": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Pondok Cina, Depok",
+        verified_at: "2026-02-05T11:20:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "Digital Clamp Meter",
+          "Earth Loop / Socket Tester",
+          "Crimping Ferrule & Lug Kit",
+          "Thermal Spot Checker",
+        ],
+        local_vouch_source:
+          "Bengkel Dinamo & Panel Listrik Margonda & Pengelola Kos Pocin",
+        trade_screening_score: 90,
+        trade_screening_passed: true,
+        bnsp_certified: false,
+        certificate_label: "BLK Pasar Rebo — Instalasi Listrik Bangunan",
+      },
+      tier3_track_record: {
+        completed_jobs: 27,
+        dispute_free_rate: 96.3,
+        avg_response_minutes: 10,
+      },
+    },
+  },
+  "tech-ac-reza": {
+    verification_tier: 3,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: "Beji, Depok",
+        verified_at: "2026-02-08T09:00:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: [
+          "Manifold Gauge R32",
+          "AC Jet Washer",
+          "Digital Clamp Meter",
+        ],
+        local_vouch_source: "Pengelola Kos Beji Timur & Bengkel AC Depok",
+        trade_screening_score: 89,
+        trade_screening_passed: true,
+        bnsp_certified: false,
+        certificate_label: null,
+      },
+      tier3_track_record: {
+        completed_jobs: 29,
+        dispute_free_rate: 96.5,
+        avg_response_minutes: 9,
+      },
+    },
+  },
+};
+
+function isPopulatedProfile(value: unknown): value is VerificationProfile {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const rec = value as Record<string, unknown>;
+  return Boolean(
+    rec.tier1_identity && rec.tier2_competency && rec.tier3_track_record
+  );
+}
+
+export function resolveTechnicianVerification(
+  techId: string,
+  dbTier?: number | null,
+  dbProfile?: unknown,
+  fallbackArea?: string | null,
+  fallbackJobsCount?: number | null
+): TechnicianTrustBundle {
+  const preset = PILOT_VERIFICATION_BY_TECH_ID[techId];
+  const tier =
+    typeof dbTier === "number" && dbTier >= 1 && dbTier <= 3
+      ? dbTier
+      : preset?.verification_tier ?? 3;
+
+  if (isPopulatedProfile(dbProfile)) {
+    return {
+      verification_tier: tier,
+      verification_profile: dbProfile,
+    };
+  }
+
+  if (preset) {
+    return {
+      verification_tier: tier,
+      verification_profile: preset.verification_profile,
+    };
+  }
+
+  return {
+    verification_tier: tier,
+    verification_profile: {
+      tier1_identity: {
+        ktp_verified: true,
+        domicile_area: fallbackArea?.trim() || "Depok",
+        verified_at: "2026-01-15T08:00:00Z",
+      },
+      tier2_competency: {
+        tool_kit_verified: true,
+        tool_kit_items: ["Standard Trade Tool Kit"],
+        local_vouch_source: "Verifikasi Komunitas Lokal Depok",
+        trade_screening_score: 88,
+        trade_screening_passed: true,
+        bnsp_certified: false,
+        certificate_label: null,
+      },
+      tier3_track_record: {
+        completed_jobs: Number(fallbackJobsCount ?? 0),
+        dispute_free_rate: 96.0,
+        avg_response_minutes: 10,
+      },
+    },
+  };
+}

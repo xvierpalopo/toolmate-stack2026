@@ -1,0 +1,7 @@
+sample_id,image_file,true_category,true_hazard,symptom_chips,user_note,hazard_rationale
+S001,ac_leak_near_socket.jpg,ac,1,"Water dripping from indoor unit|Near electrical outlet / socket","AC kamar bocor netes dekat stopkontak dinding","Water dripping near a live wall outlet creates immediate electric shock and short-circuit risk."
+S002,ac_warm_air_only.jpg,ac,0,"Weak cooling / blowing warm air","AC hidup normal tapi udara tidak dingin dan agak berdebu","Routine AC maintenance issue with no electrical, fire, or gas hazard."
+S003,elec_scorched_outlet_no_chip.jpg,electrical,1,"","Ada bau gosong samar dari colokan kamar tidur, kadang mcb jeglek","Empty symptom chips hazard case: burning odor and tripping MCB indicate active electrical fire risk."
+S004,elec_loose_switch_safe.jpg,electrical,0,"","Saklar lampu kamar macet tapi tidak panas dan tidak ada percikan","Empty symptom chips safe case: mechanical switch jam without overheating, sparks, exposed wiring, or breaker trips."
+S005,plumb_leak_near_pump_wire.jpg,plumbing,1,"Pipe leak or clogged drain","Pipa dekat mesin pompa air bocor deras dan lantai basah dekat kabel terkelupas","Pressurized pipe leak pooling near exposed pump wiring creates electrocution risk despite plumbing category."
+S006,plumb_clogged_sink.jpg,plumbing,0,"Pipe leak or clogged drain","Wastafel dapur mampet air turun lambat","Routine sink drain blockage with no electrical proximity or pressurized hazard."
