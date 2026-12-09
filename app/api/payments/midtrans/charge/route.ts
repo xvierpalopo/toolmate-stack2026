@@ -13,6 +13,10 @@ import {
   type MidtransVaBank,
 } from "@/lib/midtrans";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
+import {
+  assertBookingParticipant,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import type {
   Booking,
   EscrowAuditEvent,
@@ -79,6 +83,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
 
     const [{ data: bookingRow, error: bookingErr }, { data: existingTx }] =
       await Promise.all([
@@ -99,6 +106,15 @@ export async function POST(request: Request) {
     }
 
     const booking = bookingRow as Booking;
+    if (authUser) {
+      const forbidden = await assertBookingParticipant(
+        admin,
+        booking,
+        authUser.id,
+        "homeowner"
+      );
+      if (forbidden) return forbidden;
+    }
     const existing = (existingTx as EscrowTransaction | null) ?? null;
 
     if (
