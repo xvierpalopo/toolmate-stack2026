@@ -1,6 +1,10 @@
 import { apiError, createSupabaseAdmin } from "@/lib/supabase";
 import { getMidtransTransactionStatus } from "@/lib/midtrans";
 import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
+import {
+  assertBookingParticipant,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import type { Booking, EscrowTransaction } from "@/types/database";
 
 export async function GET(request: Request) {
@@ -17,6 +21,57 @@ export async function GET(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+
+    if (auth.user) {
+      const { data: ownedTx, error: ownedTxErr } = await admin
+        .from("escrow_transactions")
+        .select("id, booking_id")
+        .eq("gateway_order_id", orderId)
+        .maybeSingle();
+
+      if (ownedTxErr) {
+        return apiError(
+          "Failed to verify transaction ownership.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      if (!ownedTx) {
+        return apiError(
+          "Escrow transaction not found for orderId.",
+          "ORDER_NOT_FOUND",
+          404
+        );
+      }
+
+      const { data: ownedBooking, error: ownedBookingErr } = await admin
+        .from("bookings")
+        .select("id, request_id, technician_id")
+        .eq("id", ownedTx.booking_id)
+        .maybeSingle();
+
+      if (ownedBookingErr) {
+        return apiError(
+          "Failed to verify booking ownership.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      if (!ownedBooking) {
+        return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
+      }
+
+      const forbidden = await assertBookingParticipant(
+        admin,
+        ownedBooking as Booking,
+        auth.user.id,
+        "participant"
+      );
+      if (forbidden) return forbidden;
+    }
+
     const statusRes = await getMidtransTransactionStatus(orderId);
 
     if (statusRes.ok && statusRes.transaction_status) {

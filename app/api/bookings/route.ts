@@ -17,6 +17,10 @@ import {
   deriveMaskedArea,
   maskBookingAddressForRole,
 } from "@/lib/bookingPrivacy";
+import {
+  assertBookingParticipant,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
 import type {
   AvailabilitySlot,
@@ -69,10 +73,22 @@ export async function GET(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
     const typedRole: UserRole = role;
     let bookings: Booking[] = [];
 
     if (typedRole === "homeowner") {
+      if (authUser && userId !== authUser.id) {
+        return apiError(
+          "You do not have permission to access another homeowner's bookings.",
+          "FORBIDDEN",
+          403
+        );
+      }
+
       const { data: requests, error: reqErr } = await admin
         .from("service_requests")
         .select("id")
@@ -108,7 +124,7 @@ export async function GET(request: Request) {
     } else {
       const { data: techRows, error: techErr } = await admin
         .from("technicians")
-        .select("id")
+        .select("id, user_id")
         .or(`user_id.eq.${userId},id.eq.${userId}`);
 
       if (techErr) {
@@ -116,6 +132,18 @@ export async function GET(request: Request) {
           "Failed to query technician profile.",
           "DB_QUERY_FAILED",
           500
+        );
+      }
+
+      if (
+        authUser &&
+        userId !== authUser.id &&
+        !(techRows ?? []).some((t) => String(t.user_id) === authUser.id)
+      ) {
+        return apiError(
+          "You do not have permission to access another technician's bookings.",
+          "FORBIDDEN",
+          403
         );
       }
 
@@ -280,6 +308,9 @@ export async function POST(request: Request) {
     const slotId = body.slot_id.trim();
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
 
     // 1. Idempotency check: return existing order if same idempotency_key was already processed
     const { data: existingIdempotent, error: idempErr } = await admin
@@ -297,6 +328,15 @@ export async function POST(request: Request) {
     }
 
     if (existingIdempotent) {
+      if (authUser) {
+        const forbidden = await assertBookingParticipant(
+          admin,
+          existingIdempotent as Booking,
+          authUser.id,
+          "homeowner"
+        );
+        if (forbidden) return forbidden;
+      }
       return apiOk(
         { ...(existingIdempotent as Booking), idempotent: true },
         200
@@ -377,7 +417,7 @@ export async function POST(request: Request) {
       }
       const { data: reqRow, error: reqErr } = await admin
         .from("service_requests")
-        .select("id")
+        .select("id, homeowner_id")
         .eq("id", body.request_id.trim())
         .maybeSingle();
 
@@ -395,6 +435,13 @@ export async function POST(request: Request) {
           404
         );
       }
+      if (authUser && String(reqRow.homeowner_id) !== authUser.id) {
+        return apiError(
+          "You do not have permission to create a booking for another homeowner's request.",
+          "FORBIDDEN",
+          403
+        );
+      }
       requestId = String(reqRow.id);
     } else {
       const homeownerId = isValidUuid(body.homeowner_id)
@@ -408,6 +455,14 @@ export async function POST(request: Request) {
           "Provide either a valid request_id, or both homeowner_id (UUID) and a non-empty description.",
           "MISSING_REQUEST_DETAILS",
           400
+        );
+      }
+
+      if (authUser && homeownerId !== authUser.id) {
+        return apiError(
+          "homeowner_id must match the authenticated user.",
+          "FORBIDDEN",
+          403
         );
       }
 
@@ -553,6 +608,10 @@ export async function PATCH(request: Request) {
     const typedAction = action as BookingPatchAction;
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
     const { data: bookingRow, error: fetchErr } = await admin
       .from("bookings")
       .select("*")
@@ -567,6 +626,21 @@ export async function PATCH(request: Request) {
     }
 
     const booking = bookingRow as Booking;
+    if (authUser) {
+      const requiredRole =
+        typedAction === "rebook"
+          ? "homeowner"
+          : typedAction === "expire"
+            ? "participant"
+            : "technician";
+      const forbidden = await assertBookingParticipant(
+        admin,
+        booking,
+        authUser.id,
+        requiredRole
+      );
+      if (forbidden) return forbidden;
+    }
     const now = new Date();
     const nowIso = now.toISOString();
 
