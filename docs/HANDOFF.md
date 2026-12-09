@@ -1,6 +1,22 @@
-# ToolMate Session Handoff (Pre-Push Audit & Team Split Ready)
+# ToolMate Session Handoff (Batch 6 Complete & Browser QA Verified)
 
-Status: Batch 5 + Pre-Push Git/Codebase Audit complete, verified, and ready for manual Git commit & push to `origin/main` and 2-person collaboration (`feat/ui-polish` vs `feat/backend-logic`). No `git commit`, `git push`, `git filter-repo`, or `git reset --hard` was run.
+Status: Batch 6 is complete, live-browser QA verified at `430x932`, and all 4 verification gates passed. No `git commit` or `git push` was run.
+
+## Summary of Changes in Batch 6
+- **A. Demo Control Drawer (`components/DemoToolsDrawer.tsx` & `components/AppShell.tsx`):**
+  - Added compact `28x28` top-right `FlaskConical` trigger button (`top: 0.35rem`, zero header overlap) visible only in Demo Mode (`!authUser`, hidden on auth/splash routes and real accounts).
+  - Consolidated all demo controls into 3 groups inside `FloatingBottomSheet`: Switch Role, Jump / Simulate Stage (`Simulate 15m Timeout`, `Quote (08B)`, `Rebook (08C)`, `Done (09)`, `Tech Active Job`, `Handover Report`), and Reset Pilot Data.
+  - Removed inline demo/role-switcher buttons from `app/bookings/page.tsx`, `app/bookings/complete/page.tsx`, `app/bookings/quote/page.tsx`, and `app/tech/active-job/page.tsx`.
+- **B. Forgot & Reset Password (`app/api/auth/forgot-password/route.ts`, `app/auth/forgot-password/page.tsx`, `app/auth/reset-password/page.tsx`):**
+  - Updated `redirectTo` to `${origin}/auth/reset-password` for Supabase Auth Gmail Custom SMTP.
+  - Added 60-second resend cooldown button to `/auth/forgot-password` while keeping non-enumerating success copy.
+  - Created Flat V3 `/auth/reset-password` page handling PKCE `?code=` exchange, hash recovery tokens, `PASSWORD_RECOVERY` auth event, invalid/expired link recovery UI, and `supabase.auth.updateUser({ password })` with min-8-char and live match validation.
+- **C. Tech Stack Rationale (`docs/TECH_STACK_RATIONALE.md`):**
+  - Created grounded, judge-ready rationale covering Next.js App Router PWA, Route Handlers vs FastAPI (noting offline Python `eval/run_eval.py`), Supabase PostgreSQL + PostGIS, Gemini 3.5 Flash + deterministic safety rules, Leaflet/OSRM/Nominatim, Midtrans Core API v2 vs Server Escrow State Machine, Supabase Auth + Gmail Custom SMTP, Vitest guardrails, and 7 final Q&A cheat-sheet answers.
+- **Live Browser QA (`http://localhost:3000` at `430x932`):**
+  - Verified 0 JS console errors and zero horizontal overflow (`<= 430px`) across all tested routes (`/`, `/auth/forgot-password`, `/auth/reset-password`, `/home`, `/bookings`, `/bookings/quote`, `/bookings/complete`, `/profile`, `/technicians`, `/tech/active-job`).
+  - Caught and fixed initial `FlaskConical` button vertical overlap with the notification bell badge (re-verified at `3.41px` clearance on `/home` and `6.91px` on `/bookings`).
+  - Minor polish notes for future pass: Guided Tour Step 3 highlight ring slightly high above Ask Handy FAB; Ask Handy FAB slightly overlaps helper text on `/bookings/quote`.
 
 ## Pre-Push Audit & Team Split Summary
 - **Git & Worktree Status:** Active branch `main` is ahead of `origin/main` by 3 commits (`3e9c65c`, `30e20fd`, `f527134`) plus uncommitted Batch 4/5 + audit files. `feat/ui-ux-onboarding` is already merged into `main`. `git worktree list` shows only the main repo (`../ToolMate-ui` no longer exists).

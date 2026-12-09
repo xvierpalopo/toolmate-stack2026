@@ -1,34 +1,36 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, CheckCircle2, ChevronLeft, Mail } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronLeft, Mail, RotateCw } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { validateForgotPasswordInput } from "@/lib/auth";
+
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (submitting) return;
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
-    const validation = validateForgotPasswordInput({ email });
-    if (!validation.ok || !validation.data) {
-      setErrorMsg(validation.error || "Enter a valid email address.");
-      return;
-    }
-
+  async function requestReset(targetEmail: string) {
     setSubmitting(true);
     setErrorMsg(null);
     try {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: validation.data.email }),
+        body: JSON.stringify({ email: targetEmail }),
       });
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
@@ -41,12 +43,26 @@ export default function ForgotPasswordPage() {
         );
         return;
       }
-      setSentEmail(validation.data.email);
+      setSentEmail(targetEmail);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch {
       setErrorMsg("Network error. Please try again.");
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+
+    const validation = validateForgotPasswordInput({ email });
+    if (!validation.ok || !validation.data) {
+      setErrorMsg(validation.error || "Enter a valid email address.");
+      return;
+    }
+
+    await requestReset(validation.data.email);
   }
 
   return (
@@ -93,6 +109,36 @@ export default function ForgotPasswordPage() {
                 </p>
               </div>
             </div>
+
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+              >
+                <AlertCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0"
+                />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={submitting || cooldown > 0}
+              onClick={() => void requestReset(sentEmail)}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] disabled:opacity-60"
+            >
+              <RotateCw size={14} strokeWidth={1.85} />
+              <span>
+                {submitting
+                  ? "Sending..."
+                  : cooldown > 0
+                    ? `Resend link in ${cooldown}s`
+                    : "Resend Reset Link"}
+              </span>
+            </button>
 
             <Link
               href="/"

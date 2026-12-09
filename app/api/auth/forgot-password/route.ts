@@ -31,8 +31,9 @@ export async function POST(request: Request) {
     if (hasSupabase) {
       try {
         const origin = request.headers.get("origin") || "";
-        const redirectTo = origin ? `${origin}/` : undefined;
-        // TODO(resend): wire custom Resend transactional reset email template here.
+        const redirectTo = origin
+          ? `${origin}/auth/reset-password`
+          : undefined;
         await supabase.auth.resetPasswordForEmail(
           email,
           redirectTo ? { redirectTo } : undefined

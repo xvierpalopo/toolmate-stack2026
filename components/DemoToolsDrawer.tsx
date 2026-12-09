@@ -132,12 +132,12 @@ export function DemoToolsDrawer() {
         aria-label="Open Demo Controls"
         title="Demo Controls"
         data-testid="demo-flask-trigger"
-        className="fixed top-[max(0.55rem,env(safe-area-inset-top))] right-[max(0.75rem,calc((100vw-430px)/2+0.75rem))] z-40 flex h-8 w-8 items-center justify-center rounded-full border border-[#E6E1DE] bg-white/95 text-[#302421] shadow-[0_2px_8px_rgba(48,36,33,0.14)] backdrop-blur-sm transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        className="fixed top-[max(0.35rem,env(safe-area-inset-top))] right-[max(0.6rem,calc((100vw-430px)/2+0.6rem))] z-40 flex h-7 w-7 items-center justify-center rounded-full border border-[#E6E1DE] bg-white/95 text-[#302421] shadow-[0_2px_8px_rgba(48,36,33,0.14)] backdrop-blur-sm transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
       >
-        <FlaskConical size={15} strokeWidth={1.9} />
+        <FlaskConical size={14} strokeWidth={2} />
         <span
           aria-hidden="true"
-          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#E63E32]"
+          className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#E63E32]"
         />
       </button>
 

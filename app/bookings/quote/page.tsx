@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeftRight,
   CheckCircle2,
   ChevronLeft,
   ShieldCheck,
@@ -355,19 +354,6 @@ export default function QuoteApprovalPage() {
               >
                 Go to Completion Tracker →
               </Link>
-              {bookingStage === "in_progress" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveRole("technician");
-                    router.push("/tech/active-job");
-                  }}
-                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#15803D] bg-white text-center text-[12.5px] font-bold text-[#15803D] hover:bg-[#FAF8F7]"
-                >
-                  <ArrowLeftRight size={13} strokeWidth={1.75} />
-                  <span>Act as Tech → Mark Repair Complete</span>
-                </button>
-              )}
             </div>
           ) : (
             <div className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
