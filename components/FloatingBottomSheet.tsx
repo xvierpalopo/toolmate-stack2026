@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 
 export interface BottomSheetRenderHelpers {
   requestClose: () => void;
@@ -78,6 +79,8 @@ export function FloatingBottomSheet({
   const dragStartYRef = useRef(0);
   const dragStartTimeRef = useRef(0);
   const dragDeltaYRef = useRef(0);
+
+  useBodyScrollLock(open);
 
   const resetSheetPosition = useCallback((animate: boolean) => {
     const el = sheetRef.current;
@@ -196,7 +199,7 @@ export function FloatingBottomSheet({
         aria-label="Close sheet"
         disabled={disableClose}
         onClick={requestClose}
-        className={`absolute inset-0 z-0 cursor-default bg-black/55 ${
+        className={`absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/55 ${
           closing ? "tm-plasma-scrim-out" : "tm-plasma-scrim-in"
         }`}
       />

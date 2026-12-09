@@ -39,6 +39,7 @@ function CheckoutPageInner() {
     triageResult,
     userLocation,
     paymentMethod,
+    setPaymentMethod,
     selectedVaBank,
     setSelectedVaBank,
     qrisSeconds,
@@ -104,6 +105,67 @@ function CheckoutPageInner() {
 
   const gatewayMethod: PaymentGatewayMethod =
     paymentMethod === "qris" ? "QRIS" : "VA";
+
+  const isInvoiceExpired =
+    Boolean(charge && charge.payment.method === "QRIS" && qrisSeconds <= 0) ||
+    Boolean(
+      statusMessage &&
+        /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
+          statusMessage
+        )
+    );
+  const hasActiveInvoice = Boolean(charge && !confirmed && !isInvoiceExpired);
+  const paymentLocked = Boolean(charging || hasActiveInvoice);
+
+  const storageKey = checkoutBookingId
+    ? `toolmate_active_charge_${checkoutBookingId}_INSPECTION_FEE`
+    : null;
+
+  useEffect(() => {
+    if (!storageKey || charge || confirmed) return;
+    let cancelled = false;
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        charge?: MidtransChargeBundle;
+        createdAtMs?: number;
+      };
+      if (
+        parsed?.charge?.payment?.orderId &&
+        typeof parsed.createdAtMs === "number" &&
+        Date.now() - parsed.createdAtMs < 15 * 60 * 1000
+      ) {
+        const restored = parsed.charge;
+        Promise.resolve().then(() => {
+          if (cancelled) return;
+          setCharge(restored);
+          setPaymentMethod(
+            restored.payment.method === "QRIS" ? "qris" : "ewallet_va"
+          );
+          if (restored.payment.bank) {
+            setSelectedVaBank(restored.payment.bank);
+          }
+        });
+      } else {
+        window.sessionStorage.removeItem(storageKey);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey, charge, confirmed, setPaymentMethod, setSelectedVaBank]);
+
+  function clearPersistedCharge() {
+    if (!storageKey) return;
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   function isAlreadyPaidResponse(code?: string, error?: string): boolean {
     if (code === "STAGE_ALREADY_PAID" || code === "INSPECTION_ALREADY_PAID") {
@@ -180,8 +242,20 @@ function CheckoutPageInner() {
         return;
       }
 
+      settledRef.current = false;
       setCharge(chargeRes.data);
       resetQrisTimer();
+      try {
+        window.sessionStorage.setItem(
+          `toolmate_active_charge_${bookingId}_INSPECTION_FEE`,
+          JSON.stringify({
+            charge: chargeRes.data,
+            createdAtMs: Date.now(),
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
     } finally {
       setCharging(false);
     }
@@ -193,6 +267,11 @@ function CheckoutPageInner() {
       return;
     }
     setErrorBanner(null);
+    if (hasActiveInvoice) {
+      setSheetOpen(true);
+      return;
+    }
+    settledRef.current = false;
     setConfirmed(false);
     setCharge(null);
     setChargeError(null);
@@ -202,6 +281,7 @@ function CheckoutPageInner() {
   }
 
   function handleChangeBank(bank: PaymentVaBank) {
+    if (paymentLocked) return;
     setSelectedVaBank(bank);
     if (checkoutBookingId && !charging) {
       void runChargeFlow(checkoutBookingId, "VA", bank);
@@ -228,10 +308,12 @@ function CheckoutPageInner() {
       const res = await checkMidtransPaymentStatus({
         orderId: charge.payment.orderId,
         stage: "INSPECTION_FEE",
+        bookingId: checkoutBookingId ?? undefined,
       });
       if (!res.ok || !res.data) {
         if (isAlreadyPaidResponse(res.code, res.error)) {
           settledRef.current = true;
+          clearPersistedCharge();
           handleAlreadyPaidRedirect();
           return;
         }
@@ -241,6 +323,7 @@ function CheckoutPageInner() {
       if (res.data.settled) {
         settledRef.current = true;
         idempotencyRef.current = null;
+        clearPersistedCharge();
         setConfirmed(true);
       } else {
         const txStatus = res.data.transactionStatus || "pending";
@@ -292,6 +375,7 @@ function CheckoutPageInner() {
         return;
       }
       idempotencyRef.current = null;
+      clearPersistedCharge();
       setConfirmed(true);
     } finally {
       setBackupSubmitting(false);
@@ -312,6 +396,17 @@ function CheckoutPageInner() {
       window.removeEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
     };
   }, []);
+
+  function handleResetActiveInvoice(closeSheet: boolean) {
+    clearPersistedCharge();
+    settledRef.current = false;
+    setCharge(null);
+    setChargeError(null);
+    setStatusMessage(null);
+    if (closeSheet) {
+      setSheetOpen(false);
+    }
+  }
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
@@ -420,7 +515,14 @@ function CheckoutPageInner() {
 
         {/* Payment Method Selector + Pay CTA */}
         <div className="space-y-3">
-          <PaymentMethodSelector locked={Boolean(charge && !confirmed)} />
+          <PaymentMethodSelector
+            locked={paymentLocked}
+            onCancelActiveInvoice={
+              hasActiveInvoice
+                ? () => handleResetActiveInvoice(false)
+                : undefined
+            }
+          />
 
           {errorBanner && (
             <div className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left text-[12.5px] text-[var(--danger-title)]">
@@ -449,7 +551,9 @@ function CheckoutPageInner() {
             data-testid="checkout-pay-cta"
             className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            Pay {formatRupiah(stage1Pricing.payableAmount)}
+            {hasActiveInvoice
+              ? `Resume Payment (${formatRupiah(stage1Pricing.payableAmount)})`
+              : `Pay ${formatRupiah(stage1Pricing.payableAmount)}`}
           </button>
         </div>
       </div>
@@ -478,17 +582,14 @@ function CheckoutPageInner() {
         confirmed={confirmed}
         confirmedCtaLabel="View Booking"
         onConfirmedNavigate={() => router.push("/bookings")}
-        onSwitchPaymentMethod={() => {
-          setCharge(null);
-          setChargeError(null);
-          setStatusMessage(null);
-          setSheetOpen(false);
-        }}
+        onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}
         onChangeTechnician={() => {
+          clearPersistedCharge();
           setSheetOpen(false);
           router.push("/technicians");
         }}
         onCancelToBookings={() => {
+          clearPersistedCharge();
           setSheetOpen(false);
           router.push(checkoutBookingId ? "/bookings" : "/home");
         }}

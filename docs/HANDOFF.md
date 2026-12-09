@@ -1,3 +1,28 @@
+# ToolMate Session Handoff (Batch 10D Production Smoke-Test Fixes & Visual Polish Complete)
+
+Status: Batch 10D is complete on branch `feat/ui-polish`. Midtrans Stage 2 QRIS/VA sync and payment-method locking, top-most `z-[120]` cancel confirmation overlay, ref-counted body scroll lock across all bottom sheets and modals, 2-line `/bookings/quote` payment CTA, unified `/bookings/complete` photo and persistent single review flow, ultra-clean GoPay-style matte light switch, Grok-style orbiting Handy hero on Login and Onboarding Step 1, and guardrail `G35` (`35/35` passing) are shipped and verified via all 4 CLI gates plus Live Browser QA (`430px` and `440px`, Light and Dark Mode). No `git commit` or `git push` was run.
+
+## Summary of Changes in Batch 10D
+- **1. Midtrans Stage 2 Sync, VA Auto-Pay Fix & Payment Method Lock (`app/api/payments/midtrans/status/route.ts`, `lib/escrowSync.ts`, `app/checkout/page.tsx`, `app/bookings/quote/page.tsx`, `components/PaymentMethodSelector.tsx`, `components/DemoAppProvider.tsx`, `components/EscrowAuditTrail.tsx`):**
+  - Removed false-positive settlement detection on `midtrans_status_poll` while `pending`, added early pending return without polluting `webhook_event_log`, added `(bookingId, stage)` fallback lookup in status/sync routes, and persisted `gateway_order_id` on sync so Stage 2 QRIS/VA settlements transition `QUOTE_SENT -> IN_PROGRESS` cleanly and VA never auto-approves.
+  - Persisted active Stage 1 and Stage 2 invoices in `sessionStorage` with synchronized `PaymentMethodSelector` lock (`Locked for active invoice`) until cancelled or expired.
+- **2. Top-Most Cancel Overlay & Strict Body Scroll Lock (`lib/useBodyScrollLock.ts`, `components/FloatingBottomSheet.tsx`, `components/MidtransPaymentSheet.tsx`, `components/HandyQuickChatSheet.tsx`, `components/ReportIssueModal.tsx`):**
+  - Promoted `"Why are you cancelling?"` dialog in `MidtransPaymentSheet` to a top-most `z-[120]` centered modal overlay above the payment sheet.
+  - Added ref-counted `useBodyScrollLock` (`overflow: hidden` + `overscroll-behavior: contain` + `touch-action: none` on backdrops) across `FloatingBottomSheet` (covering `MidtransPaymentSheet`, `DemoToolsDrawer`, `ProChatSheet`, `LocationPickerModal`), `HandyQuickChatSheet`, and `ReportIssueModal`, restoring scroll cleanly on close or route change.
+- **3. Quote Payment CTA Wrapping (`app/bookings/quote/page.tsx`):**
+  - Stacked `"Approve & Pay Remaining Balance"` on line 1 and `Rp ...` (`whitespace-nowrap`) on line 2 so currency never splits across lines on narrow mobile screens.
+- **4. Unified `/bookings/complete` Flow (`components/CompletionProofCard.tsx`, `components/QuickStatusMorphPills.tsx`, `app/bookings/complete/page.tsx`, `app/api/escrow/route.ts`, `types/database.ts`):**
+  - Rendered the original issue photo labeled `"Original Issue Photo · Repair in progress"` during `IN_PROGRESS` and hid the review form until `COMPLETED`.
+  - Reordered Quick Check-in pills left-to-right (`Has Issue` → `Minor Note` → `Smooth Fix`) with all pills neutral by default until clicked.
+  - Persisted `review_rating`, `review_quick_checkin`, `review_tags`, and `review_comment` in `POST /api/escrow` (`submit_review`) and restored `"Review Submitted"` state across reloads.
+- **5. Ultra-Clean GoPay-Style Switch & Grok-Style Orbiting Handy Hero (`components/LightSwitchToggle.tsx`, `components/HandyOrbitHero.tsx`, `components/OnboardingModal.tsx`, `app/page.tsx`, `app/home/page.tsx`, `app/globals.css`):**
+  - Simplified `LightSwitchToggle` to matte rounded square + plain vertical gradient/shadow lever (`Light or dark mode?` / `Flip the switch anytime`), removing `ON`/`OFF` labels, grip ribs, screw dots, and bottom caption while keeping the 135ms vertical slide and instant theme snap.
+  - Added reusable `HandyOrbitHero` (centered floating Handy surrounded by 6 slowly orbiting 3D tools) on Onboarding Step 1 and Login (`/`), and refined `/home` header Handy proportions.
+- **6. Guardrail `G35` (`tests/guardrails.test.ts`):**
+  - Added `G35` verifying Stage 2 pending polls never auto-settle, settlement transitions `QUOTE_SENT -> IN_PROGRESS`, and `submit_review` persists `quick_checkin` + rating + tags + comment (`35/35` passing).
+
+---
+
 # ToolMate Session Handoff (Batch 10C Final Polish, Multi-City Expansion & README Complete)
 
 Status: Batch 10C is complete on branch `feat/ui-polish`. Multi-region technician coverage (Jabodetabek, Bandung, Cianjur), Smart Nearest-Hub Filtering (`<= 25 km`), 1-tap city presets in `LocationPickerModal` and Technician signup, instant Dark/Light theme snap + zero-scale MCB switch polish, final `README.md`, and guardrail `G34` (`34/34` passing) are shipped and verified via all 4 CLI gates plus Live Browser QA (`430px` & `440px`, Light & Dark Mode). No `git commit` or `git push` was run.

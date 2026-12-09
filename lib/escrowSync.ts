@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   Booking,
   EscrowAuditEvent,
+  EscrowStage,
   EscrowStatus,
   EscrowTransaction,
 } from "@/types/database";
@@ -34,18 +35,30 @@ export function hasSettlementAuditEvent(
 ): boolean {
   const target = orderId.trim();
   if (!target) return false;
-  return normalizeAuditLog(existing).some(
-    (ev) =>
-      ev.gateway_order_id === target &&
-      (ev.transaction_status === "settlement" ||
-        ev.transaction_status === "capture" ||
-        ev.event === "midtrans_status_poll" ||
-        ev.event === "midtrans_webhook_settled")
-  );
+  return normalizeAuditLog(existing).some((ev) => {
+    if (ev.gateway_order_id !== target) return false;
+    if (ev.event === "midtrans_webhook_settled") return true;
+    const st =
+      typeof ev.transaction_status === "string"
+        ? ev.transaction_status.trim().toLowerCase()
+        : "";
+    if (st === "settlement") return true;
+    if (
+      st === "capture" &&
+      !String(ev.note ?? "")
+        .toLowerCase()
+        .includes("fraud_status:deny")
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 export interface SyncMidtransUpdateInput {
   orderId: string;
+  bookingId?: string | null;
+  stage?: EscrowStage | null;
   transactionId?: string | null;
   transactionStatus: string;
   fraudStatus?: string;
@@ -88,11 +101,35 @@ export async function syncMidtransTransactionUpdate(
   admin: SupabaseClient,
   input: SyncMidtransUpdateInput
 ): Promise<SyncMidtransUpdateResult> {
-  const { data: txRow, error: txErr } = await admin
+  const { data: initialTxRow, error: txErr } = await admin
     .from("escrow_transactions")
     .select("*")
     .eq("gateway_order_id", input.orderId)
     .maybeSingle();
+
+  let txRow = initialTxRow;
+
+  if (!txErr && !txRow && input.bookingId && input.stage) {
+    const { data: fallbackRow } = await admin
+      .from("escrow_transactions")
+      .select("*")
+      .eq("booking_id", input.bookingId)
+      .eq("stage", input.stage)
+      .maybeSingle();
+
+    if (fallbackRow) {
+      const candidate = fallbackRow as EscrowTransaction;
+      const matchesOrder =
+        !candidate.gateway_order_id ||
+        candidate.gateway_order_id === input.orderId ||
+        normalizeAuditLog(candidate.webhook_event_log).some(
+          (ev) => ev.gateway_order_id === input.orderId
+        );
+      if (matchesOrder) {
+        txRow = candidate;
+      }
+    }
+  }
 
   if (txErr || !txRow) {
     return {
@@ -120,6 +157,31 @@ export async function syncMidtransTransactionUpdate(
     (normalizedStatus === "capture" && normalizedFraud === "deny");
   const isRefunded =
     normalizedStatus === "refund" || normalizedStatus === "partial_refund";
+
+  // When polling status and Midtrans still reports pending (no state transition),
+  // return current state without appending spurious audit rows to webhook_event_log.
+  if (
+    input.source === "midtrans_status_poll" &&
+    !isSettled &&
+    !isExpired &&
+    !isFailed &&
+    !isRefunded
+  ) {
+    const { data: bookingRow } = await admin
+      .from("bookings")
+      .select("*")
+      .eq("id", tx.booking_id)
+      .maybeSingle();
+
+    return {
+      found: true,
+      settled: false,
+      failedOrExpired: false,
+      refunded: false,
+      escrow: tx,
+      booking: (bookingRow as Booking | null) ?? null,
+    };
+  }
 
   // Idempotent guard for status polls: if already settled/held/paid out (or settlement already logged for this orderId),
   // return current state immediately without duplicating "Payment confirmed" rows in webhook_event_log.
@@ -225,6 +287,7 @@ export async function syncMidtransTransactionUpdate(
     .from("escrow_transactions")
     .update({
       status: nextEscrowStatus,
+      gateway_order_id: input.orderId,
       gateway_transaction_id:
         input.transactionId ?? tx.gateway_transaction_id ?? null,
       actor_role: "gateway",

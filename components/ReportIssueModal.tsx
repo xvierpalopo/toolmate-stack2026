@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, Trash2, X } from "lucide-react";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 
 const ISSUE_CATEGORIES = [
   "Issue not fixed",
@@ -30,6 +31,8 @@ export function ReportIssueModal({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     return () => {
@@ -97,7 +100,7 @@ export function ReportIssueModal({
         type="button"
         aria-label="Close report modal"
         onClick={onClose}
-        className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
+        className="absolute inset-0 z-[65] cursor-default touch-none overscroll-contain bg-[#302421]/50"
       />
 
       <form

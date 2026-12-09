@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Send, X } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { WaitingDots } from "@/components/HandyMascot";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { getFallbackChatReply } from "@/lib/demoFallback";
 import {
   getHandyPageConfig,
@@ -70,6 +71,8 @@ export function HandyQuickChatSheet() {
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nextIdRef = useRef(1);
+
+  useBodyScrollLock(quickChatOpen);
 
   useEffect(() => {
     if (quickChatOpen && scrollRef.current) {
@@ -203,7 +206,7 @@ export function HandyQuickChatSheet() {
         type="button"
         aria-label="Close chat"
         onClick={() => setQuickChatOpen(false)}
-        className="tm-plasma-scrim-in absolute inset-0 z-[65] bg-[#302421]/45"
+        className="tm-plasma-scrim-in absolute inset-0 z-[65] touch-none overscroll-contain bg-[#302421]/45"
       />
 
       {/* Sheet container z-[70] */}

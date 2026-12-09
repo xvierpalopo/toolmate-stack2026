@@ -381,12 +381,12 @@ body {
 }
 
 .tm-onboarding-orbit-ring {
-  animation: tm-orbit-cw 20s linear infinite;
+  animation: tm-orbit-cw 28s linear infinite;
   will-change: transform;
 }
 
 .tm-onboarding-orbit-item {
-  animation: tm-orbit-ccw 20s linear infinite;
+  animation: tm-orbit-ccw 28s linear infinite;
   will-change: transform;
 }
 
@@ -493,64 +493,40 @@ body {
   will-change: transform;
 }
 
-/* 2.5D Tactile MCB / Circuit Breaker Lever Switch (GPU-only) */
+/* Ultra-Clean GoPay-Style Matte Wall Switch (GPU-only, zero scale) */
 .tm-mcb-housing {
-  width: 116px;
-  height: 128px;
-  padding: 10px 0;
-  border-radius: 22px;
-  background: #FFFFFF;
-  border: 1px solid rgba(48, 36, 33, 0.1);
+  width: 112px;
+  height: 112px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #FDFCFA 0%, #F4F0EC 100%);
+  border: 1px solid rgba(48, 36, 33, 0.08);
   box-shadow:
-    0 10px 24px rgba(48, 36, 33, 0.08),
-    0 2px 6px rgba(48, 36, 33, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
+    0 10px 24px rgba(48, 36, 33, 0.07),
+    0 2px 6px rgba(48, 36, 33, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 html[data-theme="dark"] .tm-mcb-housing {
-  background: #241E1C;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #27211F 0%, #1F1917 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow:
-    0 12px 26px rgba(0, 0, 0, 0.48),
+    0 12px 28px rgba(0, 0, 0, 0.48),
     0 2px 6px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.tm-mcb-screw {
-  width: 10px;
-  height: 4px;
-  border-radius: 9999px;
-  background: rgba(48, 36, 33, 0.14);
-}
-
-html[data-theme="dark"] .tm-mcb-screw {
-  background: rgba(246, 242, 240, 0.14);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .tm-mcb-track {
   perspective: 320px;
-  background: #ECE7E3;
-  box-shadow: inset 0 2px 6px rgba(48, 36, 33, 0.18);
+  background: linear-gradient(180deg, #E5DFDA 0%, #EFEAE5 100%);
+  box-shadow: inset 0 2px 7px rgba(48, 36, 33, 0.16);
 }
 
 html[data-theme="dark"] .tm-mcb-track {
-  background: #14100F;
-  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.72);
+  background: linear-gradient(180deg, #120E0D 0%, #181312 100%);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.72);
 }
 
-.tm-mcb-indicator-on {
-  background: #15803D;
-  color: #FFFFFF;
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
-}
-
-.tm-mcb-indicator-off {
-  background: #7F1D1D;
-  color: #FECACA;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-/* Instant Dark <-> Light theme snap (zero color fade; preserves MCB lever slide) */
+/* Instant Dark <-> Light theme snap (zero color fade; preserves switch lever slide) */
 html.tm-theme-snap *,
 html.tm-theme-snap *::before,
 html.tm-theme-snap *::after {
@@ -571,34 +547,23 @@ html.tm-theme-snap .tm-mcb-lever {
 }
 
 .tm-mcb-lever[data-state="on"] {
-  background: linear-gradient(180deg, #FFFFFF 0%, #F3EFEA 55%, #E4DDD6 100%);
-  border: 1px solid rgba(48, 36, 33, 0.14);
-  transform: translate3d(-50%, calc(-50% - 19px), 0) rotateX(12deg);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F4F0 58%, #EBE5DF 100%);
+  border: 1px solid rgba(48, 36, 33, 0.09);
+  transform: translate3d(-50%, calc(-50% - 14px), 0) rotateX(10deg);
   box-shadow:
-    0 8px 14px rgba(48, 36, 33, 0.24),
-    0 2px 4px rgba(48, 36, 33, 0.16),
-    inset 0 2px 1px rgba(255, 255, 255, 0.95);
+    0 10px 16px rgba(48, 36, 33, 0.18),
+    0 2px 4px rgba(48, 36, 33, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.98);
 }
 
 .tm-mcb-lever[data-state="off"] {
-  background: linear-gradient(180deg, #3D3330 0%, #2C2422 55%, #201A18 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  transform: translate3d(-50%, calc(-50% + 19px), 0) rotateX(-12deg);
+  background: linear-gradient(180deg, #3A312E 0%, #2B2422 58%, #211B19 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transform: translate3d(-50%, calc(-50% + 14px), 0) rotateX(-10deg);
   box-shadow:
-    0 -8px 14px rgba(0, 0, 0, 0.56),
-    0 -2px 4px rgba(0, 0, 0, 0.36),
-    inset 0 -2px 1px rgba(255, 255, 255, 0.08);
-}
-
-.tm-mcb-grip-rib {
-  width: 26px;
-  height: 2px;
-  border-radius: 9999px;
-  background: rgba(48, 36, 33, 0.22);
-}
-
-html[data-theme="dark"] .tm-mcb-grip-rib {
-  background: rgba(246, 242, 240, 0.24);
+    0 -10px 16px rgba(0, 0, 0, 0.54),
+    0 -2px 4px rgba(0, 0, 0, 0.34),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.07);
 }
 
 /* Speech-to-Text Mic Listening Pulse (GPU-only) */

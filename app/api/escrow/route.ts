@@ -1046,19 +1046,31 @@ export async function POST(request: Request) {
         );
       }
 
+      const quickCheckIn =
+        typeof body.quick_checkin === "string" && body.quick_checkin.trim()
+          ? body.quick_checkin.trim().slice(0, 60)
+          : null;
+
       const targetTx =
         transactions.find((tx) => tx.stage === "REPAIR_BALANCE") ??
         transactions[0] ??
         null;
 
       if (targetTx) {
+        const noteSummary = quickCheckIn
+          ? `rating:${reviewCheck.rating} | checkin:${quickCheckIn}`
+          : `rating:${reviewCheck.rating}`;
         const nextLog = appendAuditLog(targetTx.webhook_event_log, {
           event: "submit_review",
           actor_role: "homeowner",
           timestamp: nowIso,
           amount: targetTx.amount,
           stage: targetTx.stage,
-          note: `rating:${reviewCheck.rating}`,
+          note: noteSummary,
+          review_rating: reviewCheck.rating,
+          review_quick_checkin: quickCheckIn,
+          review_tags: reviewCheck.tags,
+          review_comment: reviewCheck.comment,
         });
         const updateRes = await admin
           .from("escrow_transactions")
@@ -1078,6 +1090,7 @@ export async function POST(request: Request) {
           booking_id: booking.id,
           review: {
             rating: reviewCheck.rating,
+            quick_checkin: quickCheckIn,
             tags: reviewCheck.tags,
             comment: reviewCheck.comment,
             submitted_at: nowIso,

@@ -3005,4 +3005,180 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
     expect(baliJson.meta.nearest_hub).toBe("Bandung");
     expect(baliJson.data.every((t: { area: string }) => t.area.includes("Bandung"))).toBe(true);
   });
+
+  it("G35: Stage 2 pending status poll never auto-settles VA/QRIS, settlement transitions QUOTE_SENT -> IN_PROGRESS, and submit_review persists quick_checkin", async () => {
+    const bookingId = "55555555-5555-4555-8555-555555555535";
+    const reqId = "44444444-4444-4444-8444-444444444435";
+    const slotId = "33333333-3333-4333-8333-333333333335";
+    const techId = "22222222-2222-4222-8222-222222222201";
+    const orderId = "TM-REPR-55555555-stage2-test";
+
+    const mock = seedDb({
+      service_requests: [
+        {
+          id: reqId,
+          homeowner_id: "11111111-1111-4111-8111-111111111101",
+          photo_url: "/demo/ac-leaking.jpg",
+          description: "AC dripping",
+          status: "MATCHED",
+        },
+      ],
+      bookings: [
+        {
+          id: bookingId,
+          request_id: reqId,
+          technician_id: techId,
+          slot_id: slotId,
+          status: "QUOTE_SENT",
+          total_quote: 185000,
+          remaining_amount: 150000,
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666634",
+          booking_id: bookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          gateway_order_id: "TM-INSP-55555555-stage1",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666635",
+          booking_id: bookingId,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PENDING",
+          payment_method: "MIDTRANS_VA_BCA",
+          gateway_order_id: orderId,
+          webhook_event_log: [
+            {
+              event: "midtrans_charge_created",
+              actor_role: "homeowner",
+              timestamp: "2026-12-10T01:00:00.000Z",
+              amount: 150000,
+              stage: "REPAIR_BALANCE",
+              gateway_order_id: orderId,
+              transaction_status: "pending",
+            },
+          ],
+        },
+      ],
+    });
+
+    // 1. Two consecutive pending polls must NOT auto-settle VA/QRIS
+    const prevKey = process.env.MIDTRANS_SERVER_KEY;
+    process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-test-g35";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status_code: "201",
+            order_id: orderId,
+            transaction_id: "tx-g35-1",
+            transaction_status: "pending",
+            gross_amount: "150000.00",
+            payment_type: "bank_transfer",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status_code: "201",
+            order_id: orderId,
+            transaction_id: "tx-g35-1",
+            transaction_status: "pending",
+            gross_amount: "150000.00",
+            payment_type: "bank_transfer",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            status_code: "200",
+            order_id: orderId,
+            transaction_id: "tx-g35-1",
+            transaction_status: "settlement",
+            gross_amount: "150000.00",
+            payment_type: "qris",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    try {
+      const poll1 = await getMidtransStatus(
+        new Request(
+          `http://localhost/api/payments/midtrans/status?orderId=${orderId}&stage=REPAIR_BALANCE&bookingId=${bookingId}`
+        )
+      );
+      const poll1Json = await poll1.json();
+      expect(poll1.status).toBe(200);
+      expect(poll1Json.settled).toBe(false);
+      expect(poll1Json.bookingStatus).toBe("QUOTE_SENT");
+
+      const poll2 = await getMidtransStatus(
+        new Request(
+          `http://localhost/api/payments/midtrans/status?orderId=${orderId}&stage=REPAIR_BALANCE&bookingId=${bookingId}`
+        )
+      );
+      const poll2Json = await poll2.json();
+      expect(poll2.status).toBe(200);
+      expect(poll2Json.settled).toBe(false);
+      expect(poll2Json.bookingStatus).toBe("QUOTE_SENT");
+
+      // 2. Settlement poll transitions QUOTE_SENT -> IN_PROGRESS and holds Stage 2
+      const poll3 = await getMidtransStatus(
+        new Request(
+          `http://localhost/api/payments/midtrans/status?orderId=${orderId}&stage=REPAIR_BALANCE&bookingId=${bookingId}`
+        )
+      );
+      const poll3Json = await poll3.json();
+      expect(poll3.status).toBe(200);
+      expect(poll3Json.settled).toBe(true);
+      expect(poll3Json.escrowStatus).toBe("HELD_IN_ESCROW");
+      expect(poll3Json.bookingStatus).toBe("IN_PROGRESS");
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevKey === undefined) delete process.env.MIDTRANS_SERVER_KEY;
+      else process.env.MIDTRANS_SERVER_KEY = prevKey;
+    }
+
+    // 3. submit_review persists rating, quick_checkin, tags, and comment in audit log
+    const reviewRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "submit_review",
+          rating: 5,
+          quick_checkin: "Smooth Fix",
+          tags: ["On time", "Clean work"],
+          comment: "AC is cold and dry now.",
+        }),
+      })
+    );
+    const reviewJson = await reviewRes.json();
+    expect(reviewRes.status).toBe(200);
+    expect(reviewJson.data.review.quick_checkin).toBe("Smooth Fix");
+    expect(reviewJson.data.review.rating).toBe(5);
+
+    const repairTx = mock.store.escrow_transactions.find(
+      (tx) => tx.booking_id === bookingId && tx.stage === "REPAIR_BALANCE"
+    );
+    const log = (repairTx?.webhook_event_log as Array<Record<string, unknown>>) ?? [];
+    const reviewEvent = log.find((ev) => ev.event === "submit_review");
+    expect(reviewEvent).toBeDefined();
+    expect(reviewEvent?.review_rating).toBe(5);
+    expect(reviewEvent?.review_quick_checkin).toBe("Smooth Fix");
+    expect(reviewEvent?.review_tags).toEqual(["On time", "Clean work"]);
+    expect(reviewEvent?.review_comment).toBe("AC is cold and dry now.");
+  });
 });

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
+import { HandyOrbitHero } from "@/components/HandyOrbitHero";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function LoginPage() {
@@ -29,22 +30,17 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
-      {/* Dark Cocoa Header */}
-      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-12 text-white">
-        <div className="flex items-end justify-between gap-2">
-          <div className="min-w-0 flex-1 text-left">
-            <LogoLockup variant="dark" size="md" />
-            <h1 className="mt-4 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
-              {"Verified Home\nRepairs, Made Simple."}
-            </h1>
-          </div>
-          <img
-            src="/mascot/handy-idle.png"
-            alt="Handy mascot"
-            width={110}
-            height={110}
-            className="h-[110px] w-[110px] shrink-0 object-contain select-none"
-          />
+      {/* Dark Cocoa Header with Grok-Style Orbiting Handy Hero */}
+      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-11 text-white">
+        <div className="flex items-center justify-between">
+          <LogoLockup variant="dark" size="md" />
+        </div>
+
+        <div className="mt-2 flex flex-col items-center text-center">
+          <HandyOrbitHero variant="login" pose="idle" />
+          <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
+            Verified Home Repairs, Made Simple.
+          </h1>
         </div>
       </header>
 

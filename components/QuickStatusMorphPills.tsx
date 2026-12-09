@@ -86,26 +86,12 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
 
   return [
     {
-      id: "smooth",
-      label: "Smooth Fix",
-      accentBorder: "border-[var(--success-border)]",
-      accentBg: "bg-[var(--success-bg)]",
-      accentText: "text-[var(--success-fg)]",
-      subOptions: [
-        smoothFirst,
-        {
-          label: "Fair upfront price",
-          rating: 5,
-          tag: "Transparent price",
-          note: "Quote matched the final price with no surprises.",
-        },
-        {
-          label: "Tidy cleanup",
-          rating: 5,
-          tag: "Clear explanation",
-          note: "Technician kept the room clean and explained the repair clearly.",
-        },
-      ],
+      id: "issue",
+      label: "Has Issue",
+      accentBorder: "border-[var(--accent-primary)]",
+      accentBg: "bg-[var(--accent-tint)]",
+      accentText: "text-[var(--accent-primary)]",
+      subOptions: issueOptions,
     },
     {
       id: "minor",
@@ -129,12 +115,26 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
       ],
     },
     {
-      id: "issue",
-      label: "Has Issue",
-      accentBorder: "border-[var(--accent-primary)]",
-      accentBg: "bg-[var(--accent-tint)]",
-      accentText: "text-[var(--accent-primary)]",
-      subOptions: issueOptions,
+      id: "smooth",
+      label: "Smooth Fix",
+      accentBorder: "border-[var(--success-border)]",
+      accentBg: "bg-[var(--success-bg)]",
+      accentText: "text-[var(--success-fg)]",
+      subOptions: [
+        smoothFirst,
+        {
+          label: "Fair upfront price",
+          rating: 5,
+          tag: "Transparent price",
+          note: "Quote matched the final price with no surprises.",
+        },
+        {
+          label: "Tidy cleanup",
+          rating: 5,
+          tag: "Clear explanation",
+          note: "Technician kept the room clean and explained the repair clearly.",
+        },
+      ],
     },
   ];
 }
@@ -151,18 +151,24 @@ function StatusIcon({ id }: { id: StatusId }) {
  */
 export function QuickStatusMorphPills({
   category = "ac",
+  selectedLabel = null,
+  onSelectCheckIn,
   onApplyFeedback,
   onOpenReportIssue,
 }: {
   category?: TradeCategory;
+  selectedLabel?: string | null;
+  onSelectCheckIn?: (label: string) => void;
   onApplyFeedback: (payload: {
     rating: number;
     tag: string;
     note: string;
+    checkInLabel: string;
   }) => void;
   onOpenReportIssue: () => void;
 }) {
   const [expandedId, setExpandedId] = useState<StatusId | null>(null);
+  const [selectedId, setSelectedId] = useState<StatusId | null>(null);
   const [selectedSubIdx, setSelectedSubIdx] = useState(0);
   const [collapsing, setCollapsing] = useState(false);
 
@@ -211,6 +217,11 @@ export function QuickStatusMorphPills({
   function handleExpand(id: StatusId) {
     const el = pillRefs.current[id];
     originRectRef.current = el ? el.getBoundingClientRect() : null;
+    setSelectedId(id);
+    const picked = statusOptions.find((o) => o.id === id);
+    if (picked && onSelectCheckIn) {
+      onSelectCheckIn(picked.label);
+    }
     setSelectedSubIdx(0);
     setCollapsing(false);
     setExpandedId(id);
@@ -244,6 +255,7 @@ export function QuickStatusMorphPills({
       rating: sub.rating,
       tag: sub.tag,
       note: sub.note,
+      checkInLabel: activeOption.label,
     });
     handleCollapse();
   }
@@ -254,9 +266,16 @@ export function QuickStatusMorphPills({
         Quick Check-in
       </div>
 
-      {/* Row of Pills (3 balanced columns, never wraps 2+1) */}
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      {/* Row of Pills (3 balanced columns, left-to-right: Has Issue -> Minor Note -> Smooth Fix, neutral by default) */}
+      <div
+        data-testid="quick-checkin-pills"
+        className="mt-2 grid grid-cols-3 gap-2"
+      >
         {statusOptions.map((opt) => {
+          const isLit =
+            expandedId === opt.id ||
+            selectedId === opt.id ||
+            (selectedLabel !== null && selectedLabel === opt.label);
           const isOtherDimmed = expandedId !== null && expandedId !== opt.id;
           return (
             <button
@@ -265,8 +284,14 @@ export function QuickStatusMorphPills({
                 pillRefs.current[opt.id] = el;
               }}
               type="button"
+              aria-pressed={isLit}
+              data-active={isLit ? "true" : "false"}
               onClick={() => handleExpand(opt.id)}
-              className={`tm-tactile inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11.5px] font-bold whitespace-nowrap transition-all duration-200 ${opt.accentBorder} ${opt.accentBg} ${opt.accentText} ${
+              className={`tm-tactile inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11.5px] font-bold whitespace-nowrap transition-all duration-200 ${
+                isLit
+                  ? `${opt.accentBorder} ${opt.accentBg} ${opt.accentText}`
+                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              } ${
                 isOtherDimmed
                   ? "scale-[0.88] opacity-25"
                   : "scale-100 opacity-100"

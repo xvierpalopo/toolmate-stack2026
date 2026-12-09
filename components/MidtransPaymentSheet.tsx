@@ -19,6 +19,7 @@ import { BankLogo } from "@/components/BankLogo";
 import { CredConfirmationView } from "@/components/SwipeToConfirm";
 import { formatCountdown, formatRupiah } from "@/components/DemoAppProvider";
 import { getMidtransSimulatorCopyPayload } from "@/lib/midtransCopy";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type {
   EscrowStage,
   MidtransChargePaymentView,
@@ -194,7 +195,11 @@ export function MidtransPaymentSheet({
       ? payment.qrUrl
       : "/demo/qris-dynamic.svg";
 
+  const showCancelOverlay = open && cancelPromptOpen && !confirmed;
+  useBodyScrollLock(showCancelOverlay);
+
   return (
+    <>
     <FloatingBottomSheet
       open={open}
       onClose={confirmed ? handleNavigateOnce : onClose}
@@ -232,91 +237,6 @@ export function MidtransPaymentSheet({
         )
       }
     >
-      {/* Cancel Confirmation Pop-up ("Why are you cancelling?") */}
-      {cancelPromptOpen && !confirmed && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-label="Why are you cancelling?"
-          className="mb-4 space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 text-left"
-        >
-          <div>
-            <h3 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-              Why are you cancelling?
-            </h3>
-            <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-              Your payment is still pending. Choose what you would like to do next.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => {
-                setCancelPromptOpen(false);
-                if (onSwitchPaymentMethod) {
-                  onSwitchPaymentMethod();
-                } else {
-                  onClose();
-                }
-              }}
-              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
-            >
-              <ArrowLeftRight
-                size={15}
-                strokeWidth={1.85}
-                className="shrink-0 text-[var(--accent-primary)]"
-              />
-              <span>Switch payment method</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setCancelPromptOpen(false);
-                if (onChangeTechnician) {
-                  onChangeTechnician();
-                } else {
-                  onClose();
-                }
-              }}
-              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
-            >
-              <CalendarClock
-                size={15}
-                strokeWidth={1.85}
-                className="shrink-0 text-[var(--text-secondary)]"
-              />
-              <span>Change technician or time slot</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setCancelPromptOpen(false);
-                if (onCancelToBookings) {
-                  onCancelToBookings();
-                } else {
-                  onClose();
-                }
-              }}
-              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--danger-fg)] transition-opacity hover:opacity-90"
-            >
-              <XCircle size={15} strokeWidth={1.85} className="shrink-0" />
-              <span>Cancel and return to bookings</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setCancelPromptOpen(false)}
-              className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl bg-[var(--bg-inverse)] px-3.5 font-display text-[13px] font-bold text-[var(--text-on-inverse)]"
-            >
-              Continue paying
-            </button>
-          </div>
-        </div>
-      )}
-
       {confirmed ? (
         <CredConfirmationView
           title="Payment Confirmed"
@@ -671,5 +591,100 @@ export function MidtransPaymentSheet({
         </div>
       ) : null}
     </FloatingBottomSheet>
+
+    {/* Top-Most Cancel Confirmation Overlay (z-[120]) */}
+    {showCancelOverlay && (
+      <div
+        data-testid="payment-cancel-overlay"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Why are you cancelling?"
+        className="fixed inset-y-0 left-1/2 z-[120] flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 items-center justify-center px-5"
+      >
+        <button
+          type="button"
+          aria-label="Continue paying"
+          onClick={() => setCancelPromptOpen(false)}
+          className="absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/65"
+        />
+        <div className="relative z-10 w-full space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left shadow-xl">
+          <div>
+            <h3 className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
+              Why are you cancelling?
+            </h3>
+            <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
+              Your payment is still pending. Choose what you would like to do next.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCancelPromptOpen(false);
+                if (onSwitchPaymentMethod) {
+                  onSwitchPaymentMethod();
+                } else {
+                  onClose();
+                }
+              }}
+              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <ArrowLeftRight
+                size={15}
+                strokeWidth={1.85}
+                className="shrink-0 text-[var(--accent-primary)]"
+              />
+              <span>Switch payment method</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCancelPromptOpen(false);
+                if (onChangeTechnician) {
+                  onChangeTechnician();
+                } else {
+                  onClose();
+                }
+              }}
+              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <CalendarClock
+                size={15}
+                strokeWidth={1.85}
+                className="shrink-0 text-[var(--text-secondary)]"
+              />
+              <span>Change technician or time slot</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCancelPromptOpen(false);
+                if (onCancelToBookings) {
+                  onCancelToBookings();
+                } else {
+                  onClose();
+                }
+              }}
+              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--danger-fg)] transition-opacity hover:opacity-90"
+            >
+              <XCircle size={15} strokeWidth={1.85} className="shrink-0" />
+              <span>Cancel and return to bookings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCancelPromptOpen(false)}
+              className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl bg-[var(--bg-inverse)] px-3.5 font-display text-[13px] font-bold text-[var(--text-on-inverse)]"
+            >
+              Continue paying
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

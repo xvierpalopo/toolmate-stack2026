@@ -62,14 +62,16 @@ const EVENT_LABELS: Record<string, string> = {
 
 function formatEventLabel(raw: string, txStatus?: string): string {
   const key = raw.trim().toLowerCase();
-  if (key === "midtrans_webhook") {
+  if (key === "midtrans_webhook" || key === "midtrans_status_poll") {
     const st = (txStatus || "").trim().toLowerCase();
+    if (!st && key === "midtrans_status_poll") return "Payment confirmed";
     if (st === "settlement" || st === "capture") return "Payment confirmed";
     if (st === "expire") return "Payment expired";
     if (st === "cancel" || st === "deny" || st === "failure") {
       return "Payment failed";
     }
     if (st === "refund" || st === "partial_refund") return "Payment refunded";
+    if (st === "pending") return "Status checked";
     return "Payment update";
   }
   if (EVENT_LABELS[key]) return EVENT_LABELS[key];
