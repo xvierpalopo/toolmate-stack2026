@@ -186,7 +186,7 @@ export function FloatingBottomSheet({
 
   return (
     <div
-      className={`fixed inset-y-0 left-1/2 ${zIndexClass} flex w-full max-w-[430px] -translate-x-1/2 items-end justify-center`}
+      className={`fixed inset-y-0 left-1/2 ${zIndexClass} flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 items-end justify-center`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel || title}

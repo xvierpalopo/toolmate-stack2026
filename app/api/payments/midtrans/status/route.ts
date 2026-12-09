@@ -1,6 +1,9 @@
 import { apiError, createSupabaseAdmin } from "@/lib/supabase";
 import { getMidtransTransactionStatus } from "@/lib/midtrans";
-import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
+import {
+  hasSettlementAuditEvent,
+  syncMidtransTransactionUpdate,
+} from "@/lib/escrowSync";
 import {
   assertBookingParticipant,
   resolveOptionalAuth,
@@ -70,6 +73,65 @@ export async function GET(request: Request) {
         "participant"
       );
       if (forbidden) return forbidden;
+    }
+
+    // Idempotent fast-path: if this order is already settled/held/paid out (or settlement already logged),
+    // return current state immediately without re-polling Midtrans or duplicating webhook_event_log rows.
+    const { data: existingTxRow } = await admin
+      .from("escrow_transactions")
+      .select("*")
+      .eq("gateway_order_id", orderId)
+      .maybeSingle();
+
+    const existingTx = (existingTxRow as EscrowTransaction | null) ?? null;
+    if (
+      existingTx &&
+      (existingTx.status === "HELD_IN_ESCROW" ||
+        existingTx.status === "PAID_OUT" ||
+        hasSettlementAuditEvent(existingTx.webhook_event_log, orderId))
+    ) {
+      const { data: bookingRow } = await admin
+        .from("bookings")
+        .select("*")
+        .eq("id", existingTx.booking_id)
+        .maybeSingle();
+
+      let syncedBooking = (bookingRow as Booking | null) ?? null;
+      if (
+        existingTx.stage === "REPAIR_BALANCE" &&
+        syncedBooking?.status === "QUOTE_SENT"
+      ) {
+        const { data: updatedBooking } = await admin
+          .from("bookings")
+          .update({
+            status: "IN_PROGRESS",
+            remaining_amount: existingTx.amount,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", syncedBooking.id)
+          .eq("status", "QUOTE_SENT")
+          .select("*")
+          .single();
+
+        if (updatedBooking) {
+          syncedBooking = updatedBooking as Booking;
+        }
+      }
+
+      return Response.json(
+        {
+          ok: true,
+          mode: "midtrans_sandbox",
+          orderId,
+          transactionStatus: "settlement",
+          escrowStatus: existingTx.status,
+          bookingStatus: syncedBooking?.status ?? null,
+          settled: true,
+          escrow: existingTx,
+          booking: syncedBooking,
+        },
+        { status: 200 }
+      );
     }
 
     const statusRes = await getMidtransTransactionStatus(orderId);

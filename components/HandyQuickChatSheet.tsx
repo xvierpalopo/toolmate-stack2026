@@ -193,7 +193,7 @@ export function HandyQuickChatSheet() {
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] flex-col justify-end px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] flex-col justify-end px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-label="Ask Handy Quick Chat"

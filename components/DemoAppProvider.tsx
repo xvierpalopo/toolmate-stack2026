@@ -58,6 +58,15 @@ export type BookingStage =
   | "fallback_rebook"
   | "completed";
 
+export type DemoTargetStage =
+  | "waiting_tech"
+  | "timeout_fallback"
+  | "accepted"
+  | "quote_sent"
+  | "declined_report"
+  | "in_progress"
+  | "pending_confirmation";
+
 export type CompletionStatus = "pending_confirm" | "completed" | "disputed";
 
 export interface IssueReportRecord {
@@ -388,6 +397,7 @@ interface DemoAppContextValue extends PersistedDemoState {
     }>
   >;
   signOut: () => Promise<void>;
+  prepareDemoStage: (target: DemoTargetStage) => Promise<ActionResult>;
   advanceDemoBookingToCompletion: () => Promise<ActionResult>;
   quickChatOpen: boolean;
   setQuickChatOpen: (open: boolean) => void;
@@ -475,7 +485,11 @@ interface DemoAppContextValue extends PersistedDemoState {
     report: Omit<IssueReportRecord, "submittedAt">
   ) => Promise<ActionResult>;
   withdrawIssueReport: () => void;
-  submitVerifiedReview: (rating: number, tags: string[], comment: string) => void;
+  submitVerifiedReview: (
+    rating: number,
+    tags: string[],
+    comment: string
+  ) => Promise<ActionResult>;
   submitInspectionReport: (
     report: Omit<InspectionReportState, "submitted">
   ) => Promise<ActionResult>;
@@ -592,6 +606,38 @@ async function parseApiJson<T>(
   }
 }
 
+function normalizeQuoteItems(
+  raw: unknown,
+  fallback: QuoteLineItem[]
+): QuoteLineItem[] {
+  let source = raw;
+  if (typeof source === "string") {
+    try {
+      source = JSON.parse(source);
+    } catch {
+      source = null;
+    }
+  }
+  if (!Array.isArray(source) || source.length === 0) {
+    return fallback;
+  }
+  const parsed: QuoteLineItem[] = [];
+  for (let idx = 0; idx < source.length; idx += 1) {
+    const entry = source[idx] as Record<string, unknown> | null;
+    if (!entry || typeof entry !== "object") continue;
+    const label = typeof entry.label === "string" ? entry.label.trim() : "";
+    const amount = Number(entry.amount);
+    if (!label || !Number.isFinite(amount) || amount <= 0) continue;
+    parsed.push({
+      id: typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : `q-${idx + 1}`,
+      section: entry.section === "labor" ? "labor" : "parts",
+      label,
+      amount: Math.round(amount),
+    });
+  }
+  return parsed.length > 0 ? parsed : fallback;
+}
+
 function applyBookingToState(
   prev: PersistedDemoState,
   booking: EnrichedBooking
@@ -607,15 +653,10 @@ function applyBookingToState(
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
 
   const handoverTx = txs.find((tx) => tx.diagnostic_handover_report);
-  const quoteItems: QuoteLineItem[] =
-    Array.isArray(booking.quote_items) && booking.quote_items.length > 0
-      ? booking.quote_items.map((item, idx) => ({
-          id: item.id || `q-${idx + 1}`,
-          section: item.section === "labor" ? "labor" : "parts",
-          label: item.label,
-          amount: Number(item.amount),
-        }))
-      : prev.quoteItems;
+  const quoteItems: QuoteLineItem[] = normalizeQuoteItems(
+    booking.quote_items,
+    prev.quoteItems
+  );
 
   const expiresMs = booking.expires_at
     ? new Date(booking.expires_at).getTime()
@@ -2272,18 +2313,51 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const submitVerifiedReview = useCallback(
-    (rating: number, tags: string[], comment: string) => {
-      if (rating < 1) return;
-      setState((prev) => {
-        if (prev.reviewSubmitted) return prev;
+    async (
+      rating: number,
+      tags: string[],
+      comment: string
+    ): Promise<ActionResult> => {
+      if (rating < 1) {
+        return { ok: false, error: "Select a star rating from 1 to 5.", code: "INVALID_REVIEW" };
+      }
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
         return {
-          ...prev,
-          reviewSubmitted: true,
-          reviewRating: rating,
-          reviewTags: tags,
-          reviewComment: comment.trim(),
+          ok: false,
+          error: "Complete your repair payment before submitting a review.",
+          code: "REPAIR_BALANCE_UNPAID",
         };
+      }
+      const res = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "submit_review",
+          rating,
+          tags,
+          comment: comment.trim(),
+        }),
       });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return {
+          ok: false,
+          error:
+            json.error ||
+            "Complete your repair payment before submitting a review.",
+          code: json.code,
+        };
+      }
+      setState((prev) => ({
+        ...prev,
+        reviewSubmitted: true,
+        reviewRating: rating,
+        reviewTags: tags,
+        reviewComment: comment.trim(),
+      }));
+      return { ok: true, data: json.data };
     },
     []
   );
@@ -2740,56 +2814,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const advanceDemoBookingToCompletion = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-
-    const latestList = await refreshBookings("homeowner");
-    const current =
-      latestList.find((b) => b.id === bookingId) ?? latestList[0] ?? null;
-    let status = current?.status ?? null;
-
-    if (!status) {
-      return { ok: false, error: "Booking not found.", code: "NO_BOOKING" };
-    }
-
-    if (status === "WAITING_TECH") {
-      const acceptRes = await acceptIncomingJob();
-      if (!acceptRes.ok) return acceptRes;
-      status = "ACCEPTED";
-    }
-
-    if (status === "ACCEPTED") {
-      const quoteRes = await sendQuote(stateRef.current.quoteItems);
-      if (!quoteRes.ok) return quoteRes;
-      status = "QUOTE_SENT";
-    }
-
-    if (status === "QUOTE_SENT") {
-      const approveRes = await approveQuote();
-      if (!approveRes.ok) return approveRes;
-      status = "IN_PROGRESS";
-    }
-
-    if (status === "IN_PROGRESS") {
-      const completeRes = await markRepairComplete(
-        stateRef.current.completionPhotoUrl || "/demo/ac-fixed.jpg"
-      );
-      if (!completeRes.ok) return completeRes;
-    }
-
-    await refreshBookings("homeowner");
-    return { ok: true };
-  }, [
-    acceptIncomingJob,
-    approveQuote,
-    markRepairComplete,
-    refreshBookings,
-    sendQuote,
-  ]);
-
   const resetDemo = useCallback(async (): Promise<ActionResult> => {
     try {
       const res = await fetch("/api/demo/reset", { method: "POST" });
@@ -2822,6 +2846,154 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearGpsWatcher, refreshTechnicians]);
 
+  const prepareDemoStage = useCallback(
+    async (target: DemoTargetStage): Promise<ActionResult> => {
+      const STAGE_ORDER: Record<BookingStatus, number> = {
+        WAITING_TECH: 1,
+        ACCEPTED: 2,
+        QUOTE_SENT: 3,
+        IN_PROGRESS: 4,
+        PENDING_CONFIRMATION: 5,
+        COMPLETED: 6,
+        REBOOK_REQUIRED: -1,
+        DECLINED_PENDING_REPORT: -1,
+        HANDOVER_COMPLETED: -1,
+        DISPUTED: -1,
+        CANCELLED: -1,
+      };
+      const TARGET_ORDER: Record<DemoTargetStage, number> = {
+        waiting_tech: 1,
+        timeout_fallback: 1,
+        accepted: 2,
+        quote_sent: 3,
+        declined_report: 3,
+        in_progress: 4,
+        pending_confirmation: 5,
+      };
+
+      const latestList = await refreshBookings("homeowner");
+      const current =
+        latestList.find((b) => b.id === stateRef.current.activeBookingId) ??
+        latestList[0] ??
+        null;
+      let status: BookingStatus | null = current?.status ?? null;
+
+      // Exact match fast-path
+      if (
+        (target === "waiting_tech" && status === "WAITING_TECH") ||
+        (target === "timeout_fallback" && status === "REBOOK_REQUIRED") ||
+        (target === "accepted" && status === "ACCEPTED") ||
+        (target === "quote_sent" &&
+          status === "QUOTE_SENT" &&
+          Array.isArray(current?.quote_items) &&
+          current.quote_items.length > 0 &&
+          typeof current?.total_quote === "number" &&
+          current.total_quote > 0) ||
+        (target === "declined_report" && status === "DECLINED_PENDING_REPORT") ||
+        (target === "in_progress" && status === "IN_PROGRESS") ||
+        (target === "pending_confirmation" && status === "PENDING_CONFIRMATION")
+      ) {
+        return { ok: true };
+      }
+
+      const currentOrder = status ? STAGE_ORDER[status] : -1;
+      const neededOrder = TARGET_ORDER[target];
+      const needsFreshSeed =
+        !current || currentOrder < 1 || currentOrder > neededOrder;
+
+      if (needsFreshSeed) {
+        const resetRes = await resetDemo();
+        if (!resetRes.ok) return resetRes;
+        const createRes = await createBookingAndPayInspection({
+          idempotencyKey: `demo-stage-${target}-${Date.now()}`,
+        });
+        if (!createRes.ok) return createRes;
+        status = "WAITING_TECH";
+      }
+
+      if (target === "waiting_tech") {
+        await refreshBookings("homeowner");
+        return { ok: true };
+      }
+
+      if (target === "timeout_fallback") {
+        const expRes = await expireBookingSla();
+        if (!expRes.ok) return expRes;
+        await refreshBookings("homeowner");
+        return { ok: true };
+      }
+
+      if (status === "WAITING_TECH") {
+        const acceptRes = await acceptIncomingJob();
+        if (!acceptRes.ok) return acceptRes;
+        status = "ACCEPTED";
+      }
+
+      if (target === "accepted") {
+        await refreshBookings("technician");
+        return { ok: true };
+      }
+
+      if (status === "ACCEPTED") {
+        const itemsToSend =
+          stateRef.current.quoteItems.length > 0
+            ? stateRef.current.quoteItems
+            : DEFAULT_STATE.quoteItems;
+        const quoteRes = await sendQuote(itemsToSend);
+        if (!quoteRes.ok) return quoteRes;
+        status = "QUOTE_SENT";
+      }
+
+      if (target === "quote_sent") {
+        await refreshBookings("homeowner");
+        return { ok: true };
+      }
+
+      if (target === "declined_report") {
+        const decRes = await declineQuote();
+        if (!decRes.ok) return decRes;
+        await refreshBookings("technician");
+        return { ok: true };
+      }
+
+      if (status === "QUOTE_SENT") {
+        const approveRes = await approveQuote();
+        if (!approveRes.ok) return approveRes;
+        status = "IN_PROGRESS";
+      }
+
+      if (target === "in_progress") {
+        await refreshBookings("technician");
+        return { ok: true };
+      }
+
+      if (status === "IN_PROGRESS") {
+        const completeRes = await markRepairComplete(
+          stateRef.current.completionPhotoUrl || "/demo/ac-fixed.jpg"
+        );
+        if (!completeRes.ok) return completeRes;
+      }
+
+      await refreshBookings("homeowner");
+      return { ok: true };
+    },
+    [
+      acceptIncomingJob,
+      approveQuote,
+      createBookingAndPayInspection,
+      declineQuote,
+      expireBookingSla,
+      markRepairComplete,
+      refreshBookings,
+      resetDemo,
+      sendQuote,
+    ]
+  );
+
+  const advanceDemoBookingToCompletion = useCallback(async (): Promise<ActionResult> => {
+    return prepareDemoStage("pending_confirmation");
+  }, [prepareDemoStage]);
+
   const liveBooking = useMemo(() => {
     if (liveBookings.length === 0) return null;
     return (
@@ -2844,6 +3016,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signUpWithPassword,
       signOut,
+      prepareDemoStage,
       advanceDemoBookingToCompletion,
       quickChatOpen,
       setQuickChatOpen,
@@ -2918,6 +3091,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signUpWithPassword,
       signOut,
+      prepareDemoStage,
       advanceDemoBookingToCompletion,
       quickChatOpen,
       locationModalOpen,

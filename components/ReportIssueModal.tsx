@@ -88,7 +88,7 @@ export function ReportIssueModal({
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
+      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] items-end justify-center"
       role="dialog"
       aria-modal="true"
       aria-label="Report an Issue"

@@ -6,16 +6,17 @@ import {
   AlertCircle,
   ArrowLeftRight,
   CheckCircle2,
-  Clock,
   CreditCard,
-  FileText,
   FlaskConical,
-  RefreshCw,
+  Home,
   RotateCcw,
   Wrench,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
-import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  useDemoApp,
+  type DemoTargetStage,
+} from "@/components/DemoAppProvider";
 import {
   ONBOARDING_DONE_KEY,
   useStorageFlag,
@@ -36,6 +37,83 @@ const HAS_RIGHT_HEADER_ICON = new Set([
   "/profile",
 ]);
 
+interface DemoShortcutItem {
+  id: string;
+  label: string;
+  routeHint: string;
+  href: string;
+  target: DemoTargetStage;
+}
+
+const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
+  {
+    id: "ho-waiting",
+    label: "1. Waiting for Match",
+    routeHint: "/bookings",
+    href: "/bookings",
+    target: "waiting_tech",
+  },
+  {
+    id: "ho-timeout",
+    label: "2. 15m Timeout Fallback",
+    routeHint: "/bookings/fallback",
+    href: "/bookings/fallback",
+    target: "timeout_fallback",
+  },
+  {
+    id: "ho-accepted",
+    label: "3. Tech Accepted & En Route",
+    routeHint: "/bookings",
+    href: "/bookings",
+    target: "accepted",
+  },
+  {
+    id: "ho-quote",
+    label: "4. Itemized Quote Received (Pay Stage 2)",
+    routeHint: "/bookings/quote",
+    href: "/bookings/quote",
+    target: "quote_sent",
+  },
+  {
+    id: "ho-complete",
+    label: "5. Repair Done (Confirm & Rate)",
+    routeHint: "/bookings/complete",
+    href: "/bookings/complete",
+    target: "pending_confirmation",
+  },
+];
+
+const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
+  {
+    id: "tech-incoming",
+    label: "1. Incoming Job",
+    routeHint: "/tech/jobs",
+    href: "/tech/jobs",
+    target: "waiting_tech",
+  },
+  {
+    id: "tech-quote",
+    label: "2. Send Itemized Quote",
+    routeHint: "/tech/quote",
+    href: "/tech/quote",
+    target: "accepted",
+  },
+  {
+    id: "tech-handover",
+    label: "3. Inspection Handover Report",
+    routeHint: "/tech/inspection-report",
+    href: "/tech/inspection-report",
+    target: "declined_report",
+  },
+  {
+    id: "tech-active",
+    label: "4. Active Repair & Mark Done",
+    routeHint: "/tech/active-job",
+    href: "/tech/active-job",
+    target: "in_progress",
+  },
+];
+
 export function DemoToolsDrawer() {
   const pathname = usePathname();
   const router = useRouter();
@@ -46,8 +124,7 @@ export function DemoToolsDrawer() {
     bookingStage,
     homeownerProfile,
     technicianProfile,
-    expireBookingSla,
-    advanceDemoBookingToCompletion,
+    prepareDemoStage,
     resetDemo,
   } = useDemoApp();
 
@@ -84,38 +161,25 @@ export function DemoToolsDrawer() {
     router.push(href);
   }
 
-  async function handleSimulateExpire() {
+  async function handleRunFlowShortcut(
+    item: DemoShortcutItem,
+    role: "homeowner" | "technician"
+  ) {
     if (busyAction) return;
-    setBusyAction("expire");
+    setBusyAction(item.id);
     setFeedback(null);
-    const res = await expireBookingSla();
+    const res = await prepareDemoStage(item.target);
     setBusyAction(null);
     if (!res.ok) {
       setFeedback({
         type: "err",
-        text: res.error || "No active waiting booking to expire.",
+        text: res.error || "Unable to prepare this demo stage right now.",
       });
       return;
     }
+    setActiveRole(role);
     setOpen(false);
-    router.push("/bookings/fallback");
-  }
-
-  async function handleAdvanceToComplete() {
-    if (busyAction) return;
-    setBusyAction("complete");
-    setFeedback(null);
-    const res = await advanceDemoBookingToCompletion();
-    setBusyAction(null);
-    if (!res.ok) {
-      setFeedback({
-        type: "err",
-        text: res.error || "Unable to prepare completion state.",
-      });
-      return;
-    }
-    setOpen(false);
-    router.push("/bookings/complete");
+    router.push(item.href);
   }
 
   async function handleResetDemo() {
@@ -138,15 +202,6 @@ export function DemoToolsDrawer() {
     }, 350);
   }
 
-  function jumpTo(href: string, role?: "homeowner" | "technician") {
-    setFeedback(null);
-    if (role) {
-      setActiveRole(role);
-    }
-    setOpen(false);
-    router.push(href);
-  }
-
   return (
     <>
       <button
@@ -160,8 +215,8 @@ export function DemoToolsDrawer() {
         data-testid="demo-flask-trigger"
         className={`fixed top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] z-[90] inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
           hasRightHeaderIcon
-            ? "right-[max(4.25rem,calc((100vw-430px)/2+4.25rem))]"
-            : "right-[max(1.25rem,calc((100vw-430px)/2+1.25rem))]"
+            ? "right-[max(4.25rem,calc((100vw-var(--tm-shell-w))/2+4.25rem))]"
+            : "right-[max(1.25rem,calc((100vw-var(--tm-shell-w))/2+1.25rem))]"
         }`}
       >
         <FlaskConical size={14} strokeWidth={2} className="shrink-0" />
@@ -233,93 +288,85 @@ export function DemoToolsDrawer() {
             </div>
           </section>
 
-          {/* Group 2: Jump / Simulate Booking Stage */}
+          {isPaymentRoute && (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleSimulateInstantPay}
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 text-[12px] font-bold text-[var(--success-fg)] active:scale-[0.97] transition-transform duration-150 ease-out disabled:opacity-60"
+            >
+              <CreditCard size={14} strokeWidth={2} className="shrink-0" />
+              <span>Simulate Instant Pay</span>
+            </button>
+          )}
+
+          {/* Group 2A: Homeowner Flow */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
             <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-              <span>Jump / Simulate Stage</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Home size={12} strokeWidth={1.85} />
+                Homeowner Flow
+              </span>
               <span className="font-semibold text-[var(--text-primary)] normal-case">
                 {bookingStage.replace(/_/g, " ")}
               </span>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              {isPaymentRoute && (
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={handleSimulateInstantPay}
-                  className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 text-[12px] font-bold text-[var(--success-fg)] active:scale-[0.97] transition-transform duration-150 ease-out disabled:opacity-60"
-                >
-                  <CreditCard size={14} strokeWidth={2} className="shrink-0" />
-                  <span>Simulate Instant Pay</span>
-                </button>
-              )}
+            <div className="mt-2.5 space-y-1.5">
+              {HOMEOWNER_FLOW_SHORTCUTS.map((item) => {
+                const isBusy = busyAction === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleRunFlowShortcut(item, "homeowner")}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                  >
+                    <span className="min-w-0 truncate text-[12px] font-bold text-[var(--text-primary)]">
+                      {isBusy ? "Preparing stage..." : item.label}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      {item.routeHint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => jumpTo("/bookings/quote", "homeowner")}
-                className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
-              >
-                <FileText size={13} strokeWidth={1.85} className="shrink-0 text-[var(--accent-primary)]" />
-                <span>1. Quote Sent (Pay Stage 2)</span>
-              </button>
+          {/* Group 2B: Technician Flow (Pak Budi) */}
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+            <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
+              <span className="inline-flex items-center gap-1.5">
+                <Wrench size={12} strokeWidth={1.85} />
+                Technician Flow ({technicianProfile.fullName})
+              </span>
+              <span className="font-semibold text-[var(--text-secondary)] normal-case">
+                Auto-switch
+              </span>
+            </div>
 
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleAdvanceToComplete}
-                className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[12px] font-bold text-[var(--success-fg)] transition-opacity hover:opacity-90 disabled:opacity-60"
-              >
-                <CheckCircle2 size={13} strokeWidth={1.85} className="shrink-0" />
-                <span>
-                  {busyAction === "complete"
-                    ? "Preparing..."
-                    : "2. Repair Complete (Confirm)"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleSimulateExpire}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
-              >
-                <Clock size={13} strokeWidth={1.85} className="shrink-0 text-[var(--accent-primary)]" />
-                <span>
-                  {busyAction === "expire" ? "Expiring..." : "15m Timeout"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => jumpTo("/bookings/fallback", "homeowner")}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
-              >
-                <RefreshCw size={13} strokeWidth={1.85} className="shrink-0 text-[var(--text-primary)]" />
-                <span>Rebook Backup</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => jumpTo("/tech/active-job", "technician")}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
-              >
-                <Wrench size={13} strokeWidth={1.85} className="shrink-0 text-[var(--text-primary)]" />
-                <span>Tech Active Job</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() => jumpTo("/tech/inspection-report", "technician")}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
-              >
-                <FileText size={13} strokeWidth={1.85} className="shrink-0 text-[var(--text-secondary)]" />
-                <span>Handover Report</span>
-              </button>
+            <div className="mt-2.5 space-y-1.5">
+              {TECHNICIAN_FLOW_SHORTCUTS.map((item) => {
+                const isBusy = busyAction === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleRunFlowShortcut(item, "technician")}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                  >
+                    <span className="min-w-0 truncate text-[12px] font-bold text-[var(--text-primary)]">
+                      {isBusy ? "Preparing stage..." : item.label}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      {item.routeHint}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 

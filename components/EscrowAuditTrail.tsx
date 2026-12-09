@@ -52,8 +52,18 @@ const EVENT_LABELS: Record<string, string> = {
   refund: "Payment refunded",
 };
 
-function formatEventLabel(raw: string): string {
+function formatEventLabel(raw: string, txStatus?: string): string {
   const key = raw.trim().toLowerCase();
+  if (key === "midtrans_webhook") {
+    const st = (txStatus || "").trim().toLowerCase();
+    if (st === "settlement" || st === "capture") return "Payment confirmed";
+    if (st === "expire") return "Payment expired";
+    if (st === "cancel" || st === "deny" || st === "failure") {
+      return "Payment failed";
+    }
+    if (st === "refund" || st === "partial_refund") return "Payment refunded";
+    return "Payment update";
+  }
   if (EVENT_LABELS[key]) return EVENT_LABELS[key];
   const cleaned = raw.replace(/_/g, " ").trim();
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
@@ -137,9 +147,19 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
       {open && (
         <div className="space-y-3 border-t border-[var(--border-divider)] px-4 py-3.5">
           {transactions.map((tx) => {
-            const events = Array.isArray(tx.webhook_event_log)
+            const rawEvents = Array.isArray(tx.webhook_event_log)
               ? tx.webhook_event_log
               : [];
+            const seenConfirmedOrders = new Set<string>();
+            const events = rawEvents.filter((ev) => {
+              const label = formatEventLabel(ev.event, ev.transaction_status);
+              if (label === "Payment confirmed") {
+                const key = ev.gateway_order_id || tx.gateway_order_id || tx.id;
+                if (seenConfirmedOrders.has(key)) return false;
+                seenConfirmedOrders.add(key);
+              }
+              return true;
+            });
             return (
               <div
                 key={tx.id}
@@ -203,7 +223,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                       >
                         <div className="min-w-0">
                           <span className="font-semibold text-[var(--text-primary)]">
-                            {formatEventLabel(ev.event)}
+                            {formatEventLabel(ev.event, ev.transaction_status)}
                           </span>
                           <span className="ml-1.5 text-[var(--text-secondary)]">
                             · {ev.actor_role}

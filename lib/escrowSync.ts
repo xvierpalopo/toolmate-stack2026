@@ -28,6 +28,22 @@ export function appendAuditLog(
   return [...normalizeAuditLog(existing), entry];
 }
 
+export function hasSettlementAuditEvent(
+  existing: unknown,
+  orderId: string
+): boolean {
+  const target = orderId.trim();
+  if (!target) return false;
+  return normalizeAuditLog(existing).some(
+    (ev) =>
+      ev.gateway_order_id === target &&
+      (ev.transaction_status === "settlement" ||
+        ev.transaction_status === "capture" ||
+        ev.event === "midtrans_status_poll" ||
+        ev.event === "midtrans_webhook_settled")
+  );
+}
+
 export interface SyncMidtransUpdateInput {
   orderId: string;
   transactionId?: string | null;
@@ -104,6 +120,54 @@ export async function syncMidtransTransactionUpdate(
     (normalizedStatus === "capture" && normalizedFraud === "deny");
   const isRefunded =
     normalizedStatus === "refund" || normalizedStatus === "partial_refund";
+
+  // Idempotent guard for status polls: if already settled/held/paid out (or settlement already logged for this orderId),
+  // return current state immediately without duplicating "Payment confirmed" rows in webhook_event_log.
+  if (
+    isSettled &&
+    input.source === "midtrans_status_poll" &&
+    (tx.status === "HELD_IN_ESCROW" ||
+      tx.status === "PAID_OUT" ||
+      hasSettlementAuditEvent(tx.webhook_event_log, input.orderId))
+  ) {
+    const { data: bookingRow } = await admin
+      .from("bookings")
+      .select("*")
+      .eq("id", tx.booking_id)
+      .maybeSingle();
+
+    let syncedBooking = (bookingRow as Booking | null) ?? null;
+
+    if (
+      tx.stage === "REPAIR_BALANCE" &&
+      syncedBooking?.status === "QUOTE_SENT"
+    ) {
+      const { data: updatedBooking } = await admin
+        .from("bookings")
+        .update({
+          status: "IN_PROGRESS",
+          remaining_amount: tx.amount,
+          updated_at: nowIso,
+        })
+        .eq("id", syncedBooking.id)
+        .eq("status", "QUOTE_SENT")
+        .select("*")
+        .single();
+
+      if (updatedBooking) {
+        syncedBooking = updatedBooking as Booking;
+      }
+    }
+
+    return {
+      found: true,
+      settled: true,
+      failedOrExpired: false,
+      refunded: false,
+      escrow: tx,
+      booking: syncedBooking,
+    };
+  }
 
   let nextEscrowStatus: EscrowStatus = tx.status;
   let downgradeBlocked = false;

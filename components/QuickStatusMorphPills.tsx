@@ -21,20 +21,20 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
       ? {
           label: "Dry & steady flow",
           rating: 5,
-          tag: "Clean Work",
+          tag: "Clean work",
           note: "Pipe joint is completely dry and water flow is back to normal.",
         }
       : category === "electrical"
         ? {
             label: "Power stable & safe",
             rating: 5,
-            tag: "Clean Work",
+            tag: "Clean work",
             note: "Circuit is stable, breaker holds load, and wiring was tested safely.",
           }
         : {
             label: "Cold & leak-free",
             rating: 5,
-            tag: "Clean Work",
+            tag: "Clean work",
             note: "AC is cold and completely leak-free after the fix.",
           };
 
@@ -96,13 +96,13 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
         {
           label: "Fair upfront price",
           rating: 5,
-          tag: "Transparent Price",
+          tag: "Transparent price",
           note: "Quote matched the final price with no surprises.",
         },
         {
           label: "Tidy cleanup",
           rating: 5,
-          tag: "Friendly",
+          tag: "Clear explanation",
           note: "Technician kept the room clean and explained the repair clearly.",
         },
       ],
@@ -117,20 +117,20 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
         {
           label: "Arrived slightly late",
           rating: 4,
-          tag: "Clear Explanation",
+          tag: "Clear explanation",
           note: "Repair worked well, though arrival was slightly behind schedule.",
         },
         {
           label: "Extra wipe-down needed",
           rating: 4,
-          tag: "Transparent Price",
+          tag: "Transparent price",
           note: "Issue is fixed, needed a quick extra wipe-down around the area.",
         },
       ],
     },
     {
       id: "issue",
-      label: "Still Has Issue",
+      label: "Has Issue",
       accentBorder: "border-[var(--accent-primary)]",
       accentBg: "bg-[var(--accent-tint)]",
       accentText: "text-[var(--accent-primary)]",
@@ -254,8 +254,8 @@ export function QuickStatusMorphPills({
         Quick Check-in
       </div>
 
-      {/* Row of Pills */}
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      {/* Row of Pills (3 balanced columns, never wraps 2+1) */}
+      <div className="mt-2 grid grid-cols-3 gap-2">
         {statusOptions.map((opt) => {
           const isOtherDimmed = expandedId !== null && expandedId !== opt.id;
           return (
@@ -266,7 +266,7 @@ export function QuickStatusMorphPills({
               }}
               type="button"
               onClick={() => handleExpand(opt.id)}
-              className={`tm-tactile inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-bold transition-all duration-200 ${opt.accentBorder} ${opt.accentBg} ${opt.accentText} ${
+              className={`tm-tactile inline-flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11.5px] font-bold whitespace-nowrap transition-all duration-200 ${opt.accentBorder} ${opt.accentBg} ${opt.accentText} ${
                 isOtherDimmed
                   ? "scale-[0.88] opacity-25"
                   : "scale-100 opacity-100"

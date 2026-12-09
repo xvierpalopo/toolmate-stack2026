@@ -151,12 +151,14 @@ export default function DiagnosisPage() {
               PRE-VISIT JOB BRIEF
             </div>
 
-            <div className="mt-2.5 flex items-stretch gap-3.5">
-              <img
-                src={thumbUrl}
-                alt="Submitted issue photo"
-                className="w-24 self-stretch min-h-[108px] shrink-0 rounded-xl border border-[var(--border-subtle)] object-cover"
-              />
+            <div className="mt-2.5 flex items-start gap-3.5">
+              <div className="h-24 w-24 aspect-square shrink-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                <img
+                  src={thumbUrl}
+                  alt="Submitted issue photo"
+                  className="h-full w-full object-cover"
+                />
+              </div>
               <div className="min-w-0 flex-1">
                 <span className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
                   {TRADE_LABELS[triageResult.trade_category] || "Home Repair"}

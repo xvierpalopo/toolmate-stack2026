@@ -128,13 +128,13 @@ export function NotificationBell({
         <>
           <div
             onClick={() => setOpen(false)}
-            className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] w-full max-w-[430px] bg-[#302421]/50"
+            className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] w-full max-w-[var(--tm-shell-w)] bg-[#302421]/50"
           />
 
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)] animate-sheet-up"
+            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[var(--tm-shell-w)] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)] animate-sheet-up"
           >
             <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 

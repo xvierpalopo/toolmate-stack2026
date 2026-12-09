@@ -43,8 +43,13 @@ import {
   createMidtransCharge,
   extractMidtransChargeDetails,
   getMidtransSimulatorCopyPayload,
+  getMidtransSimulatorUrl,
   verifyMidtransSignature,
 } from "@/lib/midtrans";
+import {
+  applySttNameCorrections,
+  buildSttNameDictionary,
+} from "@/components/sttNameMatcher";
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import {
   OPTIMAL_HAZARD_THRESHOLD,
@@ -2179,5 +2184,201 @@ describe("Scope F2 Guardrails (G20-G23)", () => {
     );
     expect(settledRes.status).toBe(409);
     expect((await settledRes.json()).code).toBe("ALREADY_SETTLED");
+  });
+});
+
+describe("Batch 9 Full-Stack Guardrails (G24-G26)", () => {
+  it("G24: Repeated GET /api/payments/midtrans/status on settled order logs Payment confirmed only once + exact simulator URLs", async () => {
+    expect(getMidtransSimulatorUrl("QRIS", null)).toBe(
+      "https://simulator.sandbox.midtrans.com/v2/qris/index"
+    );
+    expect(getMidtransSimulatorUrl("VA", "BCA")).toBe(
+      "https://simulator.sandbox.midtrans.com/bca/va/index"
+    );
+    expect(getMidtransSimulatorUrl("VA", "MANDIRI")).toBe(
+      "https://simulator.sandbox.midtrans.com/openapi/va/index?bank=mandiri"
+    );
+    expect(getMidtransSimulatorUrl("VA", "BNI")).toBe(
+      "https://simulator.sandbox.midtrans.com/bni/va/index"
+    );
+    expect(getMidtransSimulatorUrl("VA", "BRI")).toBe(
+      "https://simulator.sandbox.midtrans.com/bri/va/index"
+    );
+
+    const serverKey = "SB-Mid-server-g24-status-key";
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+    const orderId = "TM-INSP-55555555-g24-001";
+
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g24",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          gateway_order_id: orderId,
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          status_code: "200",
+          transaction_id: "midtrans-tx-g24",
+          order_id: orderId,
+          gross_amount: "35000.00",
+          payment_type: "qris",
+          transaction_status: "settlement",
+          fraud_status: "accept",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    // 1st poll settles the PENDING order and appends 1 audit event
+    const r1 = await getMidtransStatus(
+      new Request(
+        `http://localhost/api/payments/midtrans/status?orderId=${orderId}`
+      )
+    );
+    const j1 = await r1.json();
+    expect(r1.status).toBe(200);
+    expect(j1.settled).toBe(true);
+    expect(j1.escrow.status).toBe("HELD_IN_ESCROW");
+    expect(j1.escrow.webhook_event_log).toHaveLength(1);
+
+    // 2nd & 3rd polls on already-settled order must NOT duplicate webhook_event_log rows
+    const r2 = await getMidtransStatus(
+      new Request(
+        `http://localhost/api/payments/midtrans/status?orderId=${orderId}`
+      )
+    );
+    const j2 = await r2.json();
+    expect(r2.status).toBe(200);
+    expect(j2.settled).toBe(true);
+    expect(j2.escrow.webhook_event_log).toHaveLength(1);
+
+    const r3 = await getMidtransStatus(
+      new Request(
+        `http://localhost/api/payments/midtrans/status?orderId=${orderId}`
+      )
+    );
+    const j3 = await r3.json();
+    expect(r3.status).toBe(200);
+    expect(j3.settled).toBe(true);
+    expect(j3.escrow.webhook_event_log).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("G25: Review & completion endpoints reject 409 REPAIR_BALANCE_UNPAID before Stage 2 is paid", async () => {
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "QUOTE_SENT",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g25-unpaid",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "PENDING_CONFIRMATION",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g25-paid",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666621",
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking2,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // Unpaid Stage 2 -> 409 Conflict
+    const unpaidReview = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "submit_review",
+        rating: 5,
+        tags: ["On time"],
+        comment: "Great job",
+      })
+    );
+    expect(unpaidReview.status).toBe(409);
+    expect((await unpaidReview.json()).code).toBe("REPAIR_BALANCE_UNPAID");
+
+    // Paid Stage 2 (HELD_IN_ESCROW) -> 200 OK
+    const paidReview = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking2,
+        action: "submit_review",
+        rating: 5,
+        tags: ["On time", "Clean work"],
+        comment: "Very neat AC repair",
+      })
+    );
+    const paidJson = await paidReview.json();
+    expect(paidReview.status).toBe(200);
+    expect(paidJson.data.review.rating).toBe(5);
+    expect(paidJson.data.review.tags).toEqual(["On time", "Clean work"]);
+  });
+
+  it("G26: Dynamic STT Name Matcher fixes technician & Depok area mishearings without altering normal text", () => {
+    const dict = buildSttNameDictionary({
+      userName: "Rani",
+      technicianNames: ["Pak Budi", "Mas Andi", "Bang Reza", "Agus Santoso"],
+    });
+
+    expect(
+      applySttNameCorrections("please send pak body to margunda", dict)
+    ).toBe("please send Pak Budi to Margonda");
+    expect(
+      applySttNameCorrections("pak budy and mas andy fixed my ac", dict)
+    ).toBe("Pak Budi and Mas Andi fixed my ac");
+    expect(
+      applySttNameCorrections("water dripping from ac unit near wall outlet", dict)
+    ).toBe("water dripping from ac unit near wall outlet");
   });
 });

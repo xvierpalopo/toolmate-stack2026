@@ -33,6 +33,7 @@ export default function TechActiveJobPage() {
     serverTotalQuote,
     serverRemainingAmount,
     sendQuote,
+    acceptIncomingJob,
     markRepairComplete,
     bookingStage,
     completionPhotoUrl,
@@ -458,6 +459,21 @@ export default function TechActiveJobPage() {
                       remaining). Waiting for homeowner approval.
                     </span>
                   </div>
+                </div>
+              )}
+
+              {bookingStage === "waiting_confirmation" && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-left">
+                  <span className="text-[12px] font-semibold text-[var(--warning-title)]">
+                    Accept this job first before sending an itemized quote.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void acceptIncomingJob()}
+                    className="shrink-0 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-bold text-white"
+                  >
+                    Accept Job
+                  </button>
                 </div>
               )}
 

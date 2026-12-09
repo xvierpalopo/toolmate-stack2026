@@ -242,8 +242,8 @@ export default function HomeownerHomePage() {
               </Link>
             </section>
 
-            {/* 2.5D Tactile Wall Light Switch (Right Below Active Booking) */}
-            <LightSwitchToggle />
+            {/* 2.5D Tactile Wall Light Switch (Bottom of Homeowner Home) */}
+            <LightSwitchToggle className="mt-2" />
           </div>
 
           <p className="mt-6 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">

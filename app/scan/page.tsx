@@ -26,6 +26,10 @@ import { HandyMascot } from "@/components/HandyMascot";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  applySttNameCorrections,
+  buildSttNameDictionary,
+} from "@/components/sttNameMatcher";
 import { getFallbackTriageResult } from "@/lib/demoFallback";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
 
@@ -136,8 +140,15 @@ function ScanIssueInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryCategory = parseQueryCategory(searchParams.get("category"));
-  const { triageInput, setTriageInput, setTriageResult, setServiceRequestId } =
-    useDemoApp();
+  const {
+    homeownerProfile,
+    liveTechnicians,
+    triageInput,
+    setTriageInput,
+    setTriageResult,
+    setServiceRequestId,
+  } = useDemoApp();
+  const sttDictionaryRef = useRef<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraFallbackInputRef = useRef<HTMLInputElement>(null);
   const selectedFileRef = useRef<File | null>(null);
@@ -168,6 +179,36 @@ function ScanIssueInner() {
 
   const hasPhoto = Boolean(triageInput.photoUrl);
   const activeCategory: TradeCategory = triageInput.category || "ac";
+
+  useEffect(() => {
+    const namesFromContext = liveTechnicians
+      .map((t) => t.full_name || t.name)
+      .filter(Boolean);
+    sttDictionaryRef.current = buildSttNameDictionary({
+      userName: homeownerProfile.fullName,
+      technicianNames: namesFromContext,
+    });
+
+    if (namesFromContext.length > 0) return;
+    let active = true;
+    fetch("/api/technicians", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Array<{ full_name?: string; name?: string }> } | null) => {
+        if (!active || !json || !Array.isArray(json.data)) return;
+        const fetchedNames = json.data
+          .map((t) => t.full_name || t.name || "")
+          .filter(Boolean);
+        sttDictionaryRef.current = buildSttNameDictionary({
+          userName: homeownerProfile.fullName,
+          technicianNames: fetchedNames,
+        });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [homeownerProfile.fullName, liveTechnicians]);
 
   useEffect(() => {
     return () => {
@@ -213,6 +254,36 @@ function ScanIssueInner() {
     videoEl.srcObject = mediaStreamRef.current;
     videoEl.play().catch(() => undefined);
   }, [cameraOpen]);
+
+  useEffect(() => {
+    const namesFromContext = liveTechnicians
+      .map((t) => t.full_name || t.name)
+      .filter(Boolean);
+    sttDictionaryRef.current = buildSttNameDictionary({
+      userName: homeownerProfile.fullName,
+      technicianNames: namesFromContext,
+    });
+
+    if (namesFromContext.length > 0) return;
+    let active = true;
+    fetch("/api/technicians", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Array<{ full_name?: string; name?: string }> } | null) => {
+        if (!active || !json || !Array.isArray(json.data)) return;
+        const fetchedNames = json.data
+          .map((t) => t.full_name || t.name || "")
+          .filter(Boolean);
+        sttDictionaryRef.current = buildSttNameDictionary({
+          userName: homeownerProfile.fullName,
+          technicianNames: fetchedNames,
+        });
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [homeownerProfile.fullName, liveTechnicians]);
 
   useEffect(() => {
     return () => {
@@ -380,10 +451,14 @@ function ScanIssueInner() {
               : piece;
           }
         }
-        const spoken = [finalTranscript, interimTranscript]
+        const rawSpoken = [finalTranscript, interimTranscript]
           .filter(Boolean)
           .join(" ")
           .trim();
+        const spoken = applySttNameCorrections(
+          rawSpoken,
+          sttDictionaryRef.current
+        );
         const rebuilt = baseTextRef.current
           ? spoken
             ? `${baseTextRef.current} ${spoken}`
@@ -958,7 +1033,7 @@ function ScanIssueInner() {
           role="dialog"
           aria-modal="true"
           aria-label="Live camera viewfinder"
-          className="fixed inset-0 z-[75] mx-auto flex w-full max-w-[430px] flex-col bg-[#161110] text-white"
+          className="fixed inset-0 z-[75] mx-auto flex w-full max-w-[var(--tm-shell-w)] flex-col bg-[#161110] text-white"
         >
           <div className="flex items-center justify-between px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-3">
             <span className="font-display text-[15px] font-bold">

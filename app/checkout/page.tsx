@@ -183,8 +183,20 @@ export default function CheckoutPage() {
     }
   }
 
+  const checkingRef = useRef(false);
+  const settledRef = useRef(false);
+
   async function handleCheckStatus() {
-    if (!charge?.payment.orderId || checkingStatus || confirmed) return;
+    if (
+      !charge?.payment.orderId ||
+      checkingStatus ||
+      checkingRef.current ||
+      confirmed ||
+      settledRef.current
+    ) {
+      return;
+    }
+    checkingRef.current = true;
     setCheckingStatus(true);
     setStatusMessage(null);
     try {
@@ -194,6 +206,7 @@ export default function CheckoutPage() {
       });
       if (!res.ok || !res.data) {
         if (isAlreadyPaidResponse(res.code, res.error)) {
+          settledRef.current = true;
           handleAlreadyPaidRedirect();
           return;
         }
@@ -201,6 +214,7 @@ export default function CheckoutPage() {
         return;
       }
       if (res.data.settled) {
+        settledRef.current = true;
         idempotencyRef.current = null;
         setConfirmed(true);
       } else {
@@ -210,6 +224,7 @@ export default function CheckoutPage() {
         );
       }
     } finally {
+      checkingRef.current = false;
       setCheckingStatus(false);
     }
   }

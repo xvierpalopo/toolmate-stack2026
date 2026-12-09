@@ -1,4 +1,8 @@
-import type { BookingStatus, TradeCategory } from "@/types/database";
+import type {
+  BookingStatus,
+  EscrowTransaction,
+  TradeCategory,
+} from "@/types/database";
 
 export interface CompletionProofMeta {
   category: TradeCategory;
@@ -14,6 +18,39 @@ export function canConfirmBookingCompletion(
   status?: BookingStatus | null
 ): boolean {
   return status === "PENDING_CONFIRMATION";
+}
+
+export function isRepairBalancePaid(params: {
+  bookingStatus?: BookingStatus | null;
+  totalQuote?: number | null;
+  remainingAmount?: number | null;
+  transactions?: Pick<EscrowTransaction, "stage" | "status">[] | null;
+}): boolean {
+  const txs = Array.isArray(params.transactions) ? params.transactions : [];
+  const repairTx = txs.find((tx) => tx.stage === "REPAIR_BALANCE");
+  if (
+    repairTx &&
+    (repairTx.status === "HELD_IN_ESCROW" || repairTx.status === "PAID_OUT")
+  ) {
+    return true;
+  }
+
+  const inspectionPaid = txs.some(
+    (tx) =>
+      tx.stage === "INSPECTION_FEE" &&
+      (tx.status === "HELD_IN_ESCROW" || tx.status === "PAID_OUT")
+  );
+  const hasZeroRemaining =
+    typeof params.remainingAmount === "number" &&
+    params.remainingAmount === 0 &&
+    typeof params.totalQuote === "number" &&
+    params.totalQuote > 0;
+  const pastQuoteApproval =
+    params.bookingStatus === "IN_PROGRESS" ||
+    params.bookingStatus === "PENDING_CONFIRMATION" ||
+    params.bookingStatus === "COMPLETED";
+
+  return Boolean(inspectionPaid && hasZeroRemaining && pastQuoteApproval);
 }
 
 export function resolveBookingCategory(params: {

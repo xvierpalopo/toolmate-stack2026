@@ -154,7 +154,7 @@ export function getMidtransSimulatorUrl(
   bank?: MidtransVaBank | null
 ): string {
   if (method === "QRIS") {
-    return "https://simulator.sandbox.midtrans.com/qris/index";
+    return "https://simulator.sandbox.midtrans.com/v2/qris/index";
   }
   switch (bank) {
     case "BCA":
@@ -164,7 +164,7 @@ export function getMidtransSimulatorUrl(
     case "BRI":
       return "https://simulator.sandbox.midtrans.com/bri/va/index";
     case "MANDIRI":
-      return "https://simulator.sandbox.midtrans.com/mandiri/bill/index";
+      return "https://simulator.sandbox.midtrans.com/openapi/va/index?bank=mandiri";
     default:
       return "https://simulator.sandbox.midtrans.com/";
   }

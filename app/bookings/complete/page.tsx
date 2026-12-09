@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -20,6 +20,7 @@ import { CompletionProofCard } from "@/components/CompletionProofCard";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import {
   canConfirmBookingCompletion,
+  isRepairBalancePaid,
   resolveBookingCategory,
   validateReviewSubmission,
 } from "@/lib/completionProof";
@@ -57,11 +58,10 @@ function inferItemSection(
 }
 
 const PRAISE_CHIPS = [
-  "Transparent Price",
-  "On Time",
-  "Clean Work",
-  "Friendly",
-  "Clear Explanation",
+  "On time",
+  "Clean work",
+  "Transparent price",
+  "Clear explanation",
 ];
 
 const QUICK_FAQS = [
@@ -84,6 +84,7 @@ export default function BookingCompletePage() {
     triageResult,
     quoteItems,
     serverTotalQuote,
+    serverRemainingAmount,
     bookingStage,
     completionStatus,
     completionPhotoUrl,
@@ -103,12 +104,24 @@ export default function BookingCompletePage() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rating, setRating] = useState<number>(reviewRating || 5);
   const [selectedTags, setSelectedTags] = useState<string[]>(
-    reviewTags.length > 0 ? reviewTags : ["Transparent Price", "On Time"]
+    reviewTags.length > 0 ? reviewTags : ["On time", "Clean work"]
   );
   const [note, setNote] = useState<string>(reviewComment || "");
+  const reviewTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = reviewTextareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = 140;
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${Math.max(72, nextHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [note]);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -154,6 +167,13 @@ export default function BookingCompletePage() {
   const isQuoteWaiting =
     dbStatus === "QUOTE_SENT" || (!dbStatus && bookingStage === "quote_sent");
 
+  const repairBalancePaid = isRepairBalancePaid({
+    bookingStatus: dbStatus,
+    totalQuote: liveBooking?.total_quote ?? serverTotalQuote,
+    remainingAmount: liveBooking?.remaining_amount ?? serverRemainingAmount,
+    transactions: liveBooking?.escrow_transactions,
+  });
+
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -172,8 +192,9 @@ export default function BookingCompletePage() {
     );
   }
 
-  function handleReviewSubmit(e: React.FormEvent) {
+  async function handleReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingReview || !repairBalancePaid) return;
     const check = validateReviewSubmission({
       rating,
       tags: selectedTags,
@@ -183,8 +204,19 @@ export default function BookingCompletePage() {
       setErrorMsg(check.error);
       return;
     }
+    setSubmittingReview(true);
     setErrorMsg(null);
-    submitVerifiedReview(check.rating, check.tags, check.comment);
+    const res = await submitVerifiedReview(
+      check.rating,
+      check.tags,
+      check.comment
+    );
+    setSubmittingReview(false);
+    if (!res.ok) {
+      setErrorMsg(
+        res.error || "Complete your repair payment before submitting a review."
+      );
+    }
   }
 
   async function handleConfirmComplete() {
@@ -491,120 +523,158 @@ export default function BookingCompletePage() {
               Your verified review helps homeowners near you pick trusted pros.
             </p>
 
-            {/* Quick Check-in Pills */}
-            {!reviewSubmitted && (
-              <QuickStatusMorphPills
-                category={category}
-                onApplyFeedback={({ rating: nextRating, tag, note: nextNote }) => {
-                  setRating(nextRating);
-                  setSelectedTags((prev) =>
-                    prev.includes(tag) ? prev : [...prev, tag]
-                  );
-                  setNote(nextNote);
-                }}
-                onOpenReportIssue={() => setIssueOpen(true)}
-              />
-            )}
-
-            {/* Interactive 1-5 Star Rating */}
-            <div
-              role="radiogroup"
-              aria-label="Star rating"
-              className="relative z-10 mt-3.5 flex items-center gap-1.5"
-            >
-              {[1, 2, 3, 4, 5].map((star) => {
-                const currentVal = reviewSubmitted ? reviewRating : rating;
-                const active = star <= currentVal;
-                return (
-                  <button
-                    key={star}
-                    type="button"
-                    role="radio"
-                    aria-checked={star === currentVal}
-                    aria-label={`Rate ${star} out of 5 stars`}
-                    disabled={reviewSubmitted}
-                    onClick={() => {
-                      if (!reviewSubmitted) {
-                        setRating(star);
-                      }
-                    }}
-                    className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:border-[#F59E0B] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
-                  >
-                    <Star
-                      size={20}
-                      strokeWidth={1.75}
-                      className={
-                        active
-                          ? "fill-[#F59E0B] text-[#F59E0B]"
-                          : "text-[#D6CFCB]"
-                      }
-                    />
-                  </button>
-                );
-              })}
-              <span className="ml-1 text-[12.5px] font-bold text-[var(--text-primary)]">
-                {reviewSubmitted ? reviewRating : rating}.0 / 5.0
-              </span>
-            </div>
-
-            {/* Praise Chips */}
-            <div className="mt-3.5 flex flex-wrap gap-1.5">
-              {PRAISE_CHIPS.map((tag) => {
-                const activeList = reviewSubmitted ? reviewTags : selectedTags;
-                const active = activeList.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    disabled={reviewSubmitted}
-                    onClick={() => toggleTag(tag)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
-                      active
-                        ? "border-[var(--accent-primary)] bg-[var(--danger-bg)] text-[var(--accent-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
-
-            {reviewSubmitted ? (
-              <div className="mt-4 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
-                  <CheckCircle2 size={15} strokeWidth={1.75} />
-                  <span>Verified Review Posted</span>
+            {!repairBalancePaid ? (
+              <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-left">
+                <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
+                  Complete your repair payment first
                 </div>
-                {reviewComment ? (
-                  <p className="mt-1 text-[12.5px] text-[var(--text-primary)]">
-                    &ldquo;{reviewComment}&rdquo;
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                    Rating &amp; highlights saved with your completed order.
-                  </p>
-                )}
+                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  Reviews unlock after you approve the quote and pay the
+                  remaining repair balance.
+                </p>
+                <Link
+                  href="/bookings/quote"
+                  className="tm-tactile mt-3.5 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
+                >
+                  Go to Quote &amp; Pay
+                </Link>
               </div>
             ) : (
-              <form
-                onSubmit={handleReviewSubmit}
-                className="relative z-10 mt-3.5 flex flex-col gap-3"
-              >
-                <textarea
-                  rows={3}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Share how the repair went (optional)..."
-                  className="min-h-[96px] w-full resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-                >
-                  Submit Review
-                </button>
-              </form>
+              <div className="mt-4 space-y-5">
+                {/* Quick Check-in Pills */}
+                {!reviewSubmitted && (
+                  <QuickStatusMorphPills
+                    category={category}
+                    onApplyFeedback={({
+                      rating: nextRating,
+                      tag,
+                      note: nextNote,
+                    }) => {
+                      setRating(nextRating);
+                      setSelectedTags((prev) =>
+                        prev.includes(tag) ? prev : [...prev, tag]
+                      );
+                      setNote(nextNote);
+                    }}
+                    onOpenReportIssue={() => setIssueOpen(true)}
+                  />
+                )}
+
+                {/* Interactive 1-5 Star Rating */}
+                <div>
+                  <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
+                    Overall Rating
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="Star rating"
+                    className="relative z-10 mt-2 flex items-center gap-1.5"
+                  >
+                    {[1, 2, 3, 4, 5].map((star) => {
+                      const currentVal = reviewSubmitted ? reviewRating : rating;
+                      const active = star <= currentVal;
+                      return (
+                        <button
+                          key={star}
+                          type="button"
+                          role="radio"
+                          aria-checked={star === currentVal}
+                          aria-label={`Rate ${star} out of 5 stars`}
+                          disabled={reviewSubmitted}
+                          onClick={() => {
+                            if (!reviewSubmitted) {
+                              setRating(star);
+                            }
+                          }}
+                          className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:border-[#F59E0B] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
+                        >
+                          <Star
+                            size={20}
+                            strokeWidth={1.75}
+                            className={
+                              active
+                                ? "fill-[#F59E0B] text-[#F59E0B]"
+                                : "text-[#D6CFCB]"
+                            }
+                          />
+                        </button>
+                      );
+                    })}
+                    <span className="ml-1 text-[12.5px] font-bold text-[var(--text-primary)]">
+                      {reviewSubmitted ? reviewRating : rating}.0 / 5.0
+                    </span>
+                  </div>
+                </div>
+
+                {/* Balanced 2x2 Quick Tags */}
+                <div>
+                  <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
+                    Highlights
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2.5">
+                    {PRAISE_CHIPS.map((tag) => {
+                      const activeList = reviewSubmitted
+                        ? reviewTags
+                        : selectedTags;
+                      const active = activeList.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          disabled={reviewSubmitted}
+                          onClick={() => toggleTag(tag)}
+                          className={`flex h-10 items-center justify-center rounded-xl border px-3 text-center text-[12px] font-semibold transition-colors ${
+                            active
+                              ? "border-[var(--accent-primary)] bg-[var(--danger-bg)] text-[var(--accent-primary)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {reviewSubmitted ? (
+                  <div className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
+                      <CheckCircle2 size={15} strokeWidth={1.75} />
+                      <span>Verified Review Posted</span>
+                    </div>
+                    {reviewComment ? (
+                      <p className="mt-1 text-[12.5px] text-[var(--text-primary)]">
+                        &ldquo;{reviewComment}&rdquo;
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                        Rating &amp; highlights saved with your completed order.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleReviewSubmit}
+                    className="relative z-10 flex flex-col gap-3"
+                  >
+                    <textarea
+                      ref={reviewTextareaRef}
+                      rows={2}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Share how the repair went (optional)..."
+                      className="min-h-[72px] max-h-[140px] w-full resize-none overflow-y-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={submittingReview}
+                      className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                    >
+                      {submittingReview ? "Submitting Review..." : "Submit Review"}
+                    </button>
+                  </form>
+                )}
+              </div>
             )}
           </section>
         </div>

@@ -9,6 +9,10 @@ import {
 } from "@/lib/supabase";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
 import {
+  isRepairBalancePaid,
+  validateReviewSubmission,
+} from "@/lib/completionProof";
+import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -28,6 +32,7 @@ type EscrowAction =
   | "decline_quote"
   | "submit_handover_report"
   | "confirm_complete"
+  | "submit_review"
   | "report_issue"
   | "withdraw_dispute";
 
@@ -38,6 +43,7 @@ const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "decline_quote",
   "submit_handover_report",
   "confirm_complete",
+  "submit_review",
   "report_issue",
   "withdraw_dispute",
 ];
@@ -756,6 +762,21 @@ export async function POST(request: Request) {
         );
       }
 
+      if (
+        !isRepairBalancePaid({
+          bookingStatus: booking.status,
+          totalQuote: booking.total_quote,
+          remainingAmount: booking.remaining_amount,
+          transactions,
+        })
+      ) {
+        return apiError(
+          "Repair balance must be paid before confirming completion.",
+          "REPAIR_BALANCE_UNPAID",
+          409
+        );
+      }
+
       const heldTxsToRelease = transactions.filter(
         (tx) => tx.status === "HELD_IN_ESCROW"
       );
@@ -835,6 +856,78 @@ export async function POST(request: Request) {
         {
           booking: completedBooking as Booking,
           released_transactions: (releasedTxs ?? []) as EscrowTransaction[],
+        },
+        200
+      );
+    }
+
+    if (typedAction === "submit_review") {
+      const reviewCheck = validateReviewSubmission({
+        rating: Number(body.rating),
+        tags: Array.isArray(body.tags) ? (body.tags as string[]) : [],
+        comment: typeof body.comment === "string" ? body.comment : "",
+      });
+
+      if (!reviewCheck.ok) {
+        return apiError(reviewCheck.error, "INVALID_REVIEW", 400);
+      }
+
+      const stage2Paid = isRepairBalancePaid({
+        bookingStatus: booking.status,
+        totalQuote: booking.total_quote,
+        remainingAmount: booking.remaining_amount,
+        transactions,
+      });
+
+      const reviewableStatus =
+        booking.status === "IN_PROGRESS" ||
+        booking.status === "PENDING_CONFIRMATION" ||
+        booking.status === "COMPLETED";
+
+      if (!stage2Paid || !reviewableStatus) {
+        return apiError(
+          "Complete your repair payment before submitting a review.",
+          "REPAIR_BALANCE_UNPAID",
+          409
+        );
+      }
+
+      const targetTx =
+        transactions.find((tx) => tx.stage === "REPAIR_BALANCE") ??
+        transactions[0] ??
+        null;
+
+      if (targetTx) {
+        const nextLog = appendAuditLog(targetTx.webhook_event_log, {
+          event: "submit_review",
+          actor_role: "homeowner",
+          timestamp: nowIso,
+          amount: targetTx.amount,
+          stage: targetTx.stage,
+          note: `rating:${reviewCheck.rating}`,
+        });
+        const updateRes = await admin
+          .from("escrow_transactions")
+          .update({
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", targetTx.id);
+        if (updateRes.error && !isMissingColumnError(updateRes.error)) {
+          // Non-fatal audit log error; review still accepted
+        }
+      }
+
+      return apiOk(
+        {
+          booking_id: booking.id,
+          review: {
+            rating: reviewCheck.rating,
+            tags: reviewCheck.tags,
+            comment: reviewCheck.comment,
+            submitted_at: nowIso,
+          },
         },
         200
       );

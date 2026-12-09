@@ -14,7 +14,7 @@ export function FloatingHandyFAB({
 
   return (
     <div
-      className={`pointer-events-none fixed left-1/2 z-40 flex w-full max-w-[430px] -translate-x-1/2 justify-end px-4 ${
+      className={`pointer-events-none fixed left-1/2 z-40 flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 justify-end px-4 ${
         hasBottomNav
           ? "bottom-[calc(84px+env(safe-area-inset-bottom))]"
           : "bottom-[calc(16px+env(safe-area-inset-bottom))]"

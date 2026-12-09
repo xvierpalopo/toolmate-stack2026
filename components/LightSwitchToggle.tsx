@@ -9,89 +9,56 @@ export function LightSwitchToggle({ className = "" }: { className?: string }) {
 
   return (
     <section
-      aria-label="Display lighting"
-      className={`flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-left ${className}`}
+      aria-label="Appearance theme"
+      className={`flex flex-col items-center py-4 text-center ${className}`}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 shrink-0 rounded-full"
-            style={{
-              backgroundColor: isLight ? "#E63E32" : "#F59E0B",
-              boxShadow: isLight
-                ? "0 0 8px rgba(230, 62, 50, 0.45)"
-                : "0 0 8px rgba(245, 158, 11, 0.45)",
-            }}
-          />
-          <span className="font-display text-[14px] font-bold text-[var(--text-primary)]">
-            {isLight ? "Lights On" : "Night Mode"}
-          </span>
-        </div>
-        <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-          {isLight
-            ? "Bright view for daytime repairs"
-            : "Warm dark view for low light"}
-        </p>
-      </div>
+      <p className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+        Light or dark mode?
+      </p>
+      <p className="mt-1 text-[12.5px] font-normal text-[var(--text-secondary)]">
+        Flip the switch anytime
+      </p>
 
-      {/* 2.5D Tactile Wall Rocker Switch */}
+      {/* GoPay-inspired 2.5D Matte Wall Rocker Switch */}
       <button
         type="button"
         role="switch"
         aria-checked={isLight}
         aria-label={
           isLight
-            ? "Lights On. Flip switch to Night Mode"
-            : "Night Mode. Flip switch to Lights On"
+            ? "Light mode active. Flip switch to dark mode"
+            : "Dark mode active. Flip switch to light mode"
         }
         data-testid="light-switch-toggle"
         onClick={toggleTheme}
-        className="tm-tactile tm-switch-plate group relative flex h-[60px] w-[50px] shrink-0 cursor-pointer flex-col items-center justify-between rounded-[12px] p-[5px] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+        className="tm-tactile tm-switch-plate mt-4 flex cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--text-primary)]"
       >
-        {/* Top faceplate screw */}
         <span
           aria-hidden="true"
-          className="h-[3.5px] w-[3.5px] rounded-full bg-[var(--border-strong)] opacity-80"
-        />
-
-        {/* Recessed switch well + 2.5D rocker paddle */}
-        <span
-          aria-hidden="true"
-          className="tm-switch-well relative flex h-[38px] w-[26px] items-center justify-center rounded-[6px] p-[2px]"
+          className="tm-switch-well flex h-[68px] w-[46px] items-center justify-center rounded-[12px] p-[3px]"
         >
           <span
             data-state={isLight ? "on" : "off"}
-            className="tm-switch-rocker relative flex h-full w-full flex-col items-center justify-between rounded-[4px] py-[4px]"
+            className="tm-switch-rocker flex h-full w-full flex-col items-center justify-between rounded-[9px] py-2.5"
           >
-            {/* Warm LED indicator pip */}
             <span
-              className="tm-switch-led h-[4px] w-[8px] rounded-full"
-              style={{
-                backgroundColor: isLight ? "#E63E32" : "#F59E0B",
-                opacity: isLight ? 1 : 0.35,
-                boxShadow: isLight
-                  ? "0 0 6px rgba(230, 62, 50, 0.7)"
-                  : "0 0 4px rgba(245, 158, 11, 0.35)",
-              }}
-            />
-            {/* Tactile grip line */}
-            <span
-              className="h-[1.5px] w-[10px] rounded-full"
+              className="h-[10px] w-[2px] rounded-full"
               style={{
                 backgroundColor: isLight
-                  ? "rgba(48, 36, 33, 0.16)"
-                  : "rgba(246, 242, 240, 0.18)",
+                  ? "rgba(48, 36, 33, 0.22)"
+                  : "rgba(246, 242, 240, 0.2)",
+              }}
+            />
+            <span
+              className="h-[1.5px] w-[14px] rounded-full"
+              style={{
+                backgroundColor: isLight
+                  ? "rgba(48, 36, 33, 0.14)"
+                  : "rgba(246, 242, 240, 0.14)",
               }}
             />
           </span>
         </span>
-
-        {/* Bottom faceplate screw */}
-        <span
-          aria-hidden="true"
-          className="h-[3.5px] w-[3.5px] rounded-full bg-[var(--border-strong)] opacity-80"
-        />
       </button>
     </section>
   );

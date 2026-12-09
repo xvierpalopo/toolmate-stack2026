@@ -1,3 +1,40 @@
+# ToolMate Session Handoff (Batch 9 Full-Stack Polish & Bug Fixes Complete)
+
+Status: Batch 9 (Full-Stack Polish & Bug Fixes) is complete on branch `feat/ui-polish`. All 4 CLI verification gates and Live Browser QA on `http://localhost:3000` (430px and 440px viewports) passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.
+
+## Summary of Changes in Batch 9
+- **A. GoPay-Style 2.5D Wall Light Switch at Very Bottom (`components/LightSwitchToggle.tsx`, `app/globals.css`, `app/home/page.tsx`, `app/tech/jobs/page.tsx`):**
+  - Replaced horizontal card + red dot/LED with standalone centered block (`Light or dark mode?` / `Flip the switch anytime`) and a centered `112×112` `rounded-[28px]` matte off-white/charcoal plate with 1 vertical 2.5D rocker paddle (`perspective` + `rotateX`).
+  - Placed at the very bottom of `/home` (above support footer) and moved to the very bottom of `/tech/jobs` (after Technician Tools).
+- **B. Edge-to-Edge Mobile Shell (`<= 480px`) & Desktop Framing (`> 480px`) (`app/globals.css`, `components/AppShell.tsx`, `components/BottomNav.tsx`, fixed overlays):**
+  - Added `--tm-shell-w` (`100vw` on `<= 480px`, `430px` on `>= 481px`) and `.tm-shell-outer` / `.tm-shell-frame` / `.tm-shell-bordered` so `440px` viewports render full edge-to-edge with zero left/right white gaps in Light Mode while `> 480px` uses theme-matched backdrop framing.
+- **C. Locked `Pre-Visit Job Brief` Thumbnail (`app/diagnosis/page.tsx`):**
+  - Locked thumbnail to a constant `w-24 h-24 aspect-square shrink-0 rounded-2xl overflow-hidden` container with `w-full h-full object-cover`.
+- **D. Official Local Bank SVGs (`public/assets/banks/{bca,mandiri,bni,bri}.svg`, `components/BankLogo.tsx`):**
+  - Saved official BCA, Bank Mandiri, BNI, and BRI vector logos locally in `public/assets/banks/` and rendered them inside crisp white pill badges for Light & Dark Mode legibility.
+- **E. Midtrans Simulator URLs + Idempotent Status Polling (`lib/midtrans.ts`, `lib/escrowSync.ts`, `app/api/payments/midtrans/status/route.ts`, `components/MidtransPaymentSheet.tsx`, `components/EscrowAuditTrail.tsx`, `app/checkout/page.tsx`, `app/bookings/quote/page.tsx`):**
+  - Updated Sandbox simulator URLs (`v2/qris/index`, `bca/va/index`, `openapi/va/index?bank=mandiri`, `bni/va/index`, `bri/va/index`) and added 1-line single-simulation QRIS guidance.
+  - Added backend idempotency fast-path in `GET /api/payments/midtrans/status` and `syncMidtransTransactionUpdate` plus frontend `isChecking` / `hasSettledRef` locks so repeated status checks never duplicate `Payment confirmed` rows.
+- **F & G. `QUOTE_SENT` Flow Fix, Quote Preview & Split Demo Drawer (`components/DemoAppProvider.tsx`, `components/DemoToolsDrawer.tsx`, `app/bookings/page.tsx`, `app/bookings/quote/page.tsx`, `app/tech/active-job/page.tsx`):**
+  - Added `prepareDemoStage` in `DemoAppProvider` so Demo shortcuts always advance real DB state through valid transitions and populate `quote_items`, `total_quote`, and `remaining_amount`.
+  - Split `DemoToolsDrawer` into **Homeowner Flow** (1–5) and **Technician Flow (Pak Budi)** (1–4) with auto role-switch and route hints.
+  - Added `Itemized Quote Ready` preview card + `Review & Pay Quote` CTA on `/bookings`, and Parts/Labor badges + full-width `Approve & Pay Remaining Balance` CTA on `/bookings/quote`.
+- **H. Payment-Before-Review Guard, 2×2 Tags & Auto-Grow Textarea (`lib/completionProof.ts`, `app/api/escrow/route.ts`, `components/QuickStatusMorphPills.tsx`, `app/bookings/complete/page.tsx`):**
+  - Added `isRepairBalancePaid` guard and `submit_review` action in `POST /api/escrow` returning `409 REPAIR_BALANCE_UNPAID` before Stage 2 is paid (also enforced on `confirm_complete`).
+  - Blocked review form on `/bookings/complete` before Stage 2 payment (`Complete your repair payment first` + `Go to Quote & Pay`), aligned Quick Check-in to a 3-column single row, balanced Quick Tags to a 2×2 grid (`On time`, `Clean work`, `Transparent price`, `Clear explanation`) with generous spacing, and made the review textarea auto-grow (`resize-none`, `72px–140px`).
+- **I. Dynamic STT Name Dictionary (`components/sttNameMatcher.ts`, `app/scan/page.tsx`):**
+  - Added phonetic + fuzzy post-processor fed by active user name, `GET /api/technicians` names, and Depok area names while preserving `baseTextRef` anti-spam logic.
+
+## Batch 9 Verification Results
+1. `npm run test:guardrails`: **26 passed (26)** (G01–G23 existing + G24–G26 new).
+2. `npx tsc --noEmit`: **0 errors**.
+3. `npx eslint app/ components/ types/ lib/`: **0 errors**.
+4. `npm run build`: **Passed** (Next.js 16.4.6 Turbopack, 38/38 static pages, 0 errors).
+5. `git status --short`: Zero modifications in forbidden zones (`design/`, `video-demo/Voice/`, `eslint.config.mjs`, `.env.local`, `eval/**`). No `git commit` or `git push`.
+6. Live Browser QA (`http://localhost:3000` via `browser-use` CDP at `440px` and `430px`): **Passed** — `440px` `/home` & `/tech/jobs` edge-to-edge (`headerWidth: 440`, `overflowX: 0`), `112×112` GoPay-style switch at very bottom of both pages, Dark Mode persists across reload (`rgb(22, 18, 17)`), `/diagnosis` thumbnail locked square (`94×94`), `/checkout` all 4 local bank SVGs loaded (`bca.svg`, `mandiri.svg`, `bni.svg`, `bri.svg`), Demo Drawer split verified, `4. Itemized Quote Received (Pay Stage 2)` opens `/bookings/quote` with Parts/Labor + `-Rp 35,000` credit + enabled Stage 2 payment sheet, `/bookings` shows `Itemized Quote Ready` + `Review & Pay Quote`, `/bookings/complete` blocks review when unpaid and unlocks 4 tags with `0px` overflow when paid.
+
+---
+
 # ToolMate Session Handoff (Batch 8A + 3D Complete & Live Browser QA Verified)
 
 Status: Batch 8A (Theme System + 2.5D Light Switch + Full Light/Dark Parity) and Section 3D (Onboarding, Scan, Diagnosis, Location Picker, Checkout/Midtrans, and Technician Parity) are complete on branch `feat/ui-polish`. All 4 CLI verification gates and Live Browser QA on `http://localhost:3000` (430px mobile shell) passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.

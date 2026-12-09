@@ -52,7 +52,7 @@ export function BottomNav() {
     return (
       <nav
         aria-label="Mobile technician navigation"
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)] md:border-x"
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 tm-shell-frame tm-shell-bordered border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex h-[68px] items-center justify-around px-2">
           {techTabs.map((tab) => {

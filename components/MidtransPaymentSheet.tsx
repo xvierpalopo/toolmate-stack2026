@@ -93,7 +93,23 @@ export function MidtransPaymentSheet({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
   const navigatedRef = useRef(false);
+  const hasSettledRef = useRef(false);
+
+  const payment = charge?.payment ?? null;
+
+  useEffect(() => {
+    if (confirmed) {
+      hasSettledRef.current = true;
+    }
+  }, [confirmed]);
+
+  useEffect(() => {
+    if (!open) {
+      hasSettledRef.current = false;
+    }
+  }, [open, payment?.orderId]);
 
   const handleNavigateOnce = useCallback(() => {
     if (navigatedRef.current) return;
@@ -113,15 +129,24 @@ export function MidtransPaymentSheet({
     return () => window.clearTimeout(timer);
   }, [open, confirmed, handleNavigateOnce]);
 
-  const payment = charge?.payment ?? null;
   const isSandbox = charge?.mode === "midtrans_sandbox";
   const isQris = payment?.method === "QRIS";
   const activeBank = payment?.bank ?? selectedBank;
   const isMandiri =
     !isQris && (activeBank === "MANDIRI" || Boolean(payment?.billerCode));
   const resolvedAmount = payment?.amount ?? amount;
-  const busy = charging || checkingStatus || backupSubmitting;
+  const busy = charging || checkingStatus || isChecking || backupSubmitting;
   const isAwaitingPayment = !confirmed && (Boolean(payment) || charging);
+
+  const handleCheckStatusClick = useCallback(async () => {
+    if (busy || isChecking || confirmed || hasSettledRef.current) return;
+    setIsChecking(true);
+    try {
+      await onCheckStatus();
+    } finally {
+      setIsChecking(false);
+    }
+  }, [busy, isChecking, confirmed, onCheckStatus]);
 
   const simulatorCopyFields = payment
     ? getMidtransSimulatorCopyPayload(payment)
@@ -189,17 +214,19 @@ export function MidtransPaymentSheet({
         ) : !charge ? null : (
           <button
             type="button"
-            disabled={busy}
-            onClick={() => void onCheckStatus()}
+            disabled={busy || confirmed}
+            onClick={() => void handleCheckStatusClick()}
             className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
           >
             <RefreshCw
               size={15}
               strokeWidth={2}
-              className={checkingStatus ? "animate-spin" : ""}
+              className={checkingStatus || isChecking ? "animate-spin" : ""}
             />
             <span>
-              {checkingStatus ? "Checking Status..." : "Check Payment Status"}
+              {checkingStatus || isChecking
+                ? "Checking Status..."
+                : "Check Payment Status"}
             </span>
           </button>
         )
@@ -410,8 +437,8 @@ export function MidtransPaymentSheet({
                     </button>
                   </div>
                   <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                    Paste this QRIS URL into Midtrans Simulator, then tap Check
-                    Payment Status.
+                    Each QRIS code can only be simulated once. If already paid,
+                    tap Check Payment Status.
                   </p>
                 </div>
               )}

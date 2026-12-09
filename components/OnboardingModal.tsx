@@ -472,7 +472,7 @@ export function OnboardingModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Welcome to ToolMate"
-      className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[430px] -translate-x-1/2 flex-col bg-[var(--bg-canvas)]"
+      className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 flex-col bg-[var(--bg-canvas)]"
     >
       {/* Ambient Tint Crossfade Layers */}
       {step === 1 &&

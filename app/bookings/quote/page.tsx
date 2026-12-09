@@ -59,10 +59,28 @@ export default function QuoteApprovalPage() {
     void refreshBookings("homeowner");
   }, [refreshBookings]);
 
+  const displayedQuoteItems = (
+    liveBooking?.quote_items && liveBooking.quote_items.length > 0
+      ? liveBooking.quote_items
+      : quoteItems
+  ).map((item, idx) => ({
+    id: item.id || `quote-item-${idx}`,
+    section: item.section === "labor" ? "labor" : "parts",
+    label: item.label,
+    amount: Number(item.amount),
+  }));
+
+  const isQuoteSent =
+    liveBooking?.status === "QUOTE_SENT" || bookingStage === "quote_sent";
+
   const totalCost =
-    serverTotalQuote ?? quoteItems.reduce((sum, item) => sum + item.amount, 0);
+    liveBooking?.total_quote ??
+    serverTotalQuote ??
+    displayedQuoteItems.reduce((sum, item) => sum + item.amount, 0);
   const remaining =
-    serverRemainingAmount ?? Math.max(0, totalCost - 35000);
+    liveBooking?.remaining_amount ??
+    serverRemainingAmount ??
+    Math.max(0, totalCost - 35000);
 
   const isDeclined =
     bookingStage === "declined_report_required" ||
@@ -158,8 +176,20 @@ export default function QuoteApprovalPage() {
     }
   }
 
+  const checkingRef = useRef(false);
+  const settledRef = useRef(false);
+
   async function handleCheckStatus() {
-    if (!charge?.payment.orderId || checkingStatus || confirmed) return;
+    if (
+      !charge?.payment.orderId ||
+      checkingStatus ||
+      checkingRef.current ||
+      confirmed ||
+      settledRef.current
+    ) {
+      return;
+    }
+    checkingRef.current = true;
     setCheckingStatus(true);
     setStatusMessage(null);
     try {
@@ -172,6 +202,7 @@ export default function QuoteApprovalPage() {
         return;
       }
       if (res.data.settled) {
+        settledRef.current = true;
         setConfirmed(true);
       } else {
         const txStatus = res.data.transactionStatus || "pending";
@@ -180,6 +211,7 @@ export default function QuoteApprovalPage() {
         );
       }
     } finally {
+      checkingRef.current = false;
       setCheckingStatus(false);
     }
   }
@@ -282,12 +314,23 @@ export default function QuoteApprovalPage() {
             </h2>
 
             <div className="mt-3 space-y-2 text-[13px]">
-              {quoteItems.map((item) => (
+              {displayedQuoteItems.map((item) => (
                 <div
                   key={item.id}
                   className="flex items-center justify-between gap-2 text-[var(--text-primary)]"
                 >
-                  <span className="truncate">{item.label}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                        item.section === "parts"
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                          : "border-[#E63E32]/25 bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      }`}
+                    >
+                      {item.section === "parts" ? "Parts" : "Labor"}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </div>
                   <span className="shrink-0 font-semibold">
                     {formatRupiah(item.amount)}
                   </span>
@@ -403,20 +446,12 @@ export default function QuoteApprovalPage() {
             <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
               <PaymentMethodSelector locked={Boolean(charge && !confirmed)} />
 
-              <div className="flex gap-2.5 pt-1">
+              <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  disabled={submitting}
-                  onClick={handleDecline}
-                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                >
-                  Decline
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || bookingStage !== "quote_sent"}
+                  disabled={submitting || !isQuoteSent}
                   onClick={handleApprove}
-                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  className="tm-tactile flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   <ShieldCheck
                     size={16}
@@ -426,12 +461,20 @@ export default function QuoteApprovalPage() {
                   <span>
                     {submitting
                       ? "Processing payment..."
-                      : `Approve & Pay ${formatRupiah(remaining)}`}
+                      : `Approve & Pay Remaining Balance (${formatRupiah(remaining)})`}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || !isQuoteSent}
+                  onClick={handleDecline}
+                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  Decline Quote
                 </button>
               </div>
 
-              {bookingStage !== "quote_sent" && (
+              {!isQuoteSent && (
                 <p className="text-center text-[11.5px] font-semibold text-[var(--warning-fg)]">
                   Waiting for technician to send an itemized quote first.
                 </p>

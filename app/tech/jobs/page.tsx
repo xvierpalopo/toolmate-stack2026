@@ -177,9 +177,6 @@ export default function TechJobsPage() {
           </div>
         </section>
 
-        {/* 2.5D Tactile Wall Light Switch (Right below Technician Header / KPI Summary) */}
-        <LightSwitchToggle className="mt-3.5" />
-
         <div className="mt-4 grid grid-cols-1 gap-4">
           {/* Incoming or Active Job Card */}
           <div>
@@ -438,6 +435,9 @@ export default function TechJobsPage() {
             </div>
           </div>
         </div>
+
+        {/* 2.5D Tactile Wall Light Switch (Very Bottom of Technician Home) */}
+        <LightSwitchToggle className="mt-6" />
       </main>
     </div>
   );

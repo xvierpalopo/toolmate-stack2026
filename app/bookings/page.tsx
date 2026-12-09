@@ -14,7 +14,11 @@ import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
-import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
+import {
+  formatCountdown,
+  formatRupiah,
+  useDemoApp,
+} from "@/components/DemoAppProvider";
 
 export default function BookingsTrackingPage() {
   const {
@@ -26,6 +30,9 @@ export default function BookingsTrackingPage() {
     userLocation,
     countdownSeconds,
     bookingStage,
+    quoteItems,
+    serverTotalQuote,
+    serverRemainingAmount,
     liveTechnicians,
     isOutsideDepokPilot,
     liveGpsActive,
@@ -231,7 +238,7 @@ export default function BookingsTrackingPage() {
                   href="/bookings/quote"
                   className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
                 >
-                  Review &amp; Pay Stage 2 Quote →
+                  Review &amp; Pay Quote →
                 </Link>
               )}
 
@@ -245,6 +252,72 @@ export default function BookingsTrackingPage() {
                 </Link>
               )}
             </section>
+
+            {bookingStage === "quote_sent" && (
+              <section className="rounded-xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-card)] p-4 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-md bg-[var(--accent-tint)] px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-primary)]">
+                    Itemized Quote Ready
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                    From {selectedTechName}
+                  </span>
+                </div>
+                <p className="mt-1.5 font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                  Review parts &amp; labor before repair begins
+                </p>
+
+                <div className="mt-2.5 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px]">
+                  {(liveBooking?.quote_items && liveBooking.quote_items.length > 0
+                    ? liveBooking.quote_items
+                    : quoteItems
+                  ).map((item, idx) => (
+                    <div
+                      key={item.id || `preview-q-${idx}`}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[var(--text-secondary)]">
+                          {item.section === "labor" ? "Labor" : "Parts"}
+                        </span>
+                        <span className="truncate font-medium text-[var(--text-primary)]">
+                          {item.label}
+                        </span>
+                      </div>
+                      <span className="shrink-0 font-bold text-[var(--text-primary)]">
+                        {formatRupiah(item.amount)}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="my-1.5 h-px bg-[var(--border-divider)]" />
+                  <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--success-fg)]">
+                    <span>Inspection Fee Credited</span>
+                    <span>-Rp 35,000</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[13px] font-extrabold text-[var(--text-primary)]">
+                    <span>Remaining Balance</span>
+                    <span>
+                      {formatRupiah(
+                        serverRemainingAmount ??
+                          Math.max(
+                            0,
+                            (serverTotalQuote ??
+                              quoteItems.reduce((s, i) => s + i.amount, 0)) -
+                              35000
+                          )
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <Link
+                  href="/bookings/quote"
+                  className="tm-tactile mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
+                >
+                  Review &amp; Pay Quote
+                </Link>
+              </section>
+            )}
           </div>
 
           {/* Vertical Timeline + Demo Shortcuts */}

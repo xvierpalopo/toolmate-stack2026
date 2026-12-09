@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  --tm-shell-w: 100vw;
   --bg-canvas: #F6F6F6;
   --bg-backdrop: #EAE6E3;
   --bg-card: #FFFFFF;
@@ -115,10 +116,29 @@ body {
   overflow-x: clip;
 }
 
-@media (min-width: 768px) {
+.tm-shell-outer {
+  background-color: var(--bg-canvas);
+}
+
+.tm-shell-frame {
+  width: 100%;
+  max-width: var(--tm-shell-w);
+}
+
+@media (min-width: 481px) {
+  :root {
+    --tm-shell-w: 430px;
+  }
+
   html,
-  body {
+  body,
+  .tm-shell-outer {
     background-color: var(--bg-backdrop);
+  }
+
+  .tm-shell-bordered {
+    border-left: 1px solid var(--border-subtle);
+    border-right: 1px solid var(--border-subtle);
   }
 }
 
@@ -473,32 +493,37 @@ body {
   will-change: transform;
 }
 
-/* 2.5D Tactile Wall Light Switch (GPU-only transform/opacity/box-shadow) */
+/* 2.5D Tactile Wall Light Switch (GoPay-inspired matte wall plate, GPU-only) */
 .tm-switch-plate {
-  background: linear-gradient(180deg, #FDFCFB 0%, #EFEAE6 100%);
-  border: 1px solid #DDD6D1;
+  width: 112px;
+  height: 112px;
+  border-radius: 28px;
+  background: #FFFFFF;
+  border: 1px solid rgba(48, 36, 33, 0.08);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 2px 6px rgba(48, 36, 33, 0.08);
+    0 10px 24px rgba(48, 36, 33, 0.08),
+    0 2px 6px rgba(48, 36, 33, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 html[data-theme="dark"] .tm-switch-plate {
-  background: linear-gradient(180deg, #2D2522 0%, #1E1816 100%);
-  border: 1px solid #3D322E;
+  background: #262120;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 2px 8px rgba(0, 0, 0, 0.45);
+    0 12px 26px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .tm-switch-well {
-  perspective: 220px;
-  background: #D8D1CC;
-  box-shadow: inset 0 2px 4px rgba(48, 36, 33, 0.22);
+  perspective: 320px;
+  background: #ECE8E4;
+  box-shadow: inset 0 2px 5px rgba(48, 36, 33, 0.16);
 }
 
 html[data-theme="dark"] .tm-switch-well {
-  background: #120E0D;
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+  background: #14100F;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 
 .tm-switch-rocker {
@@ -506,30 +531,26 @@ html[data-theme="dark"] .tm-switch-well {
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 220ms ease;
+    background 220ms ease;
   will-change: transform;
 }
 
 .tm-switch-rocker[data-state="on"] {
-  background: linear-gradient(180deg, #FFFFFF 0%, #F4EFEA 100%);
+  background: linear-gradient(180deg, #F6F4F2 0%, #FFFFFF 45%, #EFECE8 100%);
   transform: rotateX(14deg) translateZ(1px);
   box-shadow:
-    0 4px 6px rgba(48, 36, 33, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -2px 2px rgba(48, 36, 33, 0.06);
+    0 6px 10px rgba(48, 36, 33, 0.14),
+    inset 0 2px 3px rgba(48, 36, 33, 0.05),
+    inset 0 -2px 2px rgba(255, 255, 255, 0.9);
 }
 
 .tm-switch-rocker[data-state="off"] {
-  background: linear-gradient(180deg, #261F1D 0%, #332A27 100%);
+  background: linear-gradient(180deg, #332C2A 0%, #27211F 55%, #1E1918 100%);
   transform: rotateX(-14deg) translateZ(1px);
   box-shadow:
-    0 -3px 6px rgba(0, 0, 0, 0.42),
-    inset 0 2px 2px rgba(0, 0, 0, 0.35),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.tm-switch-led {
-  transition: opacity 220ms ease, box-shadow 220ms ease, background-color 220ms ease;
+    0 -6px 10px rgba(0, 0, 0, 0.44),
+    inset 0 2px 2px rgba(255, 255, 255, 0.07),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.38);
 }
 
 /* Speech-to-Text Mic Listening Pulse (GPU-only) */
