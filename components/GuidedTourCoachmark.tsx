@@ -248,7 +248,7 @@ export function GuidedTourCoachmark() {
       {/* Positioned Tooltip Card clamped inside max-w-[430px] */}
       <div
         style={cardStyle}
-        className="fixed left-1/2 z-[78] w-[calc(100%-2rem)] max-w-[398px] -translate-x-1/2 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left"
+        className="fixed left-1/2 z-[78] w-[calc(100%-2rem)] max-w-[398px] -translate-x-1/2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -256,11 +256,11 @@ export function GuidedTourCoachmark() {
               <span
                 key={s.target}
                 className={`h-1.5 rounded-full transition-all duration-200 ${
-                  idx === stepIdx ? "w-5 bg-[#E63E32]" : "w-1.5 bg-[#E6E1DE]"
+                  idx === stepIdx ? "w-5 bg-[var(--accent-primary)]" : "w-1.5 bg-[#E6E1DE]"
                 }`}
               />
             ))}
-            <span className="ml-1 text-[11px] font-bold text-[#6B625E]">
+            <span className="ml-1 text-[11px] font-bold text-[var(--text-secondary)]">
               {stepIdx + 1} of {TOUR_STEPS.length}
             </span>
           </div>
@@ -268,17 +268,17 @@ export function GuidedTourCoachmark() {
           <button
             type="button"
             onClick={closeTour}
-            className="rounded-lg px-2 py-1 text-[11.5px] font-bold text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#302421]"
+            className="rounded-lg px-2 py-1 text-[11.5px] font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
             Skip Tour
           </button>
         </div>
 
         <div key={currentStep.target} className="tm-tour-text-in mt-2.5">
-          <h3 className="font-display text-[16px] font-extrabold text-[#302421]">
+          <h3 className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
             {currentStep.title}
           </h3>
-          <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B625E]">
+          <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
             {currentStep.body}
           </p>
         </div>
@@ -293,7 +293,7 @@ export function GuidedTourCoachmark() {
                 setStepIdx((prev) => prev + 1);
               }
             }}
-            className="tm-tactile inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-4 font-display text-[13px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <span>{isLast ? "Done" : "Next"}</span>
             {isLast ? (

@@ -44,9 +44,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`min-h-dvh w-full bg-[#F6F6F6] md:bg-[#EAE6E3] ${motionClass}`}
+      className={`min-h-dvh w-full bg-[var(--bg-canvas)] md:bg-[var(--bg-backdrop)] ${motionClass}`}
     >
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-clip bg-[#F6F6F6] md:border-x md:border-[#E6E1DE]">
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-clip bg-[var(--bg-canvas)] md:border-x md:border-[var(--border-subtle)]">
         <div
           key={pathname}
           className={`flex flex-1 flex-col w-full min-w-0 ${contentPadding}`}

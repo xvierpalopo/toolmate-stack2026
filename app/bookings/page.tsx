@@ -29,7 +29,7 @@ export default function BookingsTrackingPage() {
     liveTechnicians,
     isOutsideDepokPilot,
     liveGpsActive,
-    stopLiveGps,
+    setLocationModalOpen,
     refreshBookings,
     refreshTechnicians,
   } = useDemoApp();
@@ -76,21 +76,21 @@ export default function BookingsTrackingPage() {
   const repairDone = bookingStage === "completed";
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
           href="/home"
           aria-label="Back to home"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="min-w-0 flex-1 text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[var(--text-primary)]">
             Live Order Tracking
           </h1>
-          <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
+          <p className="text-[12px] text-[var(--text-secondary)]">#{shortOrderId}</p>
         </div>
         <div>
           <NotificationBell />
@@ -98,25 +98,25 @@ export default function BookingsTrackingPage() {
       </header>
 
       {bookingStage === "idle" ? (
-        <section className="mt-4 rounded-xl border border-[#E6E1DE] bg-white p-6 text-left">
-          <h2 className="font-display text-[17px] font-extrabold text-[#302421]">
+        <section className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
+          <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
             No Active Booking Yet
           </h2>
-          <p className="mt-1 text-[13px] text-[#6B625E]">
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
             Scan a home repair issue or choose a verified Depok technician to
             lock a protected slot.
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Link
               href="/scan"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 font-display text-[13.5px] font-bold text-white"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
             >
               <Camera size={15} strokeWidth={1.75} />
               <span>Scan Issue Photo</span>
             </Link>
             <Link
               href="/technicians"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 font-display text-[13.5px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
               Browse Technicians
             </Link>
@@ -140,28 +140,28 @@ export default function BookingsTrackingPage() {
             />
 
             {isOutsideDepokPilot && (
-              <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-left">
-                <p className="min-w-0 text-[11.5px] font-medium text-[#302421]">
+              <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
+                <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
                   {liveGpsActive
                     ? "Live GPS active · Showing real distance to our Depok pilot pros."
                     : "Showing real distance to our Depok pilot pros."}
                 </p>
                 <button
                   type="button"
-                  onClick={() => stopLiveGps(true)}
-                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#302421] bg-white px-2.5 text-[11px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6]"
+                  onClick={() => setLocationModalOpen(true)}
+                  className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
                 >
-                  Switch to Depok Pilot
+                  Pick Depok Area
                 </button>
               </div>
             )}
 
-            <section className="flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
+            <section className="flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                   !isMaskedForTech
-                    ? "bg-[#F0FDF4] text-[#15803D]"
-                    : "bg-[#FEECEB] text-[#E63E32]"
+                    ? "bg-[var(--success-bg)] text-[var(--success-fg)]"
+                    : "bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                 }`}
               >
                 {!isMaskedForTech ? (
@@ -170,13 +170,13 @@ export default function BookingsTrackingPage() {
                   <Lock size={14} strokeWidth={1.65} className="shrink-0" />
                 )}
               </span>
-              <div className="min-w-0 text-[12px] text-[#302421]">
+              <div className="min-w-0 text-[12px] text-[var(--text-primary)]">
                 <div className="font-semibold">
                   {!isMaskedForTech
                     ? `Full address shared with ${selectedTechName}`
                     : "Exact address stays hidden until accepted"}
                 </div>
-                <div className="truncate text-[11px] text-[#6B625E]">
+                <div className="truncate text-[11px] text-[var(--text-secondary)]">
                   {!isMaskedForTech
                     ? serverFullAddress
                     : `Visible to technician: ${serverMaskedArea}`}
@@ -184,7 +184,7 @@ export default function BookingsTrackingPage() {
               </div>
             </section>
 
-            <section className="rounded-xl bg-[#302421] p-4 text-left">
+            <section className="rounded-xl bg-[var(--bg-header)] p-4 text-left">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-display text-[15px] font-bold text-white">
@@ -213,14 +213,14 @@ export default function BookingsTrackingPage() {
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                 <div
                   style={{ width: `${progressPct}%` }}
-                  className="h-full rounded-full bg-[#E63E32] transition-all duration-500"
+                  className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500"
                 />
               </div>
 
               {bookingStage === "fallback_rebook" && (
                 <Link
                   href="/bookings/fallback"
-                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#E63E32] px-4 text-center font-display text-[13px] font-bold text-white"
+                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
                 >
                   Choose Another Technician →
                 </Link>
@@ -229,9 +229,19 @@ export default function BookingsTrackingPage() {
               {bookingStage === "quote_sent" && (
                 <Link
                   href="/bookings/quote"
-                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#E63E32] px-4 text-center font-display text-[13px] font-bold text-white"
+                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
                 >
-                  Review Itemized Quote →
+                  Review &amp; Pay Stage 2 Quote →
+                </Link>
+              )}
+
+              {(bookingStage === "in_progress" ||
+                bookingStage === "completed") && (
+                <Link
+                  href="/bookings/complete"
+                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#15803D] px-4 text-center font-display text-[13px] font-bold text-white"
+                >
+                  Open Completion &amp; Review →
                 </Link>
               )}
             </section>
@@ -239,8 +249,8 @@ export default function BookingsTrackingPage() {
 
           {/* Vertical Timeline + Demo Shortcuts */}
           <div className="space-y-3">
-            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-              <h2 className="font-display text-[15px] font-bold text-[#302421]">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Order Progress
               </h2>
 
@@ -253,10 +263,10 @@ export default function BookingsTrackingPage() {
                     <span className="h-6 w-0.5 bg-[#15803D]" />
                   </div>
                   <div className="pb-3">
-                    <div className="text-[13px] font-bold text-[#302421]">
+                    <div className="text-[13px] font-bold text-[var(--text-primary)]">
                       Inspection fee paid (Rp 35,000)
                     </div>
-                    <div className="text-[11.5px] font-medium text-[#15803D]">
+                    <div className="text-[11.5px] font-medium text-[var(--success-fg)]">
                       Held safely until confirmed
                     </div>
                   </div>
@@ -266,7 +276,7 @@ export default function BookingsTrackingPage() {
                   <div className="flex flex-col items-center">
                     <span
                       className={`flex h-6 w-6 items-center justify-center rounded-full text-white ${
-                        techAccepted ? "bg-[#15803D]" : "bg-[#E63E32]"
+                        techAccepted ? "bg-[#15803D]" : "bg-[var(--accent-primary)]"
                       }`}
                     >
                       {techAccepted ? (
@@ -284,14 +294,14 @@ export default function BookingsTrackingPage() {
                   <div className="pb-3">
                     <div
                       className={`text-[13px] font-bold ${
-                        techAccepted ? "text-[#302421]" : "text-[#E63E32]"
+                        techAccepted ? "text-[var(--text-primary)]" : "text-[var(--accent-primary)]"
                       }`}
                     >
                       {techAccepted
                         ? `${selectedTechName} accepted booking`
                         : `Sending job brief to ${selectedTechName}`}
                     </div>
-                    <div className="text-[11.5px] text-[#6B625E]">
+                    <div className="text-[11.5px] text-[var(--text-secondary)]">
                       {techAccepted
                         ? "Confirmed · traveling for on-site check"
                         : "Waiting response · brief + photo delivered"}
@@ -305,7 +315,7 @@ export default function BookingsTrackingPage() {
                       className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
                         quoteReady
                           ? "bg-[#15803D] text-white"
-                          : "border border-[#E6E1DE] bg-white text-[#9C928E]"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-subtle)]"
                       }`}
                     >
                       {quoteReady ? (
@@ -323,12 +333,12 @@ export default function BookingsTrackingPage() {
                   <div className="pb-2.5">
                     <div
                       className={`text-[13px] font-semibold ${
-                        quoteReady ? "font-bold text-[#302421]" : "text-[#9C928E]"
+                        quoteReady ? "font-bold text-[var(--text-primary)]" : "text-[var(--text-subtle)]"
                       }`}
                     >
                       On-site inspection &amp; itemized quote
                     </div>
-                    <div className="text-[11.5px] text-[#9C928E]">
+                    <div className="text-[11.5px] text-[var(--text-subtle)]">
                       {quoteReady ? "Itemized quote sent" : "Pending"}
                     </div>
                   </div>
@@ -340,7 +350,7 @@ export default function BookingsTrackingPage() {
                       className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
                         repairDone
                           ? "bg-[#15803D] text-white"
-                          : "border border-[#E6E1DE] bg-white text-[#9C928E]"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-subtle)]"
                       }`}
                     >
                       {repairDone ? (
@@ -353,12 +363,12 @@ export default function BookingsTrackingPage() {
                   <div>
                     <div
                       className={`text-[13px] font-semibold ${
-                        repairDone ? "font-bold text-[#302421]" : "text-[#9C928E]"
+                        repairDone ? "font-bold text-[var(--text-primary)]" : "text-[var(--text-subtle)]"
                       }`}
                     >
                       Repair &amp; completion
                     </div>
-                    <div className="text-[11.5px] text-[#9C928E]">
+                    <div className="text-[11.5px] text-[var(--text-subtle)]">
                       {repairDone ? "Ready for confirmation" : "Pending"}
                     </div>
                   </div>

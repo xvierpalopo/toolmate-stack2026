@@ -271,87 +271,87 @@ export default function CheckoutPage() {
   }, []);
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
       <div className="flex items-center justify-between">
         <Link
           href="/technicians"
           aria-label="Back to technician picker"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
         Booking Summary
       </h1>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Booking Summary */}
         <div className="space-y-3">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#302421] text-center font-display text-[11.5px] font-bold text-white">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-header)] text-center font-display text-[11.5px] font-bold text-white">
                   {selectedTechInitials}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[#6B625E]">
+                  <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Technician
                   </div>
-                  <div className="text-[13.5px] font-bold text-[#302421]">
+                  <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
                     {selectedTechName} · {selectedTechSpecialty}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
                   <Calendar size={15} strokeWidth={1.75} className="shrink-0" />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[#6B625E]">
+                  <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Schedule &amp; Area
                   </div>
-                  <div className="text-[13.5px] font-bold text-[#302421]">
+                  <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
                     {selectedSlotLabel} · {userLocation.area}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
                   <FileText size={15} strokeWidth={1.75} className="shrink-0" />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[#6B625E]">
+                  <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Attachment
                   </div>
-                  <div className="text-[13.5px] font-semibold text-[#302421]">
+                  <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                     Pre-Visit Job Brief + 1 Photo attached
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="my-3 h-px bg-[#EFECE9]" />
+            <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
             <div className="flex items-center justify-between text-[13px]">
-              <span className="text-[#6B625E]">Flat Inspection Fee</span>
-              <span className="font-semibold text-[#302421]">Rp 35,000</span>
+              <span className="text-[var(--text-secondary)]">Flat Inspection Fee</span>
+              <span className="font-semibold text-[var(--text-primary)]">Rp 35,000</span>
             </div>
             <div className="mt-2 flex items-center justify-between">
-              <span className="font-display text-[15px] font-bold text-[#302421]">
+              <span className="font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Total
               </span>
-              <span className="font-display text-[18px] font-extrabold text-[#302421]">
+              <span className="font-display text-[18px] font-extrabold text-[var(--text-primary)]">
                 Rp 35,000
               </span>
             </div>
-            <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-2.5">
+            <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
               <EscrowLockBadge size="sm" />
-              <p className="text-[12px] leading-snug text-[#6B625E]">
+              <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
                 Held safely with Payment Protection. Credited to your repair if
                 you approve the quote.
               </p>
@@ -361,22 +361,22 @@ export default function CheckoutPage() {
 
         {/* Payment Method Selector + Pay CTA */}
         <div className="space-y-3">
-          <PaymentMethodSelector />
+          <PaymentMethodSelector locked={Boolean(charge && !confirmed)} />
 
           {errorBanner && (
-            <div className="space-y-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3.5 text-left text-[12.5px] text-[#991B1B]">
+            <div className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left text-[12.5px] text-[var(--danger-title)]">
               <div className="flex items-start gap-2 font-semibold">
                 <AlertTriangle
                   size={16}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#B91C1C]"
+                  className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
                 />
                 <span>{errorBanner.message}</span>
               </div>
               {errorBanner.isSlotConflict && (
                 <Link
                   href="/technicians"
-                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#B91C1C] bg-white px-3 text-[12px] font-bold text-[#B91C1C]"
+                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--danger-fg)]"
                 >
                   Choose Another Slot
                 </Link>
@@ -387,7 +387,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleOpenPaymentSheet}
-            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             Pay Rp 35,000
           </button>
@@ -418,6 +418,20 @@ export default function CheckoutPage() {
         confirmed={confirmed}
         confirmedCtaLabel="View Booking"
         onConfirmedNavigate={() => router.push("/bookings")}
+        onSwitchPaymentMethod={() => {
+          setCharge(null);
+          setChargeError(null);
+          setStatusMessage(null);
+          setSheetOpen(false);
+        }}
+        onChangeTechnician={() => {
+          setSheetOpen(false);
+          router.push("/technicians");
+        }}
+        onCancelToBookings={() => {
+          setSheetOpen(false);
+          router.push(checkoutBookingId ? "/bookings" : "/home");
+        }}
       />
     </div>
   );

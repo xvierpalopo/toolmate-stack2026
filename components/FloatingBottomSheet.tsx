@@ -16,6 +16,7 @@ interface FloatingBottomSheetProps {
   ariaLabel?: string;
   zIndexClass?: string;
   disableClose?: boolean;
+  onBeforeClose?: () => boolean;
   hasUnsavedChanges?: boolean;
   unsavedTitle?: string;
   unsavedMessage?: string;
@@ -36,7 +37,7 @@ function SheetFooterSlot({
   onRequestClose: () => void;
 }) {
   return (
-    <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+    <div className="shrink-0 border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       {typeof footer === "function"
         ? footer({ requestClose: onRequestClose })
         : footer}
@@ -60,6 +61,7 @@ export function FloatingBottomSheet({
   ariaLabel,
   zIndexClass = "z-[65]",
   disableClose = false,
+  onBeforeClose,
   hasUnsavedChanges = false,
   unsavedTitle = "Discard unsaved changes?",
   unsavedMessage = "You have unsaved updates in this sheet. Closing now will discard them.",
@@ -105,13 +107,17 @@ export function FloatingBottomSheet({
 
   const requestClose = useCallback(() => {
     if (disableClose || closing) return;
+    if (onBeforeClose && onBeforeClose() === false) {
+      resetSheetPosition(true);
+      return;
+    }
     if (hasUnsavedChanges) {
       resetSheetPosition(true);
       setConfirmDiscardOpen(true);
       return;
     }
     performClose();
-  }, [closing, disableClose, hasUnsavedChanges, performClose, resetSheetPosition]);
+  }, [closing, disableClose, hasUnsavedChanges, onBeforeClose, performClose, resetSheetPosition]);
 
   useEffect(() => {
     return () => {
@@ -190,14 +196,14 @@ export function FloatingBottomSheet({
         aria-label="Close sheet"
         disabled={disableClose}
         onClick={requestClose}
-        className={`absolute inset-0 z-0 cursor-default bg-[#302421]/45 ${
+        className={`absolute inset-0 z-0 cursor-default bg-black/55 ${
           closing ? "tm-plasma-scrim-out" : "tm-plasma-scrim-in"
         }`}
       />
 
       <div
         ref={sheetRef}
-        className={`relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-[#E6E1DE] bg-white ${
+        className={`relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] ${
           closing ? "tm-plasma-sheet-out" : "tm-plasma-sheet-in"
         }`}
       >
@@ -210,21 +216,21 @@ export function FloatingBottomSheet({
           onPointerCancel={handleDragEnd}
           className="flex h-7 w-full shrink-0 cursor-grab items-center justify-center touch-none select-none active:cursor-grabbing"
         >
-          <span className="h-1 w-10 rounded-full bg-[#D6CFCA]" />
+          <span className="h-1 w-10 rounded-full bg-[var(--border-strong)]" />
         </div>
 
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-1 pb-3 text-left">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-divider)] px-5 pt-1 pb-3 text-left">
           <div className="min-w-0 flex-1">
             {statusBadge && (
-              <span className="tm-plasma-badge mb-1.5 inline-flex items-center rounded-lg bg-[#FEECEB] px-2 py-0.5 text-[10.5px] font-bold text-[#E63E32]">
+              <span className="tm-plasma-badge mb-1.5 inline-flex items-center rounded-lg bg-[var(--accent-tint)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent-primary)]">
                 {statusBadge}
               </span>
             )}
-            <h2 className="font-display text-[17px] font-extrabold leading-tight text-[#302421]">
+            <h2 className="font-display text-[17px] font-extrabold leading-tight text-[var(--text-primary)]">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-[12px] text-[#6B625E]">{subtitle}</p>
+              <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{subtitle}</p>
             )}
           </div>
           <button
@@ -232,7 +238,7 @@ export function FloatingBottomSheet({
             aria-label="Close"
             disabled={disableClose}
             onClick={requestClose}
-            className="tm-plasma-badge tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] disabled:opacity-50"
+            className="tm-plasma-badge tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
           >
             <X size={16} strokeWidth={1.75} />
           </button>
@@ -242,19 +248,19 @@ export function FloatingBottomSheet({
           <div
             role="alertdialog"
             aria-label={unsavedTitle}
-            className="mx-5 mt-3 shrink-0 space-y-2.5 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-3.5 text-left"
+            className="mx-5 mt-3 shrink-0 space-y-2.5 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3.5 text-left"
           >
             <div className="flex items-start gap-2">
               <AlertTriangle
                 size={16}
                 strokeWidth={2}
-                className="mt-0.5 shrink-0 text-[#B45309]"
+                className="mt-0.5 shrink-0 text-[var(--warning-fg)]"
               />
               <div className="min-w-0">
-                <div className="font-display text-[13.5px] font-extrabold text-[#302421]">
+                <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                   {unsavedTitle}
                 </div>
-                <p className="mt-0.5 text-[12px] leading-snug text-[#6B625E]">
+                <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
                   {unsavedMessage}
                 </p>
               </div>
@@ -263,7 +269,7 @@ export function FloatingBottomSheet({
               <button
                 type="button"
                 onClick={() => setConfirmDiscardOpen(false)}
-                className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+                className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 Keep Editing
               </button>
@@ -273,7 +279,7 @@ export function FloatingBottomSheet({
                   onDiscardChanges?.();
                   performClose();
                 }}
-                className="flex h-9 flex-1 items-center justify-center rounded-lg bg-[#E63E32] px-3 text-[12px] font-bold text-white"
+                className="flex h-9 flex-1 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white"
               >
                 Discard
               </button>

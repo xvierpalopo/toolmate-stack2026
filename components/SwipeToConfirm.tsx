@@ -144,7 +144,7 @@ export function SwipeToConfirm({
             handleKeyboardOrTap();
           }
         }}
-        className={`relative flex h-[52px] w-full select-none items-center overflow-hidden rounded-2xl border border-[#E6E1DE] bg-[#F6F6F6] p-1 touch-none focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+        className={`relative flex h-[52px] w-full select-none items-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1 touch-none focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
           disabled ? "opacity-55" : ""
         }`}
       >
@@ -153,13 +153,13 @@ export function SwipeToConfirm({
           ref={fillRef}
           aria-hidden="true"
           style={{ transform: "scaleX(0.001)", transformOrigin: "left" }}
-          className="pointer-events-none absolute inset-y-0 left-0 w-full rounded-2xl bg-[#E63E32]/15"
+          className="pointer-events-none absolute inset-y-0 left-0 w-full rounded-2xl bg-[var(--accent-primary)]/15"
         />
 
         {/* Center Instruction Copy */}
         <span
           ref={labelRef}
-          className="pointer-events-none relative z-[1] w-full pl-11 pr-3 text-center font-display text-[13.5px] font-bold text-[#302421]"
+          className="pointer-events-none relative z-[1] w-full pl-11 pr-3 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)]"
         >
           {submitting ? submittingLabel : label}
         </span>
@@ -171,7 +171,7 @@ export function SwipeToConfirm({
           onPointerMove={handlePointerMove}
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
-          className="absolute top-1 left-1 z-[2] flex h-[44px] w-[44px] cursor-grab items-center justify-center rounded-xl bg-[#E63E32] text-white active:cursor-grabbing"
+          className="absolute top-1 left-1 z-[2] flex h-[44px] w-[44px] cursor-grab items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white active:cursor-grabbing"
         >
           {submitting || locked ? (
             <Check size={18} strokeWidth={2.5} />
@@ -186,7 +186,7 @@ export function SwipeToConfirm({
         type="button"
         disabled={disabled || submitting}
         onClick={handleKeyboardOrTap}
-        className="w-full py-1 text-center text-[11.5px] font-semibold text-[#6B625E] underline-offset-2 hover:text-[#302421] hover:underline focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
+        className="w-full py-1 text-center text-[11.5px] font-semibold text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
       >
         {fallbackButtonLabel}
       </button>
@@ -215,15 +215,15 @@ export function CredConfirmationView({
       <div className="relative flex h-20 w-20 items-center justify-center">
         <span
           aria-hidden="true"
-          className="tm-cred-bloom absolute inset-0 rounded-full bg-[#DCFCE7]"
+          className="tm-cred-bloom absolute inset-0 rounded-full bg-[var(--success-bg-strong)]"
         />
         <span
           aria-hidden="true"
-          className="tm-cred-halo absolute inset-2 rounded-full border-2 border-[#15803D]"
+          className="tm-cred-halo absolute inset-2 rounded-full border-2 border-[var(--success-border)]"
         />
 
         {/* Horizontal Coin Flip Badge + SVG Checkmark Draw */}
-        <span className="tm-cred-flip relative z-[2] flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#15803D] bg-[#F0FDF4] text-[#15803D]">
+        <span className="tm-cred-flip relative z-[2] flex h-14 w-14 items-center justify-center rounded-full border-2 border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]">
           <svg
             width="28"
             height="28"
@@ -244,32 +244,32 @@ export function CredConfirmationView({
         </span>
       </div>
 
-      <h3 className="tm-cred-meta mt-3 font-display text-[18px] font-extrabold text-[#302421]">
+      <h3 className="tm-cred-meta mt-3 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
         {title}
       </h3>
       <div
         style={{ "--i": 1 } as React.CSSProperties}
-        className="tm-cred-meta mt-0.5 font-display text-[20px] font-extrabold text-[#15803D]"
+        className="tm-cred-meta mt-0.5 font-display text-[20px] font-extrabold text-[var(--success-fg)]"
       >
         {amountLabel}
       </div>
       <p
         style={{ "--i": 2 } as React.CSSProperties}
-        className="tm-cred-meta mt-1 max-w-[280px] text-[12.5px] text-[#6B625E]"
+        className="tm-cred-meta mt-1 max-w-[280px] text-[12.5px] text-[var(--text-secondary)]"
       >
         {subtitle}
       </p>
 
       {receiptMeta.length > 0 && (
-        <div className="mt-4 w-full space-y-1.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-left text-[12px]">
+        <div className="mt-4 w-full space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-left text-[12px]">
           {receiptMeta.map((row, idx) => (
             <div
               key={row.label}
               style={{ "--i": idx + 3 } as React.CSSProperties}
               className="tm-cred-meta flex items-center justify-between gap-2"
             >
-              <span className="text-[#6B625E]">{row.label}</span>
-              <span className="font-bold text-[#302421]">{row.value}</span>
+              <span className="text-[var(--text-secondary)]">{row.label}</span>
+              <span className="font-bold text-[var(--text-primary)]">{row.value}</span>
             </div>
           ))}
         </div>

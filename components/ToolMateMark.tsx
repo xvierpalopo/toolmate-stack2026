@@ -47,8 +47,12 @@ export function ToolMateMark({
   }
 
   const houseColor =
-    variant === "light" ? "#E63E32" : variant === "dark" ? "#FFFFFF" : "#302421";
-  const toolColor = variant === "dark" ? "#FFFFFF" : "#302421";
+    variant === "light"
+      ? "var(--accent-primary)"
+      : variant === "dark"
+        ? "#FFFFFF"
+        : "var(--text-primary)";
+  const toolColor = variant === "dark" ? "#FFFFFF" : "var(--text-primary)";
   const height = Math.round((size * 112) / 120);
 
   return (

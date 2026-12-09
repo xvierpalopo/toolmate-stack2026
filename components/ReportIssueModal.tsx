@@ -102,20 +102,20 @@ export function ReportIssueModal({
 
       <form
         onSubmit={handleFormSubmit}
-        className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up"
+        className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)] animate-sheet-up"
       >
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-divider)] px-5 pt-4 pb-3">
           <div className="flex items-center gap-2.5 text-left">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#FEF3C7] text-[#D97706]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--warning-bg)] text-[#D97706]">
               <AlertTriangle size={18} strokeWidth={1.75} />
             </span>
             <div>
-              <h2 className="font-display text-[17px] font-extrabold text-[#302421]">
+              <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
                 Report an Issue
               </h2>
-              <p className="text-[12px] text-[#6B625E]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Payout pauses automatically during review
               </p>
             </div>
@@ -124,7 +124,7 @@ export function ReportIssueModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <X size={16} strokeWidth={1.75} />
           </button>
@@ -132,7 +132,7 @@ export function ReportIssueModal({
 
         <div className="flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           <div>
-            <span className="block text-left text-[12px] font-bold text-[#302421]">
+            <span className="block text-left text-[12px] font-bold text-[var(--text-primary)]">
               What happened?
             </span>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -145,8 +145,8 @@ export function ReportIssueModal({
                     onClick={() => setCategory(item)}
                     className={`rounded-lg border px-3 py-1.5 text-center text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                       active
-                        ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                        ? "border-[1.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {item}
@@ -157,7 +157,7 @@ export function ReportIssueModal({
           </div>
 
           <label className="block text-left">
-            <span className="block text-[12px] font-bold text-[#302421]">
+            <span className="block text-[12px] font-bold text-[var(--text-primary)]">
               Describe what went wrong *
             </span>
             <textarea
@@ -168,27 +168,27 @@ export function ReportIssueModal({
                 if (errorMsg) setErrorMsg(null);
               }}
               placeholder="Describe what went wrong (e.g., water is still dripping from the AC tray after 20 minutes)..."
-              className="mt-1.5 w-full resize-none rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+              className="mt-1.5 w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
             />
             {errorMsg && (
-              <p className="mt-1 text-[12px] font-semibold text-[#B91C1C]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--danger-fg)]">
                 {errorMsg}
               </p>
             )}
           </label>
 
           <div>
-            <span className="block text-left text-[12px] font-bold text-[#302421]">
+            <span className="block text-left text-[12px] font-bold text-[var(--text-primary)]">
               Evidence Photo (Optional)
             </span>
             {photoUrl ? (
-              <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-2">
+              <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                 <img
                   src={photoUrl}
                   alt="Issue evidence preview"
                   className="h-14 w-14 rounded-lg object-cover"
                 />
-                <span className="flex-1 text-left text-[12px] font-medium text-[#302421]">
+                <span className="flex-1 text-left text-[12px] font-medium text-[var(--text-primary)]">
                   Evidence photo attached
                 </span>
                 <button
@@ -199,7 +199,7 @@ export function ReportIssueModal({
                     }
                     setPhotoUrl(null);
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#B91C1C] transition-colors hover:bg-[#FAF8F7]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
                   aria-label="Remove photo"
                 >
                   <Trash2 size={14} strokeWidth={1.65} className="shrink-0" />
@@ -209,7 +209,7 @@ export function ReportIssueModal({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="mt-1.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#D6CFCB] bg-[#F6F6F6] text-[12.5px] font-semibold text-[#6B625E] transition-colors hover:bg-[#FAF8F7] hover:text-[#302421]"
+                className="mt-1.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[12.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
               >
                 <Camera size={15} strokeWidth={1.75} className="shrink-0" />
                 <span>Attach Photo Evidence</span>
@@ -225,18 +225,18 @@ export function ReportIssueModal({
           </div>
         </div>
 
-        <div className="flex shrink-0 gap-2.5 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="flex shrink-0 gap-2.5 border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={onClose}
-            className="h-12 flex-1 rounded-xl border border-[#E6E1DE] bg-white font-display text-[14px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+            className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[14px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="h-12 flex-[1.5] rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white disabled:opacity-60"
+            className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white disabled:opacity-60"
           >
             Submit Issue Report
           </button>

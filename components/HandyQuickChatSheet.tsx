@@ -207,12 +207,12 @@ export function HandyQuickChatSheet() {
       />
 
       {/* Sheet container z-[70] */}
-      <div className="tm-plasma-sheet-in relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-[28px] border border-[#E6E1DE] bg-white">
+      <div className="tm-plasma-sheet-in relative z-[70] flex h-[560px] max-h-[85dvh] w-full flex-col overflow-hidden rounded-[28px] border border-[var(--border-subtle)] bg-[var(--bg-card)]">
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
         {/* Header */}
-        <div className="flex shrink-0 items-center gap-3 border-b border-[#EFECE9] px-4 pt-3 pb-2.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F6F6F6] p-1">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border-divider)] px-4 pt-3 pb-2.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--bg-canvas)] p-1">
             <img
               src={loading ? "/mascot/handy-waiting.png" : "/mascot/handy-talking.png"}
               alt="Handy 3D"
@@ -223,12 +223,12 @@ export function HandyQuickChatSheet() {
           </div>
           <div className="flex-1 min-w-0 text-left">
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-[16px] font-bold leading-tight text-[#302421]">
+              <h2 className="font-display text-[16px] font-bold leading-tight text-[var(--text-primary)]">
                 Ask Handy
               </h2>
               {loading && <WaitingDots />}
             </div>
-            <p className="truncate text-[11.5px] font-medium text-[#E63E32]">
+            <p className="truncate text-[11.5px] font-medium text-[var(--accent-primary)]">
               Helping with: {pageConfig.screenName}
             </p>
           </div>
@@ -236,21 +236,21 @@ export function HandyQuickChatSheet() {
             type="button"
             onClick={() => setQuickChatOpen(false)}
             aria-label="Close Ask Handy"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Dynamic Context Quick Chips */}
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-[#EFECE9] px-4 py-2.5 no-scrollbar">
+        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-[var(--border-divider)] px-4 py-2.5 no-scrollbar">
           {pageConfig.quickQuestions.map((chip) => (
             <button
               key={`${pathname}-${chip}`}
               type="button"
               disabled={loading}
               onClick={() => void sendMessage(chip)}
-              className="shrink-0 rounded-lg border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
               {chip}
             </button>
@@ -275,13 +275,13 @@ export function HandyQuickChatSheet() {
 
             return msg.role === "user" ? (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-xl bg-[#E63E32] px-3.5 py-2.5 text-left text-[13px] leading-relaxed text-white">
+                <div className="max-w-[80%] rounded-xl bg-[var(--accent-primary)] px-3.5 py-2.5 text-left text-[13px] leading-relaxed text-white">
                   {displayText}
                 </div>
               </div>
             ) : (
               <div key={msg.id} className="flex justify-start">
-                <div className="max-w-[86%] rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[#302421]">
+                <div className="max-w-[86%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[var(--text-primary)]">
                   <p>{displayText}</p>
                   {actionBtn && actionBtn.href !== pathname && (
                     <button
@@ -290,7 +290,7 @@ export function HandyQuickChatSheet() {
                         setQuickChatOpen(false);
                         router.push(actionBtn.href);
                       }}
-                      className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-3 text-center text-[12px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
                       {actionBtn.label} →
                     </button>
@@ -302,7 +302,7 @@ export function HandyQuickChatSheet() {
 
           {loading && (
             <div className="flex justify-start">
-              <div className="inline-flex items-center gap-2 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-[12px] text-[#6B625E]">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
                 <span>Handy is checking</span>
                 <WaitingDots />
               </div>
@@ -316,20 +316,20 @@ export function HandyQuickChatSheet() {
             e.preventDefault();
             void sendMessage(input);
           }}
-          className="flex shrink-0 items-center gap-2 border-t border-[#EFECE9] bg-white px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+          className="flex shrink-0 items-center gap-2 border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={`Ask about ${pageConfig.screenName.toLowerCase()}...`}
-            className="h-11 flex-1 min-w-0 rounded-xl border border-[#E6E1DE] bg-white px-3.5 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
+            className="h-11 flex-1 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!input.trim() || loading}
             aria-label="Send message"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             <Send size={17} strokeWidth={1.75} />
           </button>

@@ -93,12 +93,12 @@ function ToggleRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3 text-left">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 text-left">
       <div className="min-w-0 flex-1">
-        <div className="font-display text-[13.5px] font-bold text-[#302421]">
+        <div className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
           {label}
         </div>
-        <p className="mt-0.5 text-[11.5px] leading-snug text-[#6B625E]">
+        <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-secondary)]">
           {description}
         </p>
       </div>
@@ -109,11 +109,11 @@ function ToggleRow({
         aria-label={label}
         onClick={() => onChange(!checked)}
         className={`relative flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
-          checked ? "bg-[#E63E32]" : "bg-[#D6CFCB]"
+          checked ? "bg-[var(--accent-primary)]" : "bg-[#D6CFCB]"
         }`}
       >
         <span
-          className={`h-5 w-5 rounded-full bg-white transition-transform ${
+          className={`h-5 w-5 rounded-full bg-[var(--bg-card)] transition-transform ${
             checked ? "translate-x-5" : "translate-x-0"
           }`}
         />
@@ -258,14 +258,14 @@ function EditProfileModal({
           <button
             type="button"
             onClick={requestClose}
-            className="h-12 flex-1 rounded-xl border border-[#E6E1DE] bg-white font-display text-[13.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+            className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={saveForm}
-            className="h-12 flex-[1.5] rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+            className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
           >
             Save Changes
           </button>
@@ -274,7 +274,7 @@ function EditProfileModal({
     >
       <div className="space-y-3 text-left">
         <label className="block">
-          <span className="text-[12px] font-bold text-[#302421]">
+          <span className="text-[12px] font-bold text-[var(--text-primary)]">
             Full Name *
           </span>
           <input
@@ -284,24 +284,24 @@ function EditProfileModal({
               setFullName(e.target.value);
               if (error) setError(null);
             }}
-            className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+            className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
           />
         </label>
 
         <label className="block">
-          <span className="text-[12px] font-bold text-[#302421]">
+          <span className="text-[12px] font-bold text-[var(--text-primary)]">
             Phone Number
           </span>
           <input
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+            className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
           />
         </label>
 
         <label className="block">
-          <span className="text-[12px] font-bold text-[#302421]">
+          <span className="text-[12px] font-bold text-[var(--text-primary)]">
             Email Address *
           </span>
           <input
@@ -311,14 +311,14 @@ function EditProfileModal({
               setEmail(e.target.value);
               if (error) setError(null);
             }}
-            className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+            className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
           />
         </label>
 
         {isTech && (
           <>
             <label className="block">
-              <span className="text-[12px] font-bold text-[#302421]">
+              <span className="text-[12px] font-bold text-[var(--text-primary)]">
                 Base Inspection Fee (Rp)
               </span>
               <input
@@ -327,26 +327,26 @@ function EditProfileModal({
                 step={5000}
                 value={fee}
                 onChange={(e) => setFee(e.target.value)}
-                className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13.5px] font-bold text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13.5px] font-bold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
             </label>
 
             <label className="block">
-              <span className="text-[12px] font-bold text-[#302421]">
+              <span className="text-[12px] font-bold text-[var(--text-primary)]">
                 Short Bio
               </span>
               <textarea
                 rows={2}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="mt-1 w-full resize-none rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                className="mt-1 w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
             </label>
           </>
         )}
 
         {error && (
-          <p className="text-[12px] font-semibold text-[#B91C1C]">{error}</p>
+          <p className="text-[12px] font-semibold text-[var(--danger-fg)]">{error}</p>
         )}
       </div>
     </ModalShell>
@@ -381,7 +381,7 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+          className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
           Got it
         </button>
@@ -393,16 +393,16 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
           return (
             <div
               key={layer.title}
-              className="flex items-start gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+              className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--success-bg)] text-[var(--success-fg)]">
                 <Icon size={17} strokeWidth={1.75} />
               </span>
               <div className="min-w-0">
-                <h3 className="font-display text-[13.5px] font-bold text-[#302421]">
+                <h3 className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                   {layer.title}
                 </h3>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-[#6B625E]">
+                <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                   {layer.desc}
                 </p>
               </div>
@@ -448,7 +448,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#302421] font-display text-[14px] font-bold text-white"
+          className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] font-display text-[14px] font-bold text-white"
         >
           Close
         </button>
@@ -462,14 +462,14 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
                 {step.num}
               </span>
               {idx < steps.length - 1 && (
-                <span className="my-1 h-full w-0.5 bg-[#DCFCE7]" />
+                <span className="my-1 h-full w-0.5 bg-[var(--success-bg-strong)]" />
               )}
             </div>
             <div className="pb-2">
-              <h3 className="font-display text-[13.5px] font-bold text-[#302421]">
+              <h3 className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                 {step.title}
               </h3>
-              <p className="mt-0.5 text-[12px] leading-relaxed text-[#6B625E]">
+              <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 {step.desc}
               </p>
             </div>
@@ -524,7 +524,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
             }
             onClose();
           }}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+          className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
           {isDirty && !isTech ? "Save Changes" : "Done"}
         </button>
@@ -538,17 +538,17 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                 key={acc.id}
                 className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${
                   acc.isPrimary
-                    ? "border-[#15803D] bg-[#F0FDF4]"
-                    : "border-[#E6E1DE] bg-[#F6F6F6]"
+                    ? "border-[var(--success-border)] bg-[var(--success-bg)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white text-[#302421]">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]">
                     <Building2 size={16} strokeWidth={1.75} />
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate font-display text-[13.5px] font-bold text-[#302421]">
+                      <span className="truncate font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                         {acc.bankName} {acc.maskedNumber}
                       </span>
                       {acc.isPrimary && (
@@ -557,7 +557,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11.5px] text-[#6B625E]">
+                    <p className="text-[11.5px] text-[var(--text-secondary)]">
                       Account holder: {acc.holderName}
                     </p>
                   </div>
@@ -566,7 +566,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     onClick={() => setPrimaryPayoutAccount(acc.id)}
-                    className="h-9 shrink-0 rounded-[10px] border border-[#302421] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                    className="h-9 shrink-0 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
                     Set Primary
                   </button>
@@ -578,9 +578,9 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
           {adding ? (
             <form
               onSubmit={handleAddAccount}
-              className="space-y-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+              className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
             >
-              <div className="text-[12px] font-bold text-[#302421]">
+              <div className="text-[12px] font-bold text-[var(--text-primary)]">
                 Add Simulated Payout Account
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -589,7 +589,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   placeholder="Bank / E-Wallet"
-                  className="h-10 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
+                  className="h-10 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
                 <input
                   type="text"
@@ -599,20 +599,20 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                     setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))
                   }
                   placeholder="Last 4 digits"
-                  className="h-10 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[12.5px] text-[#302421] focus:border-[#E63E32] focus:outline-none"
+                  className="h-10 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setAdding(false)}
-                  className="h-9 flex-1 rounded-[10px] border border-[#E6E1DE] bg-white text-[12px] font-bold text-[#6B625E]"
+                  className="h-9 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 flex-1 rounded-[10px] bg-[#E63E32] text-[12px] font-bold text-white"
+                  className="h-9 flex-1 rounded-[10px] bg-[var(--accent-primary)] text-[12px] font-bold text-white"
                 >
                   Add &amp; Set Primary
                 </button>
@@ -622,7 +622,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#E6E1DE] bg-[#F6F6F6] text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               <Plus size={14} strokeWidth={1.65} className="shrink-0" />
               <span>Add Simulated Account</span>
@@ -654,36 +654,36 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setDraftMethod(opt.id)}
-                className={`flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                className={`flex w-full items-center gap-3 rounded-xl bg-[var(--bg-card)] p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                   active
-                    ? "border-[1.5px] border-[#E63E32]"
-                    : "border border-[#E6E1DE] hover:bg-[#FAF8F7]"
+                    ? "border-[1.5px] border-[var(--accent-primary)]"
+                    : "border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
                 <span
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                     active
-                      ? "bg-[#FEECEB] text-[#E63E32]"
-                      : "bg-[#F6F6F6] text-[#302421]"
+                      ? "bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      : "bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                   }`}
                 >
                   <Icon size={16} strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="font-display text-[13.5px] font-bold text-[#302421]">
+                  <div className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                     {opt.title}
                   </div>
-                  <p className="mt-0.5 text-[11.5px] text-[#6B625E]">
+                  <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
                     {opt.desc}
                   </p>
                 </div>
                 <span
                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    active ? "border-[#E63E32]" : "border-[#E6E1DE]"
+                    active ? "border-[var(--accent-primary)]" : "border-[var(--border-subtle)]"
                   }`}
                 >
                   {active && (
-                    <span className="h-2 w-2 rounded-full bg-[#E63E32]" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
                   )}
                 </span>
               </button>
@@ -717,7 +717,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
             if (isDirty) updatePreferences(draft);
             onClose();
           }}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+          className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
           {isDirty ? "Save Preferences" : "Done"}
         </button>
@@ -752,8 +752,8 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
         />
       </div>
 
-      <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#F6F6F6] px-3 py-2 text-left text-[11.5px] text-[#6B625E]">
-        <Bell size={13} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+      <div className="mt-3 flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-left text-[11.5px] text-[var(--text-secondary)]">
+        <Bell size={13} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
         <span>Tap Save Preferences to apply changes on this device.</span>
       </div>
     </ModalShell>
@@ -776,14 +776,14 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
             onClose();
             setQuickChatOpen(true);
           }}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
           <MessageSquare size={16} strokeWidth={1.75} className="shrink-0" />
           <span>Chat with Handy</span>
         </button>
       }
     >
-      <div className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-3.5 text-left">
+      <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--warning-bg)] p-3.5 text-left">
         <div className="flex items-start gap-2.5">
           <AlertTriangle
             size={17}
@@ -791,10 +791,10 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
             className="mt-0.5 shrink-0 text-[#D97706]"
           />
           <div>
-            <div className="font-display text-[13px] font-extrabold text-[#991B1B]">
+            <div className="font-display text-[13px] font-extrabold text-[var(--danger-title)]">
               Electrical emergency? Turn off your MCB breaker first
             </div>
-            <p className="mt-0.5 text-[11.5px] leading-snug text-[#78350F]">
+            <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--warning-title)]">
               Keep away from pooled water near wall sockets or sparks until a
               verified technician inspects the circuit.
             </p>
@@ -808,31 +808,31 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
           return (
             <div
               key={item.q}
-              className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#F6F6F6]"
+              className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
             >
               <button
                 type="button"
                 onClick={() => setOpenIdx(isOpen ? null : idx)}
-                className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition-colors hover:bg-[#FAF8F7]"
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]"
               >
-                <span className="flex items-center gap-2 font-display text-[13px] font-bold text-[#302421]">
+                <span className="flex items-center gap-2 font-display text-[13px] font-bold text-[var(--text-primary)]">
                   <HelpCircle
                     size={14}
                     strokeWidth={1.65}
-                    className="shrink-0 text-[#E63E32]"
+                    className="shrink-0 text-[var(--accent-primary)]"
                   />
                   <span>{item.q}</span>
                 </span>
                 <ChevronDown
                   size={15}
                   strokeWidth={1.75}
-                  className={`shrink-0 text-[#6B625E] transition-transform ${
+                  className={`shrink-0 text-[var(--text-secondary)] transition-transform ${
                     isOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
               {isOpen && (
-                <div className="border-t border-[#EFECE9] bg-white px-3.5 py-2.5 text-[12px] leading-relaxed text-[#6B625E]">
+                <div className="border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                   {item.a}
                 </div>
               )}
@@ -861,25 +861,25 @@ function ResetConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-12 flex-1 rounded-xl border border-[#E6E1DE] bg-white font-display text-[13.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+            className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="h-12 flex-[1.4] rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
+            className="h-12 flex-[1.4] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
           >
             Reset Everything
           </button>
         </div>
       }
     >
-      <div className="flex items-start gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#302421]">
+      <div className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-card)] text-[var(--text-primary)]">
           <RotateCcw size={16} strokeWidth={1.75} />
         </span>
-        <p className="text-[12.5px] leading-relaxed text-[#6B625E]">
+        <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
           This resets booking progress, itemized quotes, dispute status,
           reviews, schedules, profile edits, and notifications back to the
           clean starting state.

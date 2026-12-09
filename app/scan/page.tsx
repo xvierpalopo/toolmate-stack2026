@@ -62,26 +62,29 @@ const PLACEHOLDER_BY_CATEGORY: Record<TradeCategory, string> = {
   electrical: "e.g., Bedroom MCB breaker trips every time the AC turns on",
 };
 
-const SAMPLE_ISSUE_PHOTOS: Record<
-  TradeCategory,
-  { url: string; fileName: string; label: string }
-> = {
-  ac: {
-    url: "/demo/ac-leaking.jpg",
-    fileName: "sample-ac-leaking.jpg",
-    label: "Sample AC leak photo",
-  },
-  plumbing: {
-    url: "/demo/ac-leaking.jpg",
-    fileName: "sample-pipe-leak.jpg",
-    label: "Sample leak photo",
-  },
-  electrical: {
-    url: "/demo/ac-component.jpg",
-    fileName: "sample-electrical-unit.jpg",
-    label: "Sample unit inspection photo",
-  },
+const SAMPLE_AC_LEAK_PHOTO = {
+  url: "/demo/ac-leaking.jpg",
+  fileName: "sample-ac-leaking.jpg",
+  label: "Use Sample Photo (AC Leak)",
+  category: "ac" as TradeCategory,
 };
+
+async function urlToDataUrl(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
 
 function parseQueryCategory(raw: string | null): TradeCategory | null {
   if (!raw) return null;
@@ -97,6 +100,7 @@ interface SpeechRecognitionAlternativeLike {
 }
 
 interface SpeechRecognitionResultLike {
+  isFinal?: boolean;
   0: SpeechRecognitionAlternativeLike;
 }
 
@@ -142,12 +146,20 @@ function ScanIssueInner() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const baseTextRef = useRef<string>("");
   const appliedQueryCatRef = useRef<TradeCategory | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [mismatchPending, setMismatchPending] = useState<{
+    triage: HandyTriageResult;
+    requestId: string | null;
+    photoUrl?: string;
+    selectedCategory: TradeCategory;
+    detectedCategory: TradeCategory;
+  } | null>(null);
   const speechSupported = useSyncExternalStore(
     noopSubscribe,
     () => Boolean(getSpeechRecognitionCtor()),
@@ -156,8 +168,6 @@ function ScanIssueInner() {
 
   const hasPhoto = Boolean(triageInput.photoUrl);
   const activeCategory: TradeCategory = triageInput.category || "ac";
-  const activeSamplePhoto =
-    SAMPLE_ISSUE_PHOTOS[activeCategory] || SAMPLE_ISSUE_PHOTOS.ac;
 
   useEffect(() => {
     return () => {
@@ -318,8 +328,9 @@ function ScanIssueInner() {
     selectedFileRef.current = null;
     setTriageInput((prev) => ({
       ...prev,
-      photoUrl: activeSamplePhoto.url,
-      photoFileName: activeSamplePhoto.fileName,
+      category: SAMPLE_AC_LEAK_PHOTO.category,
+      photoUrl: SAMPLE_AC_LEAK_PHOTO.url,
+      photoFileName: SAMPLE_AC_LEAK_PHOTO.fileName,
     }));
     setPhotoSheetOpen(false);
   }
@@ -347,31 +358,47 @@ function ScanIssueInner() {
     if (!Ctor) return;
 
     try {
+      baseTextRef.current = triageInput.description.trim();
       const recognition = new Ctor();
       recognition.lang = "en-US";
       recognition.continuous = false;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
       recognition.onresult = (event) => {
-        const transcript = Array.from(event.results)
-          .map((res) => res[0]?.transcript || "")
+        let finalTranscript = "";
+        let interimTranscript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          const piece = (result[0]?.transcript || "").trim();
+          if (!piece) continue;
+          if (result.isFinal) {
+            finalTranscript = finalTranscript
+              ? `${finalTranscript} ${piece}`
+              : piece;
+          } else {
+            interimTranscript = interimTranscript
+              ? `${interimTranscript} ${piece}`
+              : piece;
+          }
+        }
+        const spoken = [finalTranscript, interimTranscript]
+          .filter(Boolean)
           .join(" ")
           .trim();
-        if (transcript) {
-          setTriageInput((prev) => {
-            const combined = prev.description.trim()
-              ? `${prev.description.trim()} ${transcript}`
-              : transcript;
-            return {
-              ...prev,
-              description: combined.slice(0, 300),
-            };
-          });
-        }
+        const rebuilt = baseTextRef.current
+          ? spoken
+            ? `${baseTextRef.current} ${spoken}`
+            : baseTextRef.current
+          : spoken;
+        setTriageInput((prev) => ({
+          ...prev,
+          description: rebuilt.slice(0, 300),
+        }));
       };
       recognition.onerror = () => {
         setListening(false);
       };
       recognition.onend = () => {
+        recognitionRef.current = null;
         setListening(false);
       };
       recognitionRef.current = recognition;
@@ -394,9 +421,32 @@ function ScanIssueInner() {
     });
   }
 
+  function commitAndNavigate(
+    resolvedTriage: HandyTriageResult,
+    requestId: string | null,
+    chosenCategory: TradeCategory,
+    remotePhotoUrl?: string
+  ) {
+    setTriageResult({
+      ...resolvedTriage,
+      trade_category: chosenCategory,
+    });
+    setServiceRequestId(requestId);
+    setTriageInput((prev) => ({
+      ...prev,
+      category: chosenCategory,
+      ...(remotePhotoUrl && remotePhotoUrl.startsWith("http")
+        ? { photoUrl: remotePhotoUrl }
+        : {}),
+    }));
+    setMismatchPending(null);
+    router.push("/diagnosis");
+  }
+
   async function handleAnalyze() {
     if (analyzing) return;
     setAnalyzing(true);
+    setMismatchPending(null);
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 12000);
@@ -405,11 +455,16 @@ function ScanIssueInner() {
       const formData = new FormData();
       formData.append("description", triageInput.description);
       formData.append("symptoms", JSON.stringify(triageInput.symptoms));
-      if (triageInput.photoUrl && !triageInput.photoUrl.startsWith("blob:")) {
-        formData.append("samplePhotoUrl", triageInput.photoUrl);
-      }
+
       if (selectedFileRef.current) {
         formData.append("photo", selectedFileRef.current);
+      } else if (triageInput.photoUrl) {
+        if (triageInput.photoUrl.startsWith("data:")) {
+          formData.append("samplePhotoUrl", triageInput.photoUrl);
+        } else {
+          const dataUrl = await urlToDataUrl(triageInput.photoUrl);
+          formData.append("samplePhotoUrl", dataUrl || triageInput.photoUrl);
+        }
       }
 
       const res = await fetch("/api/triage", {
@@ -427,16 +482,22 @@ function ScanIssueInner() {
         };
         const resolvedTriage = data.triage || data.result;
         if (resolvedTriage) {
-          setTriageResult(resolvedTriage);
-          setServiceRequestId(data.requestId ?? null);
-          setTriageInput((prev) => ({
-            ...prev,
-            category: resolvedTriage.trade_category,
-            ...(data.photoUrl && data.photoUrl.startsWith("http")
-              ? { photoUrl: data.photoUrl as string }
-              : {}),
-          }));
-          router.push("/diagnosis");
+          if (resolvedTriage.trade_category !== activeCategory) {
+            setMismatchPending({
+              triage: resolvedTriage,
+              requestId: data.requestId ?? null,
+              photoUrl: data.photoUrl,
+              selectedCategory: activeCategory,
+              detectedCategory: resolvedTriage.trade_category,
+            });
+            return;
+          }
+          commitAndNavigate(
+            resolvedTriage,
+            data.requestId ?? null,
+            resolvedTriage.trade_category,
+            data.photoUrl
+          );
           return;
         }
       }
@@ -446,13 +507,16 @@ function ScanIssueInner() {
         triageInput.description,
         triageInput.symptoms
       );
-      setTriageResult(fallback);
-      setTriageInput((prev) => ({
-        ...prev,
-        category: fallback.trade_category,
-      }));
-      setServiceRequestId(null);
-      router.push("/diagnosis");
+      if (fallback.trade_category !== activeCategory) {
+        setMismatchPending({
+          triage: fallback,
+          requestId: null,
+          selectedCategory: activeCategory,
+          detectedCategory: fallback.trade_category,
+        });
+        return;
+      }
+      commitAndNavigate(fallback, null, fallback.trade_category);
     } finally {
       window.clearTimeout(timer);
       setAnalyzing(false);
@@ -460,27 +524,27 @@ function ScanIssueInner() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
       <div className="flex items-center gap-3">
         <Link
           href="/home"
           aria-label="Back to Home"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <h1 className="font-display text-[19px] font-extrabold text-[#302421]">
-          Ask Handy
+        <h1 className="font-display text-[19px] font-extrabold text-[var(--text-primary)]">
+          Scan Issue
         </h1>
       </div>
 
       {/* Handy Mascot Speech Row */}
       <section className="mt-3.5 flex items-center gap-3">
         <HandyMascot pose="curious" size={64} className="shrink-0" />
-        <div className="min-w-0 flex-1 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
-          <div className="text-[11px] font-bold text-[#E63E32]">Handy</div>
-          <p className="mt-0.5 text-[12.5px] leading-snug text-[#302421]">
+        <div className="min-w-0 flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
+          <div className="text-[11px] font-bold text-[var(--accent-primary)]">Handy</div>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--text-primary)]">
             Handy checks safety hazards &amp; matches verified local pros.
           </p>
         </div>
@@ -497,8 +561,8 @@ function ScanIssueInner() {
               onClick={() => handleSelectCategory(opt.id)}
               className={`tm-tab-morph active:scale-[0.97] rounded-lg border px-3 py-1.5 text-[12px] font-bold ${
                 active
-                  ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                  : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
               {opt.label}
@@ -508,22 +572,22 @@ function ScanIssueInner() {
       </div>
 
       {/* Photo Evidence */}
-      <section className="mt-3 rounded-2xl border border-[#E6E1DE] bg-white p-3 text-left">
+      <section className="mt-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-left">
         {!hasPhoto ? (
           <div className="space-y-2">
             <button
               type="button"
               onClick={() => setPhotoSheetOpen(true)}
-              className="tm-tactile flex min-h-[156px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#D6CFCA] bg-[#F6F6F6] px-4 py-5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="tm-tactile flex min-h-[156px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-5 text-center transition-colors hover:border-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFECE9] text-[#302421]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--text-primary)]">
                 <Camera size={20} strokeWidth={1.75} />
               </span>
               <div>
-                <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                   Tap to add issue photo
                 </p>
-                <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                   Camera, gallery, or sample photo
                 </p>
               </div>
@@ -531,30 +595,32 @@ function ScanIssueInner() {
             <button
               type="button"
               onClick={handleUseSamplePhoto}
-              className="tm-tactile flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3 text-[12px] font-bold text-[#302421] transition-colors hover:border-[#E63E32]/40 hover:text-[#E63E32]"
+              className="tm-tactile flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:border-[#E63E32]/40 hover:text-[var(--accent-primary)]"
             >
-              <Sparkles size={13} strokeWidth={2} className="text-[#E63E32]" />
-              <span>Use Sample Photo</span>
+              <Sparkles size={13} strokeWidth={2} className="text-[var(--accent-primary)]" />
+              <span>{SAMPLE_AC_LEAK_PHOTO.label}</span>
             </button>
           </div>
         ) : (
-          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-header)]">
             <img
               src={triageInput.photoUrl}
               alt="Issue photo preview"
               className="h-full w-full object-cover"
             />
-            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#302421]">
-              <Check size={12} strokeWidth={2.2} className="text-[#15803D]" />
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)]">
+              <Check size={12} strokeWidth={2.2} className="text-[var(--success-fg)]" />
               <span>
-                Detected: {CATEGORY_LABELS[triageInput.category] || "AC Repair"}
+                {triageInput.photoUrl === SAMPLE_AC_LEAK_PHOTO.url
+                  ? "Sample: AC Leak"
+                  : "Photo attached"}
               </span>
             </div>
             <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPhotoSheetOpen(true)}
-                className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#302421]/85 px-2.5 text-[11.5px] font-bold text-white backdrop-blur-xs transition-colors hover:bg-[#302421] focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#302421]/85 px-2.5 text-[11.5px] font-bold text-white backdrop-blur-xs transition-colors hover:bg-[var(--bg-header)] focus-visible:outline-2 focus-visible:outline-white"
               >
                 <RotateCcw size={12} strokeWidth={1.9} />
                 <span>Change</span>
@@ -563,7 +629,7 @@ function ScanIssueInner() {
                 type="button"
                 onClick={handleRemovePhoto}
                 aria-label="Remove photo"
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#302421]/85 text-white backdrop-blur-xs transition-colors hover:bg-[#E63E32] focus-visible:outline-2 focus-visible:outline-white"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#302421]/85 text-white backdrop-blur-xs transition-colors hover:bg-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-white"
               >
                 <X size={15} strokeWidth={2} />
               </button>
@@ -593,19 +659,19 @@ function ScanIssueInner() {
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="triage-notes"
-            className="font-display text-[13.5px] font-bold text-[#302421]"
+            className="font-display text-[13.5px] font-bold text-[var(--text-primary)]"
           >
             Optional Description
           </label>
-          <span className="text-[11.5px] font-medium text-[#9A908C]">
+          <span className="text-[11.5px] font-medium text-[var(--text-subtle)]">
             Optional
           </span>
         </div>
-        <p className="mt-1 text-[12px] text-[#6B625E]">
+        <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
           Add sounds, smells, or hazards not visible in the photo
         </p>
 
-        <div className="relative mt-2 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 pt-3 pb-2.5 focus-within:border-[#E63E32]">
+        <div className="relative mt-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 pt-3 pb-2.5 focus-within:border-[var(--accent-primary)]">
           <textarea
             id="triage-notes"
             rows={3}
@@ -618,12 +684,12 @@ function ScanIssueInner() {
               }))
             }
             placeholder={PLACEHOLDER_BY_CATEGORY[activeCategory]}
-            className="w-full resize-none bg-transparent pr-11 text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:outline-none"
+            className="w-full resize-none bg-transparent pr-11 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:outline-none"
           />
           <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[#9A908C]">
+            <span className="text-[11px] font-medium text-[var(--text-subtle)]">
               {listening ? (
-                <span className="font-bold text-[#E63E32]">Listening...</span>
+                <span className="font-bold text-[var(--accent-primary)]">Listening...</span>
               ) : (
                 `${triageInput.description.length} / 300`
               )}
@@ -650,14 +716,14 @@ function ScanIssueInner() {
               }
               className={`tm-tactile relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-40 ${
                 listening
-                  ? "border-[#E63E32] bg-[#E63E32] text-white"
-                  : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:border-[#E63E32]/40 hover:bg-[#FEECEB] hover:text-[#E63E32]"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[#E63E32]/40 hover:bg-[var(--accent-tint)] hover:text-[var(--accent-primary)]"
               }`}
             >
               {listening && (
                 <span
                   aria-hidden="true"
-                  className="tm-mic-pulse pointer-events-none absolute inset-0 rounded-xl border-2 border-[#E63E32]"
+                  className="tm-mic-pulse pointer-events-none absolute inset-0 rounded-xl border-2 border-[var(--accent-primary)]"
                 />
               )}
               {speechSupported ? (
@@ -672,9 +738,9 @@ function ScanIssueInner() {
 
       {/* Confirm Symptoms */}
       <section className="mt-4 text-left">
-        <h2 className="font-display text-[13.5px] font-bold text-[#302421]">
+        <h2 className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
           Confirm Symptoms{" "}
-          <span className="font-normal text-[#9A908C]">
+          <span className="font-normal text-[var(--text-subtle)]">
             (Tap all that apply)
           </span>
         </h2>
@@ -688,16 +754,16 @@ function ScanIssueInner() {
                 onClick={() => toggleSymptom(sym.label)}
                 className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                   checked
-                    ? "border-[#E63E32] bg-[#FAF8F7] text-[#302421]"
-                    : "border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7]"
+                    ? "border-[var(--accent-primary)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
                 <span className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                       checked
-                        ? "border-[#E63E32] bg-[#E63E32] text-white"
-                        : "border-[#D6CFCA] bg-white"
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                        : "border-[var(--border-strong)] bg-[var(--bg-card)]"
                     }`}
                   >
                     {checked && <Check size={10} strokeWidth={2.5} />}
@@ -712,8 +778,8 @@ function ScanIssueInner() {
                     strokeWidth={1.85}
                     className={
                       checked
-                        ? "shrink-0 text-[#E63E32]"
-                        : "shrink-0 text-[#9A908C]"
+                        ? "shrink-0 text-[var(--accent-primary)]"
+                        : "shrink-0 text-[var(--text-subtle)]"
                     }
                   />
                 )}
@@ -723,19 +789,99 @@ function ScanIssueInner() {
         </div>
       </section>
 
-      {analyzing ? (
-        <TriageLoadingCard variant="full" className="mt-4" />
-      ) : (
-        <button
-          type="button"
-          disabled={analyzing}
-          onClick={handleAnalyze}
-          className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+      {/* Smooth Analyze Button -> TriageLoadingCard Transition */}
+      <div className="mt-4">
+        <div
+          className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            analyzing
+              ? "pointer-events-none grid-rows-[0fr] scale-[0.98] opacity-0"
+              : "grid-rows-[1fr] scale-100 opacity-100"
+          }`}
         >
-          <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
-          <span>Analyze Issue</span>
-        </button>
-      )}
+          <div className="overflow-hidden">
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={handleAnalyze}
+              className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+            >
+              <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
+              <span>Analyze Issue</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            analyzing
+              ? "grid-rows-[1fr] translate-y-0 opacity-100"
+              : "pointer-events-none grid-rows-[0fr] translate-y-2 opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden">
+            <TriageLoadingCard variant="full" />
+          </div>
+        </div>
+      </div>
+
+      {/* Category Mismatch Confirmation Sheet */}
+      <FloatingBottomSheet
+        open={mismatchPending !== null}
+        onClose={() => setMismatchPending(null)}
+        title="Check Service Category"
+        subtitle="Confirm the trade before viewing your safety brief"
+        ariaLabel="Confirm service category"
+        footer={
+          mismatchPending ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  commitAndNavigate(
+                    mismatchPending.triage,
+                    mismatchPending.requestId,
+                    mismatchPending.detectedCategory,
+                    mismatchPending.photoUrl
+                  )
+                }
+                className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white"
+              >
+                Switch to {CATEGORY_LABELS[mismatchPending.detectedCategory]}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  commitAndNavigate(
+                    mismatchPending.triage,
+                    mismatchPending.requestId,
+                    mismatchPending.selectedCategory,
+                    mismatchPending.photoUrl
+                  )
+                }
+                className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Keep {CATEGORY_LABELS[mismatchPending.selectedCategory]}
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {mismatchPending && (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left">
+            <p className="text-[13px] font-semibold leading-relaxed text-[var(--text-primary)]">
+              This looks like{" "}
+              <span className="font-extrabold text-[var(--accent-primary)]">
+                {CATEGORY_LABELS[mismatchPending.detectedCategory]}
+              </span>{" "}
+              instead of{" "}
+              <span className="font-extrabold">
+                {CATEGORY_LABELS[mismatchPending.selectedCategory]}
+              </span>
+              . Which one should we use?
+            </p>
+          </div>
+        )}
+      </FloatingBottomSheet>
 
       {/* Photo Action Sheet (No red AI Photo Triage badge) */}
       <FloatingBottomSheet
@@ -750,16 +896,16 @@ function ScanIssueInner() {
             type="button"
             disabled={cameraBusy}
             onClick={handleTakePhoto}
-            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--text-primary)]">
               <Camera size={18} strokeWidth={1.75} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+              <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                 Take Photo
               </p>
-              <p className="text-[12px] text-[#6B625E]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Use your device camera
               </p>
             </div>
@@ -771,16 +917,16 @@ function ScanIssueInner() {
               setPhotoSheetOpen(false);
               fileInputRef.current?.click();
             }}
-            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#302421]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-[var(--text-primary)]">
               <ImageIcon size={18} strokeWidth={1.75} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+              <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                 Choose from Gallery / Files
               </p>
-              <p className="text-[12px] text-[#6B625E]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Pick an existing photo
               </p>
             </div>
@@ -789,17 +935,17 @@ function ScanIssueInner() {
           <button
             type="button"
             onClick={handleUseSamplePhoto}
-            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
               <Sparkles size={18} strokeWidth={1.85} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[13.5px] font-bold text-[#302421]">
-                Use Sample Photo
+              <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
+                {SAMPLE_AC_LEAK_PHOTO.label}
               </p>
-              <p className="text-[12px] text-[#6B625E]">
-                Try with a sample Depok issue photo
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Leaking AC indoor unit near a wall outlet
               </p>
             </div>
           </button>
@@ -843,9 +989,9 @@ function ScanIssueInner() {
               type="button"
               onClick={handleCaptureFrame}
               aria-label="Capture photo"
-              className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-white/40 bg-white transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-white/40 bg-[var(--bg-card)] transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              <span className="h-12 w-12 rounded-full border-2 border-[#302421]/15 bg-white" />
+              <span className="h-12 w-12 rounded-full border-2 border-[#302421]/15 bg-[var(--bg-card)]" />
             </button>
           </div>
 
@@ -860,8 +1006,8 @@ export default function ScanIssuePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
-          <div className="h-9 w-9 rounded-[10px] border border-[#E6E1DE] bg-white" />
+        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+          <div className="h-9 w-9 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)]" />
         </div>
       }
     >

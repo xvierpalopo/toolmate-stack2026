@@ -209,23 +209,23 @@ export default function BookingCompletePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <Link
           href="/bookings"
           aria-label="Back to order tracking"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
       </div>
 
       <div className="mt-3 text-left">
-        <h1 className="font-display text-[22px] font-extrabold text-[#302421]">
+        <h1 className="font-display text-[22px] font-extrabold text-[var(--text-primary)]">
           Completion &amp; Review
         </h1>
-        <p className="mt-0.5 text-[12.5px] text-[#6B625E]">
+        <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
           Order #{shortOrderId} · {selectedTechName} ({selectedTechSpecialty})
         </p>
       </div>
@@ -243,12 +243,12 @@ export default function BookingCompletePage() {
           />
 
           {/* Itemized Repair Summary (Zero Empty Box) */}
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+              <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Itemized Repair Summary
               </h2>
-              <span className="text-[11px] font-semibold text-[#6B625E]">
+              <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
                 {summaryItems.length} item{summaryItems.length > 1 ? "s" : ""}
               </span>
             </div>
@@ -263,31 +263,31 @@ export default function BookingCompletePage() {
                     <span
                       className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
                         item.section === "parts"
-                          ? "border-[#E6E1DE] bg-[#FAF8F7] text-[#302421]"
-                          : "border-[#E63E32]/25 bg-[#FEECEB] text-[#E63E32]"
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                          : "border-[#E63E32]/25 bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                       }`}
                     >
                       {item.section === "parts" ? "Parts" : "Labor"}
                     </span>
-                    <span className="truncate font-medium text-[#302421]">
+                    <span className="truncate font-medium text-[var(--text-primary)]">
                       {item.label}
                     </span>
                   </div>
-                  <span className="shrink-0 font-semibold text-[#302421]">
+                  <span className="shrink-0 font-semibold text-[var(--text-primary)]">
                     {formatRupiah(item.amount)}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="my-3 h-px bg-[#EFECE9]" />
+            <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
-            <div className="flex items-center justify-between text-[12.5px] font-semibold text-[#6B625E]">
+            <div className="flex items-center justify-between text-[12.5px] font-semibold text-[var(--text-secondary)]">
               <span>Subtotal</span>
-              <span className="text-[#302421]">{formatRupiah(totalPaid)}</span>
+              <span className="text-[var(--text-primary)]">{formatRupiah(totalPaid)}</span>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-[12px] font-bold text-[#15803D]">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-[12px] font-bold text-[var(--success-fg)]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 size={13} strokeWidth={2} className="shrink-0" />
                 <span>Inspection Fee Credited</span>
@@ -295,23 +295,23 @@ export default function BookingCompletePage() {
               <span>-Rp 35,000</span>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2.5">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
               <div>
-                <div className="text-[12.5px] font-bold text-[#302421]">
+                <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
                   Total
                 </div>
-                <div className="text-[11px] text-[#6B625E]">
+                <div className="text-[11px] text-[var(--text-secondary)]">
                   Repair balance after inspection credit
                 </div>
               </div>
-              <span className="font-display text-[18px] font-extrabold text-[#302421]">
+              <span className="font-display text-[18px] font-extrabold text-[var(--text-primary)]">
                 {formatRupiah(balanceAfterCredit)}
               </span>
             </div>
           </section>
 
           {errorMsg && (
-            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
               <AlertTriangle
                 size={15}
                 strokeWidth={1.75}
@@ -323,14 +323,14 @@ export default function BookingCompletePage() {
 
           {/* Payment Protection Status & Actions */}
           {isCompleted ? (
-            <section className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
+            <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-3">
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
                 <div>
-                  <div className="font-display text-[15px] font-extrabold text-[#15803D]">
+                  <div className="font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                     Payment Released to {selectedTechName} ✓
                   </div>
-                  <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[#302421]">
+                  <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
                     {formatRupiah(totalPaid)} released safely after your
                     confirmation. Thank you for booking with ToolMate!
                   </p>
@@ -339,32 +339,32 @@ export default function BookingCompletePage() {
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <Link
                   href="/home"
-                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[#15803D] bg-white px-4 text-center font-display text-[13px] font-bold text-[#15803D] transition-colors hover:bg-[#FAF8F7]"
+                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--success-border)] bg-[var(--bg-card)] px-4 text-center font-display text-[13px] font-bold text-[var(--success-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
                   Back to Home
                 </Link>
                 <button
                   type="button"
                   onClick={() => setIssueOpen(true)}
-                  className="flex h-10 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-3.5 text-center text-[12.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+                  className="flex h-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
                   Report an Issue
                 </button>
               </div>
             </section>
           ) : isDisputed ? (
-            <section className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-4 text-left">
+            <section className="rounded-xl border border-[var(--danger-border)] bg-[var(--warning-bg)] p-4 text-left">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
                   size={18}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#B91C1C]"
+                  className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="font-display text-[14px] font-extrabold text-[#B91C1C]">
+                  <div className="font-display text-[14px] font-extrabold text-[var(--danger-fg)]">
                     Payout Paused · Issue Under Review
                   </div>
-                  <p className="mt-1 text-[12.5px] leading-[1.45] text-[#302421]">
+                  <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
                       "Submitted for ToolMate Payment Protection review."}
@@ -375,14 +375,14 @@ export default function BookingCompletePage() {
                 <button
                   type="button"
                   onClick={withdrawIssueReport}
-                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#302421] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
                   Withdraw Local Note
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuickChatOpen(true)}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#302421] px-3 text-[12px] font-bold text-white"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12px] font-bold text-white"
                 >
                   <MessageSquare size={13} strokeWidth={1.75} />
                   <span>Chat Support</span>
@@ -390,18 +390,18 @@ export default function BookingCompletePage() {
               </div>
             </section>
           ) : isReadyToConfirm ? (
-            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex items-start gap-2.5">
                 <ShieldCheck
                   size={18}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#15803D]"
+                  className="mt-0.5 shrink-0 text-[var(--success-fg)]"
                 />
                 <div>
-                  <div className="text-[14px] font-bold text-[#302421]">
+                  <div className="text-[14px] font-bold text-[var(--text-primary)]">
                     Total paid {formatRupiah(totalPaid)} · Protected
                   </div>
-                  <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                  <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                     Payment releases automatically in 48 hours if no issue is
                     reported.
                   </p>
@@ -420,57 +420,57 @@ export default function BookingCompletePage() {
                 <button
                   type="button"
                   onClick={() => setIssueOpen(true)}
-                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[13px] font-bold text-[#B91C1C] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                 >
                   Report an Issue
                 </button>
               </div>
             </section>
           ) : isInProgress ? (
-            <section className="rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left">
-              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+            <section className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Waiting for {selectedTechName} to Mark Complete
               </div>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                 Remaining balance ({formatRupiah(totalPaid)}) stays held safely
                 until repair completion proof is uploaded.
               </p>
               <Link
                 href="/bookings"
-                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
               >
                 Back to Live Tracking
               </Link>
             </section>
           ) : isQuoteWaiting ? (
-            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Quote Waiting for Your Approval
               </div>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                 Approve the itemized quote first before repair completion can be
                 confirmed.
               </p>
               <Link
                 href="/bookings/quote"
-                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[13px] font-bold text-white"
+                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white"
               >
                 Review Itemized Quote
               </Link>
             </section>
           ) : (
-            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Repair Not Ready for Confirmation Yet
               </div>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                 Your technician needs to accept the booking, send a quote, and
                 upload completion proof before payment release unlocks.
               </p>
               <div className="mt-3">
                 <Link
                   href="/bookings"
-                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
                   Back to Live Tracking
                 </Link>
@@ -483,11 +483,11 @@ export default function BookingCompletePage() {
 
         {/* Verified Review */}
         <div>
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-            <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+            <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
               Rate {selectedTechName}
             </h2>
-            <p className="mt-0.5 text-[12px] text-[#6B625E]">
+            <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
               Your verified review helps homeowners near you pick trusted pros.
             </p>
 
@@ -528,7 +528,7 @@ export default function BookingCompletePage() {
                         setRating(star);
                       }
                     }}
-                    className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#E6E1DE] bg-white transition-colors hover:border-[#F59E0B] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
+                    className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:border-[#F59E0B] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
                   >
                     <Star
                       size={20}
@@ -542,7 +542,7 @@ export default function BookingCompletePage() {
                   </button>
                 );
               })}
-              <span className="ml-1 text-[12.5px] font-bold text-[#302421]">
+              <span className="ml-1 text-[12.5px] font-bold text-[var(--text-primary)]">
                 {reviewSubmitted ? reviewRating : rating}.0 / 5.0
               </span>
             </div>
@@ -560,8 +560,8 @@ export default function BookingCompletePage() {
                     onClick={() => toggleTag(tag)}
                     className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                       active
-                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7]"
+                        ? "border-[var(--accent-primary)] bg-[var(--danger-bg)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {tag}
@@ -571,17 +571,17 @@ export default function BookingCompletePage() {
             </div>
 
             {reviewSubmitted ? (
-              <div className="mt-4 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-left">
-                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#15803D]">
+              <div className="mt-4 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
                   <CheckCircle2 size={15} strokeWidth={1.75} />
                   <span>Verified Review Posted</span>
                 </div>
                 {reviewComment ? (
-                  <p className="mt-1 text-[12.5px] text-[#302421]">
+                  <p className="mt-1 text-[12.5px] text-[var(--text-primary)]">
                     &ldquo;{reviewComment}&rdquo;
                   </p>
                 ) : (
-                  <p className="mt-1 text-[12px] text-[#6B625E]">
+                  <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                     Rating &amp; highlights saved with your completed order.
                   </p>
                 )}
@@ -596,11 +596,11 @@ export default function BookingCompletePage() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Share how the repair went (optional)..."
-                  className="min-h-[96px] w-full resize-y rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="min-h-[96px] w-full resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="flex h-12 w-full items-center justify-center rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                 >
                   Submit Review
                 </button>
@@ -633,7 +633,7 @@ export default function BookingCompletePage() {
                 setHelpOpen(false);
                 setQuickChatOpen(true);
               }}
-              className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+              className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
             >
               <MessageSquare size={16} strokeWidth={1.75} />
               <span>Chat with Handy</span>
@@ -641,7 +641,7 @@ export default function BookingCompletePage() {
             <button
               type="button"
               onClick={() => setHelpOpen(false)}
-              className="flex h-10 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[13px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+              className="flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[13px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
               Done
             </button>
@@ -652,12 +652,12 @@ export default function BookingCompletePage() {
           {QUICK_FAQS.map((item) => (
             <div
               key={item.q}
-              className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
             >
-              <div className="text-[13px] font-bold text-[#302421]">
+              <div className="text-[13px] font-bold text-[var(--text-primary)]">
                 {item.q}
               </div>
-              <p className="mt-1 text-[12px] leading-[1.45] text-[#6B625E]">
+              <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                 {item.a}
               </p>
             </div>

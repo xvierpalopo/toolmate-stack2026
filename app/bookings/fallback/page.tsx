@@ -105,36 +105,36 @@ export default function BookingFallbackPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
-      {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+      {/* Top Row (leaves right clearance for Demo pill) */}
+      <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/bookings"
           aria-label="Back to bookings"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11.5px] font-bold text-[#15803D]">
+        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]">
           <ShieldCheck size={13} strokeWidth={1.75} />
           <span>Fee Protected</span>
         </span>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
         Switch Technician (No Extra Fee)
       </h1>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Handy Reassurance */}
-        <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <div className="flex items-start gap-3">
             <HandyMascot pose="talking" size={60} className="shrink-0" />
             <div>
-              <div className="font-display text-[15px] font-extrabold text-[#302421]">
+              <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                 Your Rp 35,000 is still safe
               </div>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                 {selectedTechName} did not confirm in time or declined. Tap
                 1-Tap Rebook to transfer your protected booking to a verified
                 Depok specialist at zero extra charge.
@@ -143,7 +143,7 @@ export default function BookingFallbackPage() {
           </div>
 
           {errorMsg && (
-            <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-[12px] font-semibold text-[#991B1B]">
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px] font-semibold text-[var(--danger-title)]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -152,15 +152,15 @@ export default function BookingFallbackPage() {
 
         {/* Backup Technicians from Live Supabase Directory */}
         <div className="space-y-3">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[14px] font-bold text-white">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
                   {primaryCandidate.tech.initials}
                 </span>
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate font-display text-[15px] font-extrabold text-[#302421]">
+                    <span className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                       {primaryCandidate.tech.name}
                     </span>
                     <span
@@ -170,17 +170,17 @@ export default function BookingFallbackPage() {
                       <BadgeCheck
                         aria-label="3-Tier Verified"
                         strokeWidth={2}
-                        className="h-4 w-4 shrink-0 text-[#15803D]"
+                        className="h-4 w-4 shrink-0 text-[var(--success-fg)]"
                       />
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                     <Star
                       size={12}
                       strokeWidth={1.75}
                       className="fill-[#F59E0B] text-[#F59E0B]"
                     />
-                    <span className="font-semibold text-[#302421]">
+                    <span className="font-semibold text-[var(--text-primary)]">
                       {primaryCandidate.tech.rating.toFixed(1)}
                     </span>
                     <span>
@@ -190,7 +190,7 @@ export default function BookingFallbackPage() {
                   </div>
                 </div>
               </div>
-              <span className="shrink-0 rounded-md border border-[#E6E1DE] bg-[#F6F6F6] px-2 py-0.5 text-[11px] font-bold text-[#302421]">
+              <span className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
                 Recommended
               </span>
             </div>
@@ -209,22 +209,22 @@ export default function BookingFallbackPage() {
           </section>
 
           {secondaryCandidate && (
-            <section className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <section className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13px] font-bold text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13px] font-bold text-white">
                   {secondaryCandidate.tech.initials}
                 </span>
                 <div className="min-w-0">
-                  <div className="font-display text-[14px] font-extrabold text-[#302421]">
+                  <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                     {secondaryCandidate.tech.name}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                     <Star
                       size={12}
                       strokeWidth={1.75}
                       className="fill-[#F59E0B] text-[#F59E0B]"
                     />
-                    <span className="font-semibold text-[#302421]">
+                    <span className="font-semibold text-[var(--text-primary)]">
                       {secondaryCandidate.tech.rating.toFixed(1)}
                     </span>
                     <span className="truncate">
@@ -238,7 +238,7 @@ export default function BookingFallbackPage() {
                 type="button"
                 disabled={submittingId !== null}
                 onClick={() => handleRebook(secondaryCandidate)}
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-3.5 text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
               >
                 {submittingId === secondaryCandidate.tech.id
                   ? "Switching..."
@@ -250,7 +250,7 @@ export default function BookingFallbackPage() {
           <div className="pt-1 text-center">
             <Link
               href="/technicians"
-              className="text-[12.5px] font-bold text-[#E63E32] underline-offset-2 hover:underline"
+              className="text-[12.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
             >
               Browse All Verified Depok Technicians
             </Link>

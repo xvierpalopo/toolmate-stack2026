@@ -28,9 +28,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[#F6F6F6]">
+    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
       {/* Dark Cocoa Header */}
-      <header className="bg-[#302421] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-12 text-white">
+      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-12 text-white">
         <div className="flex items-end justify-between gap-2">
           <div className="min-w-0 flex-1 text-left">
             <LogoLockup variant="dark" size="md" />
@@ -49,11 +49,11 @@ export default function LoginPage() {
       </header>
 
       {/* Overlapping White Form Card */}
-      <section className="relative z-10 mx-4 -mt-6 rounded-2xl border border-[#E6E1DE] bg-white p-5 text-left">
-        <h2 className="font-display text-[20px] font-extrabold tracking-tight text-[#302421]">
+      <section className="relative z-10 mx-4 -mt-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+        <h2 className="font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
           Welcome back
         </h2>
-        <p className="mt-1 text-[12.5px] text-[#6B625E]">
+        <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
           Sign in to book verified home repair technicians.
         </p>
 
@@ -61,7 +61,7 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="login-email"
-              className="block text-[12px] font-bold text-[#302421]"
+              className="block text-[12px] font-bold text-[var(--text-primary)]"
             >
               Email
             </label>
@@ -69,7 +69,7 @@ export default function LoginPage() {
               <Mail
                 size={16}
                 strokeWidth={1.75}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
               />
               <input
                 id="login-email"
@@ -82,7 +82,7 @@ export default function LoginPage() {
                   setEmail(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
             </div>
           </div>
@@ -91,13 +91,13 @@ export default function LoginPage() {
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="login-password"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Password
               </label>
               <Link
                 href="/auth/forgot-password"
-                className="text-[11.5px] font-bold text-[#E63E32] underline-offset-2 hover:underline"
+                className="text-[11.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
               >
                 Forgot password?
               </Link>
@@ -106,7 +106,7 @@ export default function LoginPage() {
               <Lock
                 size={16}
                 strokeWidth={1.75}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
               />
               <input
                 id="login-password"
@@ -119,13 +119,13 @@ export default function LoginPage() {
                   setPassword(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-11 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
               <button
                 type="button"
                 aria-label={showPw ? "Hide password" : "Show password"}
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+                className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               >
                 {showPw ? (
                   <EyeOff size={16} strokeWidth={1.65} />
@@ -139,7 +139,7 @@ export default function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+              className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-fg)]"
             >
               <AlertCircle
                 size={14}
@@ -153,7 +153,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={authLoading}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
           >
             {authLoading ? "Signing In..." : "Sign In"}
           </button>
@@ -163,23 +163,23 @@ export default function LoginPage() {
       {/* Bottom Links & Try Instant Demo */}
       <div className="flex flex-1 flex-col justify-between gap-4 px-4 pt-5 pb-8">
         <div className="space-y-1.5 text-center">
-          <p className="text-[12.5px] text-[#6B625E]">
+          <p className="text-[12.5px] text-[var(--text-secondary)]">
             Don&apos;t have an account?{" "}
             <Link
               href="/signup"
-              className="font-bold text-[#E63E32] underline-offset-2 hover:underline"
+              className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
             >
               Sign Up
             </Link>
           </p>
-          <p className="text-[11.5px] font-medium text-[#6B625E]">
+          <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
             Support: help@toolmate.id
           </p>
         </div>
 
         <Link
           href="/demo"
-          className="flex h-12 w-full items-center justify-center rounded-xl border border-[#302421] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           Try Instant Demo →
         </Link>

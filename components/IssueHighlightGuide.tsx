@@ -86,11 +86,11 @@ export function IssueHighlightGuide({
   const zone = ISSUE_HIGHLIGHT_ZONES[activeIndex] || ISSUE_HIGHLIGHT_ZONES[0];
 
   return (
-    <div className="mt-2 flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white px-3 py-2.5 text-left">
+    <div className="mt-2 flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-left">
       {/* 2D Flat Schematic Label Card + GPU FLIP Highlight Frame */}
       <div
         aria-hidden="true"
-        className="relative h-[64px] w-[112px] shrink-0 overflow-hidden rounded-lg border border-[#E6E1DE] bg-[#F6F6F6]"
+        className="relative h-[64px] w-[112px] shrink-0 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
       >
         <svg
           width="112"
@@ -121,7 +121,7 @@ export function IssueHighlightGuide({
             transition:
               "transform 350ms cubic-bezier(0.22, 1.12, 0.36, 1)",
           }}
-          className="pointer-events-none absolute top-0 left-0 rounded-md border-[2.5px] border-[#E63E32] bg-[#FEECEB]/35"
+          className="pointer-events-none absolute top-0 left-0 rounded-md border-[2.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)]/35"
         />
       </div>
 
@@ -137,8 +137,8 @@ export function IssueHighlightGuide({
                 onClick={() => onIndexChange(idx)}
                 className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
                   active
-                    ? "bg-[#FEECEB] text-[#E63E32]"
-                    : "bg-[#F6F6F6] text-[#6B625E] hover:text-[#302421]"
+                    ? "bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 {item.label}
@@ -147,7 +147,7 @@ export function IssueHighlightGuide({
           })}
         </div>
         <p
-          className={`mt-1.5 truncate text-[11.5px] font-medium text-[#6B625E] transition-opacity duration-200 ${
+          className={`mt-1.5 truncate text-[11.5px] font-medium text-[var(--text-secondary)] transition-opacity duration-200 ${
             fading ? "opacity-0" : "opacity-100"
           }`}
         >

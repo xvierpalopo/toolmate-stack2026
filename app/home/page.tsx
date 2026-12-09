@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationCenter";
+import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
 
 const SERVICES_LIST = [
@@ -98,9 +99,9 @@ export default function HomeownerHomePage() {
               : "/bookings";
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6]">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]">
       {/* Solid Dark Cocoa GoPay-style Full-Width Header */}
-      <header className="w-full bg-[#302421] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
+      <header className="w-full bg-[var(--bg-header)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
         <div className="w-full">
           <div className="flex items-center justify-between gap-2">
             <button
@@ -111,11 +112,11 @@ export default function HomeownerHomePage() {
               <MapPin
                 size={14}
                 strokeWidth={1.65}
-                className="shrink-0 text-[#E63E32]"
+                className="shrink-0 text-[var(--accent-primary)]"
               />
               <span className="truncate">{userLocation.area}</span>
               {liveGpsActive && (
-                <span className="shrink-0 rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+                <span className="shrink-0 rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
                   Live GPS
                 </span>
               )}
@@ -152,7 +153,7 @@ export default function HomeownerHomePage() {
             <Link
               href="/scan"
               data-tour="scan-cta"
-              className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
+              className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
               <span>Scan Issue Photo</span>
@@ -162,15 +163,15 @@ export default function HomeownerHomePage() {
       </header>
 
       {/* Light Content Sheet Overlapping Header */}
-      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[#F6F6F6] px-5 pt-5 pb-12">
+      <main className="-mt-4 flex-1 rounded-t-[24px] bg-[var(--bg-canvas)] px-5 pt-5 pb-12">
         <div className="w-full">
           <div className="grid grid-cols-1 gap-4">
             {/* Services: 1 vertical card with 3 flat rows */}
             <section data-tour="verified-pros">
-              <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
+              <h2 className="text-left font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Services
               </h2>
-              <div className="mt-2 overflow-hidden rounded-xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
+              <div className="mt-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] divide-y divide-[var(--border-divider)]">
                 {SERVICES_LIST.map((svc, idx) => {
                   const Icon = svc.icon;
                   return (
@@ -178,23 +179,23 @@ export default function HomeownerHomePage() {
                       key={svc.category}
                       href={`/scan?category=${svc.queryCategory}`}
                       style={{ "--i": idx } as React.CSSProperties}
-                      className="tm-fade-up tm-tactile active:scale-[0.97] flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      className="tm-fade-up tm-tactile active:scale-[0.97] flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
                         <Icon size={18} strokeWidth={1.75} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="font-display text-[14.5px] font-bold text-[#302421]">
+                        <div className="font-display text-[14.5px] font-bold text-[var(--text-primary)]">
                           {svc.label}
                         </div>
-                        <p className="truncate text-[12px] text-[#6B625E]">
+                        <p className="truncate text-[12px] text-[var(--text-secondary)]">
                           {svc.desc} · {svc.fee}
                         </p>
                       </div>
                       <ChevronRight
                         size={16}
                         strokeWidth={1.75}
-                        className="shrink-0 text-[#6B625E]"
+                        className="shrink-0 text-[var(--text-secondary)]"
                       />
                     </Link>
                   );
@@ -204,14 +205,14 @@ export default function HomeownerHomePage() {
 
             {/* Active Booking */}
             <section>
-              <h2 className="text-left font-display text-[15px] font-bold text-[#302421]">
+              <h2 className="text-left font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Active Booking
               </h2>
               <Link
                 href={bookingHref}
-                className="mt-2 flex min-h-[74px] items-center gap-3 rounded-xl border border-[#E6E1DE] bg-white px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="mt-2 flex min-h-[74px] items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
                   {bookingStage === "idle" ? (
                     <Camera size={18} strokeWidth={1.75} />
                   ) : (
@@ -219,16 +220,16 @@ export default function HomeownerHomePage() {
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-display text-[14px] font-bold text-[#302421]">
+                  <div className="truncate font-display text-[14px] font-bold text-[var(--text-primary)]">
                     {bookingStage === "idle"
                       ? "Start a New Home Repair"
                       : `${triageResult.issue_summary.replace("Indoor Unit ", "")} · ${selectedTechName}`}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[#6B625E]">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                     <Clock
                       size={12}
                       strokeWidth={1.65}
-                      className="shrink-0 text-[#E63E32]"
+                      className="shrink-0 text-[var(--accent-primary)]"
                     />
                     <span className="truncate">{stageLabel}</span>
                   </div>
@@ -236,13 +237,16 @@ export default function HomeownerHomePage() {
                 <ChevronRight
                   size={16}
                   strokeWidth={1.75}
-                  className="shrink-0 text-[#6B625E]"
+                  className="shrink-0 text-[var(--text-secondary)]"
                 />
               </Link>
             </section>
+
+            {/* 2.5D Tactile Wall Light Switch (Right Below Active Booking) */}
+            <LightSwitchToggle />
           </div>
 
-          <p className="mt-6 text-center text-[11.5px] font-medium text-[#6B625E]">
+          <p className="mt-6 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
             Support: help@toolmate.id · Depok Service Area
           </p>
         </div>

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
+import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 
 type DayKey = "today" | "tomorrow" | "sat" | "sun";
@@ -142,23 +143,23 @@ export default function TechSchedulePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
-      {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+      {/* Top Row (leaves right clearance for Demo pill) */}
+      <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/tech/jobs"
           aria-label="Back to technician jobs"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#6B625E]">
+        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
           <CalendarDays size={13} strokeWidth={1.65} />
           <span>30-min travel buffer active</span>
         </span>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
         Schedule &amp; Offline Blocks
       </h1>
 
@@ -176,8 +177,8 @@ export default function TechSchedulePage() {
               }}
               className={`flex h-10 items-center justify-center rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
                 active
-                  ? "border-[#302421] bg-[#302421] text-white"
-                  : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                  ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
               {t.label}
@@ -187,7 +188,7 @@ export default function TechSchedulePage() {
       </div>
 
       {errorMsg && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
           <AlertTriangle
             size={15}
             strokeWidth={1.75}
@@ -207,16 +208,16 @@ export default function TechSchedulePage() {
             return (
               <div
                 key={block.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <Clock size={14} strokeWidth={1.75} className="text-[#E63E32]" />
-                    <span className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                    <Clock size={14} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
+                    <span className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                       {block.timeRange}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[12px] text-[#6B625E]">
+                  <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                     {isBooked
                       ? block.bookingLabel || "Booked via ToolMate"
                       : isBlocked
@@ -227,7 +228,7 @@ export default function TechSchedulePage() {
 
                 {isBooked ? (
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[#15803D] bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D]">
+                    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 text-[12px] font-bold text-[var(--success-fg)]">
                       Booked
                     </span>
                     <button
@@ -235,7 +236,7 @@ export default function TechSchedulePage() {
                       disabled={busy}
                       onClick={() => handleBlockToggle(block)}
                       title="Active booking guard prevents locking this slot"
-                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#6B625E] hover:bg-[#FAF8F7]"
+                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     >
                       {busy ? "..." : "Block"}
                     </button>
@@ -247,8 +248,8 @@ export default function TechSchedulePage() {
                     onClick={() => handleBlockToggle(block)}
                     className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors disabled:opacity-60 ${
                       isBlocked
-                        ? "border-[#302421] bg-[#302421] text-white"
-                        : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                        ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {busy
@@ -264,17 +265,18 @@ export default function TechSchedulePage() {
         </section>
 
         {/* Weekly Working Hours */}
-        <section className="h-fit rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+        <section className="h-fit rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+              <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Weekly Working Hours
               </h2>
-              <p className="mt-1 text-[13px] font-semibold text-[#302421]">
+              <p className="mt-1 text-[13px] font-semibold text-[var(--text-primary)]">
                 {activeTechRecord?.weekly_hours || weeklyHours}
               </p>
-              <p className="mt-1 text-[12px] text-[#6B625E]">
-                Double-booking guard automatically locks adjacent travel buffers.
+              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                ToolMate automatically leaves a 30-minute travel buffer between
+                confirmed jobs.
               </p>
             </div>
             <button
@@ -283,7 +285,7 @@ export default function TechSchedulePage() {
                 setDraftHours(activeTechRecord?.weekly_hours || weeklyHours);
                 setHoursModalOpen(true);
               }}
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               Edit
             </button>
@@ -301,18 +303,18 @@ export default function TechSchedulePage() {
         >
           <form
             onSubmit={handleSaveHours}
-            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[#E6E1DE] bg-white"
+            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)]"
           >
             <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
-            <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-5 pt-4 pb-3">
-              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-divider)] px-5 pt-4 pb-3">
+              <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
                 Edit Working Hours
               </div>
               <button
                 type="button"
                 aria-label="Close working hours modal"
                 onClick={() => setHoursModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <X size={16} strokeWidth={1.75} />
               </button>
@@ -322,7 +324,7 @@ export default function TechSchedulePage() {
               <div>
                 <label
                   htmlFor="weekly-hours-input"
-                  className="block text-[12px] font-bold text-[#302421]"
+                  className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
                   Regular Schedule Label
                 </label>
@@ -332,12 +334,12 @@ export default function TechSchedulePage() {
                   required
                   value={draftHours}
                   onChange={(e) => setDraftHours(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[11.5px] font-bold text-[#6B625E]">
+                <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
                   Quick Presets
                 </div>
                 {HOUR_PRESETS.map((preset) => (
@@ -347,8 +349,8 @@ export default function TechSchedulePage() {
                     onClick={() => setDraftHours(preset)}
                     className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-semibold transition-colors ${
                       draftHours === preset
-                        ? "border-[#E63E32] bg-[#FEF2F2] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                        ? "border-[var(--accent-primary)] bg-[var(--danger-bg)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     <span>{preset}</span>
@@ -357,14 +359,18 @@ export default function TechSchedulePage() {
               </div>
             </div>
 
-            <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              <button
-                type="submit"
-                disabled={savingHours}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
-              >
-                {savingHours ? "Saving Hours..." : "Save Hours"}
-              </button>
+            <div className="shrink-0 border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              {savingHours ? (
+                <ToolParadeLoader size="sm" label="Saving working hours..." />
+              ) : (
+                <button
+                  type="submit"
+                  disabled={savingHours}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
+                >
+                  Save Hours
+                </button>
+              )}
             </div>
           </form>
         </div>

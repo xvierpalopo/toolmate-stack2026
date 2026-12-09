@@ -21,31 +21,31 @@ function NotifIcon({ kind }: { kind: AppNotification["icon"] }) {
   switch (kind) {
     case "escrow":
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--success-bg)] text-[var(--success-fg)]">
           <ShieldCheck size={16} strokeWidth={1.75} className="shrink-0" />
         </span>
       );
     case "alert":
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#D97706]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--warning-bg)] text-[#D97706]">
           <AlertTriangle size={16} strokeWidth={1.75} className="shrink-0" />
         </span>
       );
     case "quote":
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
           <FileText size={16} strokeWidth={1.75} className="shrink-0" />
         </span>
       );
     case "job":
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
           <Briefcase size={16} strokeWidth={1.75} className="shrink-0" />
         </span>
       );
     default:
       return (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--success-bg)] text-[var(--success-fg)]">
           <CheckCircle2 size={16} strokeWidth={1.75} className="shrink-0" />
         </span>
       );
@@ -113,12 +113,12 @@ export function NotificationBell({
         className={`relative flex h-9 w-9 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
           darkSurface
             ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
-            : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+            : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
         }`}
       >
         <Bell size={18} strokeWidth={1.75} />
         {preferences.orderAlerts && unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-[#E63E32] px-1 text-center text-[10px] font-extrabold text-white ring-2 ring-white">
+          <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-[var(--accent-primary)] px-1 text-center text-[10px] font-extrabold text-white ring-2 ring-white">
             {unreadCount}
           </span>
         )}
@@ -134,16 +134,16 @@ export function NotificationBell({
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up"
+            className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)] animate-sheet-up"
           >
             <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
 
-            <div className="flex shrink-0 items-center justify-between border-b border-[#EFECE9] px-4 py-3">
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-divider)] px-4 py-3">
               <div className="text-left">
-                <h3 className="font-display text-[15px] font-bold text-[#302421]">
+                <h3 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
                   Notifications
                 </h3>
-                <p className="text-[11.5px] text-[#6B625E]">
+                <p className="text-[11.5px] text-[var(--text-secondary)]">
                   {!preferences.orderAlerts
                     ? "Order & quote alerts are paused"
                     : unreadCount > 0
@@ -156,7 +156,7 @@ export function NotificationBell({
                   <button
                     type="button"
                     onClick={markAllNotificationsRead}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6E1DE] bg-[#F6F6F6] px-2.5 text-[11px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7]"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
                     <CheckCheck
                       size={12}
@@ -170,7 +170,7 @@ export function NotificationBell({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close notifications"
-                  className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421]"
+                  className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                 >
                   <X size={14} strokeWidth={1.65} />
                 </button>
@@ -178,7 +178,7 @@ export function NotificationBell({
             </div>
 
             {!preferences.orderAlerts && (
-              <div className="shrink-0 border-b border-[#EFECE9] bg-[#FAF8F7] px-4 py-2 text-left text-[11.5px] text-[#6B625E]">
+              <div className="shrink-0 border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] px-4 py-2 text-left text-[11.5px] text-[var(--text-secondary)]">
                 Order &amp; quote alerts are paused. Manage in{" "}
                 <button
                   type="button"
@@ -186,7 +186,7 @@ export function NotificationBell({
                     setOpen(false);
                     router.push("/profile");
                   }}
-                  className="font-bold text-[#E63E32] underline"
+                  className="font-bold text-[var(--accent-primary)] underline"
                 >
                   Profile Settings
                 </button>
@@ -194,9 +194,9 @@ export function NotificationBell({
               </div>
             )}
 
-            <div className="flex-1 min-h-0 divide-y divide-[#EFECE9] overflow-y-auto overscroll-contain px-2 py-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="flex-1 min-h-0 divide-y divide-[var(--border-divider)] overflow-y-auto overscroll-contain px-2 py-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {visibleNotifications.length === 0 ? (
-                <div className="py-10 text-center text-[13px] text-[#6B625E]">
+                <div className="py-10 text-center text-[13px] text-[var(--text-secondary)]">
                   No notifications yet.
                 </div>
               ) : (
@@ -205,28 +205,28 @@ export function NotificationBell({
                     key={item.id}
                     type="button"
                     onClick={() => handleItemClick(item)}
-                    className={`flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors hover:bg-[#FAF8F7] ${
+                    className={`flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors hover:bg-[var(--bg-subtle)] ${
                       item.read ? "opacity-75" : ""
                     }`}
                   >
                     <NotifIcon kind={item.icon} />
                     <div className="flex-1 min-w-0 text-left">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-display text-[13px] font-bold text-[#302421]">
+                        <span className="truncate font-display text-[13px] font-bold text-[var(--text-primary)]">
                           {item.title}
                         </span>
-                        <span className="shrink-0 text-[10.5px] text-[#9C928E]">
+                        <span className="shrink-0 text-[10.5px] text-[var(--text-subtle)]">
                           {item.timeLabel}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[12px] leading-snug text-[#6B625E]">
+                      <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
                         {item.body}
                       </p>
                     </div>
                     {!item.read && (
                       <span
                         aria-label="Unread"
-                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#E63E32]"
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]"
                       />
                     )}
                   </button>

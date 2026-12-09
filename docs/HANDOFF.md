@@ -1,3 +1,42 @@
+# ToolMate Session Handoff (Batch 8A + 3D Complete & Live Browser QA Verified)
+
+Status: Batch 8A (Theme System + 2.5D Light Switch + Full Light/Dark Parity) and Section 3D (Onboarding, Scan, Diagnosis, Location Picker, Checkout/Midtrans, and Technician Parity) are complete on branch `feat/ui-polish`. All 4 CLI verification gates and Live Browser QA on `http://localhost:3000` (430px mobile shell) passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.
+
+## Summary of Changes in Batch 8A + 3D
+- **A. Semantic Theme System & Anti-FOUC (`app/globals.css`, `components/ThemeProvider.tsx`, `app/layout.tsx`):**
+  - Defined complete semantic CSS variables for `:root` (Light Mode, pixel-identical to Flat V3) and `html[data-theme="dark"]` (Warm Obsidian / Deep Espresso `#161211`, `#211B19`, `#2A2220`, `#F6F2F0`, `#B5A9A4`, `#352B28`, `#F25448`, `#4ADE80`).
+  - Added `components/ThemeProvider.tsx` (`useSyncExternalStore` + `localStorage` key `toolmate-theme`, default `"light"`) and inline anti-FOUC `<script>` + `suppressHydrationWarning` in `app/layout.tsx`.
+- **B. 2.5D Tactile Wall Light Switch (`components/LightSwitchToggle.tsx`, `app/home/page.tsx`, `app/tech/jobs/page.tsx`):**
+  - Built pure HTML/CSS 2.5D rocker switch (`perspective` + `rotateX`, warm LED indicator, `role="switch"`, GPU-only, `prefers-reduced-motion` compliant) with natural `Lights On` / `Night Mode` copy.
+  - Placed directly below Active Booking on `/home` and below the KPI summary on `/tech/jobs`.
+- **C. Full-Page Light/Dark Mode Parity & Critical QRIS Exception:**
+  - Migrated all active pages and components to semantic CSS variables.
+  - Preserved pure `#FFFFFF` quiet-zone surface (`.qris-safe-surface` + inline `#FFFFFF`) around the QRIS code in `components/MidtransPaymentSheet.tsx` in Dark Mode.
+  - Fixed top-right `Demo` pill clearance on `/bookings/fallback`, `/tech/active-job`, and `/tech/schedule`.
+- **3D.1 Onboarding Step 1 (`components/OnboardingModal.tsx`):**
+  - Replaced 6 fast-orbiting tools with 11 organically scattered 3D tools (`24px–52px`, varied rotation/opacity) drifting slowly (`7.4s–9.6s` GPU-only `tm-tool-drift`).
+- **3D.2 Scan Page (`app/scan/page.tsx`):**
+  - Renamed header title to `Scan Issue`; fixed Speech-to-Text spam via `baseTextRef` + clean `finalTranscript`/`interimTranscript` rebuild; added smooth CSS grid-row transition to `TriageLoadingCard`; labeled sample photo `Use Sample Photo (AC Leak)` using `/demo/ac-leaking.jpg` and converting it to base64 data URL before `POST /api/triage`; added Category Mismatch confirmation sheet (`Switch to [Detected]` / `Keep [Selected]`).
+- **3D.3 Diagnosis Page (`app/diagnosis/page.tsx`):**
+  - Centered proportional Handy (`76px`, `self-center`) with startled wiggle animation (`tm-handy-startle`); aligned 3 red bullet dots (`mt-[6px]`); enlarged `Pre-Visit Job Brief` thumbnail (`w-24 self-stretch min-h-[108px]`); renamed badge to `Safety Risk Score: XX/100` and kept it visible in both hazard and safe (`Low Safety Risk`) states; added `pb-28` FAB clearance.
+- **3D.4 Location Picker & Technicians (`components/LocationPickerModal.tsx`, `components/OnboardingModal.tsx`, `app/technicians/page.tsx`, `app/bookings/page.tsx`):**
+  - Removed Address Privacy toggle in favor of static always-on UU PDP trust card; removed Turn Off Live GPS toggle in favor of `Refresh GPS`; hid Depok chips when already inside Depok behind `"Demo outside Depok? Pick area"` while auto-showing them when outside Depok.
+- **3D.5 Checkout, Bank Logos, 3D Loader & Cancel Flow (`components/BankLogo.tsx`, `components/ToolParadeLoader.tsx`, `components/PaymentMethodSelector.tsx`, `components/MidtransPaymentSheet.tsx`, `app/checkout/page.tsx`, `app/bookings/quote/page.tsx`):**
+  - Added inline SVG official-color wordmarks for `BCA`, `Mandiri`, `BNI`, `BRI`; replaced old spinners with reusable `ToolParadeLoader`; locked payment method selection while an invoice is active; added `"Why are you cancelling?"` 4-option confirmation pop-up (`Switch payment method`, `Change technician or time slot`, `Cancel and return to bookings`, `Continue paying`).
+- **3D.6 & 3D.7 2-Stage Payment & Technician Parity (`components/DemoToolsDrawer.tsx`, `app/bookings/page.tsx`, `app/tech/*`):**
+  - Removed duplicate `Simulate Instant Pay` in `DemoToolsDrawer` and ordered stage shortcuts (`1. Quote Sent (Pay Stage 2)` before `2. Repair Complete (Confirm)`).
+  - Updated all `/tech/*` pages with `ToolParadeLoader`, `pb-28` clearance, humanized copy (zero raw enums), and full Light/Dark parity.
+
+## Batch 8A Verification Results
+1. `npm run test:guardrails`: **19 passed (19)**.
+2. `npx tsc --noEmit`: **0 errors**.
+3. `npx eslint app/ components/ types/ lib/`: **0 errors** (20 pre-existing `@next/next/no-img-element` warnings).
+4. `npm run build`: **Passed** (Next.js 16.4.6 Turbopack, 38/38 static pages generated, 0 errors).
+5. Scope check (`git status --short`): Zero modifications in forbidden zones (`app/api/**`, `lib/**`, `supabase/**`, `tests/**`, `eval/**`, `types/database.ts`, `components/DemoAppProvider.tsx`, `design/`, `video-demo/Voice/`, `eslint.config.mjs`, `.env.local`).
+6. Live Browser QA (`http://localhost:3000` at 430px via `browser-use` CDP): **Passed** — Onboarding Step 1 (11 tools, `24px–52px`, `0px` overflow); 2.5D Light Switch on `/home` and `/tech/jobs` persists `dark` across reload (`rgb(22, 18, 17)` body bg); Location Picker (`Refresh GPS` present, no Turn Off Live GPS, no privacy switch, Always On UU PDP card, `"Demo outside Depok? Pick area"` link); 14-route Dark & Light Mode sweep (`0px` overflow, zero raw enums, `/scan` titled `Scan Issue`); `/checkout` VA SVG logos (`BCA`, `mandiri`, `BNI`, `BRI`), Dark Mode QRIS box `rgb(255, 255, 255)`, payment method locked, `"Why are you cancelling?"` pop-up with all 4 options; `/diagnosis` `Safety Risk Score` + `.tm-handy-startle`.
+
+---
+
 # ToolMate Session Handoff (Batch 7 Complete & Live Browser QA Verified)
 
 Status: Batch 7 frontend polish, flow fixes, and 60fps GPU micro-animations are complete on branch `feat/ui-polish`. All 4 CLI verification gates and the full live browser QA sweep on `http://localhost:3000` passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.

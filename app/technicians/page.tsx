@@ -50,7 +50,6 @@ function TechnicianPickerInner() {
     refreshTechnicians,
     liveGpsActive,
     isOutsideDepokPilot,
-    stopLiveGps,
   } = useDemoApp();
 
   const initialCategory: CategoryFilter =
@@ -179,25 +178,25 @@ function TechnicianPickerInner() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
       {/* Top Row (leaves right clearance for Demo pill) */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/diagnosis"
           aria-label="Back to diagnosis"
-          className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <button
           type="button"
           onClick={() => setLocationModalOpen(true)}
-          className="tm-tactile inline-flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+          className="tm-tactile inline-flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
         >
-          <MapPin size={14} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+          <MapPin size={14} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
           <span className="truncate">{userLocation.area}</span>
           {liveGpsActive && (
-            <span className="shrink-0 rounded border border-[#15803D] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[#15803D]">
+            <span className="shrink-0 rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
               Live GPS
             </span>
           )}
@@ -205,16 +204,16 @@ function TechnicianPickerInner() {
       </div>
 
       <div className="mt-3 w-full text-left">
-        <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[#302421]">
+        <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[var(--text-primary)]">
           Verified Technicians Nearby
         </h1>
-        <p className="mt-1 text-xs leading-[18px] text-[#6B625E]">
+        <p className="mt-1 text-xs leading-[18px] text-[var(--text-secondary)]">
           All pros pass 3-Tier Identity, Competency &amp; Track Record checks
         </p>
       </div>
 
       {fetchError && (
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#D97706] bg-[#FEF3C7] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#78350F]">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--warning-title)]">
           <div className="flex items-center gap-2">
             <AlertCircle size={15} strokeWidth={1.75} className="shrink-0" />
             <span>{fetchError}</span>
@@ -222,7 +221,7 @@ function TechnicianPickerInner() {
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#302421]/20 bg-white px-2.5 text-[11.5px] font-bold text-[#302421]"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#302421]/20 bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)]"
           >
             <RefreshCw size={12} strokeWidth={1.75} />
             <span>Retry</span>
@@ -241,8 +240,8 @@ function TechnicianPickerInner() {
               onClick={() => setCategory(opt.id)}
               className={`tm-tab-morph active:scale-[0.97] rounded-lg border px-3 py-1.5 text-[12px] font-bold ${
                 active
-                  ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                  : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
               {opt.label}
@@ -265,18 +264,18 @@ function TechnicianPickerInner() {
           />
 
           {isOutsideDepokPilot && (
-            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3.5 py-2.5 text-left">
-              <p className="min-w-0 text-[11.5px] font-medium text-[#302421]">
+            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
+              <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
                 {liveGpsActive
                   ? "Live GPS active · Showing real distance to our Depok pilot pros."
                   : "Showing real distance to our Depok pilot pros."}
               </p>
               <button
                 type="button"
-                onClick={() => stopLiveGps(true)}
-                className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[#302421] bg-white px-2.5 text-[11px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6]"
+                onClick={() => setLocationModalOpen(true)}
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
               >
-                Switch to Depok Pilot
+                Pick Depok Area
               </button>
             </div>
           )}
@@ -298,10 +297,10 @@ function TechnicianPickerInner() {
                       ? ({ "--i": idx } as React.CSSProperties)
                       : undefined
                   }
-                  className={`${idx < 4 ? "tm-card-reveal" : ""} rounded-xl border bg-white p-3.5 text-left transition-colors ${
+                  className={`${idx < 4 ? "tm-card-reveal" : ""} rounded-xl border bg-[var(--bg-card)] p-3.5 text-left transition-colors ${
                     isSelected
-                      ? "border-[1.5px] border-[#E63E32]"
-                      : "border-[#E6E1DE]"
+                      ? "border-[1.5px] border-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)]"
                   }`}
                 >
                   {/* Top Row: Left taps open Technician Profile & Verification Sheet; Right taps select technician */}
@@ -312,15 +311,15 @@ function TechnicianPickerInner() {
                       aria-label={`View profile and verification for ${tech.name}`}
                       className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13.5px] font-bold text-white transition-transform group-active:scale-95">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13.5px] font-bold text-white transition-transform group-active:scale-95">
                         {tech.initials}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate font-display text-[14.5px] font-extrabold text-[#302421] group-hover:text-[#E63E32]">
+                          <span className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
                             {tech.name}
                           </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[#F0FDF4] px-1.5 py-0.5 text-[10.5px] font-bold text-[#15803D]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
                             <BadgeCheck
                               strokeWidth={2}
                               className="h-3 w-3 shrink-0"
@@ -329,7 +328,7 @@ function TechnicianPickerInner() {
                             <ChevronRight size={10} strokeWidth={2.2} />
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate text-[12px] text-[#6B625E]">
+                        <div className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
                           {tech.specialty} · {tech.area}
                         </div>
                       </div>
@@ -341,10 +340,10 @@ function TechnicianPickerInner() {
                       aria-label={`Select ${tech.name}`}
                       className="tm-tactile shrink-0 rounded-lg px-1.5 py-0.5 text-right focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      <div className="font-display text-[13px] font-extrabold text-[#302421]">
+                      <div className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
                         Rp 35,000
                       </div>
-                      <div className="text-[10.5px] font-medium text-[#6B625E]">
+                      <div className="text-[10.5px] font-medium text-[var(--text-secondary)]">
                         inspection
                       </div>
                     </button>
@@ -354,9 +353,9 @@ function TechnicianPickerInner() {
                   <button
                     type="button"
                     onClick={() => handleSelectTech(tech)}
-                    className="tm-tactile mt-2.5 flex w-full items-center justify-between gap-2 border-t border-[#EFECE9] pt-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    className="tm-tactile mt-2.5 flex w-full items-center justify-between gap-2 border-t border-[var(--border-divider)] pt-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                   >
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#302421]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[var(--text-primary)]">
                       <span className="inline-flex items-center gap-1">
                         <Star
                           size={12}
@@ -365,14 +364,14 @@ function TechnicianPickerInner() {
                         />
                         {tech.rating.toFixed(1)} ({tech.jobs_count})
                       </span>
-                      <span className="text-[#6B625E]">·</span>
-                      <span className="text-[#6B625E]">
+                      <span className="text-[var(--text-secondary)]">·</span>
+                      <span className="text-[var(--text-secondary)]">
                         {tech.distance_km.toFixed(1)} km
                       </span>
-                      <span className="text-[#6B625E]">·</span>
+                      <span className="text-[var(--text-secondary)]">·</span>
                       <span
                         className={
-                          openCount > 0 ? "text-[#15803D]" : "text-[#B91C1C]"
+                          openCount > 0 ? "text-[var(--success-fg)]" : "text-[var(--danger-fg)]"
                         }
                       >
                         {openCount > 0
@@ -384,8 +383,8 @@ function TechnicianPickerInner() {
                     <span
                       className={`inline-flex h-7 shrink-0 items-center justify-center rounded-lg px-2.5 text-[11.5px] font-bold transition-colors ${
                         isSelected
-                          ? "bg-[#E63E32] text-white"
-                          : "border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]"
+                          ? "bg-[var(--accent-primary)] text-white"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       }`}
                     >
                       {isSelected ? "Selected" : "Choose"}
@@ -399,14 +398,14 @@ function TechnicianPickerInner() {
 
         {/* Time Slot Picker & CTA */}
         <div className="space-y-3.5">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center gap-2">
-              <Clock size={15} strokeWidth={1.75} className="text-[#E63E32]" />
-              <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+              <Clock size={15} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
+              <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                 Pick a 2-Hour Arrival Slot
               </h2>
             </div>
-            <p className="mt-0.5 text-[12px] text-[#6B625E]">
+            <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
               Live availability with a 30-min travel buffer for {activeTech.name}.
             </p>
 
@@ -426,10 +425,10 @@ function TechnicianPickerInner() {
                     }}
                     className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[12.5px] font-bold transition-colors ${
                       unavailable
-                        ? "cursor-not-allowed border-[#E6E1DE] bg-[#F6F6F6] text-[#9C928E]"
+                        ? "cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-subtle)]"
                         : isSelected
-                          ? "border-[#E63E32] bg-[#E63E32] text-white"
-                          : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+                          ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     <span className={unavailable ? "line-through" : ""}>
@@ -445,16 +444,16 @@ function TechnicianPickerInner() {
               })}
             </div>
 
-            <div className="mt-3.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[12px] text-[#6B625E]">
+            <div className="mt-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-secondary)]">
               {pickedSlotObj ? (
                 <>
                   Selected:{" "}
-                  <span className="font-bold text-[#302421]">
+                  <span className="font-bold text-[var(--text-primary)]">
                     {activeTech.name} · {pickedSlotObj.label}
                   </span>
                 </>
               ) : (
-                <span className="font-semibold text-[#B91C1C]">
+                <span className="font-semibold text-[var(--danger-fg)]">
                   All slots are unavailable for {activeTech.name}. Choose
                   another technician.
                 </span>
@@ -466,7 +465,7 @@ function TechnicianPickerInner() {
             type="button"
             disabled={!pickedSlotObj}
             onClick={handleContinue}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             Continue to Payment
           </button>
@@ -494,8 +493,8 @@ export default function TechniciansPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
-          <div className="h-9 w-9 rounded-[10px] border border-[#E6E1DE] bg-white" />
+        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+          <div className="h-9 w-9 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)]" />
         </div>
       }
     >

@@ -26,7 +26,7 @@ export function EscrowLockBadge({
   return (
     <span
       style={{ width: box, height: box }}
-      className={`inline-flex shrink-0 items-center justify-center rounded-2xl border border-[#F8C9C5] bg-[#FEECEB] ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] ${className}`}
       aria-hidden="true"
     >
       <svg
@@ -40,7 +40,7 @@ export function EscrowLockBadge({
         <g id="lock-shackle" className="tm-lock-shackle">
           <path
             d="M21 30V21C21 14.9249 25.9249 10 32 10C38.0751 10 43 14.9249 43 21V30"
-            stroke="#302421"
+            stroke="var(--text-primary)"
             strokeWidth="4.2"
             strokeLinecap="round"
           />
@@ -52,14 +52,14 @@ export function EscrowLockBadge({
             width="36"
             height="27"
             rx="8"
-            fill="#FFFFFF"
-            stroke="#302421"
+            fill="var(--bg-card)"
+            stroke="var(--text-primary)"
             strokeWidth="3.2"
           />
-          <circle cx="32" cy="39.5" r="3.6" fill="#E63E32" />
+          <circle cx="32" cy="39.5" r="3.6" fill="var(--accent-primary)" />
           <path
             d="M32 42.5V47.5"
-            stroke="#E63E32"
+            stroke="var(--accent-primary)"
             strokeWidth="3"
             strokeLinecap="round"
           />

@@ -17,7 +17,7 @@ export function SonarRebookButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-60"
     >
       <RefreshCw size={15} strokeWidth={1.75} className="shrink-0" />
       <span>{label}</span>

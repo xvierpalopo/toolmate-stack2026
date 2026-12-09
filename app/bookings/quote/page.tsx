@@ -237,29 +237,29 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link
           href="/bookings"
           aria-label="Back to tracking"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
+          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[var(--text-primary)]">
             Review Repair Quote
           </h1>
-          <p className="text-[12px] text-[#6B625E]">#{shortOrderId}</p>
+          <p className="text-[12px] text-[var(--text-secondary)]">#{shortOrderId}</p>
         </div>
       </header>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Banner + Quote Breakdown */}
         <div className="space-y-3">
-          <section className="flex items-center gap-3 rounded-2xl bg-[#302421] p-3.5 text-left">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-center font-display text-[13px] font-extrabold text-[#E63E32]">
+          <section className="flex items-center gap-3 rounded-2xl bg-[var(--bg-header)] p-3.5 text-left">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-center font-display text-[13px] font-extrabold text-[var(--accent-primary)]">
               {selectedTechInitials}
             </span>
             <p className="text-[13.5px] font-bold leading-snug text-white">
@@ -267,17 +267,17 @@ export default function QuoteApprovalPage() {
             </p>
           </section>
 
-          <section className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-extrabold tracking-wider text-[#9A908C] uppercase">
+              <span className="font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
                 ITEMIZED REPAIR QUOTE
               </span>
-              <span className="font-semibold text-[#6B625E]">
+              <span className="font-semibold text-[var(--text-secondary)]">
                 Server-Verified Total
               </span>
             </div>
 
-            <h2 className="mt-2 font-display text-[16px] font-extrabold leading-snug text-[#302421]">
+            <h2 className="mt-2 font-display text-[16px] font-extrabold leading-snug text-[var(--text-primary)]">
               {triageResult.issue_summary}
             </h2>
 
@@ -285,7 +285,7 @@ export default function QuoteApprovalPage() {
               {quoteItems.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2 text-[#302421]"
+                  className="flex items-center justify-between gap-2 text-[var(--text-primary)]"
                 >
                   <span className="truncate">{item.label}</span>
                   <span className="shrink-0 font-semibold">
@@ -295,14 +295,14 @@ export default function QuoteApprovalPage() {
               ))}
             </div>
 
-            <div className="my-3 h-px bg-[#EFECE9]" />
+            <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
-            <div className="flex items-center justify-between text-[13px] font-semibold text-[#302421]">
+            <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--text-primary)]">
               <span>Total Repair Cost</span>
               <span>{formatRupiah(totalCost)}</span>
             </div>
 
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3.5 py-2.5 text-[12.5px] font-bold text-[#15803D]">
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-[12.5px] font-bold text-[var(--success-fg)]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2
                   size={14}
@@ -314,16 +314,16 @@ export default function QuoteApprovalPage() {
               <span>-Rp 35,000</span>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
-              <span className="text-[13px] font-semibold text-[#302421]">
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3">
+              <span className="text-[13px] font-semibold text-[var(--text-primary)]">
                 Remaining to Pay
               </span>
-              <span className="font-display text-[20px] font-extrabold text-[#302421]">
+              <span className="font-display text-[20px] font-extrabold text-[var(--text-primary)]">
                 {formatRupiah(remaining)}
               </span>
             </div>
 
-            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]">
+            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-bg)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--success-fg)]">
               <CheckCircle2
                 size={13}
                 strokeWidth={1.65}
@@ -341,19 +341,19 @@ export default function QuoteApprovalPage() {
         {/* Payment Selector + 1-Row Decline/Approve Actions */}
         <div className="space-y-3">
           {errorMsg && (
-            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {isDeclined ? (
-            <div className="space-y-3 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left text-[13px] text-[#78350F]">
+            <div className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left text-[13px] text-[var(--warning-title)]">
               <div>
-                <span className="inline-flex rounded-md border border-[#D97706]/40 bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#92400E]">
+                <span className="inline-flex rounded-md border border-[#D97706]/40 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--warning-title)]">
                   Inspection Protection &amp; Carry-Forward Report
                 </span>
-                <p className="mt-1.5 font-display font-bold text-[#991B1B]">
+                <p className="mt-1.5 font-display font-bold text-[var(--danger-title)]">
                   {bookingStage === "handover_completed"
                     ? "Diagnostic Handover Report Completed"
                     : "Quote Declined · Handover Report Required"}
@@ -370,13 +370,13 @@ export default function QuoteApprovalPage() {
                   setActiveRole("technician");
                   router.push("/tech/inspection-report");
                 }}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13.5px] font-bold text-white"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13.5px] font-bold text-white"
               >
                 Open Diagnostic Handover Report →
               </button>
             </div>
           ) : isInProgressOrDone ? (
-            <div className="space-y-3 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left text-[13px] text-[#15803D]">
+            <div className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left text-[13px] text-[var(--success-fg)]">
               <div className="flex items-center gap-2 font-display font-bold">
                 <CheckCircle2
                   size={18}
@@ -394,21 +394,21 @@ export default function QuoteApprovalPage() {
               </p>
               <Link
                 href="/bookings/complete"
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] text-center font-display text-[14px] font-bold text-white"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] text-center font-display text-[14px] font-bold text-white"
               >
                 Go to Completion Tracker →
               </Link>
             </div>
           ) : (
-            <div className="space-y-3 rounded-xl border border-[#E6E1DE] bg-white p-4">
-              <PaymentMethodSelector />
+            <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+              <PaymentMethodSelector locked={Boolean(charge && !confirmed)} />
 
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={handleDecline}
-                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[#302421] bg-white px-3 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   Decline
                 </button>
@@ -416,7 +416,7 @@ export default function QuoteApprovalPage() {
                   type="button"
                   disabled={submitting || bookingStage !== "quote_sent"}
                   onClick={handleApprove}
-                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  className="flex h-12 flex-[1.9] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-2.5 text-center font-display text-[13px] font-bold whitespace-nowrap text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   <ShieldCheck
                     size={16}
@@ -432,12 +432,12 @@ export default function QuoteApprovalPage() {
               </div>
 
               {bookingStage !== "quote_sent" && (
-                <p className="text-center text-[11.5px] font-semibold text-[#B45309]">
+                <p className="text-center text-[11.5px] font-semibold text-[var(--warning-fg)]">
                   Waiting for technician to send an itemized quote first.
                 </p>
               )}
 
-              <p className="text-center text-[11.5px] text-[#6B625E]">
+              <p className="text-center text-[11.5px] text-[var(--text-secondary)]">
                 Declining requires an Inspection Protection &amp; Carry-Forward
                 Report so your Rp 35,000 inspection stays fair and portable.
               </p>
@@ -472,6 +472,20 @@ export default function QuoteApprovalPage() {
         confirmed={confirmed}
         confirmedCtaLabel="Go to Completion Tracker"
         onConfirmedNavigate={() => router.push("/bookings/complete")}
+        onSwitchPaymentMethod={() => {
+          setCharge(null);
+          setChargeError(null);
+          setStatusMessage(null);
+          setSheetOpen(false);
+        }}
+        onChangeTechnician={() => {
+          setSheetOpen(false);
+          router.push("/technicians");
+        }}
+        onCancelToBookings={() => {
+          setSheetOpen(false);
+          router.push(activeBookingId ? "/bookings" : "/home");
+        }}
       />
     </div>
   );

@@ -21,10 +21,10 @@ export function CompletionProofCard({
   const proof = getCompletionProofMeta(category, completionPhotoUrl);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
-      <div className="relative h-52 w-full bg-[#302421]">
+    <section className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+      <div className="relative h-52 w-full bg-[var(--bg-header)]">
         {proof.useIllustration ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#FAF8F7] px-6 text-center">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-subtle)] px-6 text-center">
             {category === "plumbing" ? (
               <img
                 src="/assets/tools/pipe-wrench.png"
@@ -51,7 +51,7 @@ export function CompletionProofCard({
                 />
               </div>
             )}
-            <span className="rounded-lg border border-[#E6E1DE] bg-white px-2.5 py-1 text-[11px] font-bold text-[#302421]">
+            <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)]">
               {category === "plumbing"
                 ? "Plumbing Inspection & Seal Check"
                 : "Electrical Circuit & Load Check"}
@@ -65,16 +65,16 @@ export function CompletionProofCard({
           />
         )}
 
-        <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
+        <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--bg-header)] px-2.5 text-[11.5px] font-bold text-white">
           <CheckCircle2
             size={13}
             strokeWidth={1.85}
-            className="shrink-0 text-[#15803D]"
+            className="shrink-0 text-[var(--success-fg)]"
           />
           <span>{statusLabel}</span>
         </div>
 
-        <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11px] font-bold text-[#15803D]">
+        <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11px] font-bold text-[var(--success-fg)]">
           <BadgeCheck size={13} strokeWidth={1.75} />
           <span>{proof.badgeLabel}</span>
         </div>
@@ -82,15 +82,15 @@ export function CompletionProofCard({
 
       <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
         <div>
-          <div className="text-[13px] font-bold text-[#302421]">
+          <div className="text-[13px] font-bold text-[var(--text-primary)]">
             {proof.title}
           </div>
-          <div className="text-[11.5px] text-[#6B625E]">{proof.subtitle}</div>
+          <div className="text-[11.5px] text-[var(--text-secondary)]">{proof.subtitle}</div>
         </div>
         <button
           type="button"
           onClick={onOpenHelp}
-          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <HelpCircle size={14} strokeWidth={1.65} />
           <span>Need Help?</span>

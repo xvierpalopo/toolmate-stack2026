@@ -10,13 +10,13 @@ interface EscrowAuditTrailProps {
 }
 
 const STATUS_STYLE: Record<EscrowStatus, string> = {
-  HELD_IN_ESCROW: "border-[#15803D]/30 bg-[#F0FDF4] text-[#15803D]",
-  PAID_OUT: "border-[#15803D] bg-[#DCFCE7] text-[#15803D]",
-  DISPUTED: "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]",
-  PENDING: "border-[#D97706]/40 bg-[#FEF3C7] text-[#92400E]",
-  REFUNDED: "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]",
-  EXPIRED: "border-[#D97706]/40 bg-[#FEF3C7] text-[#92400E]",
-  FAILED: "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]",
+  HELD_IN_ESCROW: "border-[#15803D]/30 bg-[var(--success-bg)] text-[var(--success-fg)]",
+  PAID_OUT: "border-[var(--success-border)] bg-[var(--success-bg-strong)] text-[var(--success-fg)]",
+  DISPUTED: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]",
+  PENDING: "border-[#D97706]/40 bg-[var(--warning-bg)] text-[var(--warning-title)]",
+  REFUNDED: "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]",
+  EXPIRED: "border-[#D97706]/40 bg-[var(--warning-bg)] text-[var(--warning-title)]",
+  FAILED: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]",
 };
 
 function formatPaymentStatus(status: EscrowStatus, amount?: number): string {
@@ -94,22 +94,22 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
   }
 
   return (
-    <section className="rounded-xl border border-[#E6E1DE] bg-white text-left">
+    <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-left">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[#FAF8F7]"
+        className="flex w-full items-center justify-between gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]"
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
             <ShieldCheck size={14} strokeWidth={1.9} />
           </span>
           <div className="min-w-0">
-            <div className="font-display text-[13px] font-extrabold text-[#302421]">
+            <div className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
               Payment Timeline
             </div>
-            <div className="truncate text-[11px] text-[#6B625E]">
+            <div className="truncate text-[11px] text-[var(--text-secondary)]">
               {transactions.length} stage{transactions.length > 1 ? "s" : ""} ·{" "}
               {latest.gateway_order_id || "Payment record"}
             </div>
@@ -119,7 +119,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
           <span
             className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
               STATUS_STYLE[latest.status] ||
-              "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]"
+              "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
             }`}
           >
             {formatPaymentStatus(latest.status, latest.amount)}
@@ -127,7 +127,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
           <ChevronDown
             size={15}
             strokeWidth={1.85}
-            className={`text-[#6B625E] transition-transform duration-200 ${
+            className={`text-[var(--text-secondary)] transition-transform duration-200 ${
               open ? "rotate-180" : ""
             }`}
           />
@@ -135,7 +135,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-[#EFECE9] px-4 py-3.5">
+        <div className="space-y-3 border-t border-[var(--border-divider)] px-4 py-3.5">
           {transactions.map((tx) => {
             const events = Array.isArray(tx.webhook_event_log)
               ? tx.webhook_event_log
@@ -143,23 +143,23 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
             return (
               <div
                 key={tx.id}
-                className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-bold text-[#6B625E]">
+                    <div className="text-[11px] font-bold text-[var(--text-secondary)]">
                       {tx.stage === "INSPECTION_FEE"
                         ? "Stage 1 · Inspection Fee"
                         : "Stage 2 · Repair Balance"}
                     </div>
-                    <div className="font-display text-[14px] font-extrabold text-[#302421]">
+                    <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                       {formatRupiah(tx.amount)}
                     </div>
                   </div>
                   <span
                     className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
                       STATUS_STYLE[tx.status] ||
-                      "border-[#E6E1DE] bg-white text-[#302421]"
+                      "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                     }`}
                   >
                     {formatPaymentStatus(tx.status, tx.amount)}
@@ -167,8 +167,8 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                 </div>
 
                 {tx.gateway_order_id && (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[#E6E1DE] bg-white px-2.5 py-1.5">
-                    <span className="truncate font-mono text-[11px] font-semibold text-[#302421]">
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5">
+                    <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-primary)]">
                       {tx.gateway_order_id}
                     </span>
                     <button
@@ -177,10 +177,10 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                         handleCopyOrderId(tx.gateway_order_id as string)
                       }
                       aria-label="Copy gateway order ID"
-                      className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-[#6B625E] hover:text-[#302421]"
+                      className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       {copiedId === tx.gateway_order_id ? (
-                        <Check size={11} strokeWidth={2.2} className="text-[#15803D]" />
+                        <Check size={11} strokeWidth={2.2} className="text-[var(--success-fg)]" />
                       ) : (
                         <Copy size={11} strokeWidth={1.75} />
                       )}
@@ -192,8 +192,8 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                 )}
 
                 {events.length > 0 && (
-                  <div className="mt-2.5 space-y-1.5 border-t border-[#E6E1DE] pt-2">
-                    <div className="text-[10px] font-extrabold tracking-wider text-[#9A908C] uppercase">
+                  <div className="mt-2.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
+                    <div className="text-[10px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
                       Activity ({events.length})
                     </div>
                     {events.map((ev, idx) => (
@@ -202,14 +202,14 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                         className="flex items-start justify-between gap-2 text-[11px]"
                       >
                         <div className="min-w-0">
-                          <span className="font-semibold text-[#302421]">
+                          <span className="font-semibold text-[var(--text-primary)]">
                             {formatEventLabel(ev.event)}
                           </span>
-                          <span className="ml-1.5 text-[#6B625E]">
+                          <span className="ml-1.5 text-[var(--text-secondary)]">
                             · {ev.actor_role}
                           </span>
                         </div>
-                        <span className="shrink-0 font-mono text-[10.5px] text-[#6B625E]">
+                        <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)]">
                           {formatAuditTime(ev.timestamp)}
                         </span>
                       </div>

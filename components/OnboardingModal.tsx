@@ -28,115 +28,237 @@ import {
   setStorageFlag,
   useStorageFlag,
 } from "@/components/onboardingStorage";
-import { reverseGeocodeNominatim } from "@/lib/geo";
+import {
+  isOutsideDepokPilotCoords,
+  reverseGeocodeNominatim,
+} from "@/lib/geo";
 
-interface OrbitToolSpec {
+interface ScatteredToolSpec {
   id: string;
   src: string;
   alt: string;
   size: number;
-  angleDeg: number;
-  radius: number;
+  x: number;
+  y: number;
+  rot: number;
+  opacity: number;
+  dur: string;
+  delay: string;
+  dx: number;
+  dy: number;
 }
 
-const ORBIT_TOOLS: OrbitToolSpec[] = [
+const SCATTERED_TOOLS: ScatteredToolSpec[] = [
   {
-    id: "pipe-wrench",
+    id: "pipe-wrench-lg",
     src: "/assets/tools/pipe-wrench.png",
     alt: "Pipe wrench",
-    size: 56,
-    angleDeg: 0,
-    radius: 108,
+    size: 52,
+    x: -108,
+    y: -76,
+    rot: -18,
+    opacity: 0.95,
+    dur: "7.4s",
+    delay: "-0.5s",
+    dx: 3,
+    dy: -6,
   },
   {
-    id: "tape-measure",
-    src: "/assets/tools/tape-measure.png",
-    alt: "Tape measure",
-    size: 34,
-    angleDeg: 60,
-    radius: 112,
-  },
-  {
-    id: "screwdriver",
-    src: "/assets/tools/screwdriver.png",
-    alt: "Screwdriver",
-    size: 44,
-    angleDeg: 120,
-    radius: 106,
-  },
-  {
-    id: "hammer",
-    src: "/assets/tools/hammer.png",
-    alt: "Hammer",
-    size: 54,
-    angleDeg: 180,
-    radius: 108,
-  },
-  {
-    id: "bolt-nut",
+    id: "bolt-nut-sm-top",
     src: "/assets/tools/bolt-nut.png",
     alt: "Bolt and nut",
-    size: 32,
-    angleDeg: 240,
-    radius: 114,
+    size: 24,
+    x: -54,
+    y: -108,
+    rot: 22,
+    opacity: 0.78,
+    dur: "8.6s",
+    delay: "-2.1s",
+    dx: -3,
+    dy: -5,
   },
   {
-    id: "pliers",
+    id: "hammer-lg",
+    src: "/assets/tools/hammer.png",
+    alt: "Hammer",
+    size: 48,
+    x: 96,
+    y: -82,
+    rot: 16,
+    opacity: 0.95,
+    dur: "7.8s",
+    delay: "-1.4s",
+    dx: -4,
+    dy: -7,
+  },
+  {
+    id: "tape-measure-sm",
+    src: "/assets/tools/tape-measure.png",
+    alt: "Tape measure",
+    size: 28,
+    x: 122,
+    y: -22,
+    rot: -12,
+    opacity: 0.82,
+    dur: "9.2s",
+    delay: "-3.8s",
+    dx: 3,
+    dy: -5,
+  },
+  {
+    id: "screwdriver-md",
+    src: "/assets/tools/screwdriver.png",
+    alt: "Screwdriver",
+    size: 42,
+    x: 108,
+    y: 44,
+    rot: 28,
+    opacity: 0.9,
+    dur: "8.2s",
+    delay: "-0.9s",
+    dx: -3,
+    dy: -6,
+  },
+  {
+    id: "bolt-nut-sm-bottom",
+    src: "/assets/tools/bolt-nut.png",
+    alt: "Bolt and nut",
+    size: 26,
+    x: 64,
+    y: 102,
+    rot: -32,
+    opacity: 0.76,
+    dur: "9.6s",
+    delay: "-4.2s",
+    dx: 2,
+    dy: -4,
+  },
+  {
+    id: "pliers-lg",
     src: "/assets/tools/pliers.png",
     alt: "Pliers",
-    size: 42,
-    angleDeg: 300,
-    radius: 104,
+    size: 46,
+    x: -86,
+    y: 86,
+    rot: -24,
+    opacity: 0.92,
+    dur: "7.6s",
+    delay: "-2.8s",
+    dx: 4,
+    dy: -6,
+  },
+  {
+    id: "tape-measure-md",
+    src: "/assets/tools/tape-measure.png",
+    alt: "Tape measure",
+    size: 36,
+    x: -118,
+    y: 12,
+    rot: 14,
+    opacity: 0.86,
+    dur: "8.8s",
+    delay: "-1.7s",
+    dx: -3,
+    dy: -5,
+  },
+  {
+    id: "screwdriver-sm",
+    src: "/assets/tools/screwdriver.png",
+    alt: "Screwdriver",
+    size: 28,
+    x: -24,
+    y: 108,
+    rot: -40,
+    opacity: 0.78,
+    dur: "9.0s",
+    delay: "-5.1s",
+    dx: 3,
+    dy: -4,
+  },
+  {
+    id: "pliers-sm",
+    src: "/assets/tools/pliers.png",
+    alt: "Pliers",
+    size: 26,
+    x: 34,
+    y: -106,
+    rot: 34,
+    opacity: 0.8,
+    dur: "8.4s",
+    delay: "-3.0s",
+    dx: -2,
+    dy: -5,
+  },
+  {
+    id: "hammer-sm",
+    src: "/assets/tools/hammer.png",
+    alt: "Hammer",
+    size: 30,
+    x: 116,
+    y: 88,
+    rot: -15,
+    opacity: 0.82,
+    dur: "9.4s",
+    delay: "-6.0s",
+    dx: -3,
+    dy: -5,
   },
 ];
 
 const AMBIENT_GRADIENTS = [
-  "radial-gradient(circle at 50% 24%, rgba(254, 236, 235, 0.92) 0%, rgba(246, 246, 246, 0) 70%)",
-  "radial-gradient(circle at 50% 24%, rgba(240, 253, 244, 0.92) 0%, rgba(246, 246, 246, 0) 70%)",
-  "radial-gradient(circle at 50% 24%, rgba(230, 225, 222, 0.72) 0%, rgba(246, 246, 246, 0) 70%)",
+  "var(--onboarding-glow-0)",
+  "var(--onboarding-glow-1)",
+  "var(--onboarding-glow-2)",
 ];
 
 function FloatingToolsHero() {
   return (
     <div
       aria-hidden="true"
-      className="relative mx-auto flex h-[268px] w-[268px] items-center justify-center"
+      className="relative mx-auto flex h-[272px] w-[280px] items-center justify-center"
     >
-      {/* Single Continuous Orbit Ring Wrapper */}
-      <div className="tm-onboarding-orbit-ring pointer-events-none absolute inset-0">
-        {ORBIT_TOOLS.map((tool) => {
-          const rad = (tool.angleDeg * Math.PI) / 180;
-          const x = Math.round(Math.cos(rad) * tool.radius);
-          const y = Math.round(Math.sin(rad) * tool.radius);
-          return (
+      {/* 11 Scattered Organic Slow-Drifting 3D Tools */}
+      <div className="pointer-events-none absolute inset-0">
+        {SCATTERED_TOOLS.map((tool) => (
+          <div
+            key={tool.id}
+            style={{
+              left: "50%",
+              top: "50%",
+              width: tool.size,
+              height: tool.size,
+              opacity: tool.opacity,
+              transform: `translate(-50%, -50%) translate3d(${tool.x}px, ${tool.y}px, 0)`,
+            }}
+            className="pointer-events-none absolute select-none"
+          >
             <div
-              key={tool.id}
-              style={{
-                left: "50%",
-                top: "50%",
-                width: tool.size,
-                height: tool.size,
-                transform: `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0)`,
-              }}
-              className="pointer-events-none absolute select-none"
+              style={
+                {
+                  "--rot": `${tool.rot}deg`,
+                  "--dur": tool.dur,
+                  "--delay": tool.delay,
+                  "--dx": `${tool.dx}px`,
+                  "--dy": `${tool.dy}px`,
+                } as React.CSSProperties
+              }
+              className="tm-tool-drift h-full w-full"
             >
-              <div className="tm-onboarding-orbit-item h-full w-full">
-                <img
-                  src={tool.src}
-                  alt={tool.alt}
-                  width={tool.size}
-                  height={tool.size}
-                  loading="eager"
-                  decoding="sync"
-                  className="h-full w-full object-contain opacity-100 select-none"
-                />
-              </div>
+              <img
+                src={tool.src}
+                alt={tool.alt}
+                width={tool.size}
+                height={tool.size}
+                loading="eager"
+                decoding="sync"
+                className="h-full w-full object-contain select-none"
+              />
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
 
-      {/* Floating Handy Mascot (No white circle background) */}
+      {/* Floating Handy Mascot */}
       <div className="tm-handy-float relative z-10 flex h-36 w-36 items-center justify-center">
         <HandyMascot
           pose="happy"
@@ -169,6 +291,7 @@ export function OnboardingModal() {
     "idle" | "requesting" | "synced" | "fallback"
   >("idle");
   const [gpsNote, setGpsNote] = useState<string | null>(null);
+  const [showDepokFallback, setShowDepokFallback] = useState(false);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -256,6 +379,8 @@ export function OnboardingModal() {
 
   const activeCoords = gpsCoords || selectedPreset.coords;
   const activeAreaLabel = gpsAreaLabel || selectedPreset.area;
+  const outsideDepok = isOutsideDepokPilotCoords(activeCoords);
+  const showDepokChips = !gpsCoords || outsideDepok || showDepokFallback;
   const showDistanceMismatch = isAddressFarFromGps({
     gpsActive: Boolean(gpsCoords),
     gpsCoords,
@@ -347,7 +472,7 @@ export function OnboardingModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Welcome to ToolMate"
-      className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[430px] -translate-x-1/2 flex-col bg-[#F6F6F6]"
+      className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[430px] -translate-x-1/2 flex-col bg-[var(--bg-canvas)]"
     >
       {/* Ambient Tint Crossfade Layers */}
       {step === 1 &&
@@ -370,7 +495,7 @@ export function OnboardingModal() {
         <button
           type="button"
           onClick={handleSkip}
-          className="tm-tactile rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-1.5 text-[12.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7] hover:text-[#302421] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="tm-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5 text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
         >
           Skip
         </button>
@@ -401,17 +526,17 @@ export function OnboardingModal() {
                 data-slide-index="0"
                 className="w-full shrink-0 snap-center"
               >
-                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[#F8C9C5] bg-[#FEECEB] px-3.5">
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] text-white">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white">
                         <Camera size={18} strokeWidth={1.9} />
                       </span>
                       <div>
-                        <div className="text-[11px] font-bold text-[#E63E32]">
+                        <div className="text-[11px] font-bold text-[var(--accent-primary)]">
                           AI Photo Triage
                         </div>
-                        <div className="text-[12.5px] font-extrabold text-[#302421]">
+                        <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
                           Hazard check in seconds
                         </div>
                       </div>
@@ -419,14 +544,14 @@ export function OnboardingModal() {
                     <ShieldAlert
                       size={18}
                       strokeWidth={1.9}
-                      className="shrink-0 text-[#E63E32]"
+                      className="shrink-0 text-[var(--accent-primary)]"
                     />
                   </div>
                   <div>
-                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
                       Snap &amp; Spot Hazards
                     </h2>
-                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
                       Take one photo. Handy spots electrical and water risks
                       before work starts.
                     </p>
@@ -442,17 +567,17 @@ export function OnboardingModal() {
                 data-slide-index="1"
                 className="w-full shrink-0 snap-center"
               >
-                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5">
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[var(--success-bg)] px-3.5">
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white">
                         <BadgeCheck size={18} strokeWidth={1.9} />
                       </span>
                       <div>
-                        <div className="text-[11px] font-bold text-[#15803D]">
+                        <div className="text-[11px] font-bold text-[var(--success-fg)]">
                           3-Tier Vetting
                         </div>
-                        <div className="text-[12.5px] font-extrabold text-[#302421]">
+                        <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
                           ID, tools &amp; verified track record
                         </div>
                       </div>
@@ -460,14 +585,14 @@ export function OnboardingModal() {
                     <Wrench
                       size={18}
                       strokeWidth={1.9}
-                      className="shrink-0 text-[#15803D]"
+                      className="shrink-0 text-[var(--success-fg)]"
                     />
                   </div>
                   <div>
-                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
                       Verified Local Pros
                     </h2>
-                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
                       Every technician passes ID checks, tool-kit screening, and
                       verified job reviews.
                     </p>
@@ -483,23 +608,23 @@ export function OnboardingModal() {
                 data-slide-index="2"
                 className="w-full shrink-0 snap-center"
               >
-                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex h-[56px] items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5">
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+                  <div className="flex h-[56px] items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5">
                     <EscrowLockBadge size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-bold text-[#E63E32]">
+                      <div className="text-[11px] font-bold text-[var(--accent-primary)]">
                         Payment Protection
                       </div>
-                      <div className="text-[12.5px] font-extrabold text-[#302421]">
+                      <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
                         Rp 35,000 credited to repair
                       </div>
                     </div>
                   </div>
                   <div>
-                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
                       Protected 2-Stage Payment
                     </h2>
-                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
                       Pay Rp 35,000 for inspection. Approve the quote and it
                       credits toward your fix.
                     </p>
@@ -528,7 +653,7 @@ export function OnboardingModal() {
                       scrollToSlide(idx);
                     }}
                     className={`h-2 rounded-full transition-all duration-300 ${
-                      active ? "w-6 bg-[#E63E32]" : "w-2 bg-[#D6CFCA]"
+                      active ? "w-6 bg-[var(--accent-primary)]" : "w-2 bg-[#D6CFCA]"
                     }`}
                   />
                 );
@@ -540,7 +665,7 @@ export function OnboardingModal() {
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
                 Start Instant Demo
               </button>
@@ -550,7 +675,7 @@ export function OnboardingModal() {
                   setStorageFlag(ONBOARDING_DONE_KEY, true);
                   router.push("/");
                 }}
-                className="flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#EFECE9] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                className="flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
                 Sign In / Register
               </button>
@@ -562,51 +687,68 @@ export function OnboardingModal() {
         <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="space-y-3.5 text-left">
             <div>
-              <h1 className="font-display text-[21px] font-extrabold leading-tight text-[#302421]">
+              <h1 className="font-display text-[21px] font-extrabold leading-tight text-[var(--text-primary)]">
                 Set Your Service Area
               </h1>
-              <p className="mt-1 text-[13px] text-[#6B625E]">
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
                 Choose your Depok area or turn on live GPS to match nearby pros.
               </p>
             </div>
 
-            {/* 1. Quick Area Chips (Privacy Fallback) */}
-            <div>
-              <div className="flex flex-wrap gap-1.5">
-                {DEPOK_SERVICE_AREAS.map((preset) => {
-                  const active = !gpsCoords && preset.id === selectedAreaId;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleSelectArea(preset)}
-                      className={`tm-tab-morph active:scale-[0.97] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-bold ${
-                        active
-                          ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                          : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
-                      }`}
-                    >
-                      <MapPin size={12} strokeWidth={2} />
-                      <span>{preset.label}</span>
-                    </button>
-                  );
-                })}
+            {/* 1. Quick Area Chips (Smart Depok Fallback) */}
+            {showDepokChips ? (
+              <div>
+                <div className="flex flex-wrap gap-1.5">
+                  {DEPOK_SERVICE_AREAS.map((preset) => {
+                    const active = !gpsCoords && preset.id === selectedAreaId;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectArea(preset)}
+                        className={`tm-tab-morph active:scale-[0.97] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-bold ${
+                          active
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                        }`}
+                      >
+                        <MapPin size={12} strokeWidth={2} />
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11.5px] text-[var(--text-secondary)]">
+                  {outsideDepok
+                    ? "Outside Depok? Pick a Depok pilot area for demo matching"
+                    : "Quick area pick if you prefer not to share GPS"}
+                </p>
               </div>
-              <p className="mt-1.5 text-[11.5px] text-[#6B625E]">
-                Quick area pick if you prefer not to share GPS
-              </p>
-            </div>
+            ) : (
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="text-[var(--text-secondary)]">
+                  Matched area: <strong className="text-[var(--text-primary)]">{activeAreaLabel}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowDepokFallback(true)}
+                  className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
+                >
+                  Demo outside Depok? Pick area
+                </button>
+              </div>
+            )}
 
             {/* 2. Prominent Centered Primary Action: Allow Live Location (GPS) */}
-            <div className="rounded-2xl border border-[#E63E32]/25 bg-white p-3.5">
+            <div className="rounded-2xl border border-[#E63E32]/25 bg-[var(--bg-card)] p-3.5">
               <button
                 type="button"
                 disabled={gpsStatus === "requesting"}
                 onClick={handleAllowLocation}
                 className={`tm-tactile active:scale-[0.97] flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-[13.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60 ${
                   gpsCoords
-                    ? "border border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
-                    : "bg-[#FEECEB] text-[#E63E32] hover:bg-[#FDE2E0]"
+                    ? "border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                    : "bg-[var(--accent-tint)] text-[var(--accent-primary)] hover:bg-[#FDE2E0]"
                 }`}
               >
                 <LocateFixed size={16} strokeWidth={2} className="shrink-0" />
@@ -621,7 +763,7 @@ export function OnboardingModal() {
               {gpsNote && (
                 <div
                   role="status"
-                  className="mt-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]"
+                  className="mt-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--success-fg)]"
                 >
                   <CheckCircle2 size={13} strokeWidth={2} className="shrink-0" />
                   <span>{gpsNote}</span>
@@ -638,15 +780,15 @@ export function OnboardingModal() {
             />
 
             {/* 4. Street Address Detail + Privacy Note */}
-            <div className="rounded-2xl border border-[#E6E1DE] bg-white p-3.5">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
               <label
                 htmlFor="onboarding-street-address"
-                className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#302421]"
+                className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--text-primary)]"
               >
                 <MapPin
                   size={14}
                   strokeWidth={1.85}
-                  className="shrink-0 text-[#E63E32]"
+                  className="shrink-0 text-[var(--accent-primary)]"
                 />
                 <span>Street Address Detail</span>
               </label>
@@ -656,14 +798,14 @@ export function OnboardingModal() {
                 value={streetAddress}
                 onChange={(e) => setStreetAddress(e.target.value)}
                 placeholder="Enter your street address, house or kos number..."
-                className="mt-2 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                className="mt-2 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
 
               {/* 5. Distance Mismatch Warning (Non-blocking) */}
               {showDistanceMismatch && (
                 <div
                   role="alert"
-                  className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px] font-medium leading-snug text-[#B45309]"
+                  className="mt-2.5 flex items-start gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] px-3 py-2 text-[12px] font-medium leading-snug text-[var(--warning-fg)]"
                 >
                   <AlertTriangle
                     size={15}
@@ -677,11 +819,11 @@ export function OnboardingModal() {
                 </div>
               )}
 
-              <div className="mt-2.5 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#6B625E]">
+              <div className="mt-2.5 flex items-start gap-1.5 text-[11.5px] leading-snug text-[var(--text-secondary)]">
                 <Lock
                   size={13}
                   strokeWidth={1.9}
-                  className="mt-0.5 shrink-0 text-[#15803D]"
+                  className="mt-0.5 shrink-0 text-[var(--success-fg)]"
                 />
                 <span>
                   Your exact street stays hidden until a technician accepts.
@@ -694,7 +836,7 @@ export function OnboardingModal() {
             <button
               type="button"
               onClick={handleContinueSelectedArea}
-              className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               {gpsCoords ? "Continue with Live Location" : "Continue with Selected Area"}
             </button>

@@ -66,8 +66,8 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[#F6F6F6]">
-      <header className="bg-[#302421] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
+    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
+      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
         <div className="relative flex min-h-[40px] items-center justify-center">
           <Link
             href="/"
@@ -80,11 +80,11 @@ export default function ForgotPasswordPage() {
         </div>
       </header>
 
-      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[#E6E1DE] bg-white p-5 text-left">
-        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[#302421]">
+      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
           Reset Password
         </h1>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B625E]">
+        <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
           Enter the email linked to your ToolMate account. We will send you a
           password reset link.
         </p>
@@ -93,7 +93,7 @@ export default function ForgotPasswordPage() {
           <div className="mt-4 space-y-4">
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-[12.5px] text-[#15803D]"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px] text-[var(--success-fg)]"
             >
               <CheckCircle2
                 size={16}
@@ -102,7 +102,7 @@ export default function ForgotPasswordPage() {
               />
               <div>
                 <div className="font-bold">Reset request received</div>
-                <p className="mt-0.5 leading-snug text-[#302421]">
+                <p className="mt-0.5 leading-snug text-[var(--text-primary)]">
                   If an account exists for{" "}
                   <span className="font-semibold">{sentEmail}</span>, check your
                   inbox for reset instructions.
@@ -113,7 +113,7 @@ export default function ForgotPasswordPage() {
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-fg)]"
               >
                 <AlertCircle
                   size={14}
@@ -128,7 +128,7 @@ export default function ForgotPasswordPage() {
               type="button"
               disabled={submitting || cooldown > 0}
               onClick={() => void requestReset(sentEmail)}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] disabled:opacity-60"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
             >
               <RotateCw size={14} strokeWidth={1.85} />
               <span>
@@ -142,7 +142,7 @@ export default function ForgotPasswordPage() {
 
             <Link
               href="/"
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#302421] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
             >
               Back to Sign In
             </Link>
@@ -152,7 +152,7 @@ export default function ForgotPasswordPage() {
             <div>
               <label
                 htmlFor="forgot-email"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Email
               </label>
@@ -160,7 +160,7 @@ export default function ForgotPasswordPage() {
                 <Mail
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="forgot-email"
@@ -173,7 +173,7 @@ export default function ForgotPasswordPage() {
                     setEmail(e.target.value);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
               </div>
             </div>
@@ -181,7 +181,7 @@ export default function ForgotPasswordPage() {
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-fg)]"
               >
                 <AlertCircle
                   size={14}
@@ -195,7 +195,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
               {submitting ? "Sending..." : "Send Reset Link"}
             </button>
@@ -204,16 +204,16 @@ export default function ForgotPasswordPage() {
       </section>
 
       <div className="mt-auto space-y-1.5 px-4 pt-5 pb-8 text-center">
-        <p className="text-[12.5px] text-[#6B625E]">
+        <p className="text-[12.5px] text-[var(--text-secondary)]">
           Remembered your password?{" "}
           <Link
             href="/"
-            className="font-bold text-[#E63E32] underline-offset-2 hover:underline"
+            className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
           >
             Sign In
           </Link>
         </p>
-        <p className="text-[11.5px] font-medium text-[#6B625E]">
+        <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
           Support: help@toolmate.id
         </p>
       </div>

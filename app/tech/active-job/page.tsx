@@ -19,6 +19,7 @@ import {
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
+import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 
 export default function TechActiveJobPage() {
   const {
@@ -151,40 +152,40 @@ export default function TechActiveJobPage() {
   )}`;
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
-      {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+      {/* Top Row (leaves right clearance for Demo pill) */}
+      <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/tech/jobs"
           aria-label="Back to technician jobs"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center rounded-lg border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421]">
+        <span className="inline-flex h-7 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)]">
           Active On-Site Job · #{shortOrderId}
         </span>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[#302421]">
+      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
         Job Brief &amp; Repair Execution
       </h1>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Customer & Safety Brief */}
         <div className="space-y-3.5">
-          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[14px] font-bold text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
                   R
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate font-display text-[15px] font-extrabold text-[#302421]">
+                  <div className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                     Rani (Homeowner)
                   </div>
-                  <div className="flex items-center gap-1 text-[12px] text-[#6B625E]">
-                    <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
+                  <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
+                    <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
                     <span className="truncate">{displayArea}</span>
                   </div>
                 </div>
@@ -193,14 +194,14 @@ export default function TechActiveJobPage() {
                 href={mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
               >
                 <ExternalLink size={13} strokeWidth={1.75} />
                 <span>Open Maps</span>
               </a>
             </div>
 
-            <p className="mt-2.5 rounded-lg border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2 text-[12px] text-[#302421]">
+            <p className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
               {displayAddress}
             </p>
 
@@ -208,24 +209,24 @@ export default function TechActiveJobPage() {
               <img
                 src={issuePhoto}
                 alt="Homeowner issue photo"
-                className="h-16 w-16 shrink-0 rounded-lg border border-[#E6E1DE] object-cover"
+                className="h-16 w-16 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
               />
               <div className="min-w-0">
-                <div className="text-[13px] font-bold text-[#302421]">
+                <div className="text-[13px] font-bold text-[var(--text-primary)]">
                   {triageResult.issue_summary}
                 </div>
-                <p className="mt-0.5 text-[12px] leading-[1.4] text-[#6B625E]">
+                <p className="mt-0.5 text-[12px] leading-[1.4] text-[var(--text-secondary)]">
                   {triageResult.job_brief}
                 </p>
               </div>
             </div>
 
             {triageResult.safety_alert && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#E63E32] bg-[#FEECEB] p-3 text-[12px] font-semibold text-[#302421]">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--accent-primary)] bg-[var(--accent-tint)] p-3 text-[12px] font-semibold text-[var(--text-primary)]">
                 <AlertTriangle
                   size={15}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#E63E32]"
+                  className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
                 />
                 <span>{triageResult.safety_alert}</span>
               </div>
@@ -234,7 +235,7 @@ export default function TechActiveJobPage() {
 
           <Link
             href="/tech/inspection-report"
-            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             <FileText size={14} strokeWidth={1.75} />
             <span>Open Diagnostic Handover Report</span>
@@ -244,38 +245,38 @@ export default function TechActiveJobPage() {
         {/* Quote Builder OR Completion Proof */}
         <div className="space-y-3.5">
           {errorMsg && (
-            <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {bookingStage === "in_progress" ? (
-            <section className="space-y-3.5 rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <section className="space-y-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+                <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                   Complete Repair &amp; Upload Proof
                 </h2>
-                <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
+                <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                   Quote Approved
                 </span>
               </div>
-              <p className="text-[12px] text-[#6B625E]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Attach a clean photo of the finished repair so Rani can confirm
                 completion and release your full payout.
               </p>
 
-              <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
+              <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-header)]">
                 <img
                   src={proofUrl}
                   alt="Completed repair proof photo"
                   className="h-full w-full object-cover"
                 />
-                <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11px] font-bold text-white">
+                <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--bg-header)] px-2.5 text-[11px] font-bold text-white">
                   <CheckCircle2
                     size={13}
                     strokeWidth={1.75}
-                    className="text-[#15803D]"
+                    className="text-[var(--success-fg)]"
                   />
                   <span>Completion Proof Ready</span>
                 </span>
@@ -292,69 +293,76 @@ export default function TechActiveJobPage() {
               <button
                 type="button"
                 onClick={() => proofFileRef.current?.click()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 <Camera size={14} strokeWidth={1.75} />
                 <span>Replace Proof Photo</span>
               </button>
 
-              <button
-                type="button"
-                disabled={markingComplete}
-                onClick={handleMarkComplete}
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-              >
-                {markingComplete
-                  ? "Uploading Completion Proof..."
-                  : "Mark Repair Complete"}
-              </button>
+              {markingComplete ? (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
+                  <ToolParadeLoader
+                    size="sm"
+                    label="Uploading completion proof..."
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={markingComplete}
+                  onClick={handleMarkComplete}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  Mark Repair Complete
+                </button>
+              )}
             </section>
           ) : bookingStage === "completed" ? (
-            <section className="space-y-3 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
-              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[#15803D]">
+            <section className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
                 <span>Completion Proof Uploaded</span>
               </div>
-              <p className="text-[12.5px] text-[#302421]">
+              <p className="text-[12.5px] text-[var(--text-primary)]">
                 Waiting for Rani to confirm repair completion and release your
                 payout.
               </p>
             </section>
           ) : (
             <>
-              <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
-                <h2 className="font-display text-[15px] font-extrabold text-[#302421]">
+              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+                <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                   Itemized Repair Quote
                 </h2>
-                <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                  Server recalculates totals and automatically deducts Rani&apos;s
-                  Rp 35,000 paid inspection fee.
+                <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                  Totals update automatically and credit Rani&apos;s Rp 35,000
+                  paid inspection fee.
                 </p>
 
                 {/* Current Items */}
-                <div className="mt-3 divide-y divide-[#EFECE9] rounded-xl border border-[#E6E1DE]">
+                <div className="mt-3 divide-y divide-[var(--border-divider)] rounded-xl border border-[var(--border-subtle)]">
                   {items.map((item) => (
                     <div
                       key={item.id}
                       className="flex items-center justify-between gap-2 px-3.5 py-2.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-bold text-[#302421]">
+                        <div className="text-[13px] font-bold text-[var(--text-primary)]">
                           {item.label}
                         </div>
-                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6B625E]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
                           {item.section}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-display text-[13px] font-extrabold text-[#302421]">
+                        <span className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
                           {formatRupiah(item.amount)}
                         </span>
                         <button
                           type="button"
                           aria-label={`Remove ${item.label}`}
                           onClick={() => handleRemoveItem(item.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white text-[#6B625E] hover:bg-[#FAF8F7] hover:text-[#B91C1C]"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--danger-fg)]"
                         >
                           <Trash2 size={14} strokeWidth={1.75} />
                         </button>
@@ -366,14 +374,14 @@ export default function TechActiveJobPage() {
                 {/* Add Line Item */}
                 <form
                   onSubmit={handleAddItem}
-                  className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3"
+                  className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3"
                 >
                   <input
                     type="text"
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     placeholder="Part or labor description"
-                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
+                    className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -381,12 +389,12 @@ export default function TechActiveJobPage() {
                     value={newAmount}
                     onChange={(e) => setNewAmount(e.target.value)}
                     placeholder="Amount (Rp)"
-                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
+                    className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   <div
                     role="radiogroup"
                     aria-label="Quote line item type"
-                    className="grid grid-cols-2 gap-1 rounded-xl border border-[#E6E1DE] bg-white p-1"
+                    className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1"
                   >
                     {(["parts", "labor"] as const).map((sec) => {
                       const active = newSection === sec;
@@ -399,8 +407,8 @@ export default function TechActiveJobPage() {
                           onClick={() => setNewSection(sec)}
                           className={`flex h-8 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
                             active
-                              ? "bg-[#302421] text-white"
-                              : "text-[#6B625E] hover:text-[#302421]"
+                              ? "bg-[var(--bg-header)] text-white"
+                              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           }`}
                         >
                           {sec === "parts" ? "Parts" : "Labor"}
@@ -410,7 +418,7 @@ export default function TechActiveJobPage() {
                   </div>
                   <button
                     type="submit"
-                    className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white"
+                    className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-header)] px-2.5 text-[12px] font-bold text-white"
                   >
                     <Plus size={14} strokeWidth={1.75} />
                     <span>Add</span>
@@ -418,20 +426,20 @@ export default function TechActiveJobPage() {
                 </form>
 
                 {/* Deduction Breakdown */}
-                <div className="mt-4 space-y-1.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-[12.5px]">
-                  <div className="flex items-center justify-between text-[#6B625E]">
+                <div className="mt-4 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-[12.5px]">
+                  <div className="flex items-center justify-between text-[var(--text-secondary)]">
                     <span>Quote Subtotal</span>
-                    <span className="font-semibold text-[#302421]">
+                    <span className="font-semibold text-[var(--text-primary)]">
                       {formatRupiah(serverTotalQuote ?? subtotal)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[#15803D]">
+                  <div className="flex items-center justify-between text-[var(--success-fg)]">
                     <span>Inspection Fee Deducted</span>
                     <span className="font-bold">
                       - {formatRupiah(inspectionCredit)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-[#E6E1DE] pt-2 text-[14px] font-extrabold text-[#302421]">
+                  <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[14px] font-extrabold text-[var(--text-primary)]">
                     <span>Remaining Customer Balance</span>
                     <span>
                       {formatRupiah(serverRemainingAmount ?? customerRemaining)}
@@ -441,8 +449,8 @@ export default function TechActiveJobPage() {
               </section>
 
               {(sentNotice || bookingStage === "quote_sent") && (
-                <div className="space-y-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-left">
-                  <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#15803D]">
+                <div className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
+                  <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--success-fg)]">
                     <CheckCircle2 size={16} strokeWidth={1.75} />
                     <span>
                       Quote sent ({formatRupiah(serverTotalQuote ?? subtotal)} total ·{" "}
@@ -453,16 +461,24 @@ export default function TechActiveJobPage() {
                 </div>
               )}
 
-              {bookingStage !== "quote_sent" && (
-                <button
-                  type="button"
-                  disabled={items.length === 0 || sendingQuote}
-                  onClick={handleSendQuote}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                >
-                  {sendingQuote ? "Sending Quote..." : "Send Itemized Quote"}
-                </button>
-              )}
+              {bookingStage !== "quote_sent" &&
+                (sendingQuote ? (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] py-3">
+                    <ToolParadeLoader
+                      size="sm"
+                      label="Sending itemized quote..."
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={items.length === 0 || sendingQuote}
+                    onClick={handleSendQuote}
+                    className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  >
+                    Send Itemized Quote
+                  </button>
+                ))}
             </>
           )}
         </div>

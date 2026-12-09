@@ -13,6 +13,7 @@ import {
   Lock,
 } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
+import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { supabase } from "@/lib/supabase";
 
 type RecoveryPhase = "checking" | "ready" | "invalid" | "success";
@@ -156,8 +157,8 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[#F6F6F6]">
-      <header className="bg-[#302421] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
+    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
+      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
         <div className="relative flex min-h-[40px] items-center justify-center">
           <Link
             href="/"
@@ -170,21 +171,17 @@ export default function ResetPasswordPage() {
         </div>
       </header>
 
-      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[#E6E1DE] bg-white p-5 text-left">
-        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[#302421]">
+      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
           Set New Password
         </h1>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B625E]">
+        <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
           Choose a strong password for your ToolMate account.
         </p>
 
         {phase === "checking" && (
-          <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-4 text-[13px] font-semibold text-[#302421]">
-            <span
-              aria-hidden="true"
-              className="h-4 w-4 animate-spin rounded-full border-2 border-[#E63E32] border-t-transparent"
-            />
-            <span>Verifying your reset link...</span>
+          <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+            <ToolParadeLoader size="sm" label="Verifying your reset link..." />
           </div>
         )}
 
@@ -192,7 +189,7 @@ export default function ResetPasswordPage() {
           <div className="mt-4 space-y-4">
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] p-3.5 text-[12.5px] text-[#B91C1C]"
+              className="flex items-start gap-2.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] p-3.5 text-[12.5px] text-[var(--danger-fg)]"
             >
               <AlertCircle
                 size={16}
@@ -201,7 +198,7 @@ export default function ResetPasswordPage() {
               />
               <div>
                 <div className="font-bold">Reset link expired or invalid</div>
-                <p className="mt-0.5 leading-snug text-[#302421]">
+                <p className="mt-0.5 leading-snug text-[var(--text-primary)]">
                   {invalidReason}
                 </p>
               </div>
@@ -209,14 +206,14 @@ export default function ResetPasswordPage() {
 
             <Link
               href="/auth/forgot-password"
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
             >
               Request New Reset Link
             </Link>
 
             <Link
               href="/"
-              className="flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 text-center text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               Back to Sign In
             </Link>
@@ -227,7 +224,7 @@ export default function ResetPasswordPage() {
           <div className="mt-4 space-y-4">
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-[12.5px] text-[#15803D]"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px] text-[var(--success-fg)]"
             >
               <CheckCircle2
                 size={16}
@@ -236,7 +233,7 @@ export default function ResetPasswordPage() {
               />
               <div>
                 <div className="font-bold">Password updated</div>
-                <p className="mt-0.5 leading-snug text-[#302421]">
+                <p className="mt-0.5 leading-snug text-[var(--text-primary)]">
                   Your password has been saved. You can continue straight into
                   ToolMate or sign in again.
                 </p>
@@ -246,14 +243,14 @@ export default function ResetPasswordPage() {
             <button
               type="button"
               onClick={() => router.push("/home")}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
             >
               Continue to Home
             </button>
 
             <Link
               href="/"
-              className="flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 text-center text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               Back to Sign In
             </Link>
@@ -265,7 +262,7 @@ export default function ResetPasswordPage() {
             <div>
               <label
                 htmlFor="reset-password"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 New Password
               </label>
@@ -273,7 +270,7 @@ export default function ResetPasswordPage() {
                 <Lock
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="reset-password"
@@ -287,13 +284,13 @@ export default function ResetPasswordPage() {
                     setPassword(e.target.value);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-11 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
                 <button
                   type="button"
                   aria-label={showPw ? "Hide password" : "Show password"}
                   onClick={() => setShowPw((v) => !v)}
-                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 >
                   {showPw ? (
                     <EyeOff size={16} strokeWidth={1.65} />
@@ -304,7 +301,7 @@ export default function ResetPasswordPage() {
               </div>
               <div
                 className={`mt-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold ${
-                  hasMinLength ? "text-[#15803D]" : "text-[#6B625E]"
+                  hasMinLength ? "text-[var(--success-fg)]" : "text-[var(--text-secondary)]"
                 }`}
               >
                 <Check size={12} strokeWidth={2.2} />
@@ -315,7 +312,7 @@ export default function ResetPasswordPage() {
             <div>
               <label
                 htmlFor="reset-confirm-password"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Confirm New Password
               </label>
@@ -323,7 +320,7 @@ export default function ResetPasswordPage() {
                 <Lock
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="reset-confirm-password"
@@ -337,7 +334,7 @@ export default function ResetPasswordPage() {
                     setConfirmPassword(e.target.value);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-11 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -347,7 +344,7 @@ export default function ResetPasswordPage() {
                       : "Show confirm password"
                   }
                   onClick={() => setShowConfirmPw((v) => !v)}
-                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 >
                   {showConfirmPw ? (
                     <EyeOff size={16} strokeWidth={1.65} />
@@ -359,7 +356,7 @@ export default function ResetPasswordPage() {
               {hasConfirm && (
                 <div
                   className={`mt-1.5 text-[11.5px] font-semibold ${
-                    passwordsMatch ? "text-[#15803D]" : "text-[#B91C1C]"
+                    passwordsMatch ? "text-[var(--success-fg)]" : "text-[var(--danger-fg)]"
                   }`}
                 >
                   {passwordsMatch
@@ -372,7 +369,7 @@ export default function ResetPasswordPage() {
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-fg)]"
               >
                 <AlertCircle
                   size={14}
@@ -386,7 +383,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={submitting || !hasMinLength || !passwordsMatch}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
               {submitting ? "Updating Password..." : "Update Password"}
             </button>
@@ -395,7 +392,7 @@ export default function ResetPasswordPage() {
       </section>
 
       <div className="mt-auto space-y-1.5 px-4 pt-5 pb-8 text-center">
-        <p className="text-[11.5px] font-medium text-[#6B625E]">
+        <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
           Support: help@toolmate.id
         </p>
       </div>

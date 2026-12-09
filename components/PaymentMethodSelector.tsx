@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { Building2, QrCode } from "lucide-react";
+import { Building2, Lock, QrCode } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { BankLogo } from "@/components/BankLogo";
 import type { PaymentVaBank } from "@/types/database";
 
 const VA_BANK_OPTIONS: { id: PaymentVaBank; label: string }[] = [
@@ -12,7 +13,11 @@ const VA_BANK_OPTIONS: { id: PaymentVaBank; label: string }[] = [
   { id: "BRI", label: "BRI" },
 ];
 
-export function PaymentMethodSelector() {
+export function PaymentMethodSelector({
+  locked = false,
+}: {
+  locked?: boolean;
+}) {
   const { paymentMethod, setPaymentMethod, selectedVaBank, setSelectedVaBank } =
     useDemoApp();
 
@@ -33,75 +38,94 @@ export function PaymentMethodSelector() {
 
   return (
     <div>
-      <h2 className="text-left font-display text-[13.5px] font-bold text-[#302421]">
-        Payment Method
-      </h2>
-      <div className="mt-2 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-left font-display text-[13.5px] font-bold text-[var(--text-primary)]">
+          Payment Method
+        </h2>
+        {locked && (
+          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
+            <Lock size={10} strokeWidth={2} />
+            <span>Locked for active invoice</span>
+          </span>
+        )}
+      </div>
+      <div className={`mt-2 space-y-2 ${locked ? "opacity-75" : ""}`}>
         {options.map((opt) => {
           const Icon = opt.icon;
           const selected = paymentMethod === opt.id;
           return (
             <div
               key={opt.id}
-              className={`rounded-xl bg-white transition-colors ${
+              className={`rounded-xl bg-[var(--bg-card)] transition-colors ${
                 selected
-                  ? "border-[1.5px] border-[#E63E32]"
-                  : "border border-[#E6E1DE]"
+                  ? "border-[1.5px] border-[var(--accent-primary)]"
+                  : "border border-[var(--border-subtle)]"
               }`}
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => setPaymentMethod(opt.id)}
-                className="flex w-full items-center gap-3 rounded-xl p-3 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                disabled={locked}
+                onClick={() => {
+                  if (!locked) setPaymentMethod(opt.id);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl p-3 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:cursor-not-allowed"
               >
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                     selected
-                      ? "bg-[#FEECEB] text-[#E63E32]"
-                      : "bg-[#F6F6F6] text-[#302421]"
+                      ? "bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      : "bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                   }`}
                 >
                   <Icon size={16} strokeWidth={1.75} className="shrink-0" />
                 </span>
                 <div className="min-w-0 flex-1 text-left">
-                  <div className="font-display text-[13.5px] font-bold text-[#302421]">
+                  <div className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                     {opt.title}
                   </div>
-                  <p className="text-[11.5px] text-[#6B625E]">{opt.subtitle}</p>
+                  <p className="text-[11.5px] text-[var(--text-secondary)]">
+                    {opt.subtitle}
+                  </p>
                 </div>
                 <span
                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    selected ? "border-[#E63E32]" : "border-[#E6E1DE]"
+                    selected
+                      ? "border-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)]"
                   }`}
                 >
                   {selected && (
-                    <span className="h-2 w-2 rounded-full bg-[#E63E32]" />
+                    <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
                   )}
                 </span>
               </button>
 
               {opt.id === "ewallet_va" && selected && (
-                <div className="border-t border-[#EFECE9] px-3 pt-2.5 pb-3">
-                  <div className="text-[11px] font-semibold text-[#6B625E]">
+                <div className="border-t border-[var(--border-divider)] px-3 pt-2.5 pb-3">
+                  <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Select Virtual Account Bank
                   </div>
-                  <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {VA_BANK_OPTIONS.map((bank) => {
                       const active = selectedVaBank === bank.id;
                       return (
                         <button
                           key={bank.id}
                           type="button"
-                          onClick={() => setSelectedVaBank(bank.id)}
-                          className={`h-8 rounded-lg border text-center text-[11.5px] font-bold transition-all active:scale-95 ${
+                          disabled={locked}
+                          onClick={() => {
+                            if (!locked) setSelectedVaBank(bank.id);
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-[11px] font-bold transition-all active:scale-95 disabled:cursor-not-allowed ${
                             active
-                              ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                              : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                           }`}
                         >
-                          {bank.label}
+                          <BankLogo bank={bank.id} />
+                          <span>{bank.label}</span>
                         </button>
                       );
                     })}

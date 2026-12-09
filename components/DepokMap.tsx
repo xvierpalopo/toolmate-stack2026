@@ -9,8 +9,8 @@ const InteractiveLeafletMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#F6F6F6]">
-        <span className="text-[12px] font-medium text-[#6B625E]">
+      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)]">
+        <span className="text-[12px] font-medium text-[var(--text-secondary)]">
           Loading map...
         </span>
       </div>
@@ -45,7 +45,7 @@ export function DepokMap({
 }) {
   return (
     <div
-      className={`relative isolate z-0 w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] ${
+      className={`relative isolate z-0 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] ${
         compact ? "h-[192px]" : "h-[224px]"
       }`}
     >

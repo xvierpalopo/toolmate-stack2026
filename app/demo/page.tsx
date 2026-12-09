@@ -46,13 +46,13 @@ export default function DemoRoleSelectorPage() {
   }
 
   return (
-    <div className="flex min-h-dvh w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] pb-8">
+    <div className="flex min-h-dvh w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] pb-8">
       {/* Top Bar */}
       <header className="relative flex min-h-[40px] items-center justify-center">
         <Link
           href="/"
           aria-label="Back to sign in"
-          className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
@@ -61,10 +61,10 @@ export default function DemoRoleSelectorPage() {
 
       {/* Title */}
       <div className="mt-6 text-left">
-        <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[#302421]">
+        <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
           Instant Demo
         </h1>
-        <p className="mt-1 text-[13px] text-[#6B625E]">
+        <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
           Choose a role to preview ToolMate.
         </p>
       </div>
@@ -72,7 +72,7 @@ export default function DemoRoleSelectorPage() {
       {toastMsg && (
         <div
           role="status"
-          className="mt-4 flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3.5 py-2.5 text-left text-[12.5px] font-semibold text-[#15803D]"
+          className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12.5px] font-semibold text-[var(--success-fg)]"
         >
           <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0" />
           <span>{toastMsg}</span>
@@ -84,22 +84,22 @@ export default function DemoRoleSelectorPage() {
         <button
           type="button"
           onClick={enterHomeowner}
-          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-canvas)] text-[var(--text-primary)]">
               <Home size={20} strokeWidth={1.75} />
             </span>
             <div className="min-w-0">
-              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+              <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
                 Homeowner
               </div>
-              <div className="truncate text-[12.5px] text-[#6B625E]">
+              <div className="truncate text-[12.5px] text-[var(--text-secondary)]">
                 Rani · Kukusan, Depok
               </div>
             </div>
           </div>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] text-white">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white">
             <ArrowRight size={18} strokeWidth={2} />
           </span>
         </button>
@@ -107,22 +107,22 @@ export default function DemoRoleSelectorPage() {
         <button
           type="button"
           onClick={enterTechnician}
-          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-white">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-white">
               <Wrench size={20} strokeWidth={1.75} />
             </span>
             <div className="min-w-0">
-              <div className="font-display text-[16px] font-extrabold text-[#302421]">
+              <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
                 Technician
               </div>
-              <div className="truncate text-[12.5px] text-[#6B625E]">
+              <div className="truncate text-[12.5px] text-[var(--text-secondary)]">
                 Pak Budi · AC Specialist
               </div>
             </div>
           </div>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-white">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-white">
             <ArrowRight size={18} strokeWidth={2} />
           </span>
         </button>
@@ -143,12 +143,12 @@ export default function DemoRoleSelectorPage() {
           type="button"
           disabled={resetting}
           onClick={handleResetDemo}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[#6B625E] transition-colors hover:bg-[#EFECE9] hover:text-[#302421] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
         >
           <RotateCcw size={13} strokeWidth={1.75} className="shrink-0" />
           <span>{resetting ? "Resetting..." : "Reset Demo Data"}</span>
         </button>
-        <p className="text-center text-[11.5px] font-medium text-[#6B625E]">
+        <p className="text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
           Support: help@toolmate.id
         </p>
       </footer>

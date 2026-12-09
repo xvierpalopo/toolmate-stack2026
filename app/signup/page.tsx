@@ -88,9 +88,9 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[#F6F6F6]">
+    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
       {/* Compact Dark Cocoa Header */}
-      <header className="bg-[#302421] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
+      <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
         <div className="relative flex min-h-[40px] items-center justify-center">
           <Link
             href="/"
@@ -104,23 +104,23 @@ export default function SignUpPage() {
       </header>
 
       {/* Overlapping White Form Card */}
-      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[#E6E1DE] bg-white p-5 text-left">
-        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[#302421]">
+      <section className="relative z-10 mx-4 -mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+        <h1 className="font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
           Create Account
         </h1>
-        <p className="mt-1 text-[12.5px] text-[#6B625E]">
+        <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
           Join ToolMate for verified home repairs.
         </p>
 
         {/* Segmented Role Tabs */}
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-1">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
           <button
             type="button"
             onClick={() => handleRoleToggle("homeowner")}
             className={`flex h-10 items-center justify-center rounded-xl text-center text-[12.5px] font-bold transition-colors ${
               role === "homeowner"
-                ? "bg-[#302421] text-white"
-                : "text-[#6B625E] hover:text-[#302421]"
+                ? "bg-[var(--bg-header)] text-white"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             Homeowner
@@ -130,8 +130,8 @@ export default function SignUpPage() {
             onClick={() => handleRoleToggle("technician")}
             className={`flex h-10 items-center justify-center rounded-xl text-center text-[12.5px] font-bold transition-colors ${
               role === "technician"
-                ? "bg-[#302421] text-white"
-                : "text-[#6B625E] hover:text-[#302421]"
+                ? "bg-[var(--bg-header)] text-white"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             Technician
@@ -142,7 +142,7 @@ export default function SignUpPage() {
           <div className="mt-4 space-y-3.5">
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-[12.5px] text-[#15803D]"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px] text-[var(--success-fg)]"
             >
               <CheckCircle2
                 size={16}
@@ -155,7 +155,7 @@ export default function SignUpPage() {
             </div>
             <Link
               href="/"
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
             >
               Go to Sign In
             </Link>
@@ -165,7 +165,7 @@ export default function SignUpPage() {
             <div>
               <label
                 htmlFor="signup-name"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Full Name
               </label>
@@ -173,7 +173,7 @@ export default function SignUpPage() {
                 <User
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="signup-name"
@@ -186,7 +186,7 @@ export default function SignUpPage() {
                     setFullName(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
               </div>
             </div>
@@ -194,7 +194,7 @@ export default function SignUpPage() {
             <div>
               <label
                 htmlFor="signup-email"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Email
               </label>
@@ -202,7 +202,7 @@ export default function SignUpPage() {
                 <Mail
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="signup-email"
@@ -215,7 +215,7 @@ export default function SignUpPage() {
                     setEmail(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
               </div>
             </div>
@@ -224,7 +224,7 @@ export default function SignUpPage() {
               <div>
                 <label
                   htmlFor="signup-specialty"
-                  className="block text-[12px] font-bold text-[#302421]"
+                  className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
                   Trade Specialty
                 </label>
@@ -232,7 +232,7 @@ export default function SignUpPage() {
                   <Wrench
                     size={16}
                     strokeWidth={1.75}
-                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                   />
                   <input
                     id="signup-specialty"
@@ -240,7 +240,7 @@ export default function SignUpPage() {
                     required
                     value={specialty}
                     onChange={(e) => setSpecialty(e.target.value)}
-                    className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                    className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                   />
                 </div>
               </div>
@@ -249,7 +249,7 @@ export default function SignUpPage() {
             <div>
               <label
                 htmlFor="signup-password"
-                className="block text-[12px] font-bold text-[#302421]"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
                 Password
               </label>
@@ -257,7 +257,7 @@ export default function SignUpPage() {
                 <Lock
                   size={16}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
                 />
                 <input
                   id="signup-password"
@@ -271,13 +271,13 @@ export default function SignUpPage() {
                     setPassword(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-11 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                 />
                 <button
                   type="button"
                   aria-label={showPw ? "Hide password" : "Show password"}
                   onClick={() => setShowPw((v) => !v)}
-                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 >
                   {showPw ? (
                     <EyeOff size={16} strokeWidth={1.65} />
@@ -289,7 +289,7 @@ export default function SignUpPage() {
             </div>
 
             {/* Mandatory Terms & Data Ethics Consent */}
-            <div className="space-y-2 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3">
+            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
               <label
                 htmlFor="signup-consent-checkbox"
                 className="flex cursor-pointer items-start gap-2.5 text-left"
@@ -302,9 +302,9 @@ export default function SignUpPage() {
                     setAgreedTerms(e.target.checked);
                     if (e.target.checked) setFormError(null);
                   }}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#E6E1DE] accent-[#E63E32]"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--border-subtle)] accent-[#E63E32]"
                 />
-                <span className="text-[12px] leading-[1.45] text-[#302421]">
+                <span className="text-[12px] leading-[1.45] text-[var(--text-primary)]">
                   I agree to ToolMate&apos;s{" "}
                   <button
                     type="button"
@@ -313,7 +313,7 @@ export default function SignUpPage() {
                       setEthicsTab("terms");
                       setEthicsOpen(true);
                     }}
-                    className="font-bold text-[#E63E32] underline underline-offset-2"
+                    className="font-bold text-[var(--accent-primary)] underline underline-offset-2"
                   >
                     Terms of Service
                   </button>{" "}
@@ -325,7 +325,7 @@ export default function SignUpPage() {
                       setEthicsTab("privacy");
                       setEthicsOpen(true);
                     }}
-                    className="font-bold text-[#E63E32] underline underline-offset-2"
+                    className="font-bold text-[var(--accent-primary)] underline underline-offset-2"
                   >
                     Privacy &amp; Data Ethics Policy
                   </button>
@@ -333,11 +333,11 @@ export default function SignUpPage() {
                 </span>
               </label>
 
-              <div className="flex items-start gap-1.5 text-[11px] leading-[1.4] text-[#6B625E]">
+              <div className="flex items-start gap-1.5 text-[11px] leading-[1.4] text-[var(--text-secondary)]">
                 <ShieldCheck
                   size={13}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0 text-[#15803D]"
+                  className="mt-0.5 shrink-0 text-[var(--success-fg)]"
                 />
                 <span>
                   Your exact address stays hidden until a verified technician
@@ -348,7 +348,7 @@ export default function SignUpPage() {
               {formError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-2.5 py-2 text-[11.5px] font-semibold text-[#B91C1C]"
+                  className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--danger-fg)]"
                 >
                   <AlertCircle
                     size={13}
@@ -363,7 +363,7 @@ export default function SignUpPage() {
             <button
               type="submit"
               disabled={authLoading}
-              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
               {authLoading ? "Creating Account..." : "Create Account"}
             </button>
@@ -373,16 +373,16 @@ export default function SignUpPage() {
 
       {/* Bottom Links */}
       <div className="mt-auto space-y-1.5 px-4 pt-5 pb-8 text-center">
-        <p className="text-[12.5px] text-[#6B625E]">
+        <p className="text-[12.5px] text-[var(--text-secondary)]">
           Already have an account?{" "}
           <Link
             href="/"
-            className="font-bold text-[#E63E32] underline-offset-2 hover:underline"
+            className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
           >
             Sign In
           </Link>
         </p>
-        <p className="text-[11.5px] font-medium text-[#6B625E]">
+        <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
           Support: help@toolmate.id
         </p>
       </div>

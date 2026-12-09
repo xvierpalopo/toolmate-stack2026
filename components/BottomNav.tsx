@@ -52,7 +52,7 @@ export function BottomNav() {
     return (
       <nav
         aria-label="Mobile technician navigation"
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] md:border-x"
+        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)] md:border-x"
       >
         <div className="flex h-[68px] items-center justify-around px-2">
           {techTabs.map((tab) => {
@@ -62,7 +62,9 @@ export function BottomNav() {
                 key={tab.href}
                 href={tab.href}
                 className={`flex h-full flex-1 flex-col items-center justify-center gap-1 border-0 bg-transparent ring-0 outline-none focus:outline-none focus-visible:outline-none transition-colors ${
-                  tab.active ? "text-[#E63E32]" : "text-[#6B625E]"
+                  tab.active
+                    ? "text-[var(--accent-primary)]"
+                    : "text-[var(--text-secondary)]"
                 }`}
               >
                 <Icon size={20} strokeWidth={1.75} className="shrink-0" />
@@ -118,7 +120,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[#E6E1DE] bg-white pb-[env(safe-area-inset-bottom)] md:border-x"
+      className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)] md:border-x"
     >
       <div className="flex h-[68px] items-end justify-between px-1.5 pb-2">
         {homeownerTabs.map((tab) => {
@@ -130,12 +132,14 @@ export function BottomNav() {
                 href={tab.href}
                 className="flex flex-1 flex-col items-center justify-end gap-1 border-0 bg-transparent ring-0 outline-none focus:outline-none focus-visible:outline-none"
               >
-                <span className="-mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-[14px] border-[3px] border-white bg-[#E63E32] text-white">
+                <span className="-mt-5 flex h-[52px] w-[52px] items-center justify-center rounded-[14px] border-[3px] border-[var(--bg-card)] bg-[var(--accent-primary)] text-white">
                   <Icon size={22} strokeWidth={1.75} className="shrink-0" />
                 </span>
                 <span
                   className={`text-center text-[11px] font-bold leading-none ${
-                    tab.active ? "text-[#E63E32]" : "text-[#302421]"
+                    tab.active
+                      ? "text-[var(--accent-primary)]"
+                      : "text-[var(--text-primary)]"
                   }`}
                 >
                   {tab.label}
@@ -149,7 +153,9 @@ export function BottomNav() {
               key={tab.href}
               href={tab.href}
               className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-1 border-0 bg-transparent ring-0 outline-none focus:outline-none focus-visible:outline-none transition-colors ${
-                tab.active ? "text-[#E63E32]" : "text-[#6B625E]"
+                tab.active
+                  ? "text-[var(--accent-primary)]"
+                  : "text-[var(--text-secondary)]"
               }`}
             >
               <Icon size={20} strokeWidth={1.75} className="shrink-0" />

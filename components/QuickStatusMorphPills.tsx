@@ -88,9 +88,9 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
     {
       id: "smooth",
       label: "Smooth Fix",
-      accentBorder: "border-[#15803D]",
-      accentBg: "bg-[#F0FDF4]",
-      accentText: "text-[#15803D]",
+      accentBorder: "border-[var(--success-border)]",
+      accentBg: "bg-[var(--success-bg)]",
+      accentText: "text-[var(--success-fg)]",
       subOptions: [
         smoothFirst,
         {
@@ -110,9 +110,9 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
     {
       id: "minor",
       label: "Minor Note",
-      accentBorder: "border-[#D97706]",
-      accentBg: "bg-[#FEF3C7]",
-      accentText: "text-[#B45309]",
+      accentBorder: "border-[var(--warning-border)]",
+      accentBg: "bg-[var(--warning-bg)]",
+      accentText: "text-[var(--warning-fg)]",
       subOptions: [
         {
           label: "Arrived slightly late",
@@ -131,9 +131,9 @@ function getStatusOptions(category: TradeCategory): StatusOption[] {
     {
       id: "issue",
       label: "Still Has Issue",
-      accentBorder: "border-[#E63E32]",
-      accentBg: "bg-[#FEECEB]",
-      accentText: "text-[#E63E32]",
+      accentBorder: "border-[var(--accent-primary)]",
+      accentBg: "bg-[var(--accent-tint)]",
+      accentText: "text-[var(--accent-primary)]",
       subOptions: issueOptions,
     },
   ];
@@ -250,7 +250,7 @@ export function QuickStatusMorphPills({
 
   return (
     <div className="relative mt-3">
-      <div className="text-[11.5px] font-bold text-[#6B625E]">
+      <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
         Quick Check-in
       </div>
 
@@ -291,7 +291,7 @@ export function QuickStatusMorphPills({
                 cardRef.current.style.transformOrigin = "";
               }
             }}
-            className={`relative rounded-2xl border bg-white p-3.5 text-left transition-opacity duration-150 ${activeOption.accentBorder} ${
+            className={`relative rounded-2xl border bg-[var(--bg-card)] p-3.5 text-left transition-opacity duration-150 ${activeOption.accentBorder} ${
               collapsing ? "opacity-0" : "opacity-100"
             }`}
           >
@@ -306,7 +306,7 @@ export function QuickStatusMorphPills({
                 type="button"
                 onClick={handleCollapse}
                 aria-label="Close quick check-in"
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6E1DE] text-[#6B625E] hover:bg-[#FAF8F7]"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               >
                 <X size={14} strokeWidth={1.75} />
               </button>
@@ -322,8 +322,8 @@ export function QuickStatusMorphPills({
                     onClick={() => setSelectedSubIdx(idx)}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
                       picked
-                        ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {sub.label}
@@ -335,7 +335,7 @@ export function QuickStatusMorphPills({
             <button
               type="button"
               onClick={handleSubmitSub}
-              className="tm-tactile mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] px-3 font-display text-[12.5px] font-bold text-white"
+              className="tm-tactile mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-header)] px-3 font-display text-[12.5px] font-bold text-white"
             >
               <span>
                 {activeOption.id === "issue"

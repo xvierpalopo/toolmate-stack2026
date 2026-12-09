@@ -31,8 +31,8 @@ export function LogoLockup({
           <span className="text-white">ToolMate</span>
         ) : (
           <>
-            <span className="text-[#302421]">Tool</span>
-            <span className="text-[#E63E32]">Mate</span>
+            <span className="text-[var(--text-primary)]">Tool</span>
+            <span className="text-[var(--accent-primary)]">Mate</span>
           </>
         )}
       </span>

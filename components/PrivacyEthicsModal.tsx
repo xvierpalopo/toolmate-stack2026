@@ -112,7 +112,7 @@ function PrivacyEthicsModalInner({
             <button
               type="button"
               onClick={onClose}
-              className="h-12 flex-1 rounded-xl border border-[#E6E1DE] bg-white font-display text-[13.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
+              className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               Close
             </button>
@@ -122,7 +122,7 @@ function PrivacyEthicsModalInner({
                 onAccept?.();
                 onClose();
               }}
-              className="h-12 flex-[1.7] rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="h-12 flex-[1.7] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               Accept &amp; Close
             </button>
@@ -131,7 +131,7 @@ function PrivacyEthicsModalInner({
           <button
             type="button"
             onClick={onClose}
-            className="h-12 w-full rounded-xl bg-[#302421] font-display text-[14px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="h-12 w-full rounded-xl bg-[var(--bg-header)] font-display text-[14px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             I Understand
           </button>
@@ -139,17 +139,17 @@ function PrivacyEthicsModalInner({
       }
     >
       <div className="space-y-3 text-left">
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-1">
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
           <button
             type="button"
             onClick={() => setTab("privacy")}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12px] font-bold transition-colors ${
               tab === "privacy"
-                ? "border border-[#E6E1DE] bg-white text-[#302421]"
-                : "text-[#6B625E] hover:text-[#302421]"
+                ? "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <ShieldCheck size={13} strokeWidth={1.75} className="text-[#15803D]" />
+            <ShieldCheck size={13} strokeWidth={1.75} className="text-[var(--success-fg)]" />
             <span>Privacy &amp; Data Ethics</span>
           </button>
           <button
@@ -157,19 +157,19 @@ function PrivacyEthicsModalInner({
             onClick={() => setTab("terms")}
             className={`flex h-9 items-center justify-center gap-1.5 rounded-lg text-[12px] font-bold transition-colors ${
               tab === "terms"
-                ? "border border-[#E6E1DE] bg-white text-[#302421]"
-                : "text-[#6B625E] hover:text-[#302421]"
+                ? "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <FileText size={13} strokeWidth={1.75} className="text-[#E63E32]" />
+            <FileText size={13} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
             <span>Terms of Service</span>
           </button>
         </div>
 
         {(formattedConsent !== null || typeof liveGpsActive === "boolean") && (
-          <div className="rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3 text-[11.5px]">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11.5px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5 font-bold text-[var(--success-fg)]">
                 <CheckCircle2 size={13} strokeWidth={1.85} />
                 <span>
                   {formattedConsent
@@ -181,8 +181,8 @@ function PrivacyEthicsModalInner({
                 <span
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                     liveGpsActive
-                      ? "border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
-                      : "border-[#E6E1DE] bg-white text-[#302421]"
+                      ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                   }`}
                 >
                   <LocateFixed size={11} strokeWidth={1.75} />
@@ -191,7 +191,7 @@ function PrivacyEthicsModalInner({
               )}
             </div>
             {locationArea && (
-              <div className="mt-1 text-[11px] text-[#6B625E]">
+              <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
                 Active service area: {locationArea}
               </div>
             )}
@@ -204,15 +204,15 @@ function PrivacyEthicsModalInner({
               return (
                 <div
                   key={item.title}
-                  className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
                 >
-                  <div className="flex items-center gap-2 font-display text-[13px] font-extrabold text-[#302421]">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E6E1DE] bg-white text-[#E63E32]">
+                  <div className="flex items-center gap-2 font-display text-[13px] font-extrabold text-[var(--text-primary)]">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent-primary)]">
                       <Icon size={13} strokeWidth={1.75} />
                     </span>
                     <span>{item.title}</span>
                   </div>
-                  <p className="mt-1.5 text-[12px] leading-[1.45] text-[#6B625E]">
+                  <p className="mt-1.5 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                     {item.body}
                   </p>
                 </div>
@@ -221,12 +221,12 @@ function PrivacyEthicsModalInner({
           : TERMS_CLAUSES.map((clause) => (
               <div
                 key={clause.title}
-                className="rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
               >
-                <div className="font-display text-[13px] font-extrabold text-[#302421]">
+                <div className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
                   {clause.title}
                 </div>
-                <p className="mt-1 text-[12px] leading-[1.45] text-[#6B625E]">
+                <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                   {clause.body}
                 </p>
               </div>
