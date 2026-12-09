@@ -7,6 +7,10 @@ import {
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
+import {
+  assertTechnicianOwner,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import type { AvailabilitySlot, Technician } from "@/types/database";
 
 const ALL_ACTIVE_STATUSES = [
@@ -33,6 +37,10 @@ export async function PATCH(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
     let updatedSlot: AvailabilitySlot | null = null;
     let updatedTechnician: Technician | null = null;
 
@@ -73,6 +81,15 @@ export async function PATCH(request: Request) {
       }
 
       const slot = slotRow as AvailabilitySlot;
+      if (authUser) {
+        const forbidden = await assertTechnicianOwner(
+          admin,
+          slot.technician_id,
+          authUser.id
+        );
+        if (forbidden) return forbidden;
+      }
+
       if (body.technician_id !== undefined) {
         if (!isValidUuid(body.technician_id)) {
           return apiError(
@@ -154,7 +171,7 @@ export async function PATCH(request: Request) {
       const techOrUserId = body.technician_id.trim();
       const { data: techMatch, error: findTechErr } = await admin
         .from("technicians")
-        .select("id")
+        .select("id, user_id")
         .or(`id.eq.${techOrUserId},user_id.eq.${techOrUserId}`)
         .maybeSingle();
 
@@ -167,6 +184,13 @@ export async function PATCH(request: Request) {
       }
       if (!techMatch) {
         return apiError("Technician not found.", "TECHNICIAN_NOT_FOUND", 404);
+      }
+      if (authUser && String(techMatch.user_id) !== authUser.id) {
+        return apiError(
+          "You do not have permission to update another technician's weekly hours.",
+          "FORBIDDEN",
+          403
+        );
       }
 
       const { data: savedTech, error: updateTechErr } = await admin

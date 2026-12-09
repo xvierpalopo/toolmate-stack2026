@@ -19,6 +19,7 @@ import {
 } from "@/app/api/bookings/route";
 import { POST as postEscrow } from "@/app/api/escrow/route";
 import { POST as postMidtransCharge } from "@/app/api/payments/midtrans/charge/route";
+import { GET as getMidtransStatus } from "@/app/api/payments/midtrans/status/route";
 import { PATCH as patchSchedule } from "@/app/api/schedule/route";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
 import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
@@ -1251,5 +1252,366 @@ describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
     expect(syncJson.data.role).toBe("homeowner");
     expect(syncJson.data.consent_at).toBe("2026-12-09T01:00:00.000Z");
     expect(mockDb.store.profiles).toHaveLength(1);
+  });
+
+  it("G19: Optional Auth & Ownership Guard enforces 401/403/200 while preserving Demo Mode", async () => {
+    const otherUserId = "11111111-1111-4111-8111-111111111999";
+    const orderId = "TM-INSP-55555555-1700000000001";
+
+    seedDb({
+      profiles: [
+        {
+          id: IDS.homeowner,
+          full_name: "Homeowner Sari",
+          email: "sari@toolmate.id",
+          phone: "0811111111",
+        },
+        {
+          id: IDS.techAUser,
+          full_name: "Pak Budi",
+          email: "budi@toolmate.id",
+          phone: "0822222222",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+          area: "Margonda, Depok",
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T02:00:00.000Z",
+          slot_end: "2026-12-10T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotFar,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T06:00:00.000Z",
+          slot_end: "2026-12-10T08:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC tidak dingin",
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g19",
+          expires_at: futureIso(15),
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          gateway_order_id: orderId,
+        },
+      ],
+    });
+
+    const authHeaders = (token = "valid-jwt") => ({
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    });
+
+    // 1. Invalid / expired token -> 401 across guarded routes
+    mockDb.setMockAuthUser(null);
+    expect(
+      (
+        await getBookings(
+          new Request(
+            `http://localhost/api/bookings?role=homeowner&userId=${IDS.homeowner}`,
+            { headers: { Authorization: "Bearer expired-token" } }
+          )
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await patchBooking(
+          new Request("http://localhost/api/bookings", {
+            method: "PATCH",
+            headers: authHeaders("expired-token"),
+            body: JSON.stringify({ booking_id: IDS.booking1, action: "accept" }),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await postEscrow(
+          new Request("http://localhost/api/escrow", {
+            method: "POST",
+            headers: authHeaders("expired-token"),
+            body: JSON.stringify({
+              booking_id: IDS.booking1,
+              action: "pay_inspection",
+            }),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await patchSchedule(
+          new Request("http://localhost/api/schedule", {
+            method: "PATCH",
+            headers: authHeaders("expired-token"),
+            body: JSON.stringify({ slot_id: IDS.slotFar, is_locked: true }),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await postMidtransCharge(
+          new Request("http://localhost/api/payments/midtrans/charge", {
+            method: "POST",
+            headers: authHeaders("expired-token"),
+            body: JSON.stringify({
+              bookingId: IDS.booking1,
+              stage: "INSPECTION_FEE",
+              method: "QRIS",
+            }),
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (
+        await getMidtransStatus(
+          new Request(
+            `http://localhost/api/payments/midtrans/status?orderId=${orderId}`,
+            { headers: { Authorization: "Bearer expired-token" } }
+          )
+        )
+      ).status
+    ).toBe(401);
+
+    // 2. Authenticated stranger (otherUserId) -> 403 on all owned resources
+    mockDb.setMockAuthUser({ id: otherUserId, email: "stranger@toolmate.id" });
+    expect(
+      (
+        await getBookings(
+          new Request(
+            `http://localhost/api/bookings?role=homeowner&userId=${IDS.homeowner}`,
+            { headers: { Authorization: "Bearer valid-jwt" } }
+          )
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await createBooking(
+          new Request("http://localhost/api/bookings", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              idempotency_key: "idem-g19-forged",
+              technician_id: IDS.techA,
+              slot_id: IDS.slotFar,
+              request_id: IDS.request1,
+            }),
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await patchBooking(
+          new Request("http://localhost/api/bookings", {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({ booking_id: IDS.booking1, action: "accept" }),
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await postEscrow(
+          new Request("http://localhost/api/escrow", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              booking_id: IDS.booking1,
+              action: "pay_inspection",
+            }),
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await patchSchedule(
+          new Request("http://localhost/api/schedule", {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({ slot_id: IDS.slotFar, is_locked: true }),
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await postMidtransCharge(
+          new Request("http://localhost/api/payments/midtrans/charge", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              bookingId: IDS.booking1,
+              stage: "INSPECTION_FEE",
+              method: "QRIS",
+            }),
+          })
+        )
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await getMidtransStatus(
+          new Request(
+            `http://localhost/api/payments/midtrans/status?orderId=${orderId}`,
+            { headers: { Authorization: "Bearer valid-jwt" } }
+          )
+        )
+      ).status
+    ).toBe(403);
+
+    // Role separation: homeowner cannot run technician-only accept/submit_quote
+    mockDb.setMockAuthUser({ id: IDS.homeowner, email: "sari@toolmate.id" });
+    expect(
+      (
+        await patchBooking(
+          new Request("http://localhost/api/bookings", {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({ booking_id: IDS.booking1, action: "accept" }),
+          })
+        )
+      ).status
+    ).toBe(403);
+
+    // 3. Legitimate owners -> 200
+    expect(
+      (
+        await getBookings(
+          new Request(
+            `http://localhost/api/bookings?role=homeowner&userId=${IDS.homeowner}`,
+            { headers: { Authorization: "Bearer valid-jwt" } }
+          )
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await postMidtransCharge(
+          new Request("http://localhost/api/payments/midtrans/charge", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              bookingId: IDS.booking1,
+              stage: "INSPECTION_FEE",
+              method: "QRIS",
+            }),
+          })
+        )
+      ).status
+    ).toBe(200);
+
+    // Technician owner -> 200 on GET, accept, submit_quote, schedule, status
+    mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.id" });
+    expect(
+      (
+        await getBookings(
+          new Request(
+            `http://localhost/api/bookings?role=technician&userId=${IDS.techAUser}`,
+            { headers: { Authorization: "Bearer valid-jwt" } }
+          )
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await patchBooking(
+          new Request("http://localhost/api/bookings", {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({ booking_id: IDS.booking1, action: "accept" }),
+          })
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await postEscrow(
+          new Request("http://localhost/api/escrow", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              booking_id: IDS.booking1,
+              action: "submit_quote",
+              items: [{ label: "Cuci AC", amount: 85000, section: "labor" }],
+            }),
+          })
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await patchSchedule(
+          new Request("http://localhost/api/schedule", {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify({ slot_id: IDS.slotFar, is_locked: true }),
+          })
+        )
+      ).status
+    ).toBe(200);
+
+    // 4. Demo Mode (no Authorization header) still passes through as before
+    mockDb.setMockAuthUser(null);
+    expect(
+      (
+        await getBookings(
+          new Request(
+            `http://localhost/api/bookings?role=homeowner&userId=${IDS.homeowner}`
+          )
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await patchSchedule(
+          jsonReq("http://localhost/api/schedule", "PATCH", {
+            slot_id: IDS.slotFar,
+            is_locked: false,
+          })
+        )
+      ).status
+    ).toBe(200);
   });
 });

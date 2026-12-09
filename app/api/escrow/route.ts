@@ -8,6 +8,10 @@ import {
   parseJsonBody,
 } from "@/lib/supabase";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
+import {
+  assertBookingParticipant,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import type {
   Booking,
   DiagnosticHandoverReport,
@@ -114,6 +118,9 @@ export async function POST(request: Request) {
     const typedAction = action as EscrowAction;
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
 
     const [{ data: bookingRow, error: bookingErr }, { data: txRows, error: txErr }] =
       await Promise.all([
@@ -138,6 +145,20 @@ export async function POST(request: Request) {
     }
 
     const booking = bookingRow as Booking;
+    if (authUser) {
+      const requiredRole =
+        typedAction === "submit_quote" ||
+        typedAction === "submit_handover_report"
+          ? "technician"
+          : "homeowner";
+      const forbidden = await assertBookingParticipant(
+        admin,
+        booking,
+        authUser.id,
+        requiredRole
+      );
+      if (forbidden) return forbidden;
+    }
     const transactions = (txRows ?? []) as EscrowTransaction[];
     const nowIso = new Date().toISOString();
 
