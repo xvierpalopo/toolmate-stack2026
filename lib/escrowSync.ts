@@ -43,6 +43,7 @@ export interface SyncMidtransUpdateResult {
   found: boolean;
   settled: boolean;
   failedOrExpired: boolean;
+  refunded: boolean;
   escrow?: EscrowTransaction;
   booking?: Booking | null;
 }
@@ -51,6 +52,20 @@ const TERMINAL_PROTECTED_ESCROW_STATUSES: readonly EscrowStatus[] = [
   "PAID_OUT",
   "REFUNDED",
   "DISPUTED",
+];
+
+const NON_DOWNGRADEABLE_ESCROW_STATUSES: readonly EscrowStatus[] = [
+  "HELD_IN_ESCROW",
+  "PAID_OUT",
+  "REFUNDED",
+  "DISPUTED",
+];
+
+const REFUNDABLE_ESCROW_STATUSES: readonly EscrowStatus[] = [
+  "PENDING",
+  "HELD_IN_ESCROW",
+  "DISPUTED",
+  "REFUNDED",
 ];
 
 export async function syncMidtransTransactionUpdate(
@@ -64,7 +79,12 @@ export async function syncMidtransTransactionUpdate(
     .maybeSingle();
 
   if (txErr || !txRow) {
-    return { found: false, settled: false, failedOrExpired: false };
+    return {
+      found: false,
+      settled: false,
+      failedOrExpired: false,
+      refunded: false,
+    };
   }
 
   const tx = txRow as EscrowTransaction;
@@ -80,21 +100,46 @@ export async function syncMidtransTransactionUpdate(
   const isFailed =
     normalizedStatus === "cancel" ||
     normalizedStatus === "deny" ||
-    normalizedStatus === "failure";
+    normalizedStatus === "failure" ||
+    (normalizedStatus === "capture" && normalizedFraud === "deny");
+  const isRefunded =
+    normalizedStatus === "refund" || normalizedStatus === "partial_refund";
 
   let nextEscrowStatus: EscrowStatus = tx.status;
+  let downgradeBlocked = false;
+
   if (isSettled) {
     if (!TERMINAL_PROTECTED_ESCROW_STATUSES.includes(tx.status)) {
       nextEscrowStatus = "HELD_IN_ESCROW";
+    } else if (tx.status !== "PAID_OUT") {
+      downgradeBlocked = true;
     }
   } else if (isExpired) {
-    if (tx.status === "PENDING") {
+    if (tx.status === "PENDING" || tx.status === "EXPIRED") {
       nextEscrowStatus = "EXPIRED";
+    } else if (NON_DOWNGRADEABLE_ESCROW_STATUSES.includes(tx.status)) {
+      downgradeBlocked = true;
     }
   } else if (isFailed) {
-    if (tx.status === "PENDING") {
+    if (tx.status === "PENDING" || tx.status === "FAILED") {
       nextEscrowStatus = "FAILED";
+    } else if (NON_DOWNGRADEABLE_ESCROW_STATUSES.includes(tx.status)) {
+      downgradeBlocked = true;
     }
+  } else if (isRefunded) {
+    if (REFUNDABLE_ESCROW_STATUSES.includes(tx.status)) {
+      nextEscrowStatus = "REFUNDED";
+    } else {
+      downgradeBlocked = true;
+    }
+  }
+
+  const noteParts: string[] = [];
+  if (normalizedFraud) {
+    noteParts.push(`fraud_status:${normalizedFraud}`);
+  }
+  if (downgradeBlocked) {
+    noteParts.push(`ignored_downgrade:${normalizedStatus}_while_${tx.status}`);
   }
 
   const auditEntry: EscrowAuditEvent = {
@@ -107,12 +152,12 @@ export async function syncMidtransTransactionUpdate(
     gateway_transaction_id:
       input.transactionId ?? tx.gateway_transaction_id ?? null,
     transaction_status: normalizedStatus,
-    ...(normalizedFraud ? { note: `fraud_status:${normalizedFraud}` } : {}),
+    ...(noteParts.length > 0 ? { note: noteParts.join(" | ") } : {}),
   };
 
   const nextLog = appendAuditLog(tx.webhook_event_log, auditEntry);
 
-  const { data: updatedTx } = await admin
+  let updateRes = await admin
     .from("escrow_transactions")
     .update({
       status: nextEscrowStatus,
@@ -126,6 +171,25 @@ export async function syncMidtransTransactionUpdate(
     .select("*")
     .single();
 
+  if (isMissingColumnError(updateRes.error)) {
+    updateRes = await admin
+      .from("escrow_transactions")
+      .update({
+        status: nextEscrowStatus,
+        updated_at: nowIso,
+      })
+      .eq("id", tx.id)
+      .select("*")
+      .single();
+  }
+
+  const { data: updatedTx, error: txUpdateErr } = updateRes;
+  if (txUpdateErr) {
+    throw new Error(
+      txUpdateErr.message || "Failed to update escrow transaction from Midtrans."
+    );
+  }
+
   const { data: bookingRow } = await admin
     .from("bookings")
     .select("*")
@@ -136,6 +200,7 @@ export async function syncMidtransTransactionUpdate(
 
   if (
     isSettled &&
+    nextEscrowStatus === "HELD_IN_ESCROW" &&
     tx.stage === "REPAIR_BALANCE" &&
     syncedBooking?.status === "QUOTE_SENT"
   ) {
@@ -154,12 +219,45 @@ export async function syncMidtransTransactionUpdate(
     if (updatedBooking) {
       syncedBooking = updatedBooking as Booking;
     }
+  } else if (
+    isRefunded &&
+    normalizedStatus === "refund" &&
+    nextEscrowStatus === "REFUNDED" &&
+    syncedBooking &&
+    syncedBooking.status !== "COMPLETED" &&
+    syncedBooking.status !== "HANDOVER_COMPLETED" &&
+    syncedBooking.status !== "CANCELLED"
+  ) {
+    const { data: updatedBooking } = await admin
+      .from("bookings")
+      .update({
+        status: "CANCELLED",
+        updated_at: nowIso,
+      })
+      .eq("id", syncedBooking.id)
+      .eq("status", syncedBooking.status)
+      .select("*")
+      .single();
+
+    if (updatedBooking) {
+      syncedBooking = updatedBooking as Booking;
+    }
+
+    await admin
+      .from("availability_slots")
+      .update({ is_locked: false })
+      .eq("id", syncedBooking.slot_id);
   }
 
   return {
     found: true,
-    settled: isSettled,
-    failedOrExpired: isExpired || isFailed,
+    settled:
+      isSettled &&
+      (nextEscrowStatus === "HELD_IN_ESCROW" || tx.status === "PAID_OUT"),
+    failedOrExpired:
+      (isExpired || isFailed) &&
+      (nextEscrowStatus === "EXPIRED" || nextEscrowStatus === "FAILED"),
+    refunded: isRefunded && nextEscrowStatus === "REFUNDED",
     escrow: (updatedTx as EscrowTransaction | null) ?? {
       ...tx,
       status: nextEscrowStatus,

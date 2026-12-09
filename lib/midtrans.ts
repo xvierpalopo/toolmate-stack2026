@@ -66,7 +66,7 @@ export interface MidtransSignaturePayload {
   signature_key: string;
 }
 
-const MIDTRANS_TIMEOUT_MS = 6000;
+const MIDTRANS_TIMEOUT_MS = 12000;
 const HEX_SHA512_REGEX = /^[0-9a-f]{128}$/i;
 
 function getMidtransBaseUrl(): string {
@@ -93,14 +93,24 @@ export function extractMidtransChargeDetails(
   bank: MidtransVaBank | null
 ): MidtransExtractedDetails {
   const actions = Array.isArray(data?.actions)
-    ? (data.actions as Array<{ name?: string; url?: string }>)
+    ? (data.actions as Array<{ name?: unknown; url?: unknown }>)
     : [];
+  const normalizeName = (name: unknown): string =>
+    typeof name === "string" ? name.trim().toLowerCase() : "";
+  const hasUrl = (
+    a: { name?: unknown; url?: unknown } | null | undefined
+  ): a is { name?: unknown; url: string } =>
+    typeof a?.url === "string" && a.url.trim().length > 0;
+
   const qrAction =
-    actions.find((a) => a?.name === "generate-qr-code") ??
-    actions.find((a) => a?.name === "generate-qr-code-v2");
+    actions.find((a) => normalizeName(a?.name) === "generate-qr-code" && hasUrl(a)) ??
+    actions.find(
+      (a) => normalizeName(a?.name) === "generate-qr-code-v2" && hasUrl(a)
+    ) ??
+    actions.find((a) => normalizeName(a?.name).includes("qr") && hasUrl(a));
 
   const qrUrl =
-    method === "QRIS" && typeof qrAction?.url === "string" && qrAction.url.trim()
+    method === "QRIS" && qrAction && typeof qrAction.url === "string"
       ? qrAction.url.trim()
       : null;
 
@@ -195,6 +205,53 @@ function buildLocalFallbackCharge(
   };
 }
 
+interface MidtransChargeAttemptResult {
+  ok: boolean;
+  httpStatus: number;
+  statusCode: string;
+  statusMessage: string;
+  data: Record<string, unknown> | null;
+}
+
+async function sendMidtransChargeRequest(
+  serverKey: string,
+  payload: Record<string, unknown>,
+  signal: AbortSignal
+): Promise<MidtransChargeAttemptResult> {
+  const res = await fetch(`${getMidtransBaseUrl()}/v2/charge`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: buildBasicAuthHeader(serverKey),
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  const data = (await res.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+
+  const statusCode =
+    data?.status_code !== undefined && data?.status_code !== null
+      ? String(data.status_code).trim()
+      : "";
+  const statusMessage =
+    typeof data?.status_message === "string" && data.status_message.trim()
+      ? data.status_message.trim()
+      : `Midtrans charge failed with HTTP ${res.status}`;
+
+  return {
+    ok: res.ok && (statusCode === "201" || statusCode === "200"),
+    httpStatus: res.status,
+    statusCode,
+    statusMessage,
+    data,
+  };
+}
+
 export async function createMidtransCharge(
   input: CreateMidtransChargeInput
 ): Promise<MidtransChargeResult> {
@@ -250,33 +307,71 @@ export async function createMidtransCharge(
   const timeoutId = setTimeout(() => controller.abort(), MIDTRANS_TIMEOUT_MS);
 
   try {
-    const res = await fetch(`${getMidtransBaseUrl()}/v2/charge`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Authorization: buildBasicAuthHeader(serverKey),
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
+    let attempt = await sendMidtransChargeRequest(
+      serverKey,
+      payload,
+      controller.signal
+    );
 
-    const data = (await res.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
+    if (!attempt.ok) {
+      console.error("[Midtrans] Charge API failed:", {
+        orderId: input.orderId,
+        method: input.method,
+        bank,
+        httpStatus: attempt.httpStatus,
+        statusCode: attempt.statusCode || null,
+        statusMessage: attempt.statusMessage,
+        validationMessages: Array.isArray(attempt.data?.validation_messages)
+          ? attempt.data.validation_messages
+          : undefined,
+      });
 
-    const statusCode =
-      typeof data?.status_code === "string" ? data.status_code : "";
-    if (!res.ok || (statusCode !== "201" && statusCode !== "200")) {
-      const msg =
-        typeof data?.status_message === "string"
-          ? data.status_message
-          : `Midtrans charge failed with HTTP ${res.status}`;
-      return buildLocalFallbackCharge(input, msg);
+      // Retry once with airpay shopee acquirer if gopay QRIS channel is not activated on the Sandbox merchant.
+      if (
+        input.method === "QRIS" &&
+        (attempt.httpStatus === 402 || attempt.statusCode === "402")
+      ) {
+        try {
+          const retryPayload = {
+            ...payload,
+            qris: { acquirer: "airpay shopee" },
+          };
+          const retryAttempt = await sendMidtransChargeRequest(
+            serverKey,
+            retryPayload,
+            controller.signal
+          );
+          if (retryAttempt.ok) {
+            attempt = retryAttempt;
+          } else {
+            console.error("[Midtrans] QRIS fallback acquirer charge failed:", {
+              orderId: input.orderId,
+              httpStatus: retryAttempt.httpStatus,
+              statusCode: retryAttempt.statusCode || null,
+              statusMessage: retryAttempt.statusMessage,
+            });
+          }
+        } catch {
+          // Keep original attempt error if retry transport fails.
+        }
+      }
     }
 
+    if (!attempt.ok) {
+      return buildLocalFallbackCharge(input, attempt.statusMessage);
+    }
+
+    const data = attempt.data;
     const extracted = extractMidtransChargeDetails(data, input.method, bank);
+
+    if (input.method === "QRIS" && !extracted.qrUrl && !extracted.qrString) {
+      console.error("[Midtrans] QRIS charge succeeded without qrUrl or qrString:", {
+        orderId: input.orderId,
+        httpStatus: attempt.httpStatus,
+        statusCode: attempt.statusCode || null,
+        statusMessage: attempt.statusMessage,
+      });
+    }
 
     return {
       mode: "midtrans_sandbox",
@@ -303,6 +398,15 @@ export async function createMidtransCharge(
       err instanceof Error && err.name === "AbortError"
         ? `Midtrans charge timed out after ${MIDTRANS_TIMEOUT_MS}ms`
         : "Midtrans charge request failed";
+    console.error("[Midtrans] Charge request exception:", {
+      orderId: input.orderId,
+      method: input.method,
+      bank,
+      httpStatus: null,
+      statusCode: null,
+      statusMessage: reason,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
     return buildLocalFallbackCharge(input, reason);
   } finally {
     clearTimeout(timeoutId);
@@ -344,16 +448,26 @@ export async function getMidtransTransactionStatus(
     > | null;
 
     if (!res.ok || !data) {
+      const statusCode =
+        data?.status_code !== undefined && data?.status_code !== null
+          ? String(data.status_code).trim()
+          : undefined;
+      const statusMessage =
+        typeof data?.status_message === "string"
+          ? data.status_message
+          : `Midtrans status check failed with HTTP ${res.status}`;
+      console.error("[Midtrans] Status API failed:", {
+        orderId,
+        httpStatus: res.status,
+        statusCode: statusCode ?? null,
+        statusMessage,
+      });
       return {
         ok: false,
         mode: "midtrans_sandbox",
-        reason:
-          typeof data?.status_message === "string"
-            ? data.status_message
-            : `Midtrans status check failed with HTTP ${res.status}`,
+        reason: statusMessage,
         order_id: orderId,
-        status_code:
-          typeof data?.status_code === "string" ? data.status_code : undefined,
+        status_code: statusCode,
       };
     }
 
@@ -383,6 +497,13 @@ export async function getMidtransTransactionStatus(
       err instanceof Error && err.name === "AbortError"
         ? `Midtrans status check timed out after ${MIDTRANS_TIMEOUT_MS}ms`
         : "Midtrans status check failed";
+    console.error("[Midtrans] Status request exception:", {
+      orderId,
+      httpStatus: null,
+      statusCode: null,
+      statusMessage: reason,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
     return {
       ok: false,
       mode: "local_fallback",

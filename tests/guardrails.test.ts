@@ -40,6 +40,7 @@ import {
 } from "@/lib/completionProof";
 import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
 import {
+  createMidtransCharge,
   extractMidtransChargeDetails,
   getMidtransSimulatorCopyPayload,
   verifyMidtransSignature,
@@ -106,6 +107,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   if (savedServerKey === undefined) {
     delete process.env.MIDTRANS_SERVER_KEY;
   } else {
@@ -1613,5 +1616,568 @@ describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
         )
       ).status
     ).toBe(200);
+  });
+});
+
+describe("Scope F2 Guardrails (G20-G23)", () => {
+  it("G20: Midtrans Webhook Hardening handles expire/cancel/deny/refund idempotently and blocks downgrades", async () => {
+    const serverKey = "SB-Mid-server-f2-webhook-key";
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+
+    const orderExpire = "TM-INSP-55555555-expire-01";
+    const orderCancel = "TM-REPR-55555555-cancel-01";
+    const orderDeny = "TM-REPR-55555555-deny-01";
+    const orderHeld = "TM-REPR-55555555-held-01";
+    const orderPaidOut = "TM-INSP-55555555-paid-01";
+    const orderPartial = "TM-REPR-55555555-partial-01";
+
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T02:00:00.000Z",
+          slot_end: "2026-12-10T04:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "QUOTE_SENT",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g20-1",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "IN_PROGRESS",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g20-2",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666611",
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          gateway_order_id: orderExpire,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666612",
+          booking_id: IDS.booking1,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PENDING",
+          gateway_order_id: orderCancel,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666613",
+          booking_id: IDS.booking1,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PENDING",
+          gateway_order_id: orderDeny,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666614",
+          booking_id: IDS.booking2,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          gateway_order_id: orderHeld,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666615",
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PAID_OUT",
+          gateway_order_id: orderPaidOut,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666616",
+          booking_id: IDS.booking2,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          gateway_order_id: orderPartial,
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const postSignedWebhook = (
+      orderId: string,
+      statusCode: string,
+      grossAmount: string,
+      transactionStatus: string
+    ) =>
+      postMidtransWebhook(
+        jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+          order_id: orderId,
+          status_code: statusCode,
+          gross_amount: grossAmount,
+          signature_key: signMidtrans(orderId, statusCode, grossAmount, serverKey),
+          transaction_status: transactionStatus,
+          transaction_id: `tx-${transactionStatus}-${orderId}`,
+        })
+      );
+
+    // 1. expire -> EXPIRED (plus idempotent replay)
+    const exp1 = await (await postSignedWebhook(orderExpire, "202", "35000.00", "expire")).json();
+    expect(exp1.data.escrow.status).toBe("EXPIRED");
+    expect(exp1.data.failed_or_expired).toBe(true);
+    const exp2 = await (await postSignedWebhook(orderExpire, "202", "35000.00", "expire")).json();
+    expect(exp2.data.escrow.status).toBe("EXPIRED");
+    expect(exp2.data.escrow.webhook_event_log).toHaveLength(2);
+
+    // 2. cancel -> FAILED (plus idempotent replay)
+    const can1 = await (await postSignedWebhook(orderCancel, "202", "150000.00", "cancel")).json();
+    expect(can1.data.escrow.status).toBe("FAILED");
+    expect(can1.data.failed_or_expired).toBe(true);
+    const can2 = await (await postSignedWebhook(orderCancel, "202", "150000.00", "cancel")).json();
+    expect(can2.data.escrow.status).toBe("FAILED");
+    expect(can2.data.escrow.webhook_event_log).toHaveLength(2);
+
+    // 3. deny -> FAILED
+    const deny1 = await (await postSignedWebhook(orderDeny, "202", "150000.00", "deny")).json();
+    expect(deny1.data.escrow.status).toBe("FAILED");
+    expect(deny1.data.failed_or_expired).toBe(true);
+
+    // 4. Anti-downgrade: late expire/cancel/deny on HELD_IN_ESCROW and PAID_OUT must NOT downgrade
+    for (const lateStatus of ["expire", "cancel", "deny"]) {
+      const heldRes = await postSignedWebhook(orderHeld, "202", "150000.00", lateStatus);
+      const heldJson = await heldRes.json();
+      expect(heldRes.status).toBe(200);
+      expect(heldJson.data.escrow.status).toBe("HELD_IN_ESCROW");
+      expect(heldJson.data.booking.status).toBe("IN_PROGRESS");
+      expect(heldJson.data.failed_or_expired).toBe(false);
+
+      const paidRes = await postSignedWebhook(orderPaidOut, "202", "35000.00", lateStatus);
+      const paidJson = await paidRes.json();
+      expect(paidRes.status).toBe(200);
+      expect(paidJson.data.escrow.status).toBe("PAID_OUT");
+      expect(paidJson.data.booking.status).toBe("IN_PROGRESS");
+      expect(paidJson.data.failed_or_expired).toBe(false);
+    }
+
+    // 5. partial_refund -> REFUNDED without forcibly cancelling booking; refund -> REFUNDED + CANCELLED
+    const partialRes = await postSignedWebhook(orderPartial, "200", "150000.00", "partial_refund");
+    const partialJson = await partialRes.json();
+    expect(partialRes.status).toBe(200);
+    expect(partialJson.data.escrow.status).toBe("REFUNDED");
+    expect(partialJson.data.refunded).toBe(true);
+    expect(partialJson.data.booking.status).toBe("IN_PROGRESS");
+
+    // Full refund on HELD_IN_ESCROW booking1 -> REFUNDED + booking CANCELLED + slot unlocked
+    mockDb.store.escrow_transactions[0].status = "HELD_IN_ESCROW";
+    const refund1 = await (await postSignedWebhook(orderExpire, "200", "35000.00", "refund")).json();
+    expect(refund1.data.escrow.status).toBe("REFUNDED");
+    expect(refund1.data.refunded).toBe(true);
+    expect(refund1.data.booking.status).toBe("CANCELLED");
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
+
+    // Replay refund -> idempotent
+    const refund2 = await (await postSignedWebhook(orderExpire, "200", "35000.00", "refund")).json();
+    expect(refund2.data.escrow.status).toBe("REFUNDED");
+    expect(refund2.data.booking.status).toBe("CANCELLED");
+  });
+
+  it("G21: Re-charge after EXPIRED/FAILED generates unique gateway_order_id without index conflict", async () => {
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g21-insp",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "QUOTE_SENT",
+          total_quote: 200000,
+          remaining_amount: 165000,
+          idempotency_key: "idem-g21-repr",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "EXPIRED",
+          gateway_order_id: "TM-INSP-55555555-old-expired",
+          webhook_event_log: [],
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking2,
+          stage: "REPAIR_BALANCE",
+          amount: 165000,
+          status: "FAILED",
+          gateway_order_id: "TM-REPR-55555555-old-failed",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // Re-charge EXPIRED INSPECTION_FEE twice in same execution tick
+    const inspRecharge1 = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    const inspJson1 = await inspRecharge1.json();
+    expect(inspRecharge1.status).toBe(200);
+    expect(inspJson1.payment.orderId).not.toBe("TM-INSP-55555555-old-expired");
+
+    const inspRecharge2 = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "VA",
+        bank: "BCA",
+      })
+    );
+    const inspJson2 = await inspRecharge2.json();
+    expect(inspRecharge2.status).toBe(200);
+    expect(inspJson2.payment.orderId).not.toBe(inspJson1.payment.orderId);
+
+    // Re-charge FAILED REPAIR_BALANCE
+    const reprRecharge = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking2,
+        stage: "REPAIR_BALANCE",
+        method: "QRIS",
+      })
+    );
+    const reprJson = await reprRecharge.json();
+    expect(reprRecharge.status).toBe(200);
+    expect(reprJson.payment.orderId).not.toBe("TM-REPR-55555555-old-failed");
+    expect(reprJson.payment.amount).toBe(165000);
+
+    // Verify no duplicate rows per (booking_id, stage) and status reset to PENDING
+    expect(mockDb.store.escrow_transactions).toHaveLength(2);
+    const inspRow = mockDb.store.escrow_transactions.find(
+      (tx) => tx.id === IDS.escrowInsp
+    );
+    const reprRow = mockDb.store.escrow_transactions.find(
+      (tx) => tx.id === IDS.escrowRepair
+    );
+    expect(inspRow?.status).toBe("PENDING");
+    expect(inspRow?.gateway_order_id).toBe(inspJson2.payment.orderId);
+    expect(reprRow?.status).toBe("PENDING");
+    expect(reprRow?.gateway_order_id).toBe(reprJson.payment.orderId);
+    expect(
+      (inspRow?.webhook_event_log as Array<{ event: string }>)[0]?.event
+    ).toBe("midtrans_recharge_created");
+    expect(
+      (reprRow?.webhook_event_log as Array<{ event: string }>)[0]?.event
+    ).toBe("midtrans_recharge_created");
+
+    // Still reject 409 if HELD_IN_ESCROW or PAID_OUT
+    mockDb.store.escrow_transactions[1].status = "HELD_IN_ESCROW";
+    const blockedRepr = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking2,
+        stage: "REPAIR_BALANCE",
+        method: "QRIS",
+      })
+    );
+    expect(blockedRepr.status).toBe(409);
+    expect((await blockedRepr.json()).code).toBe("STAGE_ALREADY_PAID");
+  });
+
+  it("G22: Midtrans Sandbox QRIS charge sends Core API v2 payload and avoids local fallback on valid response", async () => {
+    const testServerKey = "SB-Mid-server-secret-never-log-me";
+    process.env.MIDTRANS_SERVER_KEY = testServerKey;
+
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g22",
+        },
+      ],
+    });
+
+    let capturedUrl = "";
+    let capturedBody: Record<string, unknown> = {};
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      capturedUrl = String(input);
+      const parsedBody = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      capturedBody = parsedBody;
+      return new Response(
+        JSON.stringify({
+          status_code: "201",
+          status_message: "Success, QRIS transaction is created",
+          transaction_id: "midtrans-qris-tx-999",
+          order_id: (parsedBody.transaction_details as { order_id: string }).order_id,
+          gross_amount: "35000.00",
+          payment_type: "qris",
+          transaction_status: "pending",
+          qr_string: "00020101021226590016ID.CO.GOPAY.WWW011893600918",
+          actions: [
+            {
+              name: "generate-qr-code-v2",
+              method: "GET",
+              url: "https://api.sandbox.midtrans.com/v2/qris/midtrans-qris-tx-999/qr-code",
+            },
+          ],
+          expiry_time: "2026-12-10 10:15:00",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(capturedUrl).toBe("https://api.sandbox.midtrans.com/v2/charge");
+    expect(capturedBody?.payment_type).toBe("qris");
+    expect(capturedBody?.qris).toEqual({ acquirer: "gopay" });
+    expect(
+      (capturedBody?.transaction_details as { gross_amount: number }).gross_amount
+    ).toBe(35000);
+
+    expect(json.mode).toBe("midtrans_sandbox");
+    expect(json.payment.qrUrl).toBe(
+      "https://api.sandbox.midtrans.com/v2/qris/midtrans-qris-tx-999/qr-code"
+    );
+    expect(json.payment.qrString).toBe(
+      "00020101021226590016ID.CO.GOPAY.WWW011893600918"
+    );
+    expect(json.payment.qrString).not.toContain("TOOLMATE-LOCAL-QRIS");
+
+    // Verify failed Sandbox response logs diagnostics without leaking MIDTRANS_SERVER_KEY
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status_code: "500",
+          status_message: "Midtrans sandbox internal error",
+        }),
+        { status: 500, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    const fallbackResult = await createMidtransCharge({
+      orderId: "TM-INSP-fail-check",
+      grossAmount: 35000,
+      method: "QRIS",
+    });
+    expect(fallbackResult.mode).toBe("local_fallback");
+    expect(errSpy).toHaveBeenCalled();
+    const loggedText = JSON.stringify(errSpy.mock.calls);
+    expect(loggedText).toContain("500");
+    expect(loggedText).toContain("Midtrans sandbox internal error");
+    expect(loggedText).not.toContain(testServerKey);
+  });
+
+  it("G23: withdraw_dispute restores PENDING_CONFIRMATION & HELD_IN_ESCROW with homeowner auth guard + Demo Mode", async () => {
+    const otherUserId = "11111111-1111-4111-8111-111111111888";
+
+    seedDb({
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+        },
+      ],
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC bocor",
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g23-disputed",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "IN_PROGRESS",
+          idempotency_key: "idem-g23-inprog",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking1,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // 1. Non-DISPUTED booking -> 409 INVALID_STATE_TRANSITION
+    const wrongStateRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking2,
+        action: "withdraw_dispute",
+      })
+    );
+    expect(wrongStateRes.status).toBe(409);
+    expect((await wrongStateRes.json()).code).toBe("INVALID_STATE_TRANSITION");
+
+    // 2. Bearer JWT for non-owner (technician or stranger) -> 403
+    mockDb.setMockAuthUser({ id: otherUserId, email: "stranger@toolmate.id" });
+    const strangerRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "withdraw_dispute",
+        }),
+      })
+    );
+    expect(strangerRes.status).toBe(403);
+
+    mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.id" });
+    const techRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "withdraw_dispute",
+        }),
+      })
+    );
+    expect(techRes.status).toBe(403);
+
+    // 3. Owning homeowner with Bearer JWT -> 200
+    mockDb.setMockAuthUser({ id: IDS.homeowner, email: "sari@toolmate.id" });
+    const ownerRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "withdraw_dispute",
+        }),
+      })
+    );
+    const ownerJson = await ownerRes.json();
+    expect(ownerRes.status).toBe(200);
+    expect(ownerJson.data.booking.status).toBe("PENDING_CONFIRMATION");
+    expect(ownerJson.data.restored_transactions).toHaveLength(2);
+    expect(
+      ownerJson.data.restored_transactions.every(
+        (tx: { status: string }) => tx.status === "HELD_IN_ESCROW"
+      )
+    ).toBe(true);
+    const inspAudit = ownerJson.data.restored_transactions[0]
+      .webhook_event_log as Array<{ event: string; actor_role: string }>;
+    expect(inspAudit[inspAudit.length - 1]).toMatchObject({
+      event: "withdraw_dispute",
+      actor_role: "homeowner",
+    });
+
+    // 4. Demo Mode (no Authorization header) also works after re-disputing
+    mockDb.setMockAuthUser(null);
+    mockDb.store.bookings[0].status = "DISPUTED";
+    mockDb.store.escrow_transactions[0].status = "DISPUTED";
+    mockDb.store.escrow_transactions[1].status = "DISPUTED";
+
+    const demoRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "withdraw_dispute",
+      })
+    );
+    const demoJson = await demoRes.json();
+    expect(demoRes.status).toBe(200);
+    expect(demoJson.data.booking.status).toBe("PENDING_CONFIRMATION");
+    expect(
+      demoJson.data.restored_transactions.every(
+        (tx: { status: string }) => tx.status === "HELD_IN_ESCROW"
+      )
+    ).toBe(true);
+
+    // 5. Reject if any transaction is already PAID_OUT / REFUNDED
+    mockDb.store.bookings[0].status = "DISPUTED";
+    mockDb.store.escrow_transactions[0].status = "PAID_OUT";
+    const settledRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "withdraw_dispute",
+      })
+    );
+    expect(settledRes.status).toBe(409);
+    expect((await settledRes.json()).code).toBe("ALREADY_SETTLED");
   });
 });
