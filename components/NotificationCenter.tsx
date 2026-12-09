@@ -16,6 +16,7 @@ import {
   useDemoApp,
   type AppNotification,
 } from "@/components/DemoAppProvider";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 
 function NotifIcon({ kind }: { kind: AppNotification["icon"] }) {
   switch (kind) {
@@ -67,6 +68,8 @@ export function NotificationBell({
   } = useDemoApp();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useBodyScrollLock(open);
 
   const visibleNotifications = notifications.filter(
     (n) => n.role === activeRole || n.role === "both"
@@ -128,7 +131,7 @@ export function NotificationBell({
         <>
           <div
             onClick={() => setOpen(false)}
-            className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] w-full max-w-[var(--tm-shell-w)] bg-[#302421]/50"
+            className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] w-full max-w-[var(--tm-shell-w)] touch-none overscroll-contain bg-[#302421]/50"
           />
 
           <div

@@ -1,3 +1,23 @@
+# ToolMate Session Handoff (Batch 10E Exhaustive Audit, Stress Hardening & Mermaid Flowchart Sync Complete)
+
+Status: Batch 10E is complete on branch feat/ui-polish. All 226 buttons and 59 links across 67 TSX files were audited across Homeowner and Technician roles with 0 dead buttons, 0 broken internal routes, and 0 raw enum leaks. Three real edge cases discovered during audit and stress testing were patched minimally in place, guardrails G36-G39 were added (39/39 passing), docs/FLOWCHART.md was rebuilt into 3 Mermaid-visualizer-safe diagrams plus the Complete Button Matrix and validated with Mermaid.js v11 (PASS:3, 0 syntax errors), and all 4 CLI gates plus Live Browser QA (430x932 and 440x956, Light and Dark Mode) passed. No git commit or git push was run.
+
+## Summary of Changes in Batch 10E
+- **1. Server Review Guard & Idempotency Hardening (`app/api/escrow/route.ts`):**
+  - Tightened `submit_review` to reject `IN_PROGRESS` with `409 INVALID_STATE_TRANSITION` (only `PENDING_CONFIRMATION` and `COMPLETED` allowed once Stage 2 is paid).
+  - Made `submit_review` idempotent so rapid double-taps or API replays return the saved review with `duplicate: true` without appending duplicate `submit_review` rows to `webhook_event_log`.
+- **2. Remaining Overlay Body Scroll Lock & Dynamic Copy Fixes (`components/NotificationCenter.tsx`, `app/tech/schedule/page.tsx`, `app/tech/active-job/page.tsx`):**
+  - Wired ref-counted `useBodyScrollLock` plus `touch-none overscroll-contain` backdrops on `NotificationCenter` and the Technician `Edit Working Hours` modal so every fixed overlay in the app locks and restores body scroll cleanly.
+  - Replaced remaining hardcoded homeowner name on `/tech/active-job` completion card with dynamic `{homeownerName}`.
+- **3. Stress Test Guardrails G36-G39 (`tests/guardrails.test.ts`, `tests/mockSupabase.ts`):**
+  - Enforced `idx_bookings_active_slot` (`23505`) in `tests/mockSupabase.ts` for faithful parallel slot concurrency testing.
+  - Added `G36` (5x parallel `POST /api/bookings` slot race: 1x `201`, 4x `409`), `G37` (parallel `confirm_complete` + double-tap `submit_review` idempotency), `G38` (5x Midtrans pending poll non-auto-pay + signed webhook settlement replay), and `G39` (out-of-order state transitions returning `409`).
+- **4. Mermaid-Safe Flowchart & Complete Button Matrix (`docs/FLOWCHART.md`):**
+  - Rewrote `docs/FLOWCHART.md` with 3 modular `flowchart TD` diagrams using strict quoted labels and `<br/>` breaks (End-to-End Journey, Booking & 2-Stage Escrow State Machine, Route & `RouteStateGuard` Map) plus Complete Button, Visibility, and Action Matrix tables across all screens and sheets.
+  - Verified all 3 diagrams render cleanly in Chromium using Mermaid.js v11 (`PASS:3`, `errors: []`, 3 SVGs), then removed the temporary validation HTML file.
+
+---
+
 # ToolMate Session Handoff (Batch 10D Production Smoke-Test Fixes & Visual Polish Complete)
 
 Status: Batch 10D is complete on branch `feat/ui-polish`. Midtrans Stage 2 QRIS/VA sync and payment-method locking, top-most `z-[120]` cancel confirmation overlay, ref-counted body scroll lock across all bottom sheets and modals, 2-line `/bookings/quote` payment CTA, unified `/bookings/complete` photo and persistent single review flow, ultra-clean GoPay-style matte light switch, Grok-style orbiting Handy hero on Login and Onboarding Step 1, and guardrail `G35` (`35/35` passing) are shipped and verified via all 4 CLI gates plus Live Browser QA (`430px` and `440px`, Light and Dark Mode). No `git commit` or `git push` was run.

@@ -7,7 +7,11 @@ import {
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
-import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
+import {
+  appendAuditLog,
+  isMissingColumnError,
+  normalizeAuditLog,
+} from "@/lib/escrowSync";
 import {
   isRepairBalancePaid,
   validateReviewSubmission,
@@ -1033,15 +1037,22 @@ export async function POST(request: Request) {
         transactions,
       });
 
-      const reviewableStatus =
-        booking.status === "IN_PROGRESS" ||
-        booking.status === "PENDING_CONFIRMATION" ||
-        booking.status === "COMPLETED";
-
-      if (!stage2Paid || !reviewableStatus) {
+      if (!stage2Paid) {
         return apiError(
           "Complete your repair payment before submitting a review.",
           "REPAIR_BALANCE_UNPAID",
+          409
+        );
+      }
+
+      const reviewableStatus =
+        booking.status === "PENDING_CONFIRMATION" ||
+        booking.status === "COMPLETED";
+
+      if (!reviewableStatus) {
+        return apiError(
+          `Cannot submit a review from booking status '${booking.status}'. Wait until the repair is completed.`,
+          "INVALID_STATE_TRANSITION",
           409
         );
       }
@@ -1057,6 +1068,37 @@ export async function POST(request: Request) {
         null;
 
       if (targetTx) {
+        const existingReview = normalizeAuditLog(
+          targetTx.webhook_event_log
+        ).find((ev) => ev.event === "submit_review");
+        if (existingReview) {
+          return apiOk(
+            {
+              booking_id: booking.id,
+              duplicate: true,
+              review: {
+                rating:
+                  typeof existingReview.review_rating === "number"
+                    ? existingReview.review_rating
+                    : reviewCheck.rating,
+                quick_checkin:
+                  typeof existingReview.review_quick_checkin === "string"
+                    ? existingReview.review_quick_checkin
+                    : null,
+                tags: Array.isArray(existingReview.review_tags)
+                  ? existingReview.review_tags
+                  : reviewCheck.tags,
+                comment:
+                  typeof existingReview.review_comment === "string"
+                    ? existingReview.review_comment
+                    : "",
+                submitted_at: existingReview.timestamp || nowIso,
+              },
+            },
+            200
+          );
+        }
+
         const noteSummary = quickCheckIn
           ? `rating:${reviewCheck.rating} | checkin:${quickCheckIn}`
           : `rating:${reviewCheck.rating}`;
