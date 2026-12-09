@@ -195,6 +195,35 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
           : this.payload
             ? [this.payload]
             : [];
+        if (this.table === "bookings") {
+          const terminalStatuses = new Set([
+            "COMPLETED",
+            "HANDOVER_COMPLETED",
+            "CANCELLED",
+            "REBOOK_REQUIRED",
+            "REFUNDED",
+          ]);
+          for (const item of rawItems) {
+            const status = String(item.status ?? "");
+            if (!terminalStatuses.has(status) && item.slot_id) {
+              const conflict = tableRows.some(
+                (r) =>
+                  r.slot_id === item.slot_id &&
+                  !terminalStatuses.has(String(r.status ?? ""))
+              );
+              if (conflict) {
+                return {
+                  data: null,
+                  error: {
+                    code: "23505",
+                    message:
+                      'duplicate key value violates unique constraint "idx_bookings_active_slot"',
+                  },
+                };
+              }
+            }
+          }
+        }
         const nowIso = new Date().toISOString();
         const inserted: MockRow[] = rawItems.map((item) => {
           const row: MockRow = {

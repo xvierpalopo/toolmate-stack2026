@@ -3150,7 +3150,29 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
       else process.env.MIDTRANS_SERVER_KEY = prevKey;
     }
 
-    // 3. submit_review persists rating, quick_checkin, tags, and comment in audit log
+    // 3. submit_review during IN_PROGRESS is rejected with 409 INVALID_STATE_TRANSITION
+    const earlyReviewRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "submit_review",
+          rating: 5,
+          quick_checkin: "Smooth Fix",
+          tags: ["On time"],
+          comment: "Too early",
+        }),
+      })
+    );
+    expect(earlyReviewRes.status).toBe(409);
+    expect((await earlyReviewRes.json()).code).toBe("INVALID_STATE_TRANSITION");
+
+    // Mark booking COMPLETED before submitting verified review
+    const bookingRec = mock.store.bookings.find((b) => b.id === bookingId);
+    if (bookingRec) bookingRec.status = "COMPLETED";
+
+    // 4. submit_review persists rating, quick_checkin, tags, and comment in audit log
     const reviewRes = await postEscrow(
       new Request("http://localhost/api/escrow", {
         method: "POST",
@@ -3180,5 +3202,387 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
     expect(reviewEvent?.review_quick_checkin).toBe("Smooth Fix");
     expect(reviewEvent?.review_tags).toEqual(["On time", "Clean work"]);
     expect(reviewEvent?.review_comment).toBe("AC is cold and dry now.");
+  });
+});
+
+describe("Batch 10E Stress Test & Edge-Case Hardening Guardrails (G36-G39)", () => {
+  it("G36: Concurrent Slot Race Condition allows strictly 1 booking and rejects all others with 409", async () => {
+    const slotId = "33333333-3333-4333-8333-333333333336";
+    const reqId = "44444444-4444-4444-8444-444444444436";
+    const techId = "22222222-2222-4222-8222-222222222201";
+
+    const mock = seedDb({
+      service_requests: [
+        {
+          id: reqId,
+          homeowner_id: "11111111-1111-4111-8111-111111111101",
+          photo_url: "/demo/ac-leaking.jpg",
+          description: "AC drain leak",
+          status: "TRIAGED",
+        },
+      ],
+      technicians: [
+        {
+          id: techId,
+          user_id: "11111111-1111-4111-8111-111111111102",
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+        },
+      ],
+      availability_slots: [
+        {
+          id: slotId,
+          technician_id: techId,
+          slot_start: "2026-12-11T02:00:00.000Z",
+          slot_end: "2026-12-11T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [],
+    });
+
+    const responses = await Promise.all(
+      [1, 2, 3, 4, 5].map((i) =>
+        createBooking(
+          jsonReq("http://localhost/api/bookings", "POST", {
+            request_id: reqId,
+            technician_id: techId,
+            slot_id: slotId,
+            idempotency_key: `race-g36-${i}`,
+          })
+        )
+      )
+    );
+
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(4);
+    expect(mock.store.bookings.filter((b) => b.slot_id === slotId)).toHaveLength(1);
+  });
+
+  it("G37: Rapid double-tap on submit_review and confirm_complete never duplicates review audit rows or escrow rows", async () => {
+    const bookingId = "55555555-5555-4555-8555-555555555537";
+    const slotId = "33333333-3333-4333-8333-333333333337";
+    const mock = seedDb({
+      availability_slots: [
+        {
+          id: slotId,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-11T02:00:00.000Z",
+          slot_end: "2026-12-11T04:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: bookingId,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: slotId,
+          status: "PENDING_CONFIRMATION",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g37",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666637",
+          booking_id: bookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666638",
+          booking_id: bookingId,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // Rapid parallel confirm_complete -> strictly 1 succeeds, others 409, zero duplicate escrow rows
+    const confirmResponses = await Promise.all(
+      [1, 2, 3].map(() =>
+        postEscrow(
+          jsonReq("http://localhost/api/escrow", "POST", {
+            booking_id: bookingId,
+            action: "confirm_complete",
+          })
+        )
+      )
+    );
+    expect(confirmResponses.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(confirmResponses.filter((r) => r.status === 409)).toHaveLength(2);
+    expect(
+      mock.store.escrow_transactions.filter((tx) => tx.booking_id === bookingId)
+    ).toHaveLength(2);
+
+    // Rapid sequential/double-tap submit_review -> strictly 1 submit_review audit row
+    const r1 = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingId,
+        action: "submit_review",
+        rating: 5,
+        quick_checkin: "Smooth Fix",
+        tags: ["On time"],
+        comment: "Clean work.",
+      })
+    );
+    const r2 = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingId,
+        action: "submit_review",
+        rating: 5,
+        quick_checkin: "Smooth Fix",
+        tags: ["On time"],
+        comment: "Clean work.",
+      })
+    );
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect((await r2.json()).data.duplicate).toBe(true);
+
+    const repairTx = mock.store.escrow_transactions.find(
+      (tx) => tx.booking_id === bookingId && tx.stage === "REPAIR_BALANCE"
+    );
+    const reviewEvents = (
+      (repairTx?.webhook_event_log as Array<Record<string, unknown>>) ?? []
+    ).filter((ev) => ev.event === "submit_review");
+    expect(reviewEvents).toHaveLength(1);
+  });
+
+  it("G38: 5x consecutive Midtrans pending polls never auto-settle VA/QRIS, and signed webhook replay settles idempotently", async () => {
+    const bookingId = "55555555-5555-4555-8555-555555555538";
+    const orderId = "TM-REPR-55555555-g38-va";
+    const serverKey = "SB-Mid-server-g38-secret";
+
+    const mock = seedDb({
+      bookings: [
+        {
+          id: bookingId,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "QUOTE_SENT",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g38",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666639",
+          booking_id: bookingId,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PENDING",
+          payment_method: "MIDTRANS_VA_BCA",
+          gateway_order_id: orderId,
+          webhook_event_log: [
+            {
+              event: "midtrans_charge_created",
+              actor_role: "homeowner",
+              timestamp: "2026-12-10T01:00:00.000Z",
+              amount: 150000,
+              stage: "REPAIR_BALANCE",
+              gateway_order_id: orderId,
+              transaction_status: "pending",
+            },
+          ],
+        },
+      ],
+    });
+
+    const prevKey = process.env.MIDTRANS_SERVER_KEY;
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          status_code: "201",
+          order_id: orderId,
+          transaction_id: "tx-g38",
+          transaction_status: "pending",
+          gross_amount: "150000.00",
+          payment_type: "bank_transfer",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    try {
+      for (let i = 0; i < 5; i++) {
+        const res = await getMidtransStatus(
+          new Request(
+            `http://localhost/api/payments/midtrans/status?orderId=${orderId}&stage=REPAIR_BALANCE&bookingId=${bookingId}`
+          )
+        );
+        const body = await res.json();
+        expect(res.status).toBe(200);
+        expect(body.settled).toBe(false);
+        expect(body.bookingStatus).toBe("QUOTE_SENT");
+      }
+
+      const txAfterPolls = mock.store.escrow_transactions.find(
+        (tx) => tx.gateway_order_id === orderId
+      );
+      expect(
+        (txAfterPolls?.webhook_event_log as Array<unknown>) ?? []
+      ).toHaveLength(1);
+
+      // Signed webhook settlement + exact replay
+      const statusCode = "200";
+      const grossAmount = "150000.00";
+      const signatureKey = createHash("sha512")
+        .update(`${orderId}${statusCode}${grossAmount}${serverKey}`)
+        .digest("hex");
+      const webhookPayload = {
+        order_id: orderId,
+        status_code: statusCode,
+        gross_amount: grossAmount,
+        signature_key: signatureKey,
+        transaction_id: "tx-g38-settled",
+        transaction_status: "settlement",
+        fraud_status: "accept",
+        payment_type: "bank_transfer",
+      };
+
+      const w1 = await postMidtransWebhook(
+        jsonReq("http://localhost/api/webhooks/midtrans", "POST", webhookPayload)
+      );
+      const w1Json = await w1.json();
+      expect(w1.status).toBe(200);
+      expect(w1Json.data.settled).toBe(true);
+      expect(w1Json.data.booking.status).toBe("IN_PROGRESS");
+
+      const w2 = await postMidtransWebhook(
+        jsonReq("http://localhost/api/webhooks/midtrans", "POST", webhookPayload)
+      );
+      const w2Json = await w2.json();
+      expect(w2.status).toBe(200);
+      expect(w2Json.data.settled).toBe(true);
+
+      const settledBooking = mock.store.bookings.find((b) => b.id === bookingId);
+      expect(settledBooking?.status).toBe("IN_PROGRESS");
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevKey === undefined) delete process.env.MIDTRANS_SERVER_KEY;
+      else process.env.MIDTRANS_SERVER_KEY = prevKey;
+    }
+  });
+
+  it("G39: Out-of-order state machine mutations return 409 without mutating booking state", async () => {
+    const bWait = "55555555-5555-4555-8555-555555555539";
+    const bInProg = "55555555-5555-4555-8555-555555555540";
+    const bDone = "55555555-5555-4555-8555-555555555541";
+
+    const mock = seedDb({
+      bookings: [
+        {
+          id: bWait,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          total_quote: null,
+          remaining_amount: null,
+          idempotency_key: "idem-g39-1",
+        },
+        {
+          id: bInProg,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "IN_PROGRESS",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g39-2",
+        },
+        {
+          id: bDone,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "COMPLETED",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g39-3",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666640",
+          booking_id: bInProg,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666641",
+          booking_id: bDone,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PAID_OUT",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // 1. approve_quote before QUOTE_SENT -> 409
+    const rApproveEarly = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bWait,
+        action: "approve_quote",
+      })
+    );
+    expect(rApproveEarly.status).toBe(409);
+
+    // 2. submit_quote before ACCEPTED -> 409
+    const rQuoteEarly = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bWait,
+        action: "submit_quote",
+        quote_items: [{ section: "labor", label: "AC service", amount: 120000 }],
+      })
+    );
+    expect(rQuoteEarly.status).toBe(409);
+
+    // 3. submit_review while IN_PROGRESS -> 409
+    const rReviewEarly = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bInProg,
+        action: "submit_review",
+        rating: 5,
+        tags: ["On time"],
+        comment: "Not done yet",
+      })
+    );
+    expect(rReviewEarly.status).toBe(409);
+
+    // 4. report_issue after COMPLETED -> 409 ALREADY_SETTLED
+    const rIssueAfterDone = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bDone,
+        action: "report_issue",
+        category: "Issue not fixed",
+        description: "Too late",
+      })
+    );
+    expect(rIssueAfterDone.status).toBe(409);
+    expect((await rIssueAfterDone.json()).code).toBe("ALREADY_SETTLED");
+
+    // 5. Verify all booking states remained unchanged
+    expect(mock.store.bookings.find((b) => b.id === bWait)?.status).toBe("WAITING_TECH");
+    expect(mock.store.bookings.find((b) => b.id === bInProg)?.status).toBe("IN_PROGRESS");
+    expect(mock.store.bookings.find((b) => b.id === bDone)?.status).toBe("COMPLETED");
   });
 });

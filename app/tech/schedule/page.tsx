@@ -12,6 +12,7 @@ import {
 import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 
 type DayKey = "today" | "tomorrow" | "sat" | "sun";
 
@@ -67,6 +68,8 @@ export default function TechSchedulePage() {
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
   const [savingHours, setSavingHours] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useBodyScrollLock(hoursModalOpen);
 
   useEffect(() => {
     void refreshTechnicians("all", undefined, { scope: "all" });
@@ -296,7 +299,7 @@ export default function TechSchedulePage() {
       {/* Edit Weekly Hours Modal — Locked Vertical Flex Scroll */}
       {hoursModalOpen && (
         <div
-          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] items-end justify-center bg-[#302421]/60"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] touch-none overscroll-contain items-end justify-center bg-[#302421]/60"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHoursModalOpen(false);
           }}

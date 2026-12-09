@@ -316,7 +316,7 @@ export default function TechActiveJobPage() {
                 </span>
               </div>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Attach a clean photo of the finished repair so Rani can confirm
+                Attach a clean photo of the finished repair so {homeownerName} can confirm
                 completion and release your full payout.
               </p>
 
