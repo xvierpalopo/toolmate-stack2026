@@ -1,25 +1,34 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   FileText,
 } from "lucide-react";
-import { useDemoApp } from "@/components/DemoAppProvider";
+import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
+import {
+  ONLINE_CONSULT_FEE_IDR,
+  canUseOnlineConsult,
+  computeStage1InspectionAmount,
+} from "@/lib/consultSafety";
 import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
-export default function CheckoutPage() {
+function CheckoutPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const carryReportMode = searchParams.get("carryReport") === "1";
+  const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
   const {
     selectedTechId,
     selectedTechName,
@@ -27,6 +36,7 @@ export default function CheckoutPage() {
     selectedTechSpecialty,
     selectedSlotId,
     selectedSlotLabel,
+    triageResult,
     userLocation,
     paymentMethod,
     selectedVaBank,
@@ -38,6 +48,18 @@ export default function CheckoutPage() {
     checkMidtransPaymentStatus,
     confirmInstantEscrowBackup,
   } = useDemoApp();
+
+  const hasConsultCredit =
+    rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
+    canUseOnlineConsult(triageResult).allowed;
+  const stage1Pricing = computeStage1InspectionAmount(
+    hasConsultCredit ? ONLINE_CONSULT_FEE_IDR : 0
+  );
+  const [checkoutNonce] = useState(() =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10)
+  );
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [checkoutBookingId, setCheckoutBookingId] = useState<string | null>(
@@ -60,7 +82,7 @@ export default function CheckoutPage() {
     key: string;
   } | null>(null);
 
-  const currentSignature = `${selectedTechId}:${selectedSlotId}`;
+  const currentSignature = `${selectedTechId}:${selectedSlotId}:${carryReportMode ? "carry" : "std"}:${stage1Pricing.consultCredit}:${checkoutNonce}`;
   function getAttemptIdempotencyKey(): string {
     if (
       !idempotencyRef.current ||
@@ -74,7 +96,7 @@ export default function CheckoutPage() {
               .slice(2)}`;
       idempotencyRef.current = {
         signature: currentSignature,
-        key: `chk-${uuid}`,
+        key: carryReportMode ? `chk-carry-${uuid}` : `chk-${uuid}`,
       };
     }
     return idempotencyRef.current.key;
@@ -115,6 +137,8 @@ export default function CheckoutPage() {
       if (!bookingId) {
         const bookingRes = await ensureBookingForCheckout({
           idempotencyKey: getAttemptIdempotencyKey(),
+          consultCreditIdr: stage1Pricing.consultCredit,
+          forceNewRequest: carryReportMode,
         });
         if (!bookingRes.ok || !bookingRes.data) {
           const isConflict =
@@ -142,6 +166,7 @@ export default function CheckoutPage() {
         stage: "INSPECTION_FEE",
         method,
         bank: method === "VA" ? bank : undefined,
+        consultCreditIdr: stage1Pricing.consultCredit,
       });
 
       if (!chargeRes.ok || !chargeRes.data) {
@@ -238,6 +263,8 @@ export default function CheckoutPage() {
       if (!bookingId) {
         const bookingRes = await ensureBookingForCheckout({
           idempotencyKey: getAttemptIdempotencyKey(),
+          consultCreditIdr: stage1Pricing.consultCredit,
+          forceNewRequest: carryReportMode,
         });
         if (!bookingRes.ok || !bookingRes.data) {
           setStatusMessage(
@@ -254,6 +281,7 @@ export default function CheckoutPage() {
         stage: "INSPECTION_FEE",
         method: gatewayMethod,
         bank: selectedVaBank,
+        consultCreditIdr: stage1Pricing.consultCredit,
       });
       if (!res.ok) {
         if (isAlreadyPaidResponse(res.code, res.error)) {
@@ -356,19 +384,35 @@ export default function CheckoutPage() {
               <span className="text-[var(--text-secondary)]">Flat Inspection Fee</span>
               <span className="font-semibold text-[var(--text-primary)]">Rp 35,000</span>
             </div>
+            {stage1Pricing.consultCredit > 0 && (
+              <div
+                data-testid="checkout-consult-credit-row"
+                className="mt-2 flex items-center justify-between rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-[12.5px] font-bold text-[var(--success-fg)]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
+                  <span>Online Consult Credit</span>
+                </span>
+                <span>-Rp 15,000</span>
+              </div>
+            )}
             <div className="mt-2 flex items-center justify-between">
               <span className="font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Total
               </span>
-              <span className="font-display text-[18px] font-extrabold text-[var(--text-primary)]">
-                Rp 35,000
+              <span
+                data-testid="checkout-total-amount"
+                className="font-display text-[18px] font-extrabold text-[var(--text-primary)]"
+              >
+                {formatRupiah(stage1Pricing.payableAmount)}
               </span>
             </div>
             <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
               <EscrowLockBadge size="sm" />
               <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
-                Held safely with Payment Protection. Credited to your repair if
-                you approve the quote.
+                {stage1Pricing.consultCredit > 0
+                  ? "Held safely with Payment Protection. Full Rp 35,000 credit still applies toward your repair quote if approved."
+                  : "Held safely with Payment Protection. Credited to your repair if you approve the quote."}
               </p>
             </div>
           </section>
@@ -402,9 +446,10 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleOpenPaymentSheet}
+            data-testid="checkout-pay-cta"
             className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            Pay Rp 35,000
+            Pay {formatRupiah(stage1Pricing.payableAmount)}
           </button>
         </div>
       </div>
@@ -414,7 +459,7 @@ export default function CheckoutPage() {
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         stage="INSPECTION_FEE"
-        amount={35000}
+        amount={stage1Pricing.payableAmount}
         technicianName={selectedTechName}
         qrisSeconds={qrisSeconds}
         charge={charge}
@@ -449,5 +494,17 @@ export default function CheckoutPage() {
         }}
       />
     </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16" />
+      }
+    >
+      <CheckoutPageInner />
+    </Suspense>
   );
 }

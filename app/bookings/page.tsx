@@ -1,18 +1,21 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Camera,
   Check,
   ChevronLeft,
   Clock,
   Lock,
+  MessageSquare,
   ShieldCheck,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { ProChatSheet } from "@/components/ProChatSheet";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import {
   formatCountdown,
@@ -25,12 +28,14 @@ import {
 } from "@/lib/bookingRoutes";
 
 export default function BookingsTrackingPage() {
+  const router = useRouter();
   const {
     activeBookingId,
     liveBooking,
     selectedTechId,
     selectedTechName,
     homeownerProfile,
+    triageResult,
     userLocation,
     countdownSeconds,
     bookingStage,
@@ -41,9 +46,11 @@ export default function BookingsTrackingPage() {
     isOutsideDepokPilot,
     liveGpsActive,
     setLocationModalOpen,
+    startNewRepair,
     refreshBookings,
     refreshTechnicians,
   } = useDemoApp();
+  const [safetyChatOpen, setSafetyChatOpen] = useState(false);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -267,6 +274,49 @@ export default function BookingsTrackingPage() {
               </div>
             </section>
 
+            {(dbStatus === "ACCEPTED" ||
+              dbStatus === "QUOTE_SENT" ||
+              dbStatus === "IN_PROGRESS") && (
+              <button
+                type="button"
+                data-testid="homeowner-pre-arrival-chat-btn"
+                onClick={() => setSafetyChatOpen(true)}
+                className="tm-tactile flex w-full items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+                    <MessageSquare size={15} strokeWidth={1.85} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-[12.5px] font-bold text-[var(--text-primary)]">
+                        {dbStatus === "ACCEPTED"
+                          ? `Message ${selectedTechName} (Pre-Arrival Safety)`
+                          : `View Pre-Arrival Safety Chat`}
+                      </span>
+                      {(liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+                        triageResult.is_hazard ??
+                        Boolean(triageResult.safety_alert)) && (
+                        <span className="rounded bg-[var(--accent-primary)] px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
+                          High Risk
+                        </span>
+                      )}
+                      {dbStatus !== "ACCEPTED" && (
+                        <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--text-secondary)]">
+                          Read-only
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                      {dbStatus === "ACCEPTED"
+                        ? "Share breaker or arrival prep before technician arrives"
+                        : "Saved pre-arrival safety notes"}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            )}
+
             <section className="rounded-xl bg-[var(--bg-header)] p-4 text-left">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -303,18 +353,34 @@ export default function BookingsTrackingPage() {
               )}
 
               {primaryCtaLabel && (
-                <Link
-                  href={dbStatus === "REFUNDED" ? "/technicians" : primaryRoute}
-                  className={`mt-3 inline-flex h-10 items-center justify-center rounded-[10px] px-4 text-center font-display text-[13px] font-bold text-white ${
-                    dbStatus === "COMPLETED" ||
-                    dbStatus === "HANDOVER_COMPLETED" ||
-                    dbStatus === "IN_PROGRESS"
-                      ? "bg-[#15803D]"
-                      : "bg-[var(--accent-primary)]"
-                  }`}
-                >
-                  {primaryCtaLabel}
-                </Link>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Link
+                    href={dbStatus === "REFUNDED" ? "/technicians" : primaryRoute}
+                    className={`inline-flex h-10 items-center justify-center rounded-[10px] px-4 text-center font-display text-[13px] font-bold text-white ${
+                      dbStatus === "COMPLETED" ||
+                      dbStatus === "HANDOVER_COMPLETED" ||
+                      dbStatus === "IN_PROGRESS"
+                        ? "bg-[#15803D]"
+                        : "bg-[var(--accent-primary)]"
+                    }`}
+                  >
+                    {primaryCtaLabel}
+                  </Link>
+                  {(dbStatus === "COMPLETED" ||
+                    dbStatus === "REFUNDED" ||
+                    dbStatus === "UNDER_CS_REVIEW") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        startNewRepair();
+                        router.push("/scan");
+                      }}
+                      className="inline-flex h-10 items-center justify-center rounded-[10px] border border-white/25 bg-white/10 px-4 text-center font-display text-[13px] font-bold text-white"
+                    >
+                      Book a New Repair
+                    </button>
+                  )}
+                </div>
               )}
             </section>
 
@@ -518,6 +584,20 @@ export default function BookingsTrackingPage() {
           </div>
         </div>
       )}
+
+      <ProChatSheet
+        open={safetyChatOpen}
+        onClose={() => setSafetyChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={selectedTechName}
+        readOnly={dbStatus !== "ACCEPTED"}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
+      />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileText,
   MapPin,
+  MessageSquare,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -20,6 +21,8 @@ import {
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
+import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
+import { ProChatSheet } from "@/components/ProChatSheet";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 
 export default function TechActiveJobPage() {
@@ -58,6 +61,7 @@ export default function TechActiveJobPage() {
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState(false);
+  const [safetyChatOpen, setSafetyChatOpen] = useState(false);
 
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const homeownerInitials = getInitials(homeownerName);
@@ -262,6 +266,24 @@ export default function TechActiveJobPage() {
                 />
                 <span>{triageResult.safety_alert}</span>
               </div>
+            )}
+
+            {(dbStatus === "ACCEPTED" ||
+              dbStatus === "QUOTE_SENT" ||
+              dbStatus === "IN_PROGRESS") && (
+              <button
+                type="button"
+                data-testid="tech-pre-arrival-chat-btn"
+                onClick={() => setSafetyChatOpen(true)}
+                className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
+              >
+                <MessageSquare size={15} strokeWidth={2} />
+                <span>
+                  {dbStatus === "ACCEPTED"
+                    ? "Message Homeowner (Safety Prep)"
+                    : "View Pre-Arrival Safety Chat"}
+                </span>
+              </button>
             )}
           </section>
 
@@ -672,6 +694,21 @@ export default function TechActiveJobPage() {
           )}
         </div>
       </div>
+
+      <ProChatSheet
+        open={safetyChatOpen}
+        onClose={() => setSafetyChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={homeownerName}
+        readOnly={dbStatus !== "ACCEPTED"}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
+        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+      />
     </div>
   );
 }

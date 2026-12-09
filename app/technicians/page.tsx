@@ -15,7 +15,9 @@ import {
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
+import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import {
   FALLBACK_TECHNICIANS,
   type TechnicianDirectoryItem,
@@ -37,6 +39,7 @@ function TechnicianPickerInner() {
   const queryCategory = searchParams.get("category") as TradeCategory | null;
   const isRebookMode = searchParams.get("rebook") === "1";
   const carryReportMode = searchParams.get("carryReport") === "1";
+  const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
 
   const {
     triageResult,
@@ -176,6 +179,10 @@ function TechnicianPickerInner() {
     }
   }
 
+  const hasConsultCredit =
+    rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
+    canUseOnlineConsult(triageResult).allowed;
+
   async function handleContinue() {
     if (!pickedSlotObj || rebooking || isMutating) return;
     if (isRebookMode) {
@@ -201,7 +208,11 @@ function TechnicianPickerInner() {
     selectTechnician(activeTech);
     setSelectedSlotId(pickedSlotObj.id);
     setSelectedSlotLabel(pickedSlotObj.label);
-    router.push("/checkout");
+    const nextParams = new URLSearchParams();
+    if (carryReportMode) nextParams.set("carryReport", "1");
+    if (hasConsultCredit) nextParams.set("consultCredit", "15000");
+    const qs = nextParams.toString();
+    router.push(qs ? `/checkout?${qs}` : "/checkout");
   }
 
   return (
@@ -238,6 +249,17 @@ function TechnicianPickerInner() {
           All pros pass 3-Tier Identity, Competency &amp; Track Record checks
         </p>
       </div>
+
+      <ActiveBookingBanner
+        suppress={isRebookMode || carryReportMode}
+        className="mt-2.5"
+      />
+
+      {hasConsultCredit && (
+        <div className="mt-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--success-fg)]">
+          Online Consult Credit (-Rp 15,000) active · Pay only Rp 20,000 for on-site inspection.
+        </div>
+      )}
 
       {fetchError && (
         <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--warning-title)]">

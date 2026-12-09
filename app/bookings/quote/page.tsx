@@ -105,8 +105,7 @@ export default function QuoteApprovalPage() {
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });
-  const showMismatchGuard =
-    mismatch.mismatch && !isDeclined && !isInProgressOrDone;
+  const showMismatchGuard = mismatch.mismatch;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -285,7 +284,9 @@ export default function QuoteApprovalPage() {
     setSubmitting(false);
     if (!res.ok) {
       setErrorMsg(res.error || "Unable to decline quote.");
+      return;
     }
+    router.push("/bookings/handover");
   }
 
   return (
@@ -414,6 +415,7 @@ export default function QuoteApprovalPage() {
             <RouteStateGuard
               currentLabel={mismatch.targetLabel}
               targetHref={mismatch.targetHref}
+              autoRedirectMs={2000}
             />
           ) : isDeclined ? (
             <div className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left text-[13px] text-[var(--warning-title)]">

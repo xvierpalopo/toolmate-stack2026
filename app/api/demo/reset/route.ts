@@ -7,6 +7,7 @@ import {
   createSupabaseAdmin,
 } from "@/lib/supabase";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
+import { clearInMemoryChatStore } from "@/lib/proChatStore";
 
 const PILOT_PROFILES = [
   {
@@ -173,6 +174,13 @@ export async function POST() {
     const admin = createSupabaseAdmin();
 
     // 1. Clear transient demo tables in FK-safe order
+    clearInMemoryChatStore();
+    await admin
+      .from("booking_messages")
+      .delete()
+      .not("id", "is", null)
+      .then(() => undefined, () => undefined);
+
     const { error: escrowDelErr } = await admin
       .from("escrow_transactions")
       .delete()

@@ -1,6 +1,6 @@
-# ToolMate Official Flowchart & Navigation Matrix (Batch 10A)
+# ToolMate Official Flowchart & Navigation Matrix (Batch 10B Final Pre-Freeze)
 
-This document is the locked reference for ToolMate's booking state machine, 2-stage payment protection, Anti-Asal Handover Review, Dispute Resolution, and BottomNav routing across Homeowner and Technician views.
+This document is the locked reference for ToolMate's booking state machine, 2-stage payment protection, Anti-Asal Handover Review, Dispute Resolution, Pre-Arrival Safety Chat, Safety-Gated Online Pro Consult, and BottomNav routing across Homeowner and Technician views.
 
 ---
 
@@ -13,15 +13,18 @@ flowchart TD
     Entry --> TechJobs["/tech/jobs (Technician)"]
     Home --> Scan["/scan (Photo + STT + Category Guard)"]
     Scan -->|"POST /api/triage"| Diag["/diagnosis (Safety Score + Rule Override)"]
-    Diag --> Techs["/technicians (Depok Map + 3-Tier Trust + 2h Slot)"]
-    Techs --> Checkout["/checkout (Stage 1: Rp 35,000 QRIS / VA)"]
+    Diag -->|"On-Site (Rp 35k)"| Techs["/technicians (Depok Map + 3-Tier Trust + 2h Slot)"]
+    Diag -->|"Low Risk Only: Online Pro Consult (Rp 15k)"| Consult["ProChatSheet (online_consult · Senior Pro)"]
+    Consult -->|"Problem Solved (DIY)"| DIYDone["DIY Complete + 1–5 Star Rating"]
+    Consult -->|"Still Need Tech (-Rp 15k Credit)"| Techs
+    Techs --> Checkout["/checkout (Stage 1: Rp 35,000 or Rp 20,000 w/ Consult Credit)"]
 
     %% Phase B: Stage 1 Booking, SLA & Fallback
     Checkout -->|"POST /api/bookings + Midtrans / pay_inspection"| WT["WAITING_TECH (15m SLA, Address Masked)"]
     WT -->|"PATCH /api/bookings decline OR expire"| RR["REBOOK_REQUIRED (/bookings/fallback)"]
     RR -->|"PATCH /api/bookings rebook (Rp 0 extra)"| WT
     RR -->|"POST /api/escrow cancel_refund"| REF["REFUNDED (Rp 35k Refunded, Slot Unlocked)"]
-    WT -->|"PATCH /api/bookings accept (30m buffer)"| ACC["ACCEPTED (Address Unlocked)"]
+    WT -->|"PATCH /api/bookings accept (30m buffer)"| ACC["ACCEPTED (Address Unlocked + Pre-Arrival Safety Chat)"]
 
     %% Phase C: Inspection, Quote & Anti-Asal Handover Review
     ACC -->|"POST /api/escrow submit_quote"| QS["QUOTE_SENT (/bookings/quote)"]
@@ -83,15 +86,15 @@ flowchart TD
 | `REBOOK_REQUIRED` | `/home` | `/technicians` | `/scan` | `/bookings/fallback` | `/profile` | Redirects `/bookings/quote`, `/handover`, `/complete` -> `/bookings/fallback` |
 | `ACCEPTED` | `/home` | `/technicians` | `/scan` | `/bookings` | `/profile` | Redirects `/bookings/quote`, `/handover`, `/complete`, `/fallback` -> `/bookings` |
 | `QUOTE_SENT` | `/home` | `/technicians` | `/scan` | `/bookings/quote` | `/profile` | Redirects `/bookings/handover`, `/complete`, `/fallback` -> `/bookings/quote` |
-| `DECLINED_PENDING_REPORT` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/complete`, `/fallback` -> `/bookings/handover` |
-| `HANDOVER_REVIEW` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/complete`, `/fallback` -> `/bookings/handover` |
-| `HANDOVER_COMPLETED` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/complete`, `/fallback` -> `/bookings/handover` |
-| `IN_PROGRESS` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/handover`, `/fallback` -> `/bookings/complete` |
-| `PENDING_CONFIRMATION` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/handover`, `/fallback` -> `/bookings/complete` |
+| `DECLINED_PENDING_REPORT` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/quote`, `/complete`, `/fallback` -> `/bookings/handover` |
+| `HANDOVER_REVIEW` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/quote`, `/complete`, `/fallback` -> `/bookings/handover` |
+| `HANDOVER_COMPLETED` | `/home` | `/technicians` | `/scan` | `/bookings/handover` | `/profile` | Redirects `/bookings/quote`, `/complete`, `/fallback` -> `/bookings/handover` |
+| `IN_PROGRESS` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/quote`, `/handover`, `/fallback` -> `/bookings/complete` |
+| `PENDING_CONFIRMATION` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/quote`, `/handover`, `/fallback` -> `/bookings/complete` |
 | `DISPUTED` | `/home` | `/technicians` | `/scan` | `/bookings/handover` (from handover) or `/bookings/complete` (from repair) | `/profile` | Redirects `/bookings/quote`, `/fallback` -> dispute origin route |
 | `UNDER_CS_REVIEW` | `/home` | `/technicians` | `/scan` | `/bookings/handover` or `/bookings/complete` | `/profile` | Redirects `/bookings/quote`, `/fallback` -> dispute origin route |
-| `REFUNDED` | `/home` | `/technicians` | `/scan` | `/bookings/handover` (from handover) or `/bookings` | `/profile` | Redirects `/bookings/quote` -> `/bookings` |
-| `COMPLETED` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/handover`, `/fallback` -> `/bookings/complete` |
+| `REFUNDED` | `/home` | `/technicians` | `/scan` | `/bookings/handover` (from handover) or `/bookings` | `/profile` | Redirects `/bookings/quote`, `/fallback`, `/complete` -> `/bookings` (or handover origin) |
+| `COMPLETED` | `/home` | `/technicians` | `/scan` | `/bookings/complete` | `/profile` | Redirects `/bookings/quote`, `/handover`, `/fallback` -> `/bookings/complete` |
 
 ### Technician Navigation (4-Tab BottomNav, Zero Cross-Role Leaks)
 
@@ -116,5 +119,7 @@ flowchart TD
 
 1. **Single-Flight Mutation Lock:** Every booking and escrow mutation runs through `runSingleFlight` in `DemoAppProvider`, disabling concurrent triggers during in-flight requests.
 2. **Self-Healing on 409 Conflict:** Out-of-state client requests receiving HTTP 409 trigger an automatic server refresh (`refreshBookings`) and show a non-blocking status toast (`"Booking status updated — syncing latest view"`).
-3. **Route-State Guard:** Stale detail URLs reached via Browser Back or direct entry render `RouteStateGuard` instead of stale action forms.
-4. **Clean Overlay Teardown:** Switching routes or roles automatically closes `HandyQuickChatSheet`, `LocationPickerModal`, `DemoToolsDrawer`, and page-level modals.
+3. **Route-State Guard:** Stale detail URLs reached via Browser Back or direct entry render `RouteStateGuard` (with auto-redirect on `/bookings/quote` and `REFUNDED` mismatches) instead of stale action forms.
+4. **Clean Overlay Teardown:** Switching routes or roles automatically closes `HandyQuickChatSheet`, `ProChatSheet`, `TechGuidedTourModal`, `LocationPickerModal`, `DemoToolsDrawer`, and page-level modals.
+5. **Terminal Escape Hatch & Active Repair Banner:** Terminal states (`COMPLETED`, `REFUNDED`, `UNDER_CS_REVIEW`) always expose **"Book a New Repair"** (clears local active session without deleting DB rows), `?carryReport=1` generates a fresh `idempotency_key` at `/checkout`, and `/scan` + `/technicians` show a non-blocking *"You have an active repair · View Status"* banner when an order is active.
+6. **Pre-Arrival Safety Chat & Safety-Gated Online Pro Consult:** Pre-Arrival Safety Chat (`POST/GET /api/chat`, `mode: "pre_arrival"`) is active in `ACCEPTED` (with 4 one-tap technician safety chips) and read-only in `QUOTE_SENT` / `IN_PROGRESS`. Online Pro Consult (`mode: "online_consult"`, Rp 15,000) is strictly locked when `is_hazard === true`, and credits `-Rp 15,000` toward Stage 1 (`Rp 20,000` payable; full `Rp 35,000` credit preserved on repair quote) if the homeowner escalates to an on-site technician.

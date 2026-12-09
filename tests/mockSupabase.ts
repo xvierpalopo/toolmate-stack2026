@@ -9,6 +9,7 @@ export interface MockSupabaseStore {
   escrow_transactions: MockRow[];
   technicians: MockRow[];
   profiles: MockRow[];
+  booking_messages: MockRow[];
 }
 
 export type MockTableName = keyof MockSupabaseStore;
@@ -53,6 +54,7 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
     escrow_transactions: (seed?.escrow_transactions ?? []).map((r) => ({ ...r })),
     technicians: (seed?.technicians ?? []).map((r) => ({ ...r })),
     profiles: (seed?.profiles ?? []).map((r) => ({ ...r })),
+    booking_messages: (seed?.booking_messages ?? []).map((r) => ({ ...r })),
   };
 
   let idCounter = 1;

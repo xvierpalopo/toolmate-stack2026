@@ -18,11 +18,17 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import {
+  ONLINE_CONSULT_FEE_IDR,
+  canUseOnlineConsult,
+  computeStage1InspectionAmount,
+} from "@/lib/consultSafety";
 import type {
   Booking,
   EscrowAuditEvent,
   EscrowStage,
   EscrowTransaction,
+  ServiceRequest,
 } from "@/types/database";
 
 const VALID_STAGES: readonly EscrowStage[] = [
@@ -131,6 +137,7 @@ export async function POST(request: Request) {
 
     // Always compute authoritative amount on the server; ignore any client-supplied amount.
     let authoritativeAmount: number;
+    let appliedConsultCredit = 0;
     if (stage === "INSPECTION_FEE") {
       if (
         booking.status === "COMPLETED" ||
@@ -144,7 +151,30 @@ export async function POST(request: Request) {
           409
         );
       }
-      authoritativeAmount = INSPECTION_FEE_IDR;
+
+      const { data: reqRow } = await admin
+        .from("service_requests")
+        .select("ai_triage_json")
+        .eq("id", booking.request_id)
+        .maybeSingle();
+      const aiTriage = (
+        (reqRow as Pick<ServiceRequest, "ai_triage_json"> | null)
+          ?.ai_triage_json ?? null
+      );
+      const requestedCredit = Number(
+        booking.consult_credit_idr ??
+          aiTriage?.consult_credit_idr ??
+          body.consultCredit ??
+          0
+      );
+      const safeConsultCredit =
+        requestedCredit === ONLINE_CONSULT_FEE_IDR &&
+        canUseOnlineConsult(aiTriage).allowed
+          ? ONLINE_CONSULT_FEE_IDR
+          : 0;
+      const pricing = computeStage1InspectionAmount(safeConsultCredit);
+      appliedConsultCredit = pricing.consultCredit;
+      authoritativeAmount = pricing.payableAmount;
     } else {
       if (booking.status !== "QUOTE_SENT") {
         return apiError(
@@ -209,6 +239,9 @@ export async function POST(request: Request) {
     const noteParts: string[] = [];
     if (isRecharge) {
       noteParts.push(`recharged_from:${existingStatusUpper}`);
+    }
+    if (appliedConsultCredit === ONLINE_CONSULT_FEE_IDR) {
+      noteParts.push(`consult_credit_applied:${ONLINE_CONSULT_FEE_IDR}`);
     }
     if (charge.reason) {
       noteParts.push(charge.reason);

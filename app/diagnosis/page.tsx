@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,12 +10,15 @@ import {
   CheckCircle2,
   ChevronLeft,
   Lock,
+  MessageSquare,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
+import { ProChatSheet } from "@/components/ProChatSheet";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { canUseOnlineConsult } from "@/lib/consultSafety";
 
 const TRADE_LABELS: Record<string, string> = {
   ac: "AC Repair",
@@ -25,11 +29,13 @@ const TRADE_LABELS: Record<string, string> = {
 };
 
 export default function DiagnosisPage() {
+  const router = useRouter();
   const { triageInput, triageResult } = useDemoApp();
-  const isHazard =
-    typeof triageResult.is_hazard === "boolean"
-      ? triageResult.is_hazard
-      : Boolean(triageResult.safety_alert);
+  const [consultOpen, setConsultOpen] = useState(false);
+  const [consultSessionId, setConsultSessionId] = useState("consult-session");
+  const [diySolvedRating, setDiySolvedRating] = useState<number | null>(null);
+  const consultGate = canUseOnlineConsult(triageResult);
+  const isHazard = !consultGate.allowed;
   const decisionSource = triageResult.decision_source;
   const resolvedScore =
     typeof triageResult.hazard_score === "number"
@@ -242,9 +248,66 @@ export default function DiagnosisPage() {
             href={`/technicians?category=${triageResult.trade_category}`}
             className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            <span>Find Verified Technicians</span>
+            <span>Book On-Site Inspection (Rp 35,000)</span>
             <ArrowRight size={16} strokeWidth={2} />
           </Link>
+
+          {/* Secondary Option: Safety-Gated Online Pro Consult (Rp 15,000) */}
+          {isHazard ? (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              data-testid="online-consult-locked"
+              className="flex w-full cursor-not-allowed flex-col items-start gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3 text-left opacity-75"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[var(--text-secondary)]">
+                  <Lock size={14} strokeWidth={2} className="shrink-0" />
+                  <span>Online Pro Consult (Rp 15,000)</span>
+                </span>
+                <span className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                  Locked
+                </span>
+              </div>
+              <p className="text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                {consultGate.reason}
+              </p>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="online-consult-open"
+              onClick={() => {
+                setConsultSessionId(`consult-${Date.now()}`);
+                setConsultOpen(true);
+              }}
+              className="tm-tactile flex w-full flex-col items-start gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[var(--text-primary)]">
+                  <MessageSquare
+                    size={14}
+                    strokeWidth={2}
+                    className="shrink-0 text-[var(--accent-primary)]"
+                  />
+                  <span>Online Pro Consult (Rp 15,000)</span>
+                </span>
+                <span className="rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
+                  Low Risk
+                </span>
+              </div>
+              <p className="text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                Chat with a Senior Pro for safe DIY steps. Credited (-Rp 15,000) if you still book on-site.
+              </p>
+              {diySolvedRating !== null && (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
+                  <CheckCircle2 size={12} strokeWidth={2} />
+                  <span>DIY Complete · Rated {diySolvedRating}/5</span>
+                </span>
+              )}
+            </button>
+          )}
 
           <Link
             href="/scan"
@@ -254,6 +317,21 @@ export default function DiagnosisPage() {
           </Link>
         </div>
       </div>
+
+      <ProChatSheet
+        open={consultOpen}
+        onClose={() => setConsultOpen(false)}
+        mode="online_consult"
+        sessionId={consultSessionId}
+        peerName="Senior Pro On-Call"
+        triageContext={triageResult}
+        onConsultSolved={(r) => setDiySolvedRating(r)}
+        onConsultEscalateToTech={() =>
+          router.push(
+            `/technicians?category=${triageResult.trade_category}&consultCredit=15000`
+          )
+        }
+      />
     </div>
   );
 }

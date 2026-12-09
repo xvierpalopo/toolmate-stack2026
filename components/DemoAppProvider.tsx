@@ -204,6 +204,7 @@ interface PersistedDemoState {
   triageResult: HandyTriageResult;
   serviceRequestId: string | null;
   activeBookingId: string | null;
+  dismissedBookingId: string | null;
   selectedTechId: string;
   selectedTechName: string;
   selectedTechInitials: string;
@@ -332,6 +333,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   triageResult: DEFAULT_TRIAGE_RESULT,
   serviceRequestId: null,
   activeBookingId: null,
+  dismissedBookingId: null,
   selectedTechId: FALLBACK_TECHNICIANS[0].id,
   selectedTechName: "Pak Budi",
   selectedTechInitials: "PB",
@@ -397,6 +399,8 @@ interface DemoAppContextValue extends PersistedDemoState {
     password: string;
     role: UserRole;
     specialty?: string;
+    tradeCategory?: TradeCategory;
+    serviceArea?: string;
     agreedTerms: boolean;
     consentAt?: string;
   }) => Promise<
@@ -406,6 +410,8 @@ interface DemoAppContextValue extends PersistedDemoState {
     }>
   >;
   signOut: () => Promise<void>;
+  authFetch: (input: string, init?: RequestInit) => Promise<Response>;
+  startNewRepair: () => void;
   prepareDemoStage: (target: DemoTargetStage) => Promise<ActionResult>;
   advanceDemoBookingToCompletion: () => Promise<ActionResult>;
   quickChatOpen: boolean;
@@ -446,12 +452,15 @@ interface DemoAppContextValue extends PersistedDemoState {
   resetQrisTimer: () => void;
   ensureBookingForCheckout: (params: {
     idempotencyKey: string;
+    consultCreditIdr?: number;
+    forceNewRequest?: boolean;
   }) => Promise<ActionResult<Booking>>;
   initiateMidtransCharge: (params: {
     bookingId: string;
     stage: EscrowStage;
     method: PaymentGatewayMethod;
     bank?: PaymentVaBank;
+    consultCreditIdr?: number;
   }) => Promise<
     ActionResult<{
       mode: "midtrans_sandbox" | "local_fallback";
@@ -468,6 +477,7 @@ interface DemoAppContextValue extends PersistedDemoState {
     stage: EscrowStage;
     method: PaymentGatewayMethod;
     bank?: PaymentVaBank;
+    consultCreditIdr?: number;
   }) => Promise<ActionResult>;
   createBookingAndPayInspection: (params: {
     idempotencyKey: string;
@@ -1225,10 +1235,16 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         setLiveBookingsRole(role);
 
         if (list.length > 0) {
-          const current =
-            list.find((b) => b.id === stateRef.current.activeBookingId) ||
-            list[0];
-          setState((prev) => applyBookingToState(prev, current));
+          const isDismissedTop =
+            !stateRef.current.activeBookingId &&
+            Boolean(stateRef.current.dismissedBookingId) &&
+            list[0].id === stateRef.current.dismissedBookingId;
+          if (!isDismissedTop) {
+            const current =
+              list.find((b) => b.id === stateRef.current.activeBookingId) ||
+              list[0];
+            setState((prev) => applyBookingToState(prev, current));
+          }
         } else {
           setState((prev) => ({
             ...prev,
@@ -1500,8 +1516,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const ensureBookingForCheckout = useCallback(
     async ({
       idempotencyKey,
+      consultCreditIdr,
+      forceNewRequest,
     }: {
       idempotencyKey: string;
+      consultCreditIdr?: number;
+      forceNewRequest?: boolean;
     }): Promise<ActionResult<Booking>> => {
       const snap = stateRef.current;
 
@@ -1512,7 +1532,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         address: snap.userLocation.address,
         full_address: snap.userLocation.address,
         masked_area: snap.userLocation.area,
-        ...(includeRequestId && snap.serviceRequestId
+        ...(consultCreditIdr === 15000 ? { consult_credit_idr: 15000 } : {}),
+        ...(includeRequestId && !forceNewRequest && snap.serviceRequestId
           ? { request_id: snap.serviceRequestId }
           : {
               homeowner_id:
@@ -1556,6 +1577,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         activeBookingId: createdBooking.id,
+        dismissedBookingId: null,
         serviceRequestId: createdBooking.request_id,
         reviewSubmitted: false,
         reviewRating: 5,
@@ -1573,11 +1595,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       stage,
       method,
       bank,
+      consultCreditIdr,
     }: {
       bookingId: string;
       stage: EscrowStage;
       method: PaymentGatewayMethod;
       bank?: PaymentVaBank;
+      consultCreditIdr?: number;
     }): Promise<
       ActionResult<{
         mode: "midtrans_sandbox" | "local_fallback";
@@ -1594,6 +1618,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             stage,
             method,
             ...(method === "VA" ? { bank: bank ?? "BCA" } : {}),
+            ...(consultCreditIdr === 15000
+              ? { consultCredit: 15000 }
+              : {}),
           }),
         });
         const json = (await res
@@ -1733,11 +1760,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       stage,
       method,
       bank,
+      consultCreditIdr,
     }: {
       bookingId: string;
       stage: EscrowStage;
       method: PaymentGatewayMethod;
       bank?: PaymentVaBank;
+      consultCreditIdr?: number;
     }): Promise<ActionResult> => {
       const paymentMethodCode =
         method === "QRIS" ? "MIDTRANS_QRIS" : `MIDTRANS_VA_${bank ?? "BCA"}`;
@@ -1751,6 +1780,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           booking_id: bookingId,
           action,
           payment_method: paymentMethodCode,
+          ...(consultCreditIdr === 15000
+            ? { consult_credit_idr: 15000 }
+            : {}),
         }),
       });
       const escrowJson = await parseApiJson(escrowRes);
@@ -3047,6 +3079,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       password,
       role,
       specialty,
+      tradeCategory,
+      serviceArea,
       agreedTerms,
       consentAt,
     }: {
@@ -3055,6 +3089,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       password: string;
       role: UserRole;
       specialty?: string;
+      tradeCategory?: TradeCategory;
+      serviceArea?: string;
       agreedTerms: boolean;
       consentAt?: string;
     }): Promise<
@@ -3089,6 +3125,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               full_name: validation.data.fullName,
               role: validation.data.role,
               ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
+              ...(tradeCategory ? { trade_category: tradeCategory } : {}),
+              ...(serviceArea?.trim() ? { service_area: serviceArea.trim() } : {}),
               consent_at: recordedConsent,
             },
           },
@@ -3112,6 +3150,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({
               role: validation.data.role,
               full_name: validation.data.fullName,
+              ...(tradeCategory ? { trade_category: tradeCategory } : {}),
+              ...(serviceArea?.trim() ? { service_area: serviceArea.trim() } : {}),
               consent_at: recordedConsent,
             }),
           }).catch(() => null);
@@ -3124,8 +3164,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             consentAt: recordedConsent,
           };
           applyAuthenticatedUser(nextUser);
-          if (validation.data.role === "technician" && specialty?.trim()) {
-            updateTechnicianProfile({ specialty: specialty.trim() });
+          if (validation.data.role === "technician") {
+            setState((prev) => ({
+              ...prev,
+              activeRole: "technician",
+              selectedTechName: validation.data!.fullName,
+              technicianProfile: {
+                ...prev.technicianProfile,
+                fullName: validation.data!.fullName,
+                email: validation.data!.email,
+                ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
+              },
+            }));
           }
           return { ok: true, data: { user: nextUser } };
         }
@@ -3141,7 +3191,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedUser, updateTechnicianProfile]
+    [applyAuthenticatedUser]
   );
 
   const signOut = useCallback(async () => {
@@ -3365,13 +3415,38 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     return prepareDemoStage("pending_confirmation");
   }, [prepareDemoStage]);
 
+  const startNewRepair = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      dismissedBookingId: prev.activeBookingId ?? prev.dismissedBookingId,
+      activeBookingId: null,
+      serviceRequestId: null,
+      bookingStage: "idle",
+      completionStatus: "pending_confirm",
+      serverTotalQuote: null,
+      serverRemainingAmount: null,
+      issueReport: null,
+      escrowReleased: false,
+      reviewSubmitted: false,
+      reviewRating: 5,
+      reviewComment: "",
+    }));
+  }, []);
+
   const liveBooking = useMemo(() => {
     if (liveBookings.length === 0) return null;
+    if (
+      !state.activeBookingId &&
+      state.dismissedBookingId &&
+      liveBookings[0]?.id === state.dismissedBookingId
+    ) {
+      return null;
+    }
     return (
       liveBookings.find((b) => b.id === state.activeBookingId) ||
       liveBookings[0]
     );
-  }, [liveBookings, state.activeBookingId]);
+  }, [liveBookings, state.activeBookingId, state.dismissedBookingId]);
 
   const isOutsideDepokPilot = useMemo(
     () => isOutsideDepokPilotCoords(state.userLocation.coords),
@@ -3387,6 +3462,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signUpWithPassword,
       signOut,
+      authFetch,
+      startNewRepair,
       prepareDemoStage,
       advanceDemoBookingToCompletion,
       quickChatOpen,
@@ -3469,6 +3546,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       signInWithPassword,
       signUpWithPassword,
       signOut,
+      authFetch,
+      startNewRepair,
       prepareDemoStage,
       advanceDemoBookingToCompletion,
       quickChatOpen,

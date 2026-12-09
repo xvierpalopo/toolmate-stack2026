@@ -24,7 +24,10 @@ import {
   type ProfileModalKey,
 } from "@/components/ProfileModals";
 import { PrivacyEthicsModal } from "@/components/PrivacyEthicsModal";
-import { resetOnboardingAndTour } from "@/components/onboardingStorage";
+import {
+  resetOnboardingAndTour,
+  resetTechTour,
+} from "@/components/onboardingStorage";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -403,9 +406,14 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => {
-              resetOnboardingAndTour();
-              setActiveRole("homeowner");
-              router.push("/home");
+              if (isTech) {
+                resetTechTour();
+                router.push("/tech/jobs");
+              } else {
+                resetOnboardingAndTour();
+                setActiveRole("homeowner");
+                router.push("/home");
+              }
             }}
             className="tm-tactile flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
@@ -414,10 +422,12 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Replay Welcome &amp; Tour
+                {isTech ? "Replay Technician Tour" : "Replay Welcome & Tour"}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
-                Preview first-time onboarding and home tour
+                {isTech
+                  ? "Preview 3-step technician workflow guide"
+                  : "Preview first-time onboarding and home tour"}
               </div>
             </div>
             <ChevronRight

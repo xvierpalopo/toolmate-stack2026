@@ -21,7 +21,26 @@ import {
   PrivacyEthicsModal,
   type PrivacyEthicsTab,
 } from "@/components/PrivacyEthicsModal";
-import type { UserRole } from "@/types/database";
+import type { TradeCategory, UserRole } from "@/types/database";
+
+const TECH_TRADE_OPTIONS: {
+  id: TradeCategory;
+  label: string;
+  specialty: string;
+}[] = [
+  { id: "ac", label: "AC Repair", specialty: "AC Specialist" },
+  { id: "plumbing", label: "Plumbing", specialty: "Plumbing Specialist" },
+  { id: "electrical", label: "Electrical", specialty: "Electrical Specialist" },
+];
+
+const DEPOK_SERVICE_AREAS = [
+  "Kukusan, Depok",
+  "Margonda, Depok",
+  "Beji, Depok",
+  "Pondok Cina, Depok",
+  "Cinere, Depok",
+  "Kelapa Dua, Depok",
+];
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -30,7 +49,8 @@ export default function SignUpPage() {
   const [role, setRole] = useState<UserRole>("homeowner");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [specialty, setSpecialty] = useState("AC Specialist");
+  const [tradeCategory, setTradeCategory] = useState<TradeCategory>("ac");
+  const [serviceArea, setServiceArea] = useState("Margonda, Depok");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [agreedTerms, setAgreedTerms] = useState(false);
@@ -62,12 +82,18 @@ export default function SignUpPage() {
     const consentIso = new Date().toISOString();
     recordConsent(consentIso);
 
+    const selectedTrade =
+      TECH_TRADE_OPTIONS.find((opt) => opt.id === tradeCategory) ||
+      TECH_TRADE_OPTIONS[0];
+
     const res = await signUpWithPassword({
       fullName,
       email,
       password,
       role,
-      specialty: role === "technician" ? specialty : undefined,
+      specialty: role === "technician" ? selectedTrade.specialty : undefined,
+      tradeCategory: role === "technician" ? selectedTrade.id : undefined,
+      serviceArea: role === "technician" ? serviceArea : undefined,
       agreedTerms,
       consentAt: consentIso,
     });
@@ -221,27 +247,56 @@ export default function SignUpPage() {
             </div>
 
             {role === "technician" && (
-              <div>
-                <label
-                  htmlFor="signup-specialty"
-                  className="block text-[12px] font-bold text-[var(--text-primary)]"
-                >
-                  Trade Specialty
-                </label>
-                <div className="relative mt-1">
-                  <Wrench
-                    size={16}
-                    strokeWidth={1.75}
-                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
-                  />
-                  <input
-                    id="signup-specialty"
-                    type="text"
-                    required
-                    value={specialty}
-                    onChange={(e) => setSpecialty(e.target.value)}
-                    className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
-                  />
+              <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <div>
+                  <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--text-primary)]">
+                    <Wrench size={14} strokeWidth={1.85} className="text-[var(--accent-primary)]" />
+                    <span>Trade Category</span>
+                  </span>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {TECH_TRADE_OPTIONS.map((opt) => {
+                      const active = tradeCategory === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setTradeCategory(opt.id)}
+                          className={`flex h-9 items-center justify-center rounded-lg border px-2 text-[11.5px] font-bold transition-colors ${
+                            active
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-[12px] font-bold text-[var(--text-primary)]">
+                    Service Area (Depok)
+                  </span>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {DEPOK_SERVICE_AREAS.map((area) => {
+                      const active = serviceArea === area;
+                      return (
+                        <button
+                          key={area}
+                          type="button"
+                          onClick={() => setServiceArea(area)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                            active
+                              ? "border-[var(--bg-header)] bg-[var(--bg-header)] text-white"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          {area.replace(", Depok", "")}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

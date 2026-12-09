@@ -22,6 +22,10 @@ import {
   resolveOptionalAuth,
 } from "@/lib/authGuard";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import {
+  ONLINE_CONSULT_FEE_IDR,
+  canUseOnlineConsult,
+} from "@/lib/consultSafety";
 import type {
   AvailabilitySlot,
   Booking,
@@ -406,6 +410,11 @@ export async function POST(request: Request) {
     }
 
     // 4. Resolve or create service_request
+    const requestedConsultCredit =
+      Number(body.consult_credit_idr) === ONLINE_CONSULT_FEE_IDR
+        ? ONLINE_CONSULT_FEE_IDR
+        : 0;
+    let appliedConsultCredit = 0;
     let requestId: string;
     if (body.request_id !== undefined && body.request_id !== null) {
       if (!isValidUuid(body.request_id)) {
@@ -417,7 +426,7 @@ export async function POST(request: Request) {
       }
       const { data: reqRow, error: reqErr } = await admin
         .from("service_requests")
-        .select("id, homeowner_id")
+        .select("id, homeowner_id, ai_triage_json")
         .eq("id", body.request_id.trim())
         .maybeSingle();
 
@@ -441,6 +450,26 @@ export async function POST(request: Request) {
           "FORBIDDEN",
           403
         );
+      }
+      const reqTriage = (reqRow.ai_triage_json ?? null) as
+        | ServiceRequest["ai_triage_json"]
+        | null;
+      if (
+        requestedConsultCredit === ONLINE_CONSULT_FEE_IDR &&
+        canUseOnlineConsult(reqTriage).allowed
+      ) {
+        appliedConsultCredit = ONLINE_CONSULT_FEE_IDR;
+        if (reqTriage && typeof reqTriage === "object") {
+          await admin
+            .from("service_requests")
+            .update({
+              ai_triage_json: {
+                ...reqTriage,
+                consult_credit_idr: ONLINE_CONSULT_FEE_IDR,
+              },
+            })
+            .eq("id", reqRow.id);
+        }
       }
       requestId = String(reqRow.id);
     } else {
@@ -466,6 +495,21 @@ export async function POST(request: Request) {
         );
       }
 
+      const rawTriage =
+        body.ai_triage_json && typeof body.ai_triage_json === "object"
+          ? (body.ai_triage_json as ServiceRequest["ai_triage_json"])
+          : null;
+      if (
+        requestedConsultCredit === ONLINE_CONSULT_FEE_IDR &&
+        canUseOnlineConsult(rawTriage).allowed
+      ) {
+        appliedConsultCredit = ONLINE_CONSULT_FEE_IDR;
+      }
+      const persistedTriage =
+        rawTriage && appliedConsultCredit === ONLINE_CONSULT_FEE_IDR
+          ? { ...rawTriage, consult_credit_idr: ONLINE_CONSULT_FEE_IDR }
+          : rawTriage;
+
       const { data: createdReq, error: createReqErr } = await admin
         .from("service_requests")
         .insert({
@@ -475,10 +519,7 @@ export async function POST(request: Request) {
               ? body.photo_url.trim()
               : null,
           description,
-          ai_triage_json:
-            body.ai_triage_json && typeof body.ai_triage_json === "object"
-              ? body.ai_triage_json
-              : null,
+          ai_triage_json: persistedTriage,
         })
         .select("id")
         .single();
@@ -526,11 +567,31 @@ export async function POST(request: Request) {
         ...baseBookingInsert,
         masked_area: maskedArea,
         full_address: rawFullAddress,
+        ...(appliedConsultCredit === ONLINE_CONSULT_FEE_IDR
+          ? { consult_credit_idr: ONLINE_CONSULT_FEE_IDR }
+          : {}),
       })
       .select("*")
       .single();
 
-    // Pre-migration v3 fallback if address columns are not yet present in DB
+    // Pre-migration v7/v3 fallback if optional columns are not yet present in DB
+    if (
+      insertErr &&
+      (insertErr.code === "PGRST204" || insertErr.code === "42703")
+    ) {
+      const retry = await admin
+        .from("bookings")
+        .insert({
+          ...baseBookingInsert,
+          masked_area: maskedArea,
+          full_address: rawFullAddress,
+        })
+        .select("*")
+        .single();
+      createdBooking = retry.data;
+      insertErr = retry.error;
+    }
+
     if (
       insertErr &&
       (insertErr.code === "PGRST204" || insertErr.code === "42703")

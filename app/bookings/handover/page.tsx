@@ -38,6 +38,7 @@ export default function HomeownerHandoverPage() {
     submitIssueReport,
     withdrawIssueReport,
     setQuickChatOpen,
+    startNewRepair,
   } = useDemoApp();
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -249,14 +250,26 @@ export default function HomeownerHandoverPage() {
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                       Our support team is reviewing the handover report and your notes. Your Rp 35,000 remains safely held until mediation finishes.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setQuickChatOpen(true)}
-                      className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)]"
-                    >
-                      <MessageSquare size={15} />
-                      <span>Ask Handy Support</span>
-                    </button>
+                    <div className="mt-3 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setQuickChatOpen(true)}
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)]"
+                      >
+                        <MessageSquare size={15} />
+                        <span>Ask Handy Support</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          startNewRepair();
+                          router.push("/scan");
+                        }}
+                        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-[13px] font-bold text-white"
+                      >
+                        Book a New Repair
+                      </button>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -389,14 +402,26 @@ export default function HomeownerHandoverPage() {
 
             {/* Carry-Forward CTA once approved or refunded */}
             {(isApproved || isRefunded) && (
-              <Link
-                href="/technicians?carryReport=1"
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
-              >
-                <Wrench size={17} />
-                <span>Book Another Tech with This Report</span>
-                <ArrowRight size={16} />
-              </Link>
+              <div className="space-y-2.5">
+                <Link
+                  href="/technicians?carryReport=1"
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
+                >
+                  <Wrench size={17} />
+                  <span>Book Another Tech with This Report</span>
+                  <ArrowRight size={16} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    startNewRepair();
+                    router.push("/scan");
+                  }}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  Book a New Repair
+                </button>
+              </div>
             )}
 
             {/* Payment Timeline */}

@@ -34,6 +34,26 @@ export interface GeoPoint {
   coordinates: [number, number];
 }
 
+export type ChatMode = "pre_arrival" | "online_consult";
+
+export type ChatSenderRole =
+  | "homeowner"
+  | "technician"
+  | "senior_pro"
+  | "system";
+
+export interface BookingChatMessage {
+  id: string;
+  booking_id: string | null;
+  session_key: string;
+  mode: ChatMode;
+  sender_role: ChatSenderRole;
+  sender_name: string;
+  content: string;
+  is_quick_chip?: boolean;
+  created_at: string;
+}
+
 export interface HandyTriageResult {
   trade_category: TradeCategory;
   issue_summary: string;
@@ -51,6 +71,7 @@ export interface HandyTriageResult {
     | "fallback_keyword";
   threshold_used?: number;
   matched_safety_rules?: string[];
+  consult_credit_idr?: number | null;
 }
 
 export interface Profile {
@@ -171,6 +192,7 @@ export interface Booking {
   completion_photo_url?: string | null;
   auto_release_at?: string | null;
   issue_report?: IssueReportRecord | null;
+  consult_credit_idr?: number | null;
   created_at: string;
   updated_at?: string;
 }

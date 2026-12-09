@@ -23,6 +23,11 @@ import { GET as getMidtransStatus } from "@/app/api/payments/midtrans/status/rou
 import { PATCH as patchSchedule } from "@/app/api/schedule/route";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
 import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
+import { GET as getChat, POST as postChat } from "@/app/api/chat/route";
+import {
+  canUseOnlineConsult,
+  computeStage1InspectionAmount,
+} from "@/lib/consultSafety";
 import {
   validateForgotPasswordInput,
   validateSignInInput,
@@ -2647,6 +2652,290 @@ describe("Batch 10A Handover Review, Dispute Resolution & Routing Guardrails (G2
     ).toBe(false);
     expect(
       getRouteMismatchRedirect("/tech/inspection-report", "ACCEPTED").mismatch
+    ).toBe(true);
+  });
+});
+
+describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G31-G33)", () => {
+  it("G31: Safety gate blocks High-Risk online_consult; Low-Risk allows consult & applies -Rp 15,000 credit (Stage 1 Rp 20,000, full Rp 35,000 repair credit)", async () => {
+    // 1. Helper checks
+    expect(
+      canUseOnlineConsult({ is_hazard: true, safety_alert: "Sparks detected", hazard_score: 80 }).allowed
+    ).toBe(false);
+    expect(
+      canUseOnlineConsult({ is_hazard: false, safety_alert: null, hazard_score: 12 }).allowed
+    ).toBe(true);
+    expect(computeStage1InspectionAmount(15000)).toEqual({
+      baseFee: 35000,
+      consultCredit: 15000,
+      payableAmount: 20000,
+      repairCreditTotal: 35000,
+    });
+
+    // 2. Server-side POST /api/chat blocks High Risk (403) and allows Low Risk (201)
+    const blockedRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "online_consult",
+        session_id: "consult-g31-high",
+        content: "Can I open the breaker box?",
+        triage_context: {
+          is_hazard: true,
+          hazard_score: 85,
+          safety_alert: "Water near electrical outlet",
+          trade_category: "electrical",
+        },
+      })
+    );
+    expect(blockedRes.status).toBe(403);
+    expect((await blockedRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+
+    const allowedRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "online_consult",
+        session_id: "consult-g31-low",
+        content: "How do I clean the AC mesh filter?",
+        triage_context: {
+          is_hazard: false,
+          hazard_score: 10,
+          safety_alert: null,
+          trade_category: "ac",
+          issue_summary: "Weak AC cooling",
+        },
+      })
+    );
+    const allowedJson = await allowedRes.json();
+    expect(allowedRes.status).toBe(201);
+    expect(allowedJson.data.reply.sender_role).toBe("senior_pro");
+    expect(allowedJson.data.messages.length).toBeGreaterThanOrEqual(2);
+
+    // 3. Low-Risk booking with consult_credit_idr=15000 charges Rp 20,000 on Midtrans Stage 1
+    //    while High-Risk booking ignores consultCredit and charges full Rp 35,000
+    seedDb({
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "Weak AC cooling",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "Weak AC cooling",
+            is_hazard: false,
+            hazard_score: 12,
+            safety_alert: null,
+            consult_credit_idr: 15000,
+          },
+        },
+        {
+          id: "44444444-4444-4444-8444-444444444402",
+          homeowner_id: IDS.homeowner,
+          description: "Sparks at outlet",
+          ai_triage_json: {
+            trade_category: "electrical",
+            issue_summary: "Sparks at outlet",
+            is_hazard: true,
+            hazard_score: 90,
+            safety_alert: "Electrical hazard",
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          consult_credit_idr: 15000,
+          idempotency_key: "idem-g31-low",
+        },
+        {
+          id: IDS.booking2,
+          request_id: "44444444-4444-4444-8444-444444444402",
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g31-high",
+        },
+      ],
+    });
+
+    const lowChargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+        consultCredit: 15000,
+      })
+    );
+    const lowChargeJson = await lowChargeRes.json();
+    expect(lowChargeRes.status).toBe(200);
+    expect(lowChargeJson.payment.amount).toBe(20000);
+
+    const highChargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking2,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+        consultCredit: 15000,
+      })
+    );
+    const highChargeJson = await highChargeRes.json();
+    expect(highChargeRes.status).toBe(200);
+    expect(highChargeJson.payment.amount).toBe(35000);
+
+    // 4. Repair quote still credits full Rp 35,000 (185,000 - 35,000 = 150,000)
+    mockDb.store.bookings[0].status = "ACCEPTED";
+    const quoteRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "submit_quote",
+        items: [
+          { section: "parts", label: "Drain Hose", amount: 65000 },
+          { section: "labor", label: "AC Service", amount: 120000 },
+        ],
+      })
+    );
+    const quoteJson = await quoteRes.json();
+    expect(quoteRes.status).toBe(200);
+    expect(quoteJson.data.inspection_fee_deducted).toBe(35000);
+    expect(quoteJson.data.remaining_amount).toBe(150000);
+  });
+
+  it("G32: /api/chat pre_arrival enforces booking_id scoping, sanitization, participant auth & read-only lock", async () => {
+    const strangerId = "11111111-1111-4111-8111-111111111999";
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g32-a",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "QUOTE_SENT",
+          idempotency_key: "idem-g32-b",
+        },
+      ],
+    });
+
+    // 1. Invalid booking_id -> 400
+    const badIdRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "pre_arrival",
+        booking_id: "not-a-uuid",
+        sender_role: "technician",
+        content: "Hello",
+      })
+    );
+    expect(badIdRes.status).toBe(400);
+
+    // 2. Empty / stripped HTML-only message -> 400
+    const badMsgRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "pre_arrival",
+        booking_id: IDS.booking1,
+        sender_role: "technician",
+        content: "<script></script>   ",
+      })
+    );
+    expect(badMsgRes.status).toBe(400);
+
+    // 3. Stranger Bearer JWT -> 403
+    mockDb.setMockAuthUser({ id: strangerId, email: "stranger@toolmate.id" });
+    const forbiddenRes = await postChat(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          mode: "pre_arrival",
+          booking_id: IDS.booking1,
+          sender_role: "technician",
+          content: "Please turn off MCB",
+        }),
+      })
+    );
+    expect(forbiddenRes.status).toBe(403);
+    mockDb.setMockAuthUser(null);
+
+    // 4. Technician sends quick safety chip in ACCEPTED -> 201 and scoped strictly to booking1
+    const sendRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "pre_arrival",
+        booking_id: IDS.booking1,
+        sender_role: "technician",
+        sender_name: "Pak Budi",
+        content: "Please switch off the room MCB breaker now",
+        is_quick_chip: true,
+      })
+    );
+    expect(sendRes.status).toBe(201);
+
+    const getB1 = await (
+      await getChat(
+        new Request(
+          `http://localhost/api/chat?mode=pre_arrival&bookingId=${IDS.booking1}`
+        )
+      )
+    ).json();
+    const getB2 = await (
+      await getChat(
+        new Request(
+          `http://localhost/api/chat?mode=pre_arrival&bookingId=${IDS.booking2}`
+        )
+      )
+    ).json();
+    expect(getB1.data.messages).toHaveLength(1);
+    expect(getB1.data.messages[0].content).toBe(
+      "Please switch off the room MCB breaker now"
+    );
+    expect(getB2.data.messages).toHaveLength(0);
+    expect(getB2.data.read_only).toBe(true);
+
+    // 5. Sending in QUOTE_SENT -> 409 CHAT_READ_ONLY
+    const readOnlyRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "pre_arrival",
+        booking_id: IDS.booking2,
+        sender_role: "homeowner",
+        content: "Are you here?",
+      })
+    );
+    expect(readOnlyRes.status).toBe(409);
+    expect((await readOnlyRes.json()).code).toBe("CHAT_READ_ONLY");
+  });
+
+  it("G33: Tightened RouteStateGuard catches /bookings/quote post-quote states and REFUNDED on fallback/complete", () => {
+    const guardedQuoteStatuses: BookingStatus[] = [
+      "IN_PROGRESS",
+      "PENDING_CONFIRMATION",
+      "COMPLETED",
+      "DECLINED_PENDING_REPORT",
+      "HANDOVER_REVIEW",
+      "HANDOVER_COMPLETED",
+      "REFUNDED",
+    ];
+    for (const status of guardedQuoteStatuses) {
+      expect(getRouteMismatchRedirect("/bookings/quote", status).mismatch).toBe(
+        true
+      );
+    }
+    expect(
+      getRouteMismatchRedirect("/bookings/quote", "QUOTE_SENT").mismatch
+    ).toBe(false);
+    expect(
+      getRouteMismatchRedirect("/bookings/fallback", "REFUNDED").mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/complete", "REFUNDED").mismatch
     ).toBe(true);
   });
 });

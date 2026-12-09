@@ -493,64 +493,101 @@ body {
   will-change: transform;
 }
 
-/* 2.5D Tactile Wall Light Switch (GoPay-inspired matte wall plate, GPU-only) */
-.tm-switch-plate {
-  width: 112px;
-  height: 112px;
-  border-radius: 28px;
+/* 2.5D Tactile MCB / Circuit Breaker Lever Switch (GPU-only) */
+.tm-mcb-housing {
+  width: 116px;
+  height: 128px;
+  padding: 10px 0;
+  border-radius: 22px;
   background: #FFFFFF;
-  border: 1px solid rgba(48, 36, 33, 0.08);
+  border: 1px solid rgba(48, 36, 33, 0.1);
   box-shadow:
     0 10px 24px rgba(48, 36, 33, 0.08),
     0 2px 6px rgba(48, 36, 33, 0.05),
     inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
-html[data-theme="dark"] .tm-switch-plate {
-  background: #262120;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+html[data-theme="dark"] .tm-mcb-housing {
+  background: #241E1C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
-    0 12px 26px rgba(0, 0, 0, 0.45),
-    0 2px 6px rgba(0, 0, 0, 0.3),
+    0 12px 26px rgba(0, 0, 0, 0.48),
+    0 2px 6px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-.tm-switch-well {
+.tm-mcb-screw {
+  width: 10px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(48, 36, 33, 0.14);
+}
+
+html[data-theme="dark"] .tm-mcb-screw {
+  background: rgba(246, 242, 240, 0.14);
+}
+
+.tm-mcb-track {
   perspective: 320px;
-  background: #ECE8E4;
-  box-shadow: inset 0 2px 5px rgba(48, 36, 33, 0.16);
+  background: #ECE7E3;
+  box-shadow: inset 0 2px 6px rgba(48, 36, 33, 0.18);
 }
 
-html[data-theme="dark"] .tm-switch-well {
+html[data-theme="dark"] .tm-mcb-track {
   background: #14100F;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.72);
 }
 
-.tm-switch-rocker {
+.tm-mcb-indicator-on {
+  background: #15803D;
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+}
+
+.tm-mcb-indicator-off {
+  background: #7F1D1D;
+  color: #FECACA;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.tm-mcb-lever {
   transform-style: preserve-3d;
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 220ms ease;
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 200ms ease;
   will-change: transform;
 }
 
-.tm-switch-rocker[data-state="on"] {
-  background: linear-gradient(180deg, #F6F4F2 0%, #FFFFFF 45%, #EFECE8 100%);
-  transform: rotateX(14deg) translateZ(1px);
+.tm-mcb-lever[data-state="on"] {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F3EFEA 55%, #E4DDD6 100%);
+  border: 1px solid rgba(48, 36, 33, 0.14);
+  transform: translate3d(-50%, calc(-50% - 19px), 0) rotateX(12deg);
   box-shadow:
-    0 6px 10px rgba(48, 36, 33, 0.14),
-    inset 0 2px 3px rgba(48, 36, 33, 0.05),
-    inset 0 -2px 2px rgba(255, 255, 255, 0.9);
+    0 8px 14px rgba(48, 36, 33, 0.24),
+    0 2px 4px rgba(48, 36, 33, 0.16),
+    inset 0 2px 1px rgba(255, 255, 255, 0.95);
 }
 
-.tm-switch-rocker[data-state="off"] {
-  background: linear-gradient(180deg, #332C2A 0%, #27211F 55%, #1E1918 100%);
-  transform: rotateX(-14deg) translateZ(1px);
+.tm-mcb-lever[data-state="off"] {
+  background: linear-gradient(180deg, #3D3330 0%, #2C2422 55%, #201A18 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transform: translate3d(-50%, calc(-50% + 19px), 0) rotateX(-12deg);
   box-shadow:
-    0 -6px 10px rgba(0, 0, 0, 0.44),
-    inset 0 2px 2px rgba(255, 255, 255, 0.07),
-    inset 0 -2px 3px rgba(0, 0, 0, 0.38);
+    0 -8px 14px rgba(0, 0, 0, 0.56),
+    0 -2px 4px rgba(0, 0, 0, 0.36),
+    inset 0 -2px 1px rgba(255, 255, 255, 0.08);
+}
+
+.tm-mcb-grip-rib {
+  width: 26px;
+  height: 2px;
+  border-radius: 9999px;
+  background: rgba(48, 36, 33, 0.22);
+}
+
+html[data-theme="dark"] .tm-mcb-grip-rib {
+  background: rgba(246, 242, 240, 0.24);
 }
 
 /* Speech-to-Text Mic Listening Pulse (GPU-only) */

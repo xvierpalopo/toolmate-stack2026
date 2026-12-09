@@ -19,6 +19,7 @@ import {
 import { NotificationBell } from "@/components/NotificationCenter";
 import { HandyMascot } from "@/components/HandyMascot";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
+import { TechGuidedTourModal } from "@/components/TechGuidedTourModal";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import {
   formatCountdown,
@@ -61,6 +62,7 @@ export default function TechJobsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [manualTourOpen, setManualTourOpen] = useState(false);
 
   const currentTechRecord =
     liveTechnicians.find((t) => t.id === selectedTechId) ?? null;
@@ -446,9 +448,19 @@ export default function TechJobsPage() {
 
           {/* Quick Links */}
           <div className="space-y-2.5">
-            <h2 className="text-left font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-              Technician Tools
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-left font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                Technician Tools
+              </h2>
+              <button
+                type="button"
+                data-testid="tech-tour-trigger"
+                onClick={() => setManualTourOpen(true)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              >
+                Quick Tour
+              </button>
+            </div>
             <div className="divide-y divide-[var(--border-divider)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
               <Link
                 href="/tech/active-job"
@@ -521,9 +533,14 @@ export default function TechJobsPage() {
           </div>
         </div>
 
-        {/* 2.5D Tactile Wall Light Switch (Very Bottom of Technician Home) */}
+        {/* 2.5D Tactile MCB Breaker Lever Switch (Very Bottom of Technician Home) */}
         <LightSwitchToggle className="mt-6" />
       </main>
+
+      <TechGuidedTourModal
+        forceOpen={manualTourOpen}
+        onManualClose={() => setManualTourOpen(false)}
+      />
     </div>
   );
 }

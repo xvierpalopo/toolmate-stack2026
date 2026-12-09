@@ -1,3 +1,26 @@
+# ToolMate Session Handoff (Batch 10B Final Pre-Freeze Sprint Complete)
+
+Status: Batch 10B is complete on branch `feat/ui-polish`. All 5 flowchart audit gaps are closed, the lightweight shared chat engine (`Pre-Arrival Safety Chat` + safety-gated `Online Pro Consult` with `-Rp 15,000` credit -> `Rp 20,000` Stage 1) is shipped, `LightSwitchToggle` is redesigned as a 2.5D MCB circuit breaker lever switch, Technician signup parity and the 3-step `TechGuidedTourModal` are wired, `docs/FLOWCHART.md` and `docs/PITCH_FACTS.md` are updated, live Supabase `migration_v6` transitions are verified (`200 HANDOVER_REVIEW`, `200 DISPUTED`, `200 REFUNDED`), and all 4 CLI gates (`33/33` guardrails, `tsc`, `eslint`, `build`) plus Live Browser QA passed. No `git commit` or `git push` was run.
+
+> **Action Required in Supabase SQL Editor:** Run [migration_v7_chat_consult.sql](../supabase/migration_v7_chat_consult.sql) (idempotent) to create `public.booking_messages` and add `bookings.consult_credit_idr`. Until executed, `/api/chat` automatically uses a server in-memory fallback and consult credit persists in `service_requests.ai_triage_json`.
+
+## Summary of Changes in Batch 10B
+- **1. Flowchart Audit Patches (`lib/bookingRoutes.ts`, `components/ActiveBookingBanner.tsx`, `components/DemoAppProvider.tsx`, `app/bookings/{page,quote,fallback,complete,handover}/page.tsx`, `app/scan/page.tsx`, `app/technicians/page.tsx`, `app/checkout/page.tsx`):**
+  - Tightened `RouteStateGuard` so `/bookings/quote` guards and auto-redirects on all post-quote states (`IN_PROGRESS`, `PENDING_CONFIRMATION`, `COMPLETED`, `DECLINED_PENDING_REPORT`, `HANDOVER_REVIEW`, `HANDOVER_COMPLETED`, `REFUNDED`), and `/bookings/fallback` + `/bookings/complete` guard on `REFUNDED`.
+  - Added `startNewRepair` terminal escape hatch (`"Book a New Repair"`) on `COMPLETED`, `REFUNDED`, and `UNDER_CS_REVIEW` without deleting DB records, fresh `idempotency_key` generation for `?carryReport=1` at `/checkout`, and non-blocking `ActiveBookingBanner` on `/scan` and `/technicians`.
+- **2. Shared Lightweight Chat Engine (`supabase/migration_v7_chat_consult.sql`, `lib/consultSafety.ts`, `lib/proChatStore.ts`, `app/api/chat/route.ts`, `components/ProChatSheet.tsx`):**
+  - Built `GET/POST /api/chat` supporting `pre_arrival` (active in `ACCEPTED`, read-only in `QUOTE_SENT`/`IN_PROGRESS`) and `online_consult` (server-enforced `403 CONSULT_BLOCKED_HIGH_RISK` when `is_hazard === true`).
+  - Wired 2-way Pre-Arrival Safety Chat in `app/bookings/page.tsx` and `app/tech/active-job/page.tsx` (with 4 one-click technician safety chips).
+  - Wired Safety-Gated Online Pro Consult (`Rp 15,000`) on `app/diagnosis/page.tsx`, crediting `-Rp 15,000` toward Stage 1 (`Rp 20,000` payable at `/checkout`, `/api/bookings`, `/api/payments/midtrans/charge`, `/api/escrow`) while preserving the full `Rp 35,000` credit on approved repair quotes.
+- **3. 2.5D MCB Circuit Breaker Theme Switch (`components/LightSwitchToggle.tsx`, `app/globals.css`):**
+  - Redesigned rocker switch into a tactile 2.5D MCB breaker lever (`ON` up with illuminated green window in Light Mode; `OFF` down with crimson window in Dark Mode; `0px` horizontal overflow at 430px & 440px).
+- **4. Technician Signup Parity & 3-Step Guided Tour (`app/signup/page.tsx`, `components/onboardingStorage.ts`, `components/TechGuidedTourModal.tsx`, `components/DemoToolsDrawer.tsx`, `app/tech/jobs/page.tsx`, `app/profile/page.tsx`):**
+  - Upgraded Technician signup with trade category pills and Depok service area chips, and added first-visit 3-step `TechGuidedTourModal` suppressed automatically during `DemoToolsDrawer` stage jumps.
+- **5. Documentation & Guardrails (`docs/FLOWCHART.md`, `docs/PITCH_FACTS.md`, `tests/mockSupabase.ts`, `tests/guardrails.test.ts`):**
+  - Updated `docs/FLOWCHART.md`, created grounded `docs/PITCH_FACTS.md`, and added guardrails `G31`–`G33` (`33/33` passing).
+
+---
+
 # ToolMate Session Handoff (Batch 10A Flowchart Lock, Anti-Asal Handover Review & Chaos Resilience Complete)
 
 Status: Batch 10A is complete on branch `feat/ui-polish`. All P0, P1, and P2 findings from `docs/FLOWCHART_AUDIT.md` are resolved, official `docs/FLOWCHART.md` is locked, Anti-Asal `HANDOVER_REVIEW` and Dispute Resolution (`accept_refund`, `escalate_cs`, `withdraw_dispute`, `cancel_refund`) are implemented end-to-end, and all 4 CLI gates plus 6-scenario Live Browser Chaos QA passed. No `git commit` or `git push` was run.

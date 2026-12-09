@@ -34,6 +34,7 @@ export default function BookingFallbackPage() {
     refreshBookings,
     rebookWithTechnician,
     cancelAndRefundBooking,
+    startNewRepair,
   } = useDemoApp();
 
   const [submittingId, setSubmittingId] = useState<string | null>(null);
@@ -277,10 +278,11 @@ export default function BookingFallbackPage() {
             </>
           )}
 
-          {mismatch.mismatch ? (
+          {!refundedDone && mismatch.mismatch ? (
             <RouteStateGuard
               currentLabel={mismatch.targetLabel}
               targetHref={mismatch.targetHref}
+              autoRedirectMs={2000}
             />
           ) : refundedDone || dbStatus === "REFUNDED" ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
@@ -290,12 +292,24 @@ export default function BookingFallbackPage() {
               <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                 Your Rp 35,000 inspection fee has been refunded in full and the time slot was released.
               </p>
-              <Link
-                href="/home"
-                className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13.5px] font-bold text-white"
-              >
-                Back to Home
-              </Link>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    startNewRepair();
+                    router.push("/scan");
+                  }}
+                  className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13.5px] font-bold text-white"
+                >
+                  Book a New Repair
+                </button>
+                <Link
+                  href="/home"
+                  className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13px] font-bold text-[var(--text-primary)]"
+                >
+                  Back to Home
+                </Link>
+              </div>
             </section>
           ) : (
             <>

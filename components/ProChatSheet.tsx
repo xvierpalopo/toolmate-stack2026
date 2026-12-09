@@ -1,0 +1,505 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Lock,
+  Send,
+  ShieldCheck,
+  Star,
+  Wrench,
+} from "lucide-react";
+import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  ONLINE_CONSULT_QUICK_CHIPS,
+  buildSeniorProWelcome,
+} from "@/lib/consultSafety";
+import type {
+  BookingChatMessage,
+  ChatMode,
+  HandyTriageResult,
+} from "@/types/database";
+
+interface ProChatSheetProps {
+  open: boolean;
+  onClose: () => void;
+  mode: ChatMode;
+  bookingId?: string | null;
+  sessionId?: string;
+  peerName: string;
+  peerSubtitle?: string;
+  readOnly?: boolean;
+  isHighRisk?: boolean;
+  quickChips?: readonly string[];
+  triageContext?: HandyTriageResult;
+  onConsultSolved?: (rating: number) => void;
+  onConsultEscalateToTech?: () => void;
+}
+
+function formatMessageTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+export function ProChatSheet({
+  open,
+  onClose,
+  mode,
+  bookingId,
+  sessionId,
+  peerName,
+  peerSubtitle,
+  readOnly = false,
+  isHighRisk = false,
+  quickChips,
+  triageContext,
+  onConsultSolved,
+  onConsultEscalateToTech,
+}: ProChatSheetProps) {
+  const pathname = usePathname();
+  const { activeRole, homeownerProfile, technicianProfile, authFetch } =
+    useDemoApp();
+
+  const [messages, setMessages] = useState<BookingChatMessage[]>([]);
+  const [serverReadOnly, setServerReadOnly] = useState(false);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [ratingMode, setRatingMode] = useState(false);
+  const [consultRating, setConsultRating] = useState(5);
+  const [solvedDone, setSolvedDone] = useState(false);
+
+  const sendingRef = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const openedContextRef = useRef<{ pathname: string; role: string } | null>(
+    null
+  );
+
+  // Chaos teardown: automatically close when route or role changes while open
+  useEffect(() => {
+    if (!open) {
+      openedContextRef.current = null;
+      return;
+    }
+    if (!openedContextRef.current) {
+      openedContextRef.current = { pathname, role: activeRole };
+      return;
+    }
+    if (
+      openedContextRef.current.pathname !== pathname ||
+      openedContextRef.current.role !== activeRole
+    ) {
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) onClose();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [open, pathname, activeRole, onClose]);
+
+  const effectiveReadOnly = readOnly || serverReadOnly;
+  const effectiveSessionId = sessionId || "consult-session-default";
+  const senderRole =
+    mode === "online_consult"
+      ? "homeowner"
+      : activeRole === "technician"
+        ? "technician"
+        : "homeowner";
+  const senderName =
+    senderRole === "technician"
+      ? technicianProfile.fullName
+      : homeownerProfile.fullName;
+
+  const fetchMessages = useCallback(async () => {
+    if (!open) return;
+    if (mode === "pre_arrival" && !bookingId) return;
+
+    const query =
+      mode === "pre_arrival"
+        ? `mode=pre_arrival&bookingId=${encodeURIComponent(bookingId || "")}`
+        : `mode=online_consult&sessionId=${encodeURIComponent(effectiveSessionId)}`;
+
+    try {
+      const res = await authFetch(`/api/chat?${query}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        ok?: boolean;
+        data?: {
+          messages?: BookingChatMessage[];
+          read_only?: boolean;
+        };
+      };
+      if (json.ok && json.data) {
+        if (Array.isArray(json.data.messages)) {
+          setMessages(json.data.messages);
+        }
+        if (typeof json.data.read_only === "boolean") {
+          setServerReadOnly(json.data.read_only);
+        }
+      }
+    } catch {
+      // Non-fatal network poll error
+    }
+  }, [authFetch, bookingId, effectiveSessionId, mode, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchMessages();
+    });
+    if (mode !== "pre_arrival") {
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = window.setInterval(() => {
+      if (!cancelled) void fetchMessages();
+    }, 3500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [fetchMessages, mode, open]);
+
+  useEffect(() => {
+    if (open && scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [open, messages, sending, ratingMode]);
+
+  async function handleSend(text: string, isQuickChip = false) {
+    const trimmed = text.trim();
+    if (!trimmed || sendingRef.current || effectiveReadOnly) return;
+    if (mode === "pre_arrival" && !bookingId) {
+      setErrorMsg("No active booking found for this chat.");
+      return;
+    }
+
+    sendingRef.current = true;
+    setSending(true);
+    setErrorMsg(null);
+    if (!isQuickChip) setInput("");
+
+    try {
+      const res = await authFetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          ...(mode === "pre_arrival"
+            ? {
+                booking_id: bookingId,
+                sender_role: senderRole,
+                sender_name: senderName,
+              }
+            : {
+                session_id: effectiveSessionId,
+                sender_role: "homeowner",
+                sender_name: homeownerProfile.fullName,
+                triage_context: triageContext,
+              }),
+          content: trimmed,
+          is_quick_chip: isQuickChip,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          messages?: BookingChatMessage[];
+        };
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || "Could not send message right now.");
+        return;
+      }
+
+      if (Array.isArray(json.data?.messages)) {
+        setMessages(json.data.messages);
+      }
+    } catch {
+      setErrorMsg("Connection issue. Please try sending again.");
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  const activeChips =
+    quickChips ??
+    (mode === "online_consult" ? ONLINE_CONSULT_QUICK_CHIPS : undefined);
+
+  const title =
+    mode === "online_consult"
+      ? "Online Pro Consult"
+      : `Safety Chat · ${peerName}`;
+  const subtitle =
+    peerSubtitle ||
+    (mode === "online_consult"
+      ? "Guided low-risk troubleshooting with Senior Pro On-Call"
+      : effectiveReadOnly
+        ? "Read-only pre-arrival safety log"
+        : "Coordinate safe preparation before arrival");
+  const statusBadge =
+    mode === "online_consult"
+      ? "Rp 15,000 · Low-Risk Consult"
+      : isHighRisk
+        ? "High-Risk Safety Prep"
+        : effectiveReadOnly
+          ? "Read-Only"
+          : "Pre-Arrival Active";
+
+  const welcomeMessage =
+    mode === "online_consult"
+      ? buildSeniorProWelcome(triageContext)
+      : `Use this chat to share quick safety prep or arrival updates with ${peerName}.`;
+
+  return (
+    <FloatingBottomSheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      statusBadge={statusBadge}
+      ariaLabel={title}
+      zIndexClass="z-[72]"
+      footer={
+        <div className="space-y-2.5">
+          {mode === "online_consult" && !solvedDone && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setRatingMode((v) => !v)}
+                className="tm-tactile flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]"
+              >
+                <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
+                <span className="truncate">Problem Solved (DIY)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onConsultEscalateToTech?.();
+                }}
+                className="tm-tactile flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-2.5 text-[11.5px] font-bold text-white"
+              >
+                <Wrench size={14} strokeWidth={2} className="shrink-0" />
+                <span className="truncate">Still Need a Technician</span>
+              </button>
+            </div>
+          )}
+
+          {effectiveReadOnly ? (
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[12px] font-semibold text-[var(--text-secondary)]">
+              <Lock size={13} strokeWidth={1.85} />
+              <span>Pre-arrival chat is read-only now that work has started.</span>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSend(input, false);
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                maxLength={500}
+                placeholder={
+                  mode === "online_consult"
+                    ? "Describe what you see..."
+                    : `Message ${peerName}...`
+                }
+                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || sending}
+                aria-label="Send message"
+                className="tm-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white disabled:opacity-50"
+              >
+                <Send size={16} strokeWidth={1.85} />
+              </button>
+            </form>
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        {isHighRisk && mode === "pre_arrival" && (
+          <div className="flex items-start gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] p-3 text-left text-[12px] font-semibold text-[var(--text-primary)]">
+            <AlertTriangle
+              size={15}
+              strokeWidth={2}
+              className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
+            />
+            <span>
+              High-risk issue flagged. Confirm breaker shutoff or area clearance before arrival.
+            </span>
+          </div>
+        )}
+
+        {activeChips && activeChips.length > 0 && !effectiveReadOnly && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-subtle)]">
+              {mode === "pre_arrival"
+                ? "1-Tap Safety Chips"
+                : "Quick Questions"}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {activeChips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void handleSend(chip, true)}
+                  className="tm-tactile rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-left text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-tint)] disabled:opacity-50"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Messages Thread */}
+        <div
+          ref={scrollRef}
+          className="max-h-[300px] space-y-2.5 overflow-y-auto overscroll-contain pr-0.5"
+        >
+          {/* Initial System / Senior Pro Greeting */}
+          <div className="flex justify-start">
+            <div className="max-w-[88%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+              <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
+                <ShieldCheck
+                  size={12}
+                  strokeWidth={2}
+                  className="text-[var(--success-fg)]"
+                />
+                <span>
+                  {mode === "online_consult"
+                    ? "Senior Pro On-Call"
+                    : "Pre-Arrival Safety Channel"}
+                </span>
+              </div>
+              <p>{welcomeMessage}</p>
+            </div>
+          </div>
+
+          {messages.map((msg) => {
+            const isMine =
+              mode === "online_consult"
+                ? msg.sender_role === "homeowner"
+                : msg.sender_role === senderRole;
+
+            return (
+              <div
+                key={msg.id}
+                className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed ${
+                    isMine
+                      ? "bg-[var(--accent-primary)] text-white"
+                      : "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                  }`}
+                >
+                  <div
+                    className={`mb-0.5 flex items-center justify-between gap-2 text-[10px] font-bold ${
+                      isMine ? "text-white/80" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <span>{msg.sender_name}</span>
+                    <span>{formatMessageTime(msg.created_at)}</span>
+                  </div>
+                  <p>{msg.content}</p>
+                </div>
+              </div>
+            );
+          })}
+
+          {sending && (
+            <div className="flex justify-start">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+                {mode === "online_consult"
+                  ? "Senior Pro is replying..."
+                  : "Sending message..."}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Online Consult DIY Solved Rating Panel */}
+        {mode === "online_consult" && ratingMode && !solvedDone && (
+          <div className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
+            <div className="font-display text-[13.5px] font-extrabold text-[var(--success-fg)]">
+              Glad it&apos;s fixed! Rate your Senior Pro
+            </div>
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  aria-label={`Rate ${star} stars`}
+                  onClick={() => setConsultRating(star)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]"
+                >
+                  <Star
+                    size={16}
+                    strokeWidth={1.8}
+                    className={
+                      star <= consultRating
+                        ? "fill-[#F59E0B] text-[#F59E0B]"
+                        : "text-[var(--text-subtle)]"
+                    }
+                  />
+                </button>
+              ))}
+              <span className="ml-1 text-[12px] font-bold text-[var(--text-primary)]">
+                {consultRating}.0 / 5.0
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSolvedDone(true);
+                setRatingMode(false);
+                onConsultSolved?.(consultRating);
+              }}
+              className="flex h-10 w-full items-center justify-center rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white"
+            >
+              Complete DIY Consult
+            </button>
+          </div>
+        )}
+
+        {mode === "online_consult" && solvedDone && (
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-[12.5px] font-bold text-[var(--success-fg)]">
+            <CheckCircle2 size={16} strokeWidth={2} />
+            <span>DIY Complete · Rated {consultRating}/5. Glad we could help!</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-title)]">
+            {errorMsg}
+          </div>
+        )}
+      </div>
+    </FloatingBottomSheet>
+  );
+}

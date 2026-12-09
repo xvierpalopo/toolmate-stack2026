@@ -193,7 +193,7 @@ export function getRouteMismatchRedirect(
   }
 
   if (pathname === "/bookings/fallback") {
-    if (dbStatus === "REBOOK_REQUIRED" || dbStatus === "REFUNDED") {
+    if (dbStatus === "REBOOK_REQUIRED") {
       return { mismatch: false, targetHref: pathname, targetLabel: "" };
     }
     const target = getHomeownerBookingRoute(dbStatus, ctx);
@@ -243,7 +243,6 @@ export function getRouteMismatchRedirect(
       "COMPLETED",
       "DISPUTED",
       "UNDER_CS_REVIEW",
-      "REFUNDED",
     ];
     if (allowed.includes(dbStatus)) {
       return { mismatch: false, targetHref: pathname, targetLabel: "" };

@@ -16,6 +16,11 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import {
+  ONLINE_CONSULT_FEE_IDR,
+  canUseOnlineConsult,
+  computeStage1InspectionAmount,
+} from "@/lib/consultSafety";
 import type {
   Booking,
   DiagnosticHandoverReport,
@@ -23,6 +28,7 @@ import type {
   EscrowTransaction,
   IssueReportRecord,
   QuoteLineItem,
+  ServiceRequest,
 } from "@/types/database";
 
 type EscrowAction =
@@ -217,12 +223,38 @@ export async function POST(request: Request) {
           ? body.payment_method.trim()
           : "SANDBOX_QRIS";
 
+      const { data: reqRow } = await admin
+        .from("service_requests")
+        .select("ai_triage_json")
+        .eq("id", booking.request_id)
+        .maybeSingle();
+      const aiTriage = (
+        (reqRow as Pick<ServiceRequest, "ai_triage_json"> | null)
+          ?.ai_triage_json ?? null
+      );
+      const requestedCredit = Number(
+        booking.consult_credit_idr ??
+          aiTriage?.consult_credit_idr ??
+          body.consult_credit_idr ??
+          0
+      );
+      const safeConsultCredit =
+        requestedCredit === ONLINE_CONSULT_FEE_IDR &&
+        canUseOnlineConsult(aiTriage).allowed
+          ? ONLINE_CONSULT_FEE_IDR
+          : 0;
+      const stage1Pricing = computeStage1InspectionAmount(safeConsultCredit);
+      const inspectionAmount = stage1Pricing.payableAmount;
+
       const auditEntry: EscrowAuditEvent = {
         event: "pay_inspection",
         actor_role: "homeowner",
         timestamp: nowIso,
-        amount: INSPECTION_FEE_IDR,
+        amount: inspectionAmount,
         stage: "INSPECTION_FEE",
+        ...(stage1Pricing.consultCredit === ONLINE_CONSULT_FEE_IDR
+          ? { note: `consult_credit_applied:${ONLINE_CONSULT_FEE_IDR}` }
+          : {}),
       };
 
       let createdTx: EscrowTransaction | null = null;
@@ -236,7 +268,7 @@ export async function POST(request: Request) {
         let res = await admin
           .from("escrow_transactions")
           .update({
-            amount: INSPECTION_FEE_IDR,
+            amount: inspectionAmount,
             status: "HELD_IN_ESCROW",
             payment_method: paymentMethod,
             actor_role: "homeowner",
@@ -250,7 +282,7 @@ export async function POST(request: Request) {
           res = await admin
             .from("escrow_transactions")
             .update({
-              amount: INSPECTION_FEE_IDR,
+              amount: inspectionAmount,
               status: "HELD_IN_ESCROW",
               payment_method: paymentMethod,
               updated_at: nowIso,
@@ -267,7 +299,7 @@ export async function POST(request: Request) {
           .insert({
             booking_id: booking.id,
             stage: "INSPECTION_FEE",
-            amount: INSPECTION_FEE_IDR,
+            amount: inspectionAmount,
             status: "HELD_IN_ESCROW",
             payment_method: paymentMethod,
             actor_role: "homeowner",
@@ -282,7 +314,7 @@ export async function POST(request: Request) {
             .insert({
               booking_id: booking.id,
               stage: "INSPECTION_FEE",
-              amount: INSPECTION_FEE_IDR,
+              amount: inspectionAmount,
               status: "HELD_IN_ESCROW",
               payment_method: paymentMethod,
               updated_at: nowIso,

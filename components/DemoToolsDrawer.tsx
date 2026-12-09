@@ -19,6 +19,7 @@ import {
 } from "@/components/DemoAppProvider";
 import {
   ONBOARDING_DONE_KEY,
+  suppressTechTourForDemoJump,
   useStorageFlag,
 } from "@/components/onboardingStorage";
 
@@ -174,6 +175,9 @@ export function DemoToolsDrawer() {
 
   function handleSwitchRole(nextRole: "homeowner" | "technician", href: string) {
     setFeedback(null);
+    if (nextRole === "technician") {
+      suppressTechTourForDemoJump();
+    }
     setActiveRole(nextRole);
     setOpen(false);
     router.push(href);
@@ -186,6 +190,9 @@ export function DemoToolsDrawer() {
     if (busyAction) return;
     setBusyAction(item.id);
     setFeedback(null);
+    if (role === "technician") {
+      suppressTechTourForDemoJump();
+    }
     const res = await prepareDemoStage(item.target);
     setBusyAction(null);
     if (!res.ok) {

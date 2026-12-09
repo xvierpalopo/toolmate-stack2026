@@ -1,0 +1,376 @@
+import { GoogleGenAI } from "@google/genai";
+import {
+  apiError,
+  apiOk,
+  createSupabaseAdmin,
+  isValidUuid,
+  parseJsonBody,
+} from "@/lib/supabase";
+import {
+  assertBookingParticipant,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
+import {
+  buildSeniorProFallbackReply,
+  canUseOnlineConsult,
+  sanitizeChatMessage,
+} from "@/lib/consultSafety";
+import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
+import type {
+  Booking,
+  ChatMode,
+  HandyTriageResult,
+} from "@/types/database";
+
+const VALID_MODES: readonly ChatMode[] = ["pre_arrival", "online_consult"];
+const SESSION_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
+const READ_ONLY_PRE_ARRIVAL_STATUSES = new Set([
+  "QUOTE_SENT",
+  "IN_PROGRESS",
+  "PENDING_CONFIRMATION",
+  "COMPLETED",
+  "DECLINED_PENDING_REPORT",
+  "HANDOVER_REVIEW",
+  "HANDOVER_COMPLETED",
+]);
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Timed out")), ms)
+    ),
+  ]);
+}
+
+async function generateSeniorProReply(
+  userMessage: string,
+  triageContext?: Partial<HandyTriageResult>
+): Promise<string> {
+  const fallback = buildSeniorProFallbackReply(userMessage, triageContext);
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return fallback;
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+    const systemInstruction = [
+      "You are a Senior Home Repair Pro on ToolMate's Low-Risk Online Pro Consult (Rp 15,000).",
+      "Give 2 to 3 crisp, practical, safety-first sentences in natural English.",
+      "Only guide safe, non-invasive checks (filter cleaning, angle valve check, visual inspection).",
+      "Never instruct opening electrical panels, touching live wires, or handling gas/refrigerant.",
+      "If the user mentions sparks, smoke, burning smell, or flooding, tell them to stop immediately and tap Still Need a Technician (Rp 15,000 credited toward on-site inspection).",
+      `Issue context: ${triageContext?.issue_summary || "Home repair check"} (${triageContext?.trade_category || "ac"}).`,
+    ].join(" ");
+
+    const res = await withTimeout(
+      ai.models.generateContent({
+        model,
+        contents: `Homeowner: ${userMessage}\nSenior Pro:`,
+        config: {
+          systemInstruction,
+          temperature: 0.3,
+          maxOutputTokens: 260,
+        },
+      }),
+      3500
+    );
+
+    const text = res.text?.replace(/✦/g, "").trim();
+    return text || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    const url = new URL(request.url);
+    const modeRaw = url.searchParams.get("mode")?.trim() || "";
+    if (!(VALID_MODES as readonly string[]).includes(modeRaw)) {
+      return apiError(
+        "Invalid or missing mode. Expected 'pre_arrival' or 'online_consult'.",
+        "INVALID_MODE",
+        400
+      );
+    }
+    const mode = modeRaw as ChatMode;
+
+    const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
+    if (mode === "pre_arrival") {
+      const bookingId = url.searchParams.get("bookingId")?.trim() || "";
+      if (!isValidUuid(bookingId)) {
+        return apiError(
+          "bookingId must be a valid UUID.",
+          "INVALID_BOOKING_ID",
+          400
+        );
+      }
+
+      const { data: bookingRow, error: bookingErr } = await admin
+        .from("bookings")
+        .select("*")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (bookingErr) {
+        return apiError("Failed to load booking.", "DB_QUERY_FAILED", 500);
+      }
+      if (!bookingRow) {
+        return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
+      }
+
+      const booking = bookingRow as Booking;
+      if (authUser) {
+        const forbidden = await assertBookingParticipant(
+          admin,
+          booking,
+          authUser.id,
+          "participant"
+        );
+        if (forbidden) return forbidden;
+      }
+
+      const sessionKey = `booking:${booking.id}`;
+      const { messages, storage } = await listChatMessages(admin, sessionKey);
+      return apiOk(
+        {
+          mode,
+          booking_id: booking.id,
+          booking_status: booking.status,
+          read_only: booking.status !== "ACCEPTED",
+          messages,
+          storage,
+        },
+        200
+      );
+    }
+
+    const sessionId = url.searchParams.get("sessionId")?.trim() || "";
+    if (!SESSION_ID_REGEX.test(sessionId)) {
+      return apiError(
+        "sessionId must be 4 to 64 alphanumeric, dash, or underscore characters.",
+        "INVALID_SESSION_ID",
+        400
+      );
+    }
+
+    const sessionKey = `consult:${sessionId}`;
+    const { messages, storage } = await listChatMessages(admin, sessionKey);
+    return apiOk(
+      {
+        mode,
+        session_id: sessionId,
+        read_only: false,
+        messages,
+        storage,
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to load chat messages.";
+    return apiError(message, "CHAT_FETCH_FAILED", 500);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    const modeRaw = typeof body.mode === "string" ? body.mode.trim() : "";
+    if (!(VALID_MODES as readonly string[]).includes(modeRaw)) {
+      return apiError(
+        "Invalid mode. Expected 'pre_arrival' or 'online_consult'.",
+        "INVALID_MODE",
+        400
+      );
+    }
+    const mode = modeRaw as ChatMode;
+
+    const sanitized = sanitizeChatMessage(body.content);
+    if (!sanitized.ok) {
+      return apiError(sanitized.error, "INVALID_MESSAGE", 400);
+    }
+
+    const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
+    const isQuickChip = Boolean(body.is_quick_chip);
+
+    if (mode === "pre_arrival") {
+      if (!isValidUuid(body.booking_id)) {
+        return apiError(
+          "booking_id must be a valid UUID.",
+          "INVALID_BOOKING_ID",
+          400
+        );
+      }
+      const bookingId = body.booking_id.trim();
+
+      const senderRoleRaw =
+        typeof body.sender_role === "string" ? body.sender_role.trim() : "";
+      if (senderRoleRaw !== "homeowner" && senderRoleRaw !== "technician") {
+        return apiError(
+          "sender_role must be 'homeowner' or 'technician'.",
+          "INVALID_SENDER_ROLE",
+          400
+        );
+      }
+      const senderRole = senderRoleRaw;
+
+      const { data: bookingRow, error: bookingErr } = await admin
+        .from("bookings")
+        .select("*")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (bookingErr) {
+        return apiError("Failed to load booking.", "DB_QUERY_FAILED", 500);
+      }
+      if (!bookingRow) {
+        return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
+      }
+
+      const booking = bookingRow as Booking;
+      if (authUser) {
+        const forbidden = await assertBookingParticipant(
+          admin,
+          booking,
+          authUser.id,
+          senderRole
+        );
+        if (forbidden) return forbidden;
+      }
+
+      if (booking.status !== "ACCEPTED") {
+        if (READ_ONLY_PRE_ARRIVAL_STATUSES.has(booking.status)) {
+          return apiError(
+            "Pre-arrival safety chat is read-only after inspection or repair begins.",
+            "CHAT_READ_ONLY",
+            409
+          );
+        }
+        return apiError(
+          `Pre-arrival safety chat is only active once the technician accepts the job (current status: ${booking.status}).`,
+          "CHAT_UNAVAILABLE",
+          409
+        );
+      }
+
+      const senderName =
+        typeof body.sender_name === "string" && body.sender_name.trim()
+          ? body.sender_name.trim().slice(0, 60)
+          : senderRole === "technician"
+            ? "Technician"
+            : "Homeowner";
+
+      const sessionKey = `booking:${booking.id}`;
+      const { message, storage } = await appendChatMessage(admin, {
+        booking_id: booking.id,
+        session_key: sessionKey,
+        mode: "pre_arrival",
+        sender_role: senderRole,
+        sender_name: senderName,
+        content: sanitized.text,
+        is_quick_chip: isQuickChip,
+      });
+
+      const { messages } = await listChatMessages(admin, sessionKey);
+      return apiOk(
+        {
+          message,
+          messages,
+          read_only: false,
+          storage,
+        },
+        201
+      );
+    }
+
+    // mode === "online_consult"
+    const sessionId =
+      typeof body.session_id === "string" ? body.session_id.trim() : "";
+    if (!SESSION_ID_REGEX.test(sessionId)) {
+      return apiError(
+        "session_id must be 4 to 64 alphanumeric, dash, or underscore characters.",
+        "INVALID_SESSION_ID",
+        400
+      );
+    }
+
+    const triageContext =
+      body.triage_context &&
+      typeof body.triage_context === "object" &&
+      !Array.isArray(body.triage_context)
+        ? (body.triage_context as Partial<HandyTriageResult>)
+        : undefined;
+
+    const safetyCheck = canUseOnlineConsult(triageContext);
+    if (!safetyCheck.allowed) {
+      return apiError(
+        safetyCheck.reason ||
+          "Online Pro Consult is disabled for high-risk safety issues.",
+        "CONSULT_BLOCKED_HIGH_RISK",
+        403
+      );
+    }
+
+    const senderName =
+      typeof body.sender_name === "string" && body.sender_name.trim()
+        ? body.sender_name.trim().slice(0, 60)
+        : "Homeowner";
+
+    const sessionKey = `consult:${sessionId}`;
+    const { message, storage } = await appendChatMessage(admin, {
+      booking_id: null,
+      session_key: sessionKey,
+      mode: "online_consult",
+      sender_role: "homeowner",
+      sender_name: senderName,
+      content: sanitized.text,
+      is_quick_chip: isQuickChip,
+    });
+
+    const proReplyText = await generateSeniorProReply(
+      sanitized.text,
+      triageContext
+    );
+
+    const { message: reply } = await appendChatMessage(admin, {
+      booking_id: null,
+      session_key: sessionKey,
+      mode: "online_consult",
+      sender_role: "senior_pro",
+      sender_name: "Senior Pro On-Call",
+      content: proReplyText,
+      is_quick_chip: false,
+    });
+
+    const { messages } = await listChatMessages(admin, sessionKey);
+    return apiOk(
+      {
+        message,
+        reply,
+        messages,
+        read_only: false,
+        storage,
+      },
+      201
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to send chat message.";
+    return apiError(message, "CHAT_SEND_FAILED", 500);
+  }
+}

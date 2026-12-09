@@ -25,6 +25,7 @@ import {
 import { HandyMascot } from "@/components/HandyMascot";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   applySttNameCorrections,
@@ -613,6 +614,8 @@ function ScanIssueInner() {
           Scan Issue
         </h1>
       </div>
+
+      <ActiveBookingBanner className="mt-3" />
 
       {/* Handy Mascot Speech Row */}
       <section className="mt-3.5 flex items-center gap-3">

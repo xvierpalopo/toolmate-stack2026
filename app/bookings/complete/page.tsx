@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -78,6 +79,7 @@ const QUICK_FAQS = [
 ];
 
 export default function BookingCompletePage() {
+  const router = useRouter();
   const {
     activeBookingId,
     activeRole,
@@ -102,6 +104,7 @@ export default function BookingCompletePage() {
     reviewTags,
     submitVerifiedReview,
     setQuickChatOpen,
+    startNewRepair,
     refreshBookings,
   } = useDemoApp();
 
@@ -394,6 +397,7 @@ export default function BookingCompletePage() {
             <RouteStateGuard
               currentLabel={mismatch.targetLabel}
               targetHref={mismatch.targetHref}
+              autoRedirectMs={isRefunded ? 2000 : undefined}
             />
           ) : isCompleted ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
@@ -409,21 +413,33 @@ export default function BookingCompletePage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-3.5 flex flex-wrap gap-2">
-                <Link
-                  href="/home"
-                  className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--success-border)] bg-[var(--bg-card)] px-4 text-center font-display text-[13px] font-bold text-[var(--success-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
-                >
-                  Back to Home
-                </Link>
+              <div className="mt-3.5 space-y-2">
                 <button
                   type="button"
-                  onClick={() => setQuickChatOpen(true)}
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  onClick={() => {
+                    startNewRepair();
+                    router.push("/scan");
+                  }}
+                  className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
                 >
-                  <MessageSquare size={13} strokeWidth={1.75} />
-                  <span>Need Help? Ask Handy</span>
+                  Book a New Repair
                 </button>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/home"
+                    className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--success-border)] bg-[var(--bg-card)] px-4 text-center font-display text-[13px] font-bold text-[var(--success-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  >
+                    Back to Home
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setQuickChatOpen(true)}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  >
+                    <MessageSquare size={13} strokeWidth={1.75} />
+                    <span>Need Help? Ask Handy</span>
+                  </button>
+                </div>
               </div>
             </section>
           ) : isUnderCs ? (
@@ -443,14 +459,26 @@ export default function BookingCompletePage() {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setQuickChatOpen(true)}
-                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white"
-              >
-                <MessageSquare size={13} strokeWidth={1.75} />
-                <span>Chat with Handy Support</span>
-              </button>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickChatOpen(true)}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white"
+                >
+                  <MessageSquare size={13} strokeWidth={1.75} />
+                  <span>Chat with Handy Support</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    startNewRepair();
+                    router.push("/scan");
+                  }}
+                  className="flex h-10 w-full items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 font-display text-[12.5px] font-bold text-[var(--text-primary)]"
+                >
+                  Book a New Repair
+                </button>
+              </div>
             </section>
           ) : isRefunded ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
