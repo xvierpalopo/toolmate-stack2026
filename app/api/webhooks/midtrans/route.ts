@@ -78,6 +78,7 @@ export async function POST(request: Request) {
         transaction_status: transactionStatus,
         settled: syncResult.settled,
         failed_or_expired: syncResult.failedOrExpired,
+        refunded: syncResult.refunded,
         escrow: syncResult.escrow ?? null,
         booking: syncResult.booking ?? null,
       },
