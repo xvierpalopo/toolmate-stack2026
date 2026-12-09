@@ -1,4 +1,7 @@
-import { haversineKm } from "@/lib/geo";
+import { SERVICE_HUB_PRESETS, haversineKm, type ServiceHubPreset } from "@/lib/geo";
+
+export type ServiceCityPreset = ServiceHubPreset;
+export const SERVICE_CITY_PRESETS: ServiceCityPreset[] = SERVICE_HUB_PRESETS;
 
 export interface DepokServiceAreaPreset {
   id: string;
@@ -82,6 +85,34 @@ export const KNOWN_DEPOK_ZONES: DepokZoneCoord[] = [
   { key: "tanah baru", lat: -6.3702, lng: 106.8032 },
   { key: "kemiri muka", lat: -6.3736, lng: 106.8331 },
   { key: "cibubur", lat: -6.3724, lng: 106.8992 },
+  // Bandung
+  { key: "dago", lat: -6.8852, lng: 107.6138 },
+  { key: "coblong", lat: -6.8964, lng: 107.6152 },
+  { key: "ganesha", lat: -6.8915, lng: 107.6107 },
+  { key: "cihampelas", lat: -6.8935, lng: 107.6042 },
+  { key: "dipatiukur", lat: -6.8891, lng: 107.6184 },
+  { key: "cisitu", lat: -6.8818, lng: 107.6092 },
+  { key: "tamansari", lat: -6.8988, lng: 107.6085 },
+  { key: "bandung", lat: -6.8915, lng: 107.6107 },
+  // Jabodetabek
+  { key: "kemang", lat: -6.2607, lng: 106.8133 },
+  { key: "tebet", lat: -6.2305, lng: 106.8492 },
+  { key: "kebayoran", lat: -6.2442, lng: 106.8006 },
+  { key: "jakarta selatan", lat: -6.2615, lng: 106.8106 },
+  { key: "pajajaran", lat: -6.5944, lng: 106.8062 },
+  { key: "baranangsiang", lat: -6.6052, lng: 106.8118 },
+  { key: "bogor", lat: -6.5971, lng: 106.806 },
+  { key: "bintaro", lat: -6.2768, lng: 106.7224 },
+  { key: "bsd", lat: -6.3018, lng: 106.6525 },
+  { key: "tangerang", lat: -6.2835, lng: 106.712 },
+  { key: "galaxy", lat: -6.2672, lng: 106.9735 },
+  { key: "summarecon", lat: -6.2248, lng: 107.0012 },
+  { key: "bekasi", lat: -6.2672, lng: 106.9735 },
+  // Cianjur
+  { key: "cianjur", lat: -6.8168, lng: 107.1425 },
+  { key: "cipanas", lat: -6.7328, lng: 107.0432 },
+  { key: "solokpandan", lat: -6.8204, lng: 107.1392 },
+  { key: "pamoyanan", lat: -6.8132, lng: 107.1476 },
 ];
 
 function matchZones(text: string): DepokZoneCoord[] {

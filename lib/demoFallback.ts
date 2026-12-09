@@ -4,6 +4,13 @@ import type {
   VerificationProfile,
 } from "@/types/database";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
+import { MULTI_REGION_TECHNICIANS } from "@/lib/multiRegionPros";
+import {
+  DEPOK_PILOT_CENTER,
+  SERVICE_RADIUS_KM,
+  haversineKm,
+  type GeoCoords,
+} from "@/lib/geo";
 import {
   OPTIMAL_HAZARD_THRESHOLD,
   evaluateDeterministicSafety,
@@ -440,7 +447,86 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
       },
     ],
   },
+  ...MULTI_REGION_TECHNICIANS.map<TechnicianDirectoryItem>((t) => ({
+    id: t.id,
+    user_id: t.user_id,
+    name: t.name,
+    full_name: t.name,
+    initials: t.initials,
+    trade_category: t.trade_category,
+    specialty: t.specialty,
+    is_verified: true,
+    verification_tier: t.verification_tier,
+    verification_profile: t.verification_profile,
+    rating: t.rating,
+    jobs_count: t.jobs_count,
+    distance_km: 1.2,
+    area: t.area,
+    base_inspection_fee: t.base_inspection_fee,
+    inspection_fee: t.base_inspection_fee,
+    weekly_hours: t.weekly_hours,
+    map_pin: { x: t.map_pin_x, y: t.map_pin_y },
+    location: { lat: t.lat, lng: t.lng },
+    slots: [
+      {
+        id: t.slot_ids[0],
+        technician_id: t.id,
+        label: "11:00 – 13:00",
+        slot_start: "11:00",
+        slot_end: "13:00",
+        is_locked: false,
+        is_available: true,
+        travel_buffer_minutes: 30,
+      },
+      {
+        id: t.slot_ids[1],
+        technician_id: t.id,
+        label: "13:00 – 15:00",
+        slot_start: "13:00",
+        slot_end: "15:00",
+        is_locked: false,
+        is_available: true,
+        travel_buffer_minutes: 30,
+      },
+    ],
+  })),
 ];
+
+export function getFallbackTechniciansForCoords(
+  coords?: GeoCoords | null,
+  category?: TradeCategory | "all"
+): TechnicianDirectoryItem[] {
+  const origin = coords ?? DEPOK_PILOT_CENTER;
+  const pool =
+    !category || category === "all"
+      ? FALLBACK_TECHNICIANS
+      : FALLBACK_TECHNICIANS.filter((t) => t.trade_category === category);
+
+  const scored = pool
+    .map((tech) => {
+      const dist = tech.location
+        ? Math.round(
+            haversineKm(origin.lat, origin.lng, tech.location.lat, tech.location.lng) *
+              100
+          ) / 100
+        : tech.distance_km;
+      return { ...tech, distance_km: dist };
+    })
+    .sort((a, b) => a.distance_km - b.distance_km || b.rating - a.rating);
+
+  const local = scored.filter((t) => t.distance_km <= SERVICE_RADIUS_KM);
+  if (local.length > 0) return local;
+
+  const closest = scored[0];
+  if (!closest?.location) return scored;
+  const hubLat = closest.location.lat;
+  const hubLng = closest.location.lng;
+  return scored.filter(
+    (t) =>
+      t.location &&
+      haversineKm(hubLat, hubLng, t.location.lat, t.location.lng) <= SERVICE_RADIUS_KM
+  );
+}
 
 export const DEFAULT_TRIAGE_RESULT: TriageWithSafety = {
   trade_category: "ac",

@@ -12,6 +12,7 @@ import {
   parsePostgisPoint,
 } from "@/lib/supabase";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import { SERVICE_RADIUS_KM, inferHubNameFromArea } from "@/lib/geo";
 import type {
   AvailabilitySlot,
   TechnicianDirectoryRecord,
@@ -191,6 +192,7 @@ export async function GET(request: Request) {
     }
 
     const category = categoryParam as TradeCategory | null;
+    const scopeParam = url.searchParams.get("scope")?.trim() || "nearby";
     const rows = await fetchTechniciansWithFallback(
       coordsOrError.lat,
       coordsOrError.lng,
@@ -198,7 +200,15 @@ export async function GET(request: Request) {
     );
 
     if (rows.length === 0) {
-      return apiOk<TechnicianDirectoryRecord[]>([], 200, { technicians: [] });
+      return apiOk<TechnicianDirectoryRecord[]>([], 200, {
+        technicians: [],
+        meta: {
+          service_radius_km: SERVICE_RADIUS_KM,
+          out_of_service_area: false,
+          nearest_hub: "Depok",
+          total_all_regions: 0,
+        },
+      });
     }
 
     const admin = createSupabaseAdmin();
@@ -335,7 +345,66 @@ export async function GET(request: Request) {
         return b.rating - a.rating;
       });
 
-    return apiOk(technicians, 200, { technicians });
+    if (scopeParam === "all") {
+      return apiOk(technicians, 200, {
+        technicians,
+        meta: {
+          service_radius_km: SERVICE_RADIUS_KM,
+          out_of_service_area: false,
+          nearest_hub: inferHubNameFromArea(
+            technicians[0]?.area,
+            technicians[0]?.location
+          ),
+          total_all_regions: technicians.length,
+        },
+      });
+    }
+
+    const localTechs = technicians.filter(
+      (t) => t.distance_km <= SERVICE_RADIUS_KM
+    );
+
+    if (localTechs.length > 0) {
+      return apiOk(localTechs, 200, {
+        technicians: localTechs,
+        meta: {
+          service_radius_km: SERVICE_RADIUS_KM,
+          out_of_service_area: false,
+          nearest_hub: inferHubNameFromArea(
+            localTechs[0].area,
+            localTechs[0].location
+          ),
+          total_all_regions: technicians.length,
+        },
+      });
+    }
+
+    // User is far outside all active service hubs (e.g. outside Java):
+    // Return only the closest service hub cluster cleanly.
+    const closest = technicians[0];
+    const hubTechs = closest?.location
+      ? technicians.filter(
+          (t) =>
+            t.location &&
+            haversineKm(
+              closest.location!.lat,
+              closest.location!.lng,
+              t.location.lat,
+              t.location.lng
+            ) <= SERVICE_RADIUS_KM
+        )
+      : technicians.slice(0, 6);
+
+    const finalHubTechs = hubTechs.length > 0 ? hubTechs : [closest];
+    return apiOk(finalHubTechs, 200, {
+      technicians: finalHubTechs,
+      meta: {
+        service_radius_km: SERVICE_RADIUS_KM,
+        out_of_service_area: true,
+        nearest_hub: inferHubNameFromArea(closest?.area, closest?.location),
+        total_all_regions: technicians.length,
+      },
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to load technicians.";

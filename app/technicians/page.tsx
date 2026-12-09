@@ -20,6 +20,7 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import {
   FALLBACK_TECHNICIANS,
+  getFallbackTechniciansForCoords,
   type TechnicianDirectoryItem,
 } from "@/lib/demoFallback";
 import type { TradeCategory } from "@/types/database";
@@ -55,6 +56,7 @@ function TechnicianPickerInner() {
     refreshTechnicians,
     liveGpsActive,
     isOutsideDepokPilot,
+    nearestServiceHub,
     rebookWithTechnician,
     inspectionReport,
     isMutating,
@@ -69,10 +71,9 @@ function TechnicianPickerInner() {
 
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
   const [categoryCache, setCategoryCache] = useState<
-    Partial<Record<CategoryFilter, TechnicianDirectoryItem[]>>
+    Record<string, TechnicianDirectoryItem[]>
   >({});
-  const [displayedCategory, setDisplayedCategory] =
-    useState<CategoryFilter>(initialCategory);
+  const [displayedCacheKey, setDisplayedCacheKey] = useState<string>("");
   const [settledRequestKey, setSettledRequestKey] = useState<string>("");
   const [pickedId, setPickedId] = useState<string>(selectedTechId);
   const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
@@ -82,22 +83,24 @@ function TechnicianPickerInner() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const requestKey = `${category}|${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}|${reloadNonce}`;
+  const coordKey = `${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}`;
+  const cacheKey = `${category}|${coordKey}`;
+  const requestKey = `${cacheKey}|${reloadNonce}`;
   const isSyncing = loadingTechnicians || settledRequestKey !== requestKey;
 
   useEffect(() => {
     let active = true;
-    const categoryFallback =
-      category === "all"
-        ? FALLBACK_TECHNICIANS
-        : FALLBACK_TECHNICIANS.filter((t) => t.trade_category === category);
+    const categoryFallback = getFallbackTechniciansForCoords(
+      userLocation.coords,
+      category
+    );
 
     refreshTechnicians(category, userLocation.coords)
       .then((list) => {
         if (!active) return;
         const resolved = list.length > 0 ? list : categoryFallback;
-        setCategoryCache((prev) => ({ ...prev, [category]: resolved }));
-        setDisplayedCategory(category);
+        setCategoryCache((prev) => ({ ...prev, [cacheKey]: resolved }));
+        setDisplayedCacheKey(cacheKey);
         if (list.length > 0) {
           setFetchError(null);
         } else {
@@ -108,8 +111,8 @@ function TechnicianPickerInner() {
       })
       .catch(() => {
         if (!active) return;
-        setCategoryCache((prev) => ({ ...prev, [category]: categoryFallback }));
-        setDisplayedCategory(category);
+        setCategoryCache((prev) => ({ ...prev, [cacheKey]: categoryFallback }));
+        setDisplayedCacheKey(cacheKey);
         setFetchError(
           "Unable to reach technicians API. Showing saved directory."
         );
@@ -123,6 +126,7 @@ function TechnicianPickerInner() {
       active = false;
     };
   }, [
+    cacheKey,
     category,
     userLocation.coords,
     reloadNonce,
@@ -131,12 +135,15 @@ function TechnicianPickerInner() {
   ]);
 
   const filteredTechs = useMemo<TechnicianDirectoryItem[]>(() => {
-    const cachedTarget = categoryCache[category];
+    const cachedTarget = categoryCache[cacheKey];
     if (cachedTarget && cachedTarget.length > 0) {
       return cachedTarget;
     }
 
-    const cachedPrev = categoryCache[displayedCategory];
+    const cachedPrev =
+      displayedCacheKey && displayedCacheKey.endsWith(`|${coordKey}`)
+        ? categoryCache[displayedCacheKey]
+        : undefined;
     if (cachedPrev && cachedPrev.length > 0) {
       return cachedPrev;
     }
@@ -151,9 +158,20 @@ function TechnicianPickerInner() {
       return fromLive;
     }
 
-    const fromFallback = filterByCategory(FALLBACK_TECHNICIANS, category);
+    const fromFallback = getFallbackTechniciansForCoords(
+      userLocation.coords,
+      category
+    );
     return fromFallback.length > 0 ? fromFallback : FALLBACK_TECHNICIANS;
-  }, [category, categoryCache, displayedCategory, liveTechnicians]);
+  }, [
+    cacheKey,
+    category,
+    categoryCache,
+    coordKey,
+    displayedCacheKey,
+    liveTechnicians,
+    userLocation.coords,
+  ]);
 
   const activeTech =
     filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0];
@@ -315,16 +333,14 @@ function TechnicianPickerInner() {
           {isOutsideDepokPilot && (
             <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
               <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
-                {liveGpsActive
-                  ? "Live GPS active · Showing real distance to our Depok pilot pros."
-                  : "Showing real distance to our Depok pilot pros."}
+                Showing nearest service hub · {nearestServiceHub.hubName}
               </p>
               <button
                 type="button"
                 onClick={() => setLocationModalOpen(true)}
                 className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
               >
-                Pick Depok Area
+                Switch City
               </button>
             </div>
           )}

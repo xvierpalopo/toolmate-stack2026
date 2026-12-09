@@ -18,9 +18,9 @@ import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { LogoLockup } from "@/components/LogoLockup";
 import { LocationMiniMap } from "@/components/LocationMiniMap";
 import {
-  DEPOK_SERVICE_AREAS,
+  SERVICE_CITY_PRESETS,
   isAddressFarFromGps,
-  type DepokServiceAreaPreset,
+  type ServiceCityPreset,
 } from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
@@ -279,9 +279,9 @@ export function OnboardingModal() {
 
   const [step, setStep] = useState<1 | 2>(1);
   const [slideIdx, setSlideIdx] = useState(0);
-  const [selectedAreaId, setSelectedAreaId] = useState<string>("kukusan");
+  const [selectedAreaId, setSelectedAreaId] = useState<string>("depok-ui");
   const [streetAddress, setStreetAddress] = useState<string>(
-    DEPOK_SERVICE_AREAS[0].address
+    SERVICE_CITY_PRESETS[0].address
   );
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(
     null
@@ -374,8 +374,8 @@ export function OnboardingModal() {
   if (!open) return null;
 
   const selectedPreset =
-    DEPOK_SERVICE_AREAS.find((a) => a.id === selectedAreaId) ||
-    DEPOK_SERVICE_AREAS[0];
+    SERVICE_CITY_PRESETS.find((a) => a.id === selectedAreaId) ||
+    SERVICE_CITY_PRESETS[0];
 
   const activeCoords = gpsCoords || selectedPreset.coords;
   const activeAreaLabel = gpsAreaLabel || selectedPreset.area;
@@ -410,7 +410,7 @@ export function OnboardingModal() {
     setStep(1);
   }
 
-  function handleSelectArea(preset: DepokServiceAreaPreset) {
+  function handleSelectArea(preset: ServiceCityPreset) {
     setSelectedAreaId(preset.id);
     setStreetAddress(preset.address);
     setGpsCoords(null);
@@ -691,15 +691,15 @@ export function OnboardingModal() {
                 Set Your Service Area
               </h1>
               <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                Choose your Depok area or turn on live GPS to match nearby pros.
+                Choose your city area or turn on live GPS to match nearby pros.
               </p>
             </div>
 
-            {/* 1. Quick Area Chips (Smart Depok Fallback) */}
+            {/* 1. Quick City Presets */}
             {showDepokChips ? (
               <div>
                 <div className="flex flex-wrap gap-1.5">
-                  {DEPOK_SERVICE_AREAS.map((preset) => {
+                  {SERVICE_CITY_PRESETS.map((preset) => {
                     const active = !gpsCoords && preset.id === selectedAreaId;
                     return (
                       <button
@@ -720,8 +720,8 @@ export function OnboardingModal() {
                 </div>
                 <p className="mt-1.5 text-[11.5px] text-[var(--text-secondary)]">
                   {outsideDepok
-                    ? "Outside Depok? Pick a Depok pilot area for demo matching"
-                    : "Quick area pick if you prefer not to share GPS"}
+                    ? "Outside active hubs? Pick a city preset below for instant matching."
+                    : "Quick city pick if you prefer not to share GPS."}
                 </p>
               </div>
             ) : (
@@ -734,7 +734,7 @@ export function OnboardingModal() {
                   onClick={() => setShowDepokFallback(true)}
                   className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
                 >
-                  Demo outside Depok? Pick area
+                  Switch city preset
                 </button>
               </div>
             )}

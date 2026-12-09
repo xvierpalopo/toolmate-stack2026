@@ -18,9 +18,10 @@ import {
 } from "@/lib/demoFallback";
 import {
   DEPOK_PILOT_LOCATION,
+  findNearestServiceHub,
   haversineMeters,
-  isOutsideDepokPilotCoords,
   reverseGeocodeNominatim,
+  type ServiceHubPreset,
 } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
 import {
@@ -431,12 +432,14 @@ interface DemoAppContextValue extends PersistedDemoState {
   liveGpsLoading: boolean;
   liveGpsError: string | null;
   isOutsideDepokPilot: boolean;
+  nearestServiceHub: ServiceHubPreset;
   startLiveGps: () => void;
   stopLiveGps: (switchToDepokPilot?: boolean) => void;
   recordConsent: (iso?: string) => void;
   refreshTechnicians: (
     category?: TradeCategory | "all",
-    coordsOverride?: { lat: number; lng: number }
+    coordsOverride?: { lat: number; lng: number },
+    options?: { scope?: "nearby" | "all" }
   ) => Promise<TechnicianDirectoryRecord[]>;
   refreshBookings: (roleOverride?: UserRole) => Promise<EnrichedBooking[]>;
   setActiveRole: (role: UserRole) => void;
@@ -1117,7 +1120,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const refreshTechnicians = useCallback(
     async (
       category?: TradeCategory | "all",
-      coordsOverride?: { lat: number; lng: number }
+      coordsOverride?: { lat: number; lng: number },
+      options?: { scope?: "nearby" | "all" }
     ) => {
       setLoadingTechnicians(true);
       try {
@@ -1129,6 +1133,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         if (coords) {
           params.set("lat", String(coords.lat));
           params.set("lng", String(coords.lng));
+        }
+        if (options?.scope === "all") {
+          params.set("scope", "all");
         }
         const qs = params.toString();
         const res = await fetch(`/api/technicians${qs ? `?${qs}` : ""}`, {
@@ -1386,7 +1393,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const startLiveGps = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setLiveGpsError(
-        "GPS is unavailable in this browser — using your Depok preset."
+        "GPS is unavailable in this browser. Using your selected city preset."
       );
       return;
     }
@@ -1452,7 +1459,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       () => {
         clearGpsWatcher();
         setLiveGpsError(
-          "Location permission denied or unavailable — using your Depok preset."
+          "Location permission denied or unavailable. Using your selected city preset."
         );
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
@@ -3448,10 +3455,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     );
   }, [liveBookings, state.activeBookingId, state.dismissedBookingId]);
 
-  const isOutsideDepokPilot = useMemo(
-    () => isOutsideDepokPilotCoords(state.userLocation.coords),
+  const nearestHubInfo = useMemo(
+    () => findNearestServiceHub(state.userLocation.coords),
     [state.userLocation.coords]
   );
+  const isOutsideDepokPilot = nearestHubInfo.outsideServiceArea;
+  const nearestServiceHub = nearestHubInfo.hub;
 
   const value = useMemo<DemoAppContextValue>(
     () => ({
@@ -3483,6 +3492,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveGpsLoading,
       liveGpsError,
       isOutsideDepokPilot,
+      nearestServiceHub,
       startLiveGps,
       stopLiveGps,
       recordConsent,
@@ -3565,6 +3575,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveGpsLoading,
       liveGpsError,
       isOutsideDepokPilot,
+      nearestServiceHub,
       startLiveGps,
       stopLiveGps,
       recordConsent,

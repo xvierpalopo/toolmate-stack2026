@@ -5,10 +5,12 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair, Loader2, Navigation } from "lucide-react";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
-import { haversineKm, parseGeoLocation } from "@/lib/geo";
+import { MULTI_REGION_COORDS_BY_ID } from "@/lib/multiRegionPros";
+import { SERVICE_RADIUS_KM, haversineKm, parseGeoLocation } from "@/lib/geo";
 
 const DEFAULT_USER_LAT = -6.3645;
 const DEFAULT_USER_LNG = 106.824;
+const MAX_LOCAL_ROUTE_KM = SERVICE_RADIUS_KM;
 
 const SEEDED_COORDS_BY_ID: Record<string, { lat: number; lng: number }> = {
   "22222222-2222-4222-8222-222222222201": { lat: -6.3676, lng: 106.8335 }, // Pak Budi
@@ -18,6 +20,7 @@ const SEEDED_COORDS_BY_ID: Record<string, { lat: number; lng: number }> = {
   "22222222-2222-4222-8222-222222222204": { lat: -6.378, lng: 106.8055 }, // Dedi Kurniawan
   "22222222-2222-4222-8222-222222222205": { lat: -6.356, lng: 106.8155 }, // Rizal Hidayat
   "22222222-2222-4222-8222-222222222206": { lat: -6.381, lng: 106.8425 }, // Yusuf Rahman
+  ...MULTI_REGION_COORDS_BY_ID,
 };
 
 const AREA_FALLBACK_OFFSETS: Array<{ lat: number; lng: number }> = [
@@ -270,7 +273,15 @@ export default function InteractiveLeafletMap({
   const selectedCoordsLat = selectedEntry?.coords.lat;
   const selectedCoordsLng = selectedEntry?.coords.lng;
 
+  const straightDistanceKm =
+    typeof selectedCoordsLat === "number" &&
+    typeof selectedCoordsLng === "number"
+      ? haversineKm(selectedCoordsLat, selectedCoordsLng, originLat, originLng)
+      : 0;
+  const suppressInterCityRoute = straightDistanceKm > MAX_LOCAL_ROUTE_KM;
+
   const currentRouteKey =
+    !suppressInterCityRoute &&
     typeof selectedCoordsLat === "number" &&
     typeof selectedCoordsLng === "number"
       ? `${selectedCoordsLat.toFixed(5)},${selectedCoordsLng.toFixed(5)}->${originLat.toFixed(5)},${originLng.toFixed(5)}`
@@ -521,22 +532,22 @@ export default function InteractiveLeafletMap({
       hasInitialFitRef.current = true;
       lastListKeyRef.current = listKey;
       lastSelectedKeyRef.current = selectedKey;
-      const allPoints: [number, number][] = [
-        [originLat, originLng],
-        ...visibleEntries.map(
-          (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
-        ),
-      ];
+      const techPoints: [number, number][] = visibleEntries.map(
+        (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
+      );
+      const allPoints: [number, number][] = suppressInterCityRoute && techPoints.length > 0
+        ? techPoints
+        : [[originLat, originLng], ...techPoints];
       fitBoundsToPoints(allPoints, false);
     } else if (!isLoading && lastListKeyRef.current !== listKey) {
       lastListKeyRef.current = listKey;
       lastSelectedKeyRef.current = selectedKey;
-      const allPoints: [number, number][] = [
-        [originLat, originLng],
-        ...visibleEntries.map(
-          (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
-        ),
-      ];
+      const techPoints: [number, number][] = visibleEntries.map(
+        (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
+      );
+      const allPoints: [number, number][] = suppressInterCityRoute && techPoints.length > 0
+        ? techPoints
+        : [[originLat, originLng], ...techPoints];
       fitBoundsToPoints(allPoints, true);
     } else if (
       !isLoading &&
@@ -545,10 +556,12 @@ export default function InteractiveLeafletMap({
     ) {
       lastSelectedKeyRef.current = selectedKey;
       fitBoundsToPoints(
-        [
-          [originLat, originLng],
-          [selectedEntry.coords.lat, selectedEntry.coords.lng],
-        ],
+        suppressInterCityRoute
+          ? [[selectedEntry.coords.lat, selectedEntry.coords.lng]]
+          : [
+              [originLat, originLng],
+              [selectedEntry.coords.lat, selectedEntry.coords.lng],
+            ],
         true
       );
     }
@@ -561,6 +574,7 @@ export default function InteractiveLeafletMap({
     originLat,
     originLng,
     selectedEntry,
+    suppressInterCityRoute,
     visibleEntries,
   ]);
 
@@ -740,19 +754,21 @@ export default function InteractiveLeafletMap({
   ]);
 
   function handleRecenterClick() {
-    const points: [number, number][] = hideOtherPins
-      ? selectedEntry
-        ? [
-            [originLat, originLng],
-            [selectedEntry.coords.lat, selectedEntry.coords.lng],
-          ]
+    const techPoints: [number, number][] = visibleEntries.map(
+      (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
+    );
+    const points: [number, number][] = suppressInterCityRoute
+      ? techPoints.length > 0
+        ? techPoints
         : [[originLat, originLng]]
-      : [
-          [originLat, originLng],
-          ...visibleEntries.map(
-            (entry): [number, number] => [entry.coords.lat, entry.coords.lng]
-          ),
-        ];
+      : hideOtherPins
+        ? selectedEntry
+          ? [
+              [originLat, originLng],
+              [selectedEntry.coords.lat, selectedEntry.coords.lng],
+            ]
+          : [[originLat, originLng]]
+        : [[originLat, originLng], ...techPoints];
     fitBoundsToPoints(points, true);
     onRecenterRef.current?.();
   }
@@ -771,10 +787,10 @@ export default function InteractiveLeafletMap({
       <div
         ref={containerRef}
         className="h-full w-full"
-        aria-label="Depok interactive service area map"
+        aria-label="ToolMate interactive service area map"
       />
 
-      {(showLoading || activeRoute) && (
+      {(showLoading || activeRoute || suppressInterCityRoute) && (
         <div
           className={`pointer-events-none absolute top-2.5 left-2.5 z-[1001] inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
             !showLoading && animateTechnicianAlongRoute && progressRatio >= 1
@@ -790,6 +806,15 @@ export default function InteractiveLeafletMap({
                 className="shrink-0 animate-spin text-[#E63E32]"
               />
               <span>{isLoading ? "Updating map..." : "Routing..."}</span>
+            </>
+          ) : suppressInterCityRoute ? (
+            <>
+              <Navigation
+                size={11}
+                strokeWidth={2}
+                className="shrink-0 text-[#E63E32]"
+              />
+              <span>Nearest service hub</span>
             </>
           ) : (
             <>

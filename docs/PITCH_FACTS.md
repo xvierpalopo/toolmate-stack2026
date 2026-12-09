@@ -4,9 +4,9 @@ Every number, route, API endpoint, and architectural claim in this document come
 
 ## 1. Product Summary & Pilot Scope
 
-ToolMate is a mobile-first home repair marketplace PWA built for renters, boarding-house residents, and homeowners in Depok (AC Repair, Plumbing, and Electrical).
+ToolMate is a mobile-first home repair marketplace PWA built for renters, boarding-house residents, and homeowners across Jabodetabek, Bandung, and Cianjur (AC Repair, Plumbing, and Electrical).
 
-- **Pilot Coverage:** 6 seeded 3-tier verified Depok technicians across 3 trades (`ac`, `plumbing`, `electrical`) serving Kukusan, Margonda, Beji, Pondok Cina, Cinere, and UI Campus Area.
+- **Multi-Region Pilot Coverage:** 24 seeded 3-tier verified technicians (48 two-hour availability slots) across 3 trades (`ac`, `plumbing`, `electrical`) covering Depok (6 original pilot pros), Bandung (6 pros around ITB Ganesha, Dago, Coblong, Cihampelas, Dipatiukur, Cisitu, Tamansari), Jakarta Selatan, Tangerang, Bekasi, Bogor, and Cianjur (Solokpandan, Cipanas, Pamoyanan). Smart nearest-hub filtering (`<= 25 km`) keeps maps and OSRM road routes local.
 - **Core Stack:** `next@16.4.6` (App Router), `react@19.3.0`, `typescript@5`, `tailwindcss@4.3.3`, `@supabase/supabase-js@2.119.2` (PostgreSQL + PostGIS + Auth + Storage), `@google/genai@3.6.1`, `leaflet@1.9.4`, `vitest@3.2.7`.
 - **Single-Codebase Dual Role:** One responsive mobile shell (`max-w-[430px]` desktop framing, edge-to-edge `<= 480px`) serves both Homeowner and Technician workflows with zero cross-role navigation leaks and full Light/Dark Mode parity.
 
@@ -31,13 +31,14 @@ ToolMate is a mobile-first home repair marketplace PWA built for renters, boardi
 
 ## 3. Semifinal to Final Progress
 
-| Metric | Semifinal Baseline | Final Pre-Freeze (Batch 10B) |
+| Metric | Semifinal Baseline | Final Submission (Batch 10C) |
 | :--- | :--- | :--- |
-| Automated Server Guardrail Tests (`tests/guardrails.test.ts`) | 14 tests (`G01`–`G14`) | 33 tests (`G01`–`G33`) |
-| SQL Schema Migrations (`supabase/`) | `schema.sql` + `migration_v2`–`v3` | `v4_auth`, `v5_rls_sync`, `v6_handover_review`, `v7_chat_consult` |
+| Automated Server Guardrail Tests (`tests/guardrails.test.ts`) | 14 tests (`G01`–`G14`) | 34 tests (`G01`–`G34`) |
+| SQL Schema Migrations (`supabase/`) | `schema.sql` + `migration_v2`–`v3` | `v4_auth`, `v5_rls_sync`, `v6_handover_review`, `v7_chat_consult`, `v8_multi_region_pros` |
 | API Route Handlers (`app/api/**`) | 8 endpoints | 13 endpoints (added Auth Sync, Forgot Password, Midtrans Charge/Status/Webhook, Chat) |
-| Booking Lifecycle States | 8 states | 14 explicit states (added `HANDOVER_REVIEW`, `UNDER_CS_REVIEW`, `REFUNDED`, `DISPUTED`, etc.) |
-| UI Resilience & Polish | Light Mode desktop/mobile draft | Full Light/Dark parity, `RouteStateGuard`, single-flight locks, 409 self-healing sync, clean overlay teardown |
+| Booking Lifecycle States | 11 states | 14 explicit states (added `HANDOVER_REVIEW`, `UNDER_CS_REVIEW`, `REFUNDED`, plus Pre-Arrival Chat & Safety-Gated Online Consult) |
+| Pilot Coverage | 6 Depok pros | 24 verified pros across Jabodetabek, Bandung, and Cianjur + 25 km nearest-hub filtering |
+| UI Resilience & Polish | Light Mode desktop/mobile draft | Full Light/Dark parity + 2.5D MCB switch, `RouteStateGuard`, single-flight locks, 409 self-healing sync, clean overlay teardown |
 
 ## 4. Complete API Endpoint Directory (`app/api/**`)
 
@@ -68,6 +69,6 @@ ToolMate is a mobile-first home repair marketplace PWA built for renters, boardi
 ## 6. Honest Known Limitations & Next-Stage Production Plan
 
 - **Payment Disbursement:** Midtrans Sandbox handles pay-in (QRIS & VA) while ToolMate's server enforces escrow hold states. Commercial launch requires connecting `PAID_OUT` transitions to Midtrans Iris Disbursement or a Bank Indonesia-licensed split-payment partner (such as Xendit xenPlatform). ToolMate does not hold e-wallet balances.
-- **Pilot Geography:** Seeded technician inventory and area chips target Depok (`6` pilot specialists). Expanding to Greater Jakarta requires technician onboarding operations and regional dispatch tuning.
+- **Pilot Geography:** Seeded technician inventory covers 24 verified pilot specialists across Jabodetabek, Bandung, and Cianjur. Users outside those hubs see the nearest service hub without inter-city OSRM road polylines.
 - **Optional Migration v7 Fallback:** `booking_messages` and `bookings.consult_credit_idr` are defined in `supabase/migration_v7_chat_consult.sql`. Until that SQL runs in Supabase, `/api/chat` falls back cleanly to a server in-memory store and consult credit persists inside `service_requests.ai_triage_json`.
 - **Demo Mode Coexistence:** Unauthenticated 1-tap Demo Mode remains enabled for judges alongside real Supabase Auth accounts; production deployment would disable unauthenticated demo bypasses behind an environment flag.

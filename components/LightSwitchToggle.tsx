@@ -32,7 +32,7 @@ export function LightSwitchToggle({ className = "" }: { className?: string }) {
         data-testid="light-switch-toggle"
         data-state={isLight ? "on" : "off"}
         onClick={toggleTheme}
-        className="tm-tactile tm-mcb-housing mt-4 flex cursor-pointer flex-col items-center justify-between focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--text-primary)]"
+        className="tm-mcb-housing mt-4 flex cursor-pointer flex-col items-center justify-between focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--text-primary)]"
       >
         {/* Top DIN terminal screw detail */}
         <span aria-hidden="true" className="tm-mcb-screw" />
@@ -45,7 +45,7 @@ export function LightSwitchToggle({ className = "" }: { className?: string }) {
           {/* Top indicator window (revealed when lever is DOWN / OFF) */}
           <span
             data-testid="mcb-off-window"
-            className={`tm-mcb-indicator flex h-[22px] w-full items-center justify-center rounded-[6px] text-[10px] font-extrabold tracking-[0.12em] uppercase transition-opacity duration-200 ${
+            className={`tm-mcb-indicator flex h-[22px] w-full items-center justify-center rounded-[6px] text-[10px] font-extrabold tracking-[0.12em] uppercase ${
               isLight ? "opacity-20" : "tm-mcb-indicator-off opacity-100"
             }`}
           >
@@ -55,7 +55,7 @@ export function LightSwitchToggle({ className = "" }: { className?: string }) {
           {/* Bottom indicator window (revealed when lever is UP / ON) */}
           <span
             data-testid="mcb-on-window"
-            className={`tm-mcb-indicator flex h-[22px] w-full items-center justify-center rounded-[6px] text-[10px] font-extrabold tracking-[0.12em] uppercase transition-opacity duration-200 ${
+            className={`tm-mcb-indicator flex h-[22px] w-full items-center justify-center rounded-[6px] text-[10px] font-extrabold tracking-[0.12em] uppercase ${
               isLight ? "tm-mcb-indicator-on opacity-100" : "opacity-20"
             }`}
           >

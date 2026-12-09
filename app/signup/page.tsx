@@ -33,13 +33,14 @@ const TECH_TRADE_OPTIONS: {
   { id: "electrical", label: "Electrical", specialty: "Electrical Specialist" },
 ];
 
-const DEPOK_SERVICE_AREAS = [
-  "Kukusan, Depok",
-  "Margonda, Depok",
-  "Beji, Depok",
-  "Pondok Cina, Depok",
-  "Cinere, Depok",
-  "Kelapa Dua, Depok",
+const TECH_SERVICE_AREAS = [
+  { value: "Margonda, Depok", label: "Depok" },
+  { value: "Dago, Bandung", label: "Bandung (ITB / Dago)" },
+  { value: "Kemang, Jakarta Selatan", label: "Jakarta Selatan" },
+  { value: "Pajajaran, Bogor", label: "Bogor" },
+  { value: "Bintaro, Tangerang", label: "Tangerang" },
+  { value: "Galaxy, Bekasi", label: "Bekasi" },
+  { value: "Solokpandan, Cianjur", label: "Cianjur" },
 ];
 
 export default function SignUpPage() {
@@ -276,23 +277,26 @@ export default function SignUpPage() {
 
                 <div>
                   <span className="block text-[12px] font-bold text-[var(--text-primary)]">
-                    Service Area (Depok)
+                    Service Area
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-[var(--text-secondary)]">
+                    Jabodetabek, Bandung &amp; Cianjur
                   </span>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {DEPOK_SERVICE_AREAS.map((area) => {
-                      const active = serviceArea === area;
+                    {TECH_SERVICE_AREAS.map((area) => {
+                      const active = serviceArea === area.value;
                       return (
                         <button
-                          key={area}
+                          key={area.value}
                           type="button"
-                          onClick={() => setServiceArea(area)}
+                          onClick={() => setServiceArea(area.value)}
                           className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                             active
                               ? "border-[var(--bg-header)] bg-[var(--bg-header)] text-white"
                               : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
                           }`}
                         >
-                          {area.replace(", Depok", "")}
+                          {area.label}
                         </button>
                       );
                     })}

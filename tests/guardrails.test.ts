@@ -24,6 +24,7 @@ import { PATCH as patchSchedule } from "@/app/api/schedule/route";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
 import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
 import { GET as getChat, POST as postChat } from "@/app/api/chat/route";
+import { GET as getTechnicians } from "@/app/api/technicians/route";
 import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
@@ -2937,5 +2938,71 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
     expect(
       getRouteMismatchRedirect("/bookings/complete", "REFUNDED").mismatch
     ).toBe(true);
+  });
+
+  it("G34: Multi-region GET /api/technicians returns Bandung pros for ITB Ganesha, Depok pros for Kukusan, and nearest hub when outside Java", async () => {
+    seedDb({
+      profiles: [
+        { id: "11111111-1111-4111-8111-111111111102", full_name: "Pak Budi", email: "budi@toolmate.demo", phone: "+6281210000002" },
+        { id: "11111111-1111-4111-8111-111111111103", full_name: "Mas Andi", email: "andi@toolmate.demo", phone: "+6281210000003" },
+        { id: "11111111-1111-4111-8111-111111111104", full_name: "Agus Santoso", email: "agus@toolmate.demo", phone: "+6281210000004" },
+        { id: "11111111-1111-4111-8111-111111111105", full_name: "Dedi Kurniawan", email: "dedi@toolmate.demo", phone: "+6281210000005" },
+        { id: "11111111-1111-4111-8111-111111111106", full_name: "Rizal Hidayat", email: "rizal@toolmate.demo", phone: "+6281210000006" },
+        { id: "11111111-1111-4111-8111-111111111107", full_name: "Yusuf Rahman", email: "yusuf@toolmate.demo", phone: "+6281210000007" },
+        { id: "11111111-1111-4111-8111-111111111111", full_name: "Kang Dadan", email: "dadan.bdg@toolmate.demo", phone: "+6281220000011" },
+        { id: "11111111-1111-4111-8111-111111111112", full_name: "Kang Asep", email: "asep.bdg@toolmate.demo", phone: "+6281220000012" },
+        { id: "11111111-1111-4111-8111-111111111126", full_name: "Kang Ridwan", email: "ridwan.cjr@toolmate.demo", phone: "+6281220000026" },
+      ],
+      technicians: [
+        // 6 Depok pros
+        { id: "22222222-2222-4222-8222-222222222201", user_id: "11111111-1111-4111-8111-111111111102", trade_category: "ac", is_verified: true, rating: 4.9, base_inspection_fee: 35000, area: "Margonda, Depok", location: "SRID=4326;POINT(106.8335 -6.3676)" },
+        { id: "22222222-2222-4222-8222-222222222202", user_id: "11111111-1111-4111-8111-111111111103", trade_category: "ac", is_verified: true, rating: 4.8, base_inspection_fee: 35000, area: "Pondok Cina, Depok", location: "SRID=4326;POINT(106.8350 -6.3785)" },
+        { id: "22222222-2222-4222-8222-222222222203", user_id: "11111111-1111-4111-8111-111111111104", trade_category: "plumbing", is_verified: true, rating: 4.85, base_inspection_fee: 35000, area: "Beji, Depok", location: "SRID=4326;POINT(106.8130 -6.3735)" },
+        { id: "22222222-2222-4222-8222-222222222204", user_id: "11111111-1111-4111-8111-111111111105", trade_category: "plumbing", is_verified: true, rating: 4.75, base_inspection_fee: 35000, area: "Kukusan, Depok", location: "SRID=4326;POINT(106.8055 -6.3780)" },
+        { id: "22222222-2222-4222-8222-222222222205", user_id: "11111111-1111-4111-8111-111111111106", trade_category: "electrical", is_verified: true, rating: 4.95, base_inspection_fee: 35000, area: "Cinere, Depok", location: "SRID=4326;POINT(106.8155 -6.3560)" },
+        { id: "22222222-2222-4222-8222-222222222206", user_id: "11111111-1111-4111-8111-111111111107", trade_category: "electrical", is_verified: true, rating: 4.8, base_inspection_fee: 35000, area: "Pondok Cina, Depok", location: "SRID=4326;POINT(106.8425 -6.3810)" },
+        // Bandung pros (ITB Ganesha / Dago / Coblong)
+        { id: "22222222-2222-4222-8222-222222222207", user_id: "11111111-1111-4111-8111-111111111111", trade_category: "ac", is_verified: true, rating: 4.9, base_inspection_fee: 35000, area: "Dago, Bandung", location: "SRID=4326;POINT(107.6138 -6.8852)" },
+        { id: "22222222-2222-4222-8222-222222222208", user_id: "11111111-1111-4111-8111-111111111112", trade_category: "ac", is_verified: true, rating: 4.85, base_inspection_fee: 35000, area: "Coblong, Bandung", location: "SRID=4326;POINT(107.6152 -6.8964)" },
+        // Cianjur pro
+        { id: "22222222-2222-4222-8222-222222222222", user_id: "11111111-1111-4111-8111-111111111126", trade_category: "ac", is_verified: true, rating: 4.85, base_inspection_fee: 35000, area: "Solokpandan, Cianjur", location: "SRID=4326;POINT(107.1392 -6.8204)" },
+      ],
+      availability_slots: [
+        { id: "33333333-3333-4333-8333-333333333301", technician_id: "22222222-2222-4222-8222-222222222201", slot_start: "2026-12-11T04:00:00.000Z", slot_end: "2026-12-11T06:00:00.000Z", is_locked: false, travel_buffer_minutes: 30 },
+        { id: "33333333-3333-4333-8333-333333333313", technician_id: "22222222-2222-4222-8222-222222222207", slot_start: "2026-12-11T04:00:00.000Z", slot_end: "2026-12-11T06:00:00.000Z", is_locked: false, travel_buffer_minutes: 30 },
+      ],
+    });
+
+    // 1. Bandung (ITB Ganesha -6.8915, 107.6107) -> returns Bandung pros first, no Depok pros
+    const bdgRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-6.8915&lng=107.6107")
+    );
+    const bdgJson = await bdgRes.json();
+    expect(bdgRes.status).toBe(200);
+    expect(bdgJson.data).toHaveLength(2);
+    expect(bdgJson.data.every((t: { area: string; distance_km: number }) => t.area.includes("Bandung") && t.distance_km <= 25)).toBe(true);
+    expect(bdgJson.meta.out_of_service_area).toBe(false);
+    expect(bdgJson.meta.nearest_hub).toBe("Bandung");
+
+    // 2. Depok (Kukusan -6.3645, 106.824) -> returns all 6 Depok pros first, no Bandung/Cianjur pros
+    const dpkRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-6.3645&lng=106.824")
+    );
+    const dpkJson = await dpkRes.json();
+    expect(dpkRes.status).toBe(200);
+    expect(dpkJson.data).toHaveLength(6);
+    expect(dpkJson.data.every((t: { area: string }) => t.area.includes("Depok"))).toBe(true);
+    expect(dpkJson.meta.out_of_service_area).toBe(false);
+    expect(dpkJson.meta.nearest_hub).toBe("Depok");
+
+    // 3. Outside Java (Denpasar, Bali -8.65, 115.2167) -> flags out_of_service_area & returns nearest hub (Bandung)
+    const baliRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-8.65&lng=115.2167")
+    );
+    const baliJson = await baliRes.json();
+    expect(baliRes.status).toBe(200);
+    expect(baliJson.meta.out_of_service_area).toBe(true);
+    expect(baliJson.meta.nearest_hub).toBe("Bandung");
+    expect(baliJson.data.every((t: { area: string }) => t.area.includes("Bandung"))).toBe(true);
   });
 });

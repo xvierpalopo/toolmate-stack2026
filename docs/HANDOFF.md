@@ -1,3 +1,25 @@
+# ToolMate Session Handoff (Batch 10C Final Polish, Multi-City Expansion & README Complete)
+
+Status: Batch 10C is complete on branch `feat/ui-polish`. Multi-region technician coverage (Jabodetabek, Bandung, Cianjur), Smart Nearest-Hub Filtering (`<= 25 km`), 1-tap city presets in `LocationPickerModal` and Technician signup, instant Dark/Light theme snap + zero-scale MCB switch polish, final `README.md`, and guardrail `G34` (`34/34` passing) are shipped and verified via all 4 CLI gates plus Live Browser QA (`430px` & `440px`, Light & Dark Mode). No `git commit` or `git push` was run.
+
+> **Action Required in Supabase SQL Editor:** Run [migration_v8_multi_region_pros.sql](../supabase/migration_v8_multi_region_pros.sql) (idempotent) to seed the 18 multi-region verified technicians and 36 availability slots across Bandung (ITB/Dago/Coblong/Cihampelas), Jabodetabek (Jakarta Selatan, Tangerang, Bekasi, Bogor), and Cianjur while preserving all 6 original Depok pilot technicians and their 12 slots. (`POST /api/demo/reset` also restores all 24 technicians and 48 slots.)
+
+## Summary of Changes in Batch 10C
+- **1. Multi-Region Seed & Nearest-Hub Filtering (`lib/geo.ts`, `lib/multiRegionPros.ts`, `supabase/migration_v8_multi_region_pros.sql`, `app/api/demo/reset/route.ts`, `app/api/technicians/route.ts`, `lib/technicianTrust.ts`, `lib/demoFallback.ts`, `components/InteractiveLeafletMap.tsx`, `components/DemoAppProvider.tsx`, `app/technicians/page.tsx`, `app/bookings/page.tsx`, `app/tech/schedule/page.tsx`):**
+  - Added 18 verified multi-region technicians (6 Bandung around ITB Ganesha/Dago/Coblong/Cihampelas/Dipatiukur/Cisitu/Tamansari, 9 Jabodetabek across Jakarta Selatan/Tangerang/Bekasi/Bogor, 3 Cianjur across Solokpandan/Cipanas/Pamoyanan) and 36 two-hour slots while keeping all 6 original Depok pilot technicians (`2222...2201`..`2206`) and 12 slots untouched.
+  - Added 25 km Smart Nearest-Hub Filtering in `GET /api/technicians` (with `?scope=all` for `/tech/schedule`), suppressing inter-city OSRM polylines when `> 25 km` and showing a subtle `"Showing nearest service hub"` banner only when outside all active hubs.
+  - Keyed `/technicians` category cache by coordinates so switching cities never flashes stale pros from a previous city.
+- **2. Multi-City Location Picker & Technician Signup (`components/depokAreaGuard.ts`, `components/LocationPickerModal.tsx`, `components/OnboardingModal.tsx`, `app/signup/page.tsx`, `components/sttNameMatcher.ts`):**
+  - Replaced hidden Depok-only fallback in `LocationPickerModal` with 7 always-visible 1-tap city presets (`Depok (UI/Kukusan)`, `Bandung (ITB/Dago)`, `Jakarta Selatan`, `Bogor`, `Tangerang`, `Bekasi`, `Cianjur`) alongside `Refresh GPS`.
+  - Expanded Technician signup service areas in `app/signup/page.tsx` to cover Jabodetabek, Bandung, and Cianjur.
+- **3. Instant MCB Switch Polish (`components/LightSwitchToggle.tsx`, `components/ThemeProvider.tsx`, `app/globals.css`):**
+  - Removed `tm-tactile` scale/squish effect from the MCB switch housing and added `tm-theme-snap` root class on toggle so Dark/Light colors switch instantaneously while `.tm-mcb-lever` slides vertically in `135ms` (`transform` only).
+- **4. Final Documentation & Guardrail `G34` (`README.md`, `docs/PITCH_FACTS.md`, `tests/mockSupabase.ts`, `tests/guardrails.test.ts`):**
+  - Rewrote `README.md` for STACK 2026 submission grounded in `docs/PITCH_FACTS.md` and `docs/FLOWCHART.md`.
+  - Added `rpc("get_technicians_nearby")` support in `tests/mockSupabase.ts` and guardrail `G34` (`34/34` passing).
+
+---
+
 # ToolMate Session Handoff (Batch 10B Final Pre-Freeze Sprint Complete)
 
 Status: Batch 10B is complete on branch `feat/ui-polish`. All 5 flowchart audit gaps are closed, the lightweight shared chat engine (`Pre-Arrival Safety Chat` + safety-gated `Online Pro Consult` with `-Rp 15,000` credit -> `Rp 20,000` Stage 1) is shipped, `LightSwitchToggle` is redesigned as a 2.5D MCB circuit breaker lever switch, Technician signup parity and the 3-step `TechGuidedTourModal` are wired, `docs/FLOWCHART.md` and `docs/PITCH_FACTS.md` are updated, live Supabase `migration_v6` transitions are verified (`200 HANDOVER_REVIEW`, `200 DISPUTED`, `200 REFUNDED`), and all 4 CLI gates (`33/33` guardrails, `tsc`, `eslint`, `build`) plus Live Browser QA passed. No `git commit` or `git push` was run.

@@ -3,6 +3,17 @@ export interface GeoCoords {
   lng: number;
 }
 
+export interface ServiceHubPreset {
+  id: string;
+  label: string;
+  hubName: string;
+  area: string;
+  address: string;
+  coords: GeoCoords;
+}
+
+export const SERVICE_RADIUS_KM = 25;
+
 export const DEPOK_PILOT_CENTER: GeoCoords = {
   lat: -6.3645,
   lng: 106.824,
@@ -13,6 +24,65 @@ export const DEPOK_PILOT_LOCATION = {
   address: "Jl. Kukusan Raya No. 18, Beji, Depok",
   coords: DEPOK_PILOT_CENTER,
 };
+
+export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
+  {
+    id: "depok-ui",
+    label: "Depok (UI/Kukusan)",
+    hubName: "Depok",
+    area: "Kukusan, Depok",
+    address: "Jl. Kukusan Raya No. 18, Beji, Depok",
+    coords: { lat: -6.3645, lng: 106.824 },
+  },
+  {
+    id: "bandung-itb",
+    label: "Bandung (ITB/Dago)",
+    hubName: "Bandung",
+    area: "Dago, Bandung",
+    address: "Jl. Ganesa No. 10, Coblong, Bandung",
+    coords: { lat: -6.8915, lng: 107.6107 },
+  },
+  {
+    id: "jaksel",
+    label: "Jakarta Selatan",
+    hubName: "Jakarta Selatan",
+    area: "Kemang, Jakarta Selatan",
+    address: "Jl. Kemang Raya No. 45, Mampang, Jakarta Selatan",
+    coords: { lat: -6.2615, lng: 106.8106 },
+  },
+  {
+    id: "bogor",
+    label: "Bogor",
+    hubName: "Bogor",
+    area: "Pajajaran, Bogor",
+    address: "Jl. Raya Pajajaran No. 32, Bogor Tengah, Bogor",
+    coords: { lat: -6.5971, lng: 106.806 },
+  },
+  {
+    id: "tangerang",
+    label: "Tangerang",
+    hubName: "Tangerang",
+    area: "Bintaro, Tangerang",
+    address: "Jl. Boulevard Bintaro Jaya, Pondok Aren, Tangerang",
+    coords: { lat: -6.2835, lng: 106.712 },
+  },
+  {
+    id: "bekasi",
+    label: "Bekasi",
+    hubName: "Bekasi",
+    area: "Galaxy, Bekasi",
+    address: "Jl. Boulevard Raya Barat, Bekasi Selatan, Bekasi",
+    coords: { lat: -6.2672, lng: 106.9735 },
+  },
+  {
+    id: "cianjur",
+    label: "Cianjur",
+    hubName: "Cianjur",
+    area: "Solokpandan, Cianjur",
+    address: "Jl. Siliwangi No. 24, Solokpandan, Cianjur",
+    coords: { lat: -6.8168, lng: 107.1425 },
+  },
+];
 
 const EARTH_RADIUS_METERS = 6371000;
 
@@ -47,18 +117,67 @@ export function haversineKm(
   return haversineMeters(lat1, lng1, lat2, lng2) / 1000;
 }
 
-export function isOutsideDepokPilotCoords(coords?: GeoCoords | null): boolean {
+export function findNearestServiceHub(coords?: GeoCoords | null): {
+  hub: ServiceHubPreset;
+  distanceKm: number;
+  outsideServiceArea: boolean;
+} {
   if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
-    return false;
+    return {
+      hub: SERVICE_HUB_PRESETS[0],
+      distanceKm: 0,
+      outsideServiceArea: false,
+    };
   }
-  return (
-    haversineKm(
+
+  let nearestHub = SERVICE_HUB_PRESETS[0];
+  let nearestDist = Number.POSITIVE_INFINITY;
+
+  for (const hub of SERVICE_HUB_PRESETS) {
+    const dist = haversineKm(
       coords.lat,
       coords.lng,
-      DEPOK_PILOT_CENTER.lat,
-      DEPOK_PILOT_CENTER.lng
-    ) > 15
-  );
+      hub.coords.lat,
+      hub.coords.lng
+    );
+    if (dist < nearestDist) {
+      nearestDist = dist;
+      nearestHub = hub;
+    }
+  }
+
+  return {
+    hub: nearestHub,
+    distanceKm: Math.round(nearestDist * 100) / 100,
+    outsideServiceArea: nearestDist > SERVICE_RADIUS_KM,
+  };
+}
+
+export function inferHubNameFromArea(
+  area?: string | null,
+  coords?: GeoCoords | null
+): string {
+  const normalized = (area || "").toLowerCase();
+  if (normalized.includes("bandung")) return "Bandung";
+  if (normalized.includes("cianjur") || normalized.includes("cipanas")) {
+    return "Cianjur";
+  }
+  if (normalized.includes("jakarta")) return "Jakarta Selatan";
+  if (normalized.includes("bogor")) return "Bogor";
+  if (normalized.includes("tangerang") || normalized.includes("bintaro") || normalized.includes("bsd")) {
+    return "Tangerang";
+  }
+  if (normalized.includes("bekasi")) return "Bekasi";
+  if (normalized.includes("depok")) return "Depok";
+
+  if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+    return findNearestServiceHub(coords).hub.hubName;
+  }
+  return "Depok";
+}
+
+export function isOutsideDepokPilotCoords(coords?: GeoCoords | null): boolean {
+  return findNearestServiceHub(coords).outsideServiceArea;
 }
 
 /**

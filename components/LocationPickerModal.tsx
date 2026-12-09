@@ -13,14 +13,14 @@ import {
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { LocationMiniMap } from "@/components/LocationMiniMap";
 import {
-  DEPOK_SERVICE_AREAS,
+  SERVICE_CITY_PRESETS,
   isAddressFarFromGps,
 } from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   DEPOK_PILOT_CENTER,
   DEPOK_PILOT_LOCATION,
-  isOutsideDepokPilotCoords,
+  findNearestServiceHub,
 } from "@/lib/geo";
 
 export function LocationPickerModal() {
@@ -80,7 +80,7 @@ function LocationPickerModalInner({
     coords?: { lat: number; lng: number };
   }) => void;
 }) {
-  const matchedPreset = DEPOK_SERVICE_AREAS.find(
+  const matchedPreset = SERVICE_CITY_PRESETS.find(
     (p) => p.area === liveLocation.area
   );
   const [manualEdited, setManualEdited] = useState(false);
@@ -89,7 +89,6 @@ function LocationPickerModalInner({
   const [coords, setCoords] = useState<{ lat: number; lng: number }>(
     liveLocation.coords ?? matchedPreset?.coords ?? DEPOK_PILOT_CENTER
   );
-  const [showDepokFallback, setShowDepokFallback] = useState(false);
 
   const activeArea =
     liveGpsActive && !manualEdited ? liveLocation.area : selectedArea;
@@ -100,8 +99,8 @@ function LocationPickerModalInner({
       ? liveLocation.coords
       : coords;
 
-  const outsideDepok = isOutsideDepokPilotCoords(activeCoords);
-  const showDepokChips = outsideDepok || showDepokFallback;
+  const nearestHub = findNearestServiceHub(activeCoords);
+  const outsideServiceArea = nearestHub.outsideServiceArea;
 
   const showDistanceMismatch = isAddressFarFromGps({
     gpsActive: liveGpsActive,
@@ -139,8 +138,8 @@ function LocationPickerModalInner({
                 return;
               }
               const fallbackPreset =
-                DEPOK_SERVICE_AREAS.find((p) => p.area === activeArea) ??
-                DEPOK_SERVICE_AREAS[0];
+                SERVICE_CITY_PRESETS.find((p) => p.area === activeArea) ??
+                SERVICE_CITY_PRESETS[0];
               onSave({
                 area: activeArea || DEPOK_PILOT_LOCATION.area,
                 address: activeAddress.trim() || DEPOK_PILOT_LOCATION.address,
@@ -213,74 +212,53 @@ function LocationPickerModalInner({
           )}
         </div>
 
-        {/* 2. Smart Depok Service Areas (Auto-shown only outside Depok, or on demand for demo) */}
-        {showDepokChips ? (
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-left">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                Depok Service Areas
-              </span>
-              {!outsideDepok && (
-                <button
-                  type="button"
-                  onClick={() => setShowDepokFallback(false)}
-                  className="text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  Hide
-                </button>
-              )}
-            </div>
-            <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
-              {outsideDepok
-                ? "You appear to be outside Depok. Pick a Depok area for pilot technician matching."
-                : "Demo outside Depok? Pick a Depok pilot area below."}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {DEPOK_SERVICE_AREAS.map((preset) => {
-                const active = activeArea === preset.area;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      setManualEdited(true);
-                      setSelectedArea(preset.area);
-                      setStreetAddress(preset.address);
-                      setCoords(preset.coords);
-                    }}
-                    className={`tm-tab-morph active:scale-[0.97] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-center text-[12px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
-                      active
-                        ? "border-[1.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    {active && (
-                      <Check
-                        size={12}
-                        strokeWidth={1.65}
-                        className="shrink-0"
-                      />
-                    )}
-                    <span>{preset.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between px-0.5 text-left">
-            <span className="text-[11.5px] text-[var(--text-secondary)]">
-              Service area: <strong className="font-semibold text-[var(--text-primary)]">{activeArea}</strong>
+        {/* 2. Quick City Presets (Jabodetabek, Bandung, Cianjur) */}
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-left">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-bold text-[var(--text-primary)]">
+              Quick City Presets
             </span>
-            <button
-              type="button"
-              onClick={() => setShowDepokFallback(true)}
-              className="text-[11.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
-            >
-              Demo outside Depok? Pick area
-            </button>
+            <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
+              1-tap switch
+            </span>
           </div>
-        )}
+          <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
+            {outsideServiceArea
+              ? `Outside active hubs. Showing nearest hub (${nearestHub.hub.hubName}) or pick a city below.`
+              : "Switch between Jabodetabek, Bandung, and Cianjur hubs anytime."}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {SERVICE_CITY_PRESETS.map((preset) => {
+              const active = activeArea === preset.area;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setManualEdited(true);
+                    setSelectedArea(preset.area);
+                    setStreetAddress(preset.address);
+                    setCoords(preset.coords);
+                  }}
+                  className={`tm-tab-morph active:scale-[0.97] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-center text-[12px] font-semibold focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
+                    active
+                      ? "border-[1.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  {active && (
+                    <Check
+                      size={12}
+                      strokeWidth={1.65}
+                      className="shrink-0"
+                    />
+                  )}
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* 3. Live Mini-Map Preview */}
         <LocationMiniMap

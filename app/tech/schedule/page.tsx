@@ -69,7 +69,7 @@ export default function TechSchedulePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    void refreshTechnicians("all");
+    void refreshTechnicians("all", undefined, { scope: "all" });
   }, [refreshTechnicians]);
 
   const activeTechRecord =

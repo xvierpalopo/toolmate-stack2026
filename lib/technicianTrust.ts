@@ -1,4 +1,8 @@
 import type { TradeCategory, VerificationProfile } from "@/types/database";
+import {
+  MULTI_REGION_REVIEWS_BY_TECH_ID,
+  MULTI_REGION_VERIFICATION_BY_TECH_ID,
+} from "@/lib/multiRegionPros";
 
 export interface TechnicianCustomerReview {
   id: string;
@@ -225,6 +229,7 @@ export const PILOT_VERIFICATION_BY_TECH_ID: Record<string, TechnicianTrustBundle
       },
     },
   },
+  ...MULTI_REGION_VERIFICATION_BY_TECH_ID,
 };
 
 function isPopulatedProfile(value: unknown): value is VerificationProfile {
@@ -448,6 +453,7 @@ export const PILOT_REVIEWS_BY_TECH_ID: Record<
         "Fast, safe outlet replacement with clear upfront pricing.",
     },
   ],
+  ...MULTI_REGION_REVIEWS_BY_TECH_ID,
 };
 
 export function getTechnicianReviews(

@@ -15,6 +15,21 @@ export const DEPOK_AREA_NAMES: readonly string[] = [
   "UI Campus",
   "Sawangan",
   "Pancoran Mas",
+  "Bandung",
+  "Dago",
+  "Coblong",
+  "Cihampelas",
+  "Ganesha",
+  "Dipatiukur",
+  "Cisitu",
+  "Cianjur",
+  "Cipanas",
+  "Bogor",
+  "Tangerang",
+  "Bekasi",
+  "Kemang",
+  "Tebet",
+  "Bintaro",
 ];
 
 const PROTECTED_COMMON_WORDS = new Set([

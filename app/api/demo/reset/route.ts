@@ -7,6 +7,11 @@ import {
   createSupabaseAdmin,
 } from "@/lib/supabase";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
+import {
+  MULTI_REGION_PROFILES,
+  MULTI_REGION_SLOT_IDS,
+  MULTI_REGION_TECHNICIANS,
+} from "@/lib/multiRegionPros";
 import { clearInMemoryChatStore } from "@/lib/proChatStore";
 
 const PILOT_PROFILES = [
@@ -220,10 +225,31 @@ export async function POST() {
       );
     }
 
-    // 2. Restore canonical 7 profiles & 6 Depok pilot technicians
+    // 2. Restore canonical 7 Depok profiles + 18 multi-region profiles & 24 verified technicians
+    const allProfiles = [...PILOT_PROFILES, ...MULTI_REGION_PROFILES];
+    const allTechnicians = [
+      ...PILOT_TECHNICIANS,
+      ...MULTI_REGION_TECHNICIANS.map((t) => ({
+        id: t.id,
+        user_id: t.user_id,
+        trade_category: t.trade_category,
+        is_verified: t.is_verified,
+        rating: t.rating,
+        location: t.location,
+        base_inspection_fee: t.base_inspection_fee,
+        specialty: t.specialty,
+        area: t.area,
+        jobs_count: t.jobs_count,
+        weekly_hours: t.weekly_hours,
+        map_pin_x: t.map_pin_x,
+        map_pin_y: t.map_pin_y,
+      })),
+    ];
+    const allSlotIds = [...PILOT_SLOT_IDS, ...MULTI_REGION_SLOT_IDS];
+
     const nowIso = new Date().toISOString();
     const { error: profErr } = await admin.from("profiles").upsert(
-      PILOT_PROFILES.map((p) => ({ ...p, consent_at: nowIso })),
+      allProfiles.map((p) => ({ ...p, consent_at: nowIso })),
       { onConflict: "id" }
     );
 
@@ -235,7 +261,7 @@ export async function POST() {
       );
     }
 
-    const pilotTechPayload = PILOT_TECHNICIANS.map((tech) => {
+    const pilotTechPayload = allTechnicians.map((tech) => {
       const trust = PILOT_VERIFICATION_BY_TECH_ID[tech.id];
       return trust
         ? {
@@ -254,7 +280,7 @@ export async function POST() {
     if (techErr && (techErr.code === "PGRST204" || techErr.code === "42703")) {
       const retry = await admin
         .from("technicians")
-        .upsert([...PILOT_TECHNICIANS], { onConflict: "id" });
+        .upsert(allTechnicians, { onConflict: "id" });
       techErr = retry.error;
     }
 
@@ -266,11 +292,11 @@ export async function POST() {
       );
     }
 
-    // 3. Remove any non-pilot slots and restore the 12 clean pilot slots
+    // 3. Remove any non-pilot slots and restore the 48 clean pilot slots (12 Depok + 36 multi-region)
     const { error: extraSlotsErr } = await admin
       .from("availability_slots")
       .delete()
-      .not("id", "in", `(${PILOT_SLOT_IDS.join(",")})`);
+      .not("id", "in", `(${allSlotIds.join(",")})`);
 
     if (extraSlotsErr) {
       return apiError(
@@ -283,9 +309,9 @@ export async function POST() {
     const window1 = buildTomorrowWibSlotWindow(11, 13);
     const window2 = buildTomorrowWibSlotWindow(13, 15);
 
-    const pilotSlots = PILOT_TECHNICIANS.flatMap((tech, idx) => [
+    const pilotSlots = allTechnicians.flatMap((tech, idx) => [
       {
-        id: PILOT_SLOT_IDS[idx * 2],
+        id: allSlotIds[idx * 2],
         technician_id: tech.id,
         slot_start: window1.slot_start,
         slot_end: window1.slot_end,
@@ -293,7 +319,7 @@ export async function POST() {
         travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
       },
       {
-        id: PILOT_SLOT_IDS[idx * 2 + 1],
+        id: allSlotIds[idx * 2 + 1],
         technician_id: tech.id,
         slot_start: window2.slot_start,
         slot_end: window2.slot_end,
@@ -317,8 +343,8 @@ export async function POST() {
     return apiOk(
       {
         reset: true,
-        profiles_count: PILOT_PROFILES.length,
-        technicians_count: PILOT_TECHNICIANS.length,
+        profiles_count: allProfiles.length,
+        technicians_count: allTechnicians.length,
         slots_count: pilotSlots.length,
         cleared_tables: ["escrow_transactions", "bookings", "service_requests"],
       },

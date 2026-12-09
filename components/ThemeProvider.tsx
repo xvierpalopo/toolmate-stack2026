@@ -44,10 +44,25 @@ function subscribeTheme(callback: () => void) {
   };
 }
 
-function applyThemeToDom(next: Theme) {
-  if (typeof document !== "undefined") {
-    document.documentElement.dataset.theme = next;
+function applyThemeToDom(next: Theme, instantSnap = false) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (instantSnap) {
+    root.classList.add("tm-theme-snap");
+    root.dataset.theme = next;
+    void root.offsetHeight;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          root.classList.remove("tm-theme-snap");
+        });
+      });
+    } else {
+      root.classList.remove("tm-theme-snap");
+    }
+    return;
   }
+  root.dataset.theme = next;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -62,7 +77,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const setTheme = useCallback((next: Theme) => {
-    applyThemeToDom(next);
+    applyThemeToDom(next, true);
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, next);

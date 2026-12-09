@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { haversineKm, parsePostgisPoint } from "@/lib/supabase";
 
 export type MockRow = Record<string, unknown>;
 
@@ -309,6 +310,46 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
   const client = {
     from(table: MockTableName) {
       return new QueryBuilder(table);
+    },
+    async rpc(fnName: string, params?: Record<string, unknown>) {
+      if (fnName === "get_technicians_nearby") {
+        const originLat = Number(params?.p_lat ?? -6.3645);
+        const originLng = Number(params?.p_lng ?? 106.824);
+        const category =
+          typeof params?.p_category === "string" && params.p_category
+            ? params.p_category
+            : null;
+
+        const rows = store.technicians
+          .filter((t) => !category || t.trade_category === category)
+          .map((t) => {
+            const profile = store.profiles.find((p) => p.id === t.user_id);
+            const coords = parsePostgisPoint(t.location);
+            const distanceKm = coords
+              ? Math.round(
+                  haversineKm(originLat, originLng, coords.lat, coords.lng) * 100
+                ) / 100
+              : 999;
+            return {
+              ...t,
+              rating: Number(t.rating ?? 0),
+              full_name: String(profile?.full_name ?? "Technician"),
+              email: String(profile?.email ?? ""),
+              phone: (profile?.phone as string | null) ?? null,
+              lat: coords?.lat ?? null,
+              lng: coords?.lng ?? null,
+              distance_km: distanceKm,
+            };
+          })
+          .sort(
+            (a, b) =>
+              a.distance_km - b.distance_km ||
+              Number(b.rating ?? 0) - Number(a.rating ?? 0)
+          );
+
+        return { data: rows, error: null };
+      }
+      return { data: null, error: { message: `RPC ${fnName} not mocked` } };
     },
     auth: {
       async getUser(token?: string) {

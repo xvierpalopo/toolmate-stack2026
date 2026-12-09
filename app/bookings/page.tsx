@@ -44,6 +44,7 @@ export default function BookingsTrackingPage() {
     serverRemainingAmount,
     liveTechnicians,
     isOutsideDepokPilot,
+    nearestServiceHub,
     liveGpsActive,
     setLocationModalOpen,
     startNewRepair,
@@ -232,16 +233,14 @@ export default function BookingsTrackingPage() {
             {isOutsideDepokPilot && (
               <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
                 <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
-                  {liveGpsActive
-                    ? "Live GPS active · Showing real distance to our Depok pilot pros."
-                    : "Showing real distance to our Depok pilot pros."}
+                  Showing nearest service hub · {nearestServiceHub.hubName}
                 </p>
                 <button
                   type="button"
                   onClick={() => setLocationModalOpen(true)}
                   className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
                 >
-                  Pick Depok Area
+                  Switch City
                 </button>
               </div>
             )}
