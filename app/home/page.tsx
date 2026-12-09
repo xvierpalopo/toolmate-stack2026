@@ -117,7 +117,7 @@ export default function HomeownerHomePage() {
           </div>
 
           <div className="mt-5 text-left">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold text-[#D6CFCB]">
                   Hi, {homeownerProfile.fullName}
@@ -129,13 +129,15 @@ export default function HomeownerHomePage() {
                   Rp 35,000 flat inspection. Pay repair after approval.
                 </p>
               </div>
-              <img
-                src="/mascot/handy-idle.png"
-                alt="Handy mascot"
-                width={76}
-                height={76}
-                className="h-[76px] w-[76px] shrink-0 object-contain select-none"
-              />
+              <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] p-1.5">
+                <img
+                  src="/mascot/handy-idle.png"
+                  alt="Handy mascot"
+                  width={84}
+                  height={84}
+                  className="tm-handy-float h-[84px] w-[84px] object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.28)] select-none"
+                />
+              </div>
             </div>
 
             <Link

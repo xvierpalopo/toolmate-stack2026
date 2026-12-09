@@ -231,6 +231,7 @@ interface PersistedDemoState {
   escrowReleased: boolean;
   reviewSubmitted: boolean;
   reviewRating: number;
+  reviewQuickCheckIn: string | null;
   reviewComment: string;
   reviewTags: string[];
   notifications: AppNotification[];
@@ -380,8 +381,9 @@ const DEFAULT_STATE: PersistedDemoState = {
   escrowReleased: false,
   reviewSubmitted: false,
   reviewRating: 5,
+  reviewQuickCheckIn: null,
   reviewComment: "",
-  reviewTags: ["Transparent Price", "On Time", "Clean Work"],
+  reviewTags: [],
   notifications: INITIAL_NOTIFICATIONS,
   consentAt: null,
 };
@@ -474,6 +476,7 @@ interface DemoAppContextValue extends PersistedDemoState {
   checkMidtransPaymentStatus: (params: {
     orderId: string;
     stage: EscrowStage;
+    bookingId?: string;
   }) => Promise<ActionResult<MidtransStatusApiResponse>>;
   confirmInstantEscrowBackup: (params: {
     bookingId: string;
@@ -517,7 +520,8 @@ interface DemoAppContextValue extends PersistedDemoState {
   submitVerifiedReview: (
     rating: number,
     tags: string[],
-    comment: string
+    comment: string,
+    quickCheckIn?: string | null
   ) => Promise<ActionResult>;
   submitInspectionReport: (
     report: Omit<InspectionReportState, "submitted">
@@ -706,6 +710,58 @@ function applyBookingToState(
   const triageFromReq = booking.service_request?.ai_triage_json;
   const reqPhoto = booking.service_request?.photo_url;
 
+  const reviewEvents = txs
+    .flatMap((tx) =>
+      Array.isArray(tx.webhook_event_log) ? tx.webhook_event_log : []
+    )
+    .filter((ev) => ev && ev.event === "submit_review");
+  const latestReviewEv =
+    reviewEvents.length > 0 ? reviewEvents[reviewEvents.length - 1] : null;
+  const isDifferentBooking =
+    Boolean(prev.activeBookingId) && prev.activeBookingId !== booking.id;
+
+  let nextReviewSubmitted = prev.reviewSubmitted;
+  let nextReviewRating = prev.reviewRating;
+  let nextReviewQuickCheckIn = prev.reviewQuickCheckIn;
+  let nextReviewTags = prev.reviewTags;
+  let nextReviewComment = prev.reviewComment;
+
+  if (latestReviewEv) {
+    nextReviewSubmitted = true;
+    const parsedRatingMatch =
+      typeof latestReviewEv.note === "string"
+        ? latestReviewEv.note.match(/rating:(\d)/)
+        : null;
+    nextReviewRating =
+      typeof latestReviewEv.review_rating === "number"
+        ? latestReviewEv.review_rating
+        : parsedRatingMatch
+          ? Number(parsedRatingMatch[1])
+          : prev.reviewRating || 5;
+    const parsedCheckInMatch =
+      typeof latestReviewEv.note === "string"
+        ? latestReviewEv.note.match(/checkin:([^|]+)/)
+        : null;
+    nextReviewQuickCheckIn =
+      typeof latestReviewEv.review_quick_checkin === "string"
+        ? latestReviewEv.review_quick_checkin
+        : parsedCheckInMatch
+          ? parsedCheckInMatch[1].trim()
+          : prev.reviewQuickCheckIn;
+    if (Array.isArray(latestReviewEv.review_tags)) {
+      nextReviewTags = latestReviewEv.review_tags;
+    }
+    if (typeof latestReviewEv.review_comment === "string") {
+      nextReviewComment = latestReviewEv.review_comment;
+    }
+  } else if (isDifferentBooking || booking.status !== "COMPLETED") {
+    nextReviewSubmitted = false;
+    nextReviewRating = 5;
+    nextReviewQuickCheckIn = null;
+    nextReviewTags = [];
+    nextReviewComment = "";
+  }
+
   return {
     ...prev,
     activeBookingId: booking.id,
@@ -773,6 +829,11 @@ function applyBookingToState(
         : heldTotal > 0
           ? heldTotal
           : prev.pendingPayout,
+    reviewSubmitted: nextReviewSubmitted,
+    reviewRating: nextReviewRating,
+    reviewQuickCheckIn: nextReviewQuickCheckIn,
+    reviewTags: nextReviewTags,
+    reviewComment: nextReviewComment,
   };
 }
 
@@ -1665,13 +1726,22 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     async ({
       orderId,
       stage,
+      bookingId,
     }: {
       orderId: string;
       stage: EscrowStage;
+      bookingId?: string;
     }): Promise<ActionResult<MidtransStatusApiResponse>> => {
       try {
+        const params = new URLSearchParams({
+          orderId,
+          stage,
+        });
+        if (bookingId) {
+          params.set("bookingId", bookingId);
+        }
         const res = await authFetch(
-          `/api/payments/midtrans/status?orderId=${encodeURIComponent(orderId)}`,
+          `/api/payments/midtrans/status?${params.toString()}`,
           { cache: "no-store" }
         );
         const json = (await res
@@ -2697,7 +2767,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     async (
       rating: number,
       tags: string[],
-      comment: string
+      comment: string,
+      quickCheckIn?: string | null
     ): Promise<ActionResult> => {
       return runSingleFlight(async () => {
         if (rating < 1) {
@@ -2711,6 +2782,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             code: "REPAIR_BALANCE_UNPAID",
           };
         }
+        const cleanedCheckIn =
+          typeof quickCheckIn === "string" && quickCheckIn.trim()
+            ? quickCheckIn.trim()
+            : null;
         const res = await authFetch("/api/escrow", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2720,6 +2795,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             rating,
             tags,
             comment: comment.trim(),
+            ...(cleanedCheckIn ? { quick_checkin: cleanedCheckIn } : {}),
           }),
         });
         const json = await parseApiJson(res);
@@ -2730,13 +2806,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           reviewSubmitted: true,
           reviewRating: rating,
+          reviewQuickCheckIn: cleanedCheckIn,
           reviewTags: tags,
           reviewComment: comment.trim(),
         }));
+        await refreshBookings("homeowner");
         return { ok: true, data: json.data };
       });
     },
-    [authFetch, handleMutationFailure, runSingleFlight]
+    [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]
   );
 
   const submitInspectionReport = useCallback(

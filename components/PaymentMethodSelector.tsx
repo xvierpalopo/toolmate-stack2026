@@ -15,8 +15,10 @@ const VA_BANK_OPTIONS: { id: PaymentVaBank; label: string }[] = [
 
 export function PaymentMethodSelector({
   locked = false,
+  onCancelActiveInvoice,
 }: {
   locked?: boolean;
+  onCancelActiveInvoice?: () => void;
 }) {
   const { paymentMethod, setPaymentMethod, selectedVaBank, setSelectedVaBank } =
     useDemoApp();
@@ -43,10 +45,24 @@ export function PaymentMethodSelector({
           Payment Method
         </h2>
         {locked && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
-            <Lock size={10} strokeWidth={2} />
-            <span>Locked for active invoice</span>
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span
+              data-testid="payment-method-locked-badge"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-secondary)]"
+            >
+              <Lock size={10} strokeWidth={2} />
+              <span>Locked for active invoice</span>
+            </span>
+            {onCancelActiveInvoice && (
+              <button
+                type="button"
+                onClick={onCancelActiveInvoice}
+                className="text-[11px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
+              >
+                Switch
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div className={`mt-2 space-y-2 ${locked ? "opacity-75" : ""}`}>

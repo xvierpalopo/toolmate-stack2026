@@ -33,6 +33,7 @@ export default function QuoteApprovalPage() {
     triageResult,
     bookingStage,
     paymentMethod,
+    setPaymentMethod,
     selectedVaBank,
     setSelectedVaBank,
     qrisSeconds,
@@ -105,13 +106,74 @@ export default function QuoteApprovalPage() {
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });
-  const showMismatchGuard = mismatch.mismatch;
+  const showMismatchGuard = mismatch.mismatch && !sheetOpen && !confirmed;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
 
   const gatewayMethod: PaymentGatewayMethod =
     paymentMethod === "qris" ? "QRIS" : "VA";
+
+  const isInvoiceExpired =
+    Boolean(charge && charge.payment.method === "QRIS" && qrisSeconds <= 0) ||
+    Boolean(
+      statusMessage &&
+        /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
+          statusMessage
+        )
+    );
+  const hasActiveInvoice = Boolean(charge && !confirmed && !isInvoiceExpired);
+  const paymentLocked = Boolean(charging || hasActiveInvoice);
+
+  const storageKey = activeBookingId
+    ? `toolmate_active_charge_${activeBookingId}_REPAIR_BALANCE`
+    : null;
+
+  useEffect(() => {
+    if (!storageKey || charge || confirmed || !isQuoteSent) return;
+    let cancelled = false;
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        charge?: MidtransChargeBundle;
+        createdAtMs?: number;
+      };
+      if (
+        parsed?.charge?.payment?.orderId &&
+        typeof parsed.createdAtMs === "number" &&
+        Date.now() - parsed.createdAtMs < 15 * 60 * 1000
+      ) {
+        const restored = parsed.charge;
+        Promise.resolve().then(() => {
+          if (cancelled) return;
+          setCharge(restored);
+          setPaymentMethod(
+            restored.payment.method === "QRIS" ? "qris" : "ewallet_va"
+          );
+          if (restored.payment.bank) {
+            setSelectedVaBank(restored.payment.bank);
+          }
+        });
+      } else {
+        window.sessionStorage.removeItem(storageKey);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [storageKey, charge, confirmed, isQuoteSent, setPaymentMethod, setSelectedVaBank]);
+
+  function clearPersistedCharge() {
+    if (!storageKey) return;
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   function isAlreadyPaidResponse(code?: string, error?: string): boolean {
     if (
@@ -158,8 +220,20 @@ export default function QuoteApprovalPage() {
         );
         return;
       }
+      settledRef.current = false;
       setCharge(chargeRes.data);
       resetQrisTimer();
+      try {
+        window.sessionStorage.setItem(
+          `toolmate_active_charge_${activeBookingId}_REPAIR_BALANCE`,
+          JSON.stringify({
+            charge: chargeRes.data,
+            createdAtMs: Date.now(),
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
     } finally {
       setCharging(false);
     }
@@ -168,7 +242,11 @@ export default function QuoteApprovalPage() {
   async function handleApprove() {
     if (submitting) return;
     setErrorMsg(null);
-    if (remaining <= 0 || !activeBookingId) {
+    if (!activeBookingId) {
+      setErrorMsg("No active booking found. Return to bookings and try again.");
+      return;
+    }
+    if (remaining <= 0 && totalCost > 0) {
       setSubmitting(true);
       const res = await approveQuote();
       setSubmitting(false);
@@ -180,6 +258,12 @@ export default function QuoteApprovalPage() {
       return;
     }
 
+    if (hasActiveInvoice) {
+      setSheetOpen(true);
+      return;
+    }
+
+    settledRef.current = false;
     setConfirmed(false);
     setCharge(null);
     setChargeError(null);
@@ -189,6 +273,7 @@ export default function QuoteApprovalPage() {
   }
 
   function handleChangeBank(bank: PaymentVaBank) {
+    if (paymentLocked) return;
     setSelectedVaBank(bank);
     if (!charging) {
       void runRepairCharge("VA", bank);
@@ -215,13 +300,21 @@ export default function QuoteApprovalPage() {
       const res = await checkMidtransPaymentStatus({
         orderId: charge.payment.orderId,
         stage: "REPAIR_BALANCE",
+        bookingId: activeBookingId ?? undefined,
       });
       if (!res.ok || !res.data) {
+        if (isAlreadyPaidResponse(res.code, res.error)) {
+          settledRef.current = true;
+          clearPersistedCharge();
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setStatusMessage(res.error || "Unable to check payment status yet.");
         return;
       }
       if (res.data.settled) {
         settledRef.current = true;
+        clearPersistedCharge();
         setConfirmed(true);
       } else {
         const txStatus = res.data.transactionStatus || "pending";
@@ -254,6 +347,7 @@ export default function QuoteApprovalPage() {
         setStatusMessage(res.error || "Unable to confirm repair payment.");
         return;
       }
+      clearPersistedCharge();
       setConfirmed(true);
     } finally {
       setBackupSubmitting(false);
@@ -275,6 +369,17 @@ export default function QuoteApprovalPage() {
       window.removeEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
     };
   }, []);
+
+  function handleResetActiveInvoice(closeSheet: boolean) {
+    clearPersistedCharge();
+    settledRef.current = false;
+    setCharge(null);
+    setChargeError(null);
+    setStatusMessage(null);
+    if (closeSheet) {
+      setSheetOpen(false);
+    }
+  }
 
   async function handleDecline() {
     if (submitting) return;
@@ -471,25 +576,45 @@ export default function QuoteApprovalPage() {
             </div>
           ) : (
             <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
-              <PaymentMethodSelector locked={Boolean(charge && !confirmed)} />
+              <PaymentMethodSelector
+                locked={paymentLocked}
+                onCancelActiveInvoice={
+                  hasActiveInvoice
+                    ? () => handleResetActiveInvoice(false)
+                    : undefined
+                }
+              />
 
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
                   disabled={submitting || !isQuoteSent}
                   onClick={handleApprove}
-                  className="tm-tactile flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  data-testid="approve-pay-quote-btn"
+                  className="tm-tactile flex min-h-[56px] w-full flex-col items-center justify-center gap-0.5 rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-center text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  <ShieldCheck
-                    size={16}
-                    strokeWidth={1.75}
-                    className="shrink-0"
-                  />
-                  <span>
-                    {submitting
-                      ? "Processing payment..."
-                      : `Approve & Pay Remaining Balance (${formatRupiah(remaining)})`}
+                  <span className="inline-flex items-center justify-center gap-1.5 font-display text-[13.5px] font-bold leading-tight">
+                    <ShieldCheck
+                      size={15}
+                      strokeWidth={1.85}
+                      className="shrink-0"
+                    />
+                    <span>
+                      {submitting
+                        ? "Processing payment..."
+                        : hasActiveInvoice
+                          ? "Resume Remaining Balance Payment"
+                          : "Approve & Pay Remaining Balance"}
+                    </span>
                   </span>
+                  {!submitting && (
+                    <span
+                      data-testid="approve-pay-quote-amount"
+                      className="whitespace-nowrap font-display text-[14px] font-extrabold leading-tight tracking-tight text-white/95"
+                    >
+                      {formatRupiah(remaining)}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -542,17 +667,14 @@ export default function QuoteApprovalPage() {
         confirmed={confirmed}
         confirmedCtaLabel="Go to Completion Tracker"
         onConfirmedNavigate={() => router.push("/bookings/complete")}
-        onSwitchPaymentMethod={() => {
-          setCharge(null);
-          setChargeError(null);
-          setStatusMessage(null);
-          setSheetOpen(false);
-        }}
+        onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}
         onChangeTechnician={() => {
+          clearPersistedCharge();
           setSheetOpen(false);
           router.push("/technicians");
         }}
         onCancelToBookings={() => {
+          clearPersistedCharge();
           setSheetOpen(false);
           router.push(activeBookingId ? "/bookings" : "/home");
         }}

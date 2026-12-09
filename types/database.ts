@@ -207,6 +207,10 @@ export interface EscrowAuditEvent {
   gateway_transaction_id?: string | null;
   transaction_status?: string;
   note?: string;
+  review_rating?: number;
+  review_quick_checkin?: string | null;
+  review_tags?: string[];
+  review_comment?: string;
 }
 
 export interface EscrowTransaction {

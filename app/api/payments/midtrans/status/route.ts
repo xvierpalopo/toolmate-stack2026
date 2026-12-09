@@ -1,19 +1,23 @@
-import { apiError, createSupabaseAdmin } from "@/lib/supabase";
+import { apiError, createSupabaseAdmin, isValidUuid } from "@/lib/supabase";
 import { getMidtransTransactionStatus } from "@/lib/midtrans";
-import {
-  hasSettlementAuditEvent,
-  syncMidtransTransactionUpdate,
-} from "@/lib/escrowSync";
+import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
 import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
-import type { Booking, EscrowTransaction } from "@/types/database";
+import type { Booking, EscrowStage, EscrowTransaction } from "@/types/database";
 
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const orderId = url.searchParams.get("orderId")?.trim() || "";
+    const bookingIdRaw = url.searchParams.get("bookingId")?.trim() || "";
+    const bookingId = isValidUuid(bookingIdRaw) ? bookingIdRaw : null;
+    const stageRaw = url.searchParams.get("stage")?.trim() || "";
+    const stage: EscrowStage | null =
+      stageRaw === "INSPECTION_FEE" || stageRaw === "REPAIR_BALANCE"
+        ? stageRaw
+        : null;
 
     if (!orderId) {
       return apiError(
@@ -27,21 +31,51 @@ export async function GET(request: Request) {
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
 
-    if (auth.user) {
-      const { data: ownedTx, error: ownedTxErr } = await admin
+    const findEscrowTx = async (): Promise<{
+      tx: EscrowTransaction | null;
+      error: { message?: string } | null;
+    }> => {
+      const { data: byOrder, error: byOrderErr } = await admin
         .from("escrow_transactions")
-        .select("id, booking_id")
+        .select("*")
         .eq("gateway_order_id", orderId)
         .maybeSingle();
 
-      if (ownedTxErr) {
+      if (byOrderErr) {
+        return { tx: null, error: byOrderErr };
+      }
+      if (byOrder) {
+        return { tx: byOrder as EscrowTransaction, error: null };
+      }
+      if (bookingId && stage) {
+        const { data: byBookingStage, error: fallbackErr } = await admin
+          .from("escrow_transactions")
+          .select("*")
+          .eq("booking_id", bookingId)
+          .eq("stage", stage)
+          .maybeSingle();
+
+        if (fallbackErr) {
+          return { tx: null, error: fallbackErr };
+        }
+        if (byBookingStage) {
+          return { tx: byBookingStage as EscrowTransaction, error: null };
+        }
+      }
+      return { tx: null, error: null };
+    };
+
+    const { tx: existingTx, error: existingTxErr } = await findEscrowTx();
+
+    if (auth.user) {
+      if (existingTxErr) {
         return apiError(
           "Failed to verify transaction ownership.",
           "DB_QUERY_FAILED",
           500
         );
       }
-      if (!ownedTx) {
+      if (!existingTx) {
         return apiError(
           "Escrow transaction not found for orderId.",
           "ORDER_NOT_FOUND",
@@ -52,7 +86,7 @@ export async function GET(request: Request) {
       const { data: ownedBooking, error: ownedBookingErr } = await admin
         .from("bookings")
         .select("id, request_id, technician_id")
-        .eq("id", ownedTx.booking_id)
+        .eq("id", existingTx.booking_id)
         .maybeSingle();
 
       if (ownedBookingErr) {
@@ -75,20 +109,12 @@ export async function GET(request: Request) {
       if (forbidden) return forbidden;
     }
 
-    // Idempotent fast-path: if this order is already settled/held/paid out (or settlement already logged),
+    // Idempotent fast-path: ONLY when this order is already HELD_IN_ESCROW or PAID_OUT in DB,
     // return current state immediately without re-polling Midtrans or duplicating webhook_event_log rows.
-    const { data: existingTxRow } = await admin
-      .from("escrow_transactions")
-      .select("*")
-      .eq("gateway_order_id", orderId)
-      .maybeSingle();
-
-    const existingTx = (existingTxRow as EscrowTransaction | null) ?? null;
     if (
       existingTx &&
       (existingTx.status === "HELD_IN_ESCROW" ||
-        existingTx.status === "PAID_OUT" ||
-        hasSettlementAuditEvent(existingTx.webhook_event_log, orderId))
+        existingTx.status === "PAID_OUT")
     ) {
       const { data: bookingRow } = await admin
         .from("bookings")
@@ -139,6 +165,8 @@ export async function GET(request: Request) {
     if (statusRes.ok && statusRes.transaction_status) {
       const syncResult = await syncMidtransTransactionUpdate(admin, {
         orderId,
+        bookingId,
+        stage,
         transactionId: statusRes.transaction_id ?? null,
         transactionStatus: statusRes.transaction_status,
         fraudStatus: statusRes.fraud_status,
@@ -165,13 +193,8 @@ export async function GET(request: Request) {
     }
 
     // Fallback: return local escrow/booking state cleanly if Midtrans is unavailable or in local_fallback
-    const { data: txRow } = await admin
-      .from("escrow_transactions")
-      .select("*")
-      .eq("gateway_order_id", orderId)
-      .maybeSingle();
-
-    const escrow = (txRow as EscrowTransaction | null) ?? null;
+    const fallbackLookup = await findEscrowTx();
+    const escrow = fallbackLookup.tx;
     let booking: Booking | null = null;
     if (escrow) {
       const { data: bookingRow } = await admin
