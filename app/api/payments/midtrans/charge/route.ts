@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   INSPECTION_FEE_IDR,
   apiError,
@@ -169,7 +170,12 @@ export async function POST(request: Request) {
     }
 
     const stageShort = stage === "INSPECTION_FEE" ? "INSP" : "REPR";
-    const orderId = `TM-${stageShort}-${booking.id.slice(0, 8)}-${Date.now()}`;
+    let randomSuffix = randomBytes(3).toString("hex");
+    let orderId = `TM-${stageShort}-${booking.id.slice(0, 8)}-${Date.now()}-${randomSuffix}`;
+    while (existing?.gateway_order_id === orderId) {
+      randomSuffix = randomBytes(3).toString("hex");
+      orderId = `TM-${stageShort}-${booking.id.slice(0, 8)}-${Date.now()}-${randomSuffix}`;
+    }
     const itemName =
       stage === "INSPECTION_FEE"
         ? "ToolMate Inspection Escrow"
@@ -192,8 +198,24 @@ export async function POST(request: Request) {
         ? "MIDTRANS_SANDBOX"
         : "LOCAL_FALLBACK";
 
+    const existingStatusUpper = existing
+      ? String(existing.status).toUpperCase()
+      : "";
+    const isRecharge =
+      existingStatusUpper === "EXPIRED" ||
+      existingStatusUpper === "FAILED" ||
+      existingStatusUpper === "CANCELLED";
+
+    const noteParts: string[] = [];
+    if (isRecharge) {
+      noteParts.push(`recharged_from:${existingStatusUpper}`);
+    }
+    if (charge.reason) {
+      noteParts.push(charge.reason);
+    }
+
     const auditEvent: EscrowAuditEvent = {
-      event: "midtrans_charge_created",
+      event: isRecharge ? "midtrans_recharge_created" : "midtrans_charge_created",
       actor_role: "homeowner",
       timestamp: nowIso,
       amount: authoritativeAmount,
@@ -201,7 +223,7 @@ export async function POST(request: Request) {
       gateway_order_id: charge.orderId,
       gateway_transaction_id: charge.transactionId,
       transaction_status: "pending",
-      ...(charge.reason ? { note: charge.reason } : {}),
+      ...(noteParts.length > 0 ? { note: noteParts.join(" | ") } : {}),
     };
 
     const nextLog = appendAuditLog(existing?.webhook_event_log, auditEvent);

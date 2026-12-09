@@ -28,7 +28,8 @@ type EscrowAction =
   | "decline_quote"
   | "submit_handover_report"
   | "confirm_complete"
-  | "report_issue";
+  | "report_issue"
+  | "withdraw_dispute";
 
 const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "pay_inspection",
@@ -38,6 +39,7 @@ const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "submit_handover_report",
   "confirm_complete",
   "report_issue",
+  "withdraw_dispute",
 ];
 
 function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
@@ -110,7 +112,7 @@ export async function POST(request: Request) {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (!(VALID_ESCROW_ACTIONS as readonly string[]).includes(action)) {
       return apiError(
-        "Invalid action. Expected one of: pay_inspection, submit_quote, approve_quote, decline_quote, submit_handover_report, confirm_complete, report_issue.",
+        "Invalid action. Expected one of: pay_inspection, submit_quote, approve_quote, decline_quote, submit_handover_report, confirm_complete, report_issue, withdraw_dispute.",
         "INVALID_ACTION",
         400
       );
@@ -833,6 +835,105 @@ export async function POST(request: Request) {
         {
           booking: completedBooking as Booking,
           released_transactions: (releasedTxs ?? []) as EscrowTransaction[],
+        },
+        200
+      );
+    }
+
+    if (typedAction === "withdraw_dispute") {
+      if (booking.status !== "DISPUTED") {
+        return apiError(
+          `Cannot withdraw dispute from booking status '${booking.status}'. Expected 'DISPUTED'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const hasTerminalSettlement = transactions.some(
+        (tx) => tx.status === "PAID_OUT" || tx.status === "REFUNDED"
+      );
+      if (hasTerminalSettlement) {
+        return apiError(
+          "Cannot withdraw dispute after escrow funds have already been paid out or refunded.",
+          "ALREADY_SETTLED",
+          409
+        );
+      }
+
+      const disputedTxsToRestore = transactions.filter(
+        (tx) => tx.status === "DISPUTED"
+      );
+      const restoredTxs: EscrowTransaction[] = [];
+
+      for (const tx of disputedTxsToRestore) {
+        const nextLog = appendAuditLog(tx.webhook_event_log, {
+          event: "withdraw_dispute",
+          actor_role: "homeowner",
+          timestamp: nowIso,
+          amount: tx.amount,
+          stage: tx.stage,
+        });
+        let res = await admin
+          .from("escrow_transactions")
+          .update({
+            status: "HELD_IN_ESCROW",
+            actor_role: "homeowner",
+            webhook_event_log: nextLog,
+            updated_at: nowIso,
+          })
+          .eq("id", tx.id)
+          .eq("status", "DISPUTED")
+          .select("*")
+          .maybeSingle();
+
+        if (isMissingColumnError(res.error)) {
+          res = await admin
+            .from("escrow_transactions")
+            .update({
+              status: "HELD_IN_ESCROW",
+              updated_at: nowIso,
+            })
+            .eq("id", tx.id)
+            .eq("status", "DISPUTED")
+            .select("*")
+            .maybeSingle();
+        }
+
+        if (res.error) {
+          return apiError(
+            "Failed to restore disputed escrow transactions.",
+            "ESCROW_RESTORE_FAILED",
+            500
+          );
+        }
+        if (res.data) {
+          restoredTxs.push(res.data as EscrowTransaction);
+        }
+      }
+
+      const { data: restoredBooking, error: withdrawErr } = await admin
+        .from("bookings")
+        .update({
+          status: "PENDING_CONFIRMATION",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "DISPUTED")
+        .select("*")
+        .single();
+
+      if (withdrawErr || !restoredBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      return apiOk(
+        {
+          booking: restoredBooking as Booking,
+          restored_transactions: restoredTxs,
         },
         200
       );
