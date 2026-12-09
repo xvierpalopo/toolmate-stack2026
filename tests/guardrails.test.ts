@@ -21,12 +21,29 @@ import { POST as postEscrow } from "@/app/api/escrow/route";
 import { POST as postMidtransCharge } from "@/app/api/payments/midtrans/charge/route";
 import { PATCH as patchSchedule } from "@/app/api/schedule/route";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
+import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
+import {
+  validateForgotPasswordInput,
+  validateSignInInput,
+  validateSignUpInput,
+} from "@/lib/auth";
 import {
   DEFAULT_MASKED_AREA,
   maskBookingAddressForRole,
 } from "@/lib/bookingPrivacy";
+import {
+  canConfirmBookingCompletion,
+  getCompletionProofMeta,
+  resolveBookingCategory,
+  validateReviewSubmission,
+} from "@/lib/completionProof";
 import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
-import { verifyMidtransSignature } from "@/lib/midtrans";
+import {
+  extractMidtransChargeDetails,
+  getMidtransSimulatorCopyPayload,
+  verifyMidtransSignature,
+} from "@/lib/midtrans";
+import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import {
   OPTIMAL_HAZARD_THRESHOLD,
   evaluateDeterministicSafety,
@@ -1001,5 +1018,238 @@ describe("ToolMate Server Guardrails (G01-G14)", () => {
     expect(ownerRes.status).toBe(200);
     expect(ownerJson.data[0].full_address).toBe(fullAddress);
     expect(ownerJson.data[0].address_masked).toBe(false);
+  });
+});
+
+describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
+  it("G15: Midtrans QRIS URL/string & VA/Mandiri payload parsing never copies orderId for QRIS", () => {
+    const qrisExtracted = extractMidtransChargeDetails(
+      {
+        actions: [
+          {
+            name: "generate-qr-code-v2",
+            url: "https://api.sandbox.midtrans.com/v2/qris/v2/qr-code",
+          },
+          {
+            name: "generate-qr-code",
+            url: "https://api.sandbox.midtrans.com/v2/qris/abc-123/qr-code",
+          },
+        ],
+        qr_string: "00020101021226590016ID.CO.TOOLMATE DEPOK5802ID",
+      },
+      "QRIS",
+      null
+    );
+    expect(qrisExtracted.qrUrl).toBe(
+      "https://api.sandbox.midtrans.com/v2/qris/abc-123/qr-code"
+    );
+    expect(qrisExtracted.qrString).toBe(
+      "00020101021226590016ID.CO.TOOLMATE DEPOK5802ID"
+    );
+
+    const qrisCopy = getMidtransSimulatorCopyPayload({
+      method: "QRIS",
+      bank: null,
+      ...qrisExtracted,
+    });
+    expect(qrisCopy).toHaveLength(1);
+    expect(qrisCopy[0].buttonLabel).toBe("Copy QRIS URL");
+    expect(qrisCopy[0].value).toBe(qrisExtracted.qrUrl);
+    expect(qrisCopy[0].stripWhitespace).toBe(false);
+
+    const qrisStringFallbackCopy = getMidtransSimulatorCopyPayload({
+      method: "QRIS",
+      bank: null,
+      qrUrl: null,
+      qrString: "00020101021226590016ID.CO.TOOLMATE DEPOK5802ID",
+      vaNumber: null,
+      billerCode: null,
+      billKey: null,
+    });
+    expect(qrisStringFallbackCopy[0].buttonLabel).toBe("Copy QRIS Code");
+    expect(qrisStringFallbackCopy[0].value).toContain("TOOLMATE DEPOK");
+    expect(qrisStringFallbackCopy[0].stripWhitespace).toBe(false);
+
+    const bcaExtracted = extractMidtransChargeDetails(
+      { va_numbers: [{ bank: "bca", va_number: "88010123456789" }] },
+      "VA",
+      "BCA"
+    );
+    const bcaCopy = getMidtransSimulatorCopyPayload({
+      method: "VA",
+      bank: "BCA",
+      ...bcaExtracted,
+    });
+    expect(bcaCopy).toHaveLength(1);
+    expect(bcaCopy[0].value).toBe("88010123456789");
+
+    const mandiriExtracted = extractMidtransChargeDetails(
+      { biller_code: "70012", bill_key: "990011223344" },
+      "VA",
+      "MANDIRI"
+    );
+    const mandiriCopy = getMidtransSimulatorCopyPayload({
+      method: "VA",
+      bank: "MANDIRI",
+      ...mandiriExtracted,
+    });
+    expect(mandiriCopy).toHaveLength(2);
+    expect(mandiriCopy[0].key).toBe("billerCode");
+    expect(mandiriCopy[0].value).toBe("70012");
+    expect(mandiriCopy[1].key).toBe("billKey");
+    expect(mandiriCopy[1].value).toBe("990011223344");
+  });
+
+  it("G16: Quote item validation (parts/labor) & auto-deduct Rp 35,000 calculation", () => {
+    expect(
+      validateQuoteItemInput({ label: "", amount: "50000", section: "parts" })
+        .ok
+    ).toBe(false);
+    expect(
+      validateQuoteItemInput({ label: "Seal", amount: "0", section: "parts" })
+        .ok
+    ).toBe(false);
+    expect(
+      validateQuoteItemInput({
+        label: "Seal",
+        amount: "50000",
+        section: "invalid",
+      }).ok
+    ).toBe(false);
+
+    const part = validateQuoteItemInput({
+      label: "Drain Hose",
+      amount: "65,000",
+      section: "parts",
+    });
+    const labor = validateQuoteItemInput({
+      label: "Flush Service",
+      amount: 120000,
+      section: "labor",
+    });
+    expect(part.ok).toBe(true);
+    expect(labor.ok).toBe(true);
+
+    if (part.ok && labor.ok) {
+      const totals = calculateQuoteTotals([part.item, labor.item]);
+      expect(totals.totalQuote).toBe(185000);
+      expect(totals.inspectionCredit).toBe(35000);
+      expect(totals.remainingAmount).toBe(150000);
+    }
+
+    const smallTotals = calculateQuoteTotals([{ amount: 20000 }]);
+    expect(smallTotals.totalQuote).toBe(20000);
+    expect(smallTotals.remainingAmount).toBe(0);
+  });
+
+  it("G17: Booking completion status guard, category completion proof & review validation", () => {
+    expect(canConfirmBookingCompletion("WAITING_TECH")).toBe(false);
+    expect(canConfirmBookingCompletion("ACCEPTED")).toBe(false);
+    expect(canConfirmBookingCompletion("QUOTE_SENT")).toBe(false);
+    expect(canConfirmBookingCompletion("IN_PROGRESS")).toBe(false);
+    expect(canConfirmBookingCompletion("PENDING_CONFIRMATION")).toBe(true);
+
+    expect(
+      resolveBookingCategory({ specialty: "MCB & Wiring Tech" })
+    ).toBe("electrical");
+    expect(
+      resolveBookingCategory({ specialty: "Pipe & Drain Tech" })
+    ).toBe("plumbing");
+
+    const plumbingProof = getCompletionProofMeta("plumbing", "/demo/ac-fixed.jpg");
+    expect(plumbingProof.useIllustration).toBe(true);
+    expect(plumbingProof.photoUrl).toBeNull();
+    expect(plumbingProof.badgeLabel).toBe("Pressure Tested");
+
+    const electricalProof = getCompletionProofMeta("electrical", "/demo/ac-fixed.jpg");
+    expect(electricalProof.useIllustration).toBe(true);
+    expect(electricalProof.badgeLabel).toBe("Load & Safety Tested");
+
+    const acProof = getCompletionProofMeta("ac", "/demo/ac-fixed.jpg");
+    expect(acProof.useIllustration).toBe(false);
+    expect(acProof.photoUrl).toBe("/demo/ac-fixed.jpg");
+
+    expect(
+      validateReviewSubmission({ rating: 0, tags: [], comment: "" }).ok
+    ).toBe(false);
+    expect(
+      validateReviewSubmission({ rating: 6, tags: [], comment: "" }).ok
+    ).toBe(false);
+    const validReview = validateReviewSubmission({
+      rating: 4,
+      tags: ["On Time", "On Time", "Clean Work"],
+      comment: "  Neat work  ",
+    });
+    expect(validReview.ok).toBe(true);
+    if (validReview.ok) {
+      expect(validReview.rating).toBe(4);
+      expect(validReview.tags).toEqual(["On Time", "Clean Work"]);
+      expect(validReview.comment).toBe("Neat work");
+    }
+  });
+
+  it("G18: Auth validation helpers & POST /api/auth/sync-profile token guard", async () => {
+    expect(
+      validateSignInInput({ email: "bad-email", password: "secret" }).ok
+    ).toBe(false);
+    expect(
+      validateSignInInput({ email: "rani@example.com", password: "123" }).ok
+    ).toBe(false);
+    expect(
+      validateSignUpInput({
+        fullName: "Rani",
+        email: "rani@example.com",
+        password: "password123",
+        role: "homeowner",
+        agreedTerms: false,
+      }).ok
+    ).toBe(false);
+    expect(
+      validateForgotPasswordInput({ email: "rani@example.com" }).ok
+    ).toBe(true);
+
+    // Reject missing Bearer token
+    const unauthRes = await postSyncProfile(
+      jsonReq("http://localhost/api/auth/sync-profile", "POST", {
+        full_name: "Rani",
+        role: "homeowner",
+      })
+    );
+    expect(unauthRes.status).toBe(401);
+
+    // Valid token syncs authenticated user into public.profiles
+    const authUserId = "99999999-9999-4999-8999-999999999901";
+    mockDb.setMockAuthUser({
+      id: authUserId,
+      email: "real.user@example.com",
+      user_metadata: {
+        full_name: "Rani Putri",
+        role: "homeowner",
+        consent_at: "2026-12-09T01:00:00.000Z",
+      },
+    });
+
+    const syncRes = await postSyncProfile(
+      new Request("http://localhost/api/auth/sync-profile", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-test-jwt",
+        },
+        body: JSON.stringify({
+          full_name: "Rani Putri",
+          role: "homeowner",
+          consent_at: "2026-12-09T01:00:00.000Z",
+        }),
+      })
+    );
+    const syncJson = await syncRes.json();
+    expect(syncRes.status).toBe(200);
+    expect(syncJson.ok).toBe(true);
+    expect(syncJson.data.id).toBe(authUserId);
+    expect(syncJson.data.full_name).toBe("Rani Putri");
+    expect(syncJson.data.role).toBe("homeowner");
+    expect(syncJson.data.consent_at).toBe("2026-12-09T01:00:00.000Z");
+    expect(mockDb.store.profiles).toHaveLength(1);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -13,10 +13,9 @@ import {
   Plus,
   QrCode,
   RotateCcw,
-  ShieldCheck,
   UserCheck,
-  X,
 } from "lucide-react";
+import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 export type ProfileModalKey =
@@ -51,79 +50,34 @@ const FAQ_ITEMS = [
 function ModalShell({
   title,
   subtitle,
-  badge,
+  statusBadge,
+  hasUnsavedChanges = false,
   onClose,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
-  badge?: React.ReactNode;
+  statusBadge?: string;
+  hasUnsavedChanges?: boolean;
   onClose: () => void;
-  footer?: React.ReactNode;
+  footer?:
+    | React.ReactNode
+    | ((helpers: { requestClose: () => void }) => React.ReactNode);
   children: React.ReactNode;
 }) {
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[430px] items-end justify-center"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
+    <FloatingBottomSheet
+      open
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      statusBadge={statusBadge}
+      hasUnsavedChanges={hasUnsavedChanges}
+      footer={footer}
     >
-      <button
-        type="button"
-        aria-label={`Close ${title}`}
-        onClick={onClose}
-        className="absolute inset-0 z-[65] cursor-default bg-[#302421]/50"
-      />
-      <div className="relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[#E6E1DE] bg-white animate-sheet-up">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
-
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-4 pb-3">
-          <div className="min-w-0 text-left">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-[17.5px] font-extrabold text-[#302421]">
-                {title}
-              </h2>
-              {badge}
-            </div>
-            {subtitle && (
-              <p className="mt-0.5 text-[12px] text-[#6B625E]">{subtitle}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-
-        <div
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 ${
-            footer ? "" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-          }`}
-        >
-          {children}
-        </div>
-
-        {footer && (
-          <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>
+      {children}
+    </FloatingBottomSheet>
   );
 }
 
@@ -240,18 +194,26 @@ function EditProfileModal({
   } = useDemoApp();
   const isTech = activeRole === "technician";
 
-  const [fullName, setFullName] = useState(
-    isTech ? technicianProfile.fullName : homeownerProfile.fullName
-  );
-  const [phone, setPhone] = useState(
-    isTech ? technicianProfile.phone : homeownerProfile.phone
-  );
-  const [email, setEmail] = useState(
-    isTech ? technicianProfile.email : homeownerProfile.email
-  );
-  const [fee, setFee] = useState(String(technicianProfile.baseInspectionFee));
-  const [bio, setBio] = useState(technicianProfile.bio);
+  const initialName = isTech
+    ? technicianProfile.fullName
+    : homeownerProfile.fullName;
+  const initialPhone = isTech ? technicianProfile.phone : homeownerProfile.phone;
+  const initialEmail = isTech ? technicianProfile.email : homeownerProfile.email;
+  const initialFee = String(technicianProfile.baseInspectionFee);
+  const initialBio = technicianProfile.bio;
+
+  const [fullName, setFullName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
+  const [email, setEmail] = useState(initialEmail);
+  const [fee, setFee] = useState(initialFee);
+  const [bio, setBio] = useState(initialBio);
   const [error, setError] = useState<string | null>(null);
+
+  const isDirty =
+    fullName !== initialName ||
+    phone !== initialPhone ||
+    email !== initialEmail ||
+    (isTech && (fee !== initialFee || bio !== initialBio));
 
   function saveForm() {
     if (!fullName.trim()) {
@@ -289,12 +251,13 @@ function EditProfileModal({
           ? "Updates your public technician card & dashboard"
           : "Updates your homeowner name across bookings"
       }
+      hasUnsavedChanges={isDirty}
       onClose={onClose}
-      footer={
+      footer={({ requestClose }) => (
         <div className="flex gap-2.5">
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="h-12 flex-1 rounded-xl border border-[#E6E1DE] bg-white font-display text-[13.5px] font-bold text-[#6B625E] transition-colors hover:bg-[#FAF8F7]"
           >
             Cancel
@@ -307,7 +270,7 @@ function EditProfileModal({
             Save Changes
           </button>
         </div>
-      }
+      )}
     >
       <div className="space-y-3 text-left">
         <label className="block">
@@ -478,13 +441,8 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell
       title="How Payment Protection Works"
-      subtitle="Zero surprise fees • Protected from visit to warranty"
-      badge={
-        <span className="inline-flex items-center gap-1 rounded-md bg-[#F0FDF4] px-2 py-0.5 text-[10.5px] font-bold text-[#15803D]">
-          <ShieldCheck size={12} strokeWidth={1.65} className="shrink-0" />
-          Protected
-        </span>
-      }
+      subtitle="Zero surprise fees · Protected from visit to completion"
+      statusBadge="Protected"
       onClose={onClose}
       footer={
         <button
@@ -533,9 +491,12 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
     pendingPayout,
   } = useDemoApp();
   const isTech = activeRole === "technician";
+  const [draftMethod, setDraftMethod] = useState(paymentMethod);
   const [adding, setAdding] = useState(false);
   const [bankName, setBankName] = useState("Bank Mandiri");
   const [last4, setLast4] = useState("9124");
+
+  const isDirty = isTech ? adding : draftMethod !== paymentMethod;
 
   function handleAddAccount(e: React.FormEvent) {
     e.preventDefault();
@@ -546,20 +507,26 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      title={isTech ? "Payout Accounts" : "Payment Method"}
+      title={isTech ? "Payout Accounts" : "Payment & Refunds"}
       subtitle={
         isTech
           ? `Pending balance: ${formatRupiah(pendingPayout)}`
           : "Choose your default checkout option"
       }
+      hasUnsavedChanges={isDirty}
       onClose={onClose}
       footer={
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            if (!isTech && draftMethod !== paymentMethod) {
+              setPaymentMethod(draftMethod);
+            }
+            onClose();
+          }}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
         >
-          Done
+          {isDirty && !isTech ? "Save Changes" : "Done"}
         </button>
       }
     >
@@ -679,14 +646,14 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
             },
           ].map((opt) => {
             const Icon = opt.icon;
-            const active = paymentMethod === opt.id;
+            const active = draftMethod === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => setPaymentMethod(opt.id)}
+                onClick={() => setDraftMethod(opt.id)}
                 className={`flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                   active
                     ? "border-[1.5px] border-[#E63E32]"
@@ -730,19 +697,29 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
 
 function PreferencesModal({ onClose }: { onClose: () => void }) {
   const { preferences, updatePreferences } = useDemoApp();
+  const [draft, setDraft] = useState(preferences);
+
+  const isDirty =
+    draft.orderAlerts !== preferences.orderAlerts ||
+    draft.showFloatingHandy !== preferences.showFloatingHandy ||
+    draft.subtleAnimations !== preferences.subtleAnimations;
 
   return (
     <ModalShell
       title="Preferences & Notifications"
       subtitle="Live controls synced across your ToolMate workspace"
+      hasUnsavedChanges={isDirty}
       onClose={onClose}
       footer={
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            if (isDirty) updatePreferences(draft);
+            onClose();
+          }}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] font-display text-[14px] font-bold text-white"
         >
-          Done
+          {isDirty ? "Save Preferences" : "Done"}
         </button>
       }
     >
@@ -750,32 +727,34 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
         <ToggleRow
           label="Order & Quote Alerts"
           description="Show unread badges and live alerts for bookings, quotes, and payment updates."
-          checked={preferences.orderAlerts}
-          onChange={(orderAlerts) => updatePreferences({ orderAlerts })}
+          checked={draft.orderAlerts}
+          onChange={(orderAlerts) =>
+            setDraft((prev) => ({ ...prev, orderAlerts }))
+          }
         />
 
         <ToggleRow
           label="Show Floating Handy Assistant"
           description="Display the quick Ask Handy mascot button across homeowner & tech pages."
-          checked={preferences.showFloatingHandy}
+          checked={draft.showFloatingHandy}
           onChange={(showFloatingHandy) =>
-            updatePreferences({ showFloatingHandy })
+            setDraft((prev) => ({ ...prev, showFloatingHandy }))
           }
         />
 
         <ToggleRow
           label="Subtle UI Animations"
           description="Enable crisp sheet transitions (disable for strict reduced motion)."
-          checked={preferences.subtleAnimations}
+          checked={draft.subtleAnimations}
           onChange={(subtleAnimations) =>
-            updatePreferences({ subtleAnimations })
+            setDraft((prev) => ({ ...prev, subtleAnimations }))
           }
         />
       </div>
 
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#F6F6F6] px-3 py-2 text-left text-[11.5px] text-[#6B625E]">
         <Bell size={13} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
-        <span>Changes save automatically to this device.</span>
+        <span>Tap Save Preferences to apply changes on this device.</span>
       </div>
     </ModalShell>
   );

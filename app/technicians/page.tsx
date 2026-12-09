@@ -7,6 +7,7 @@ import {
   AlertCircle,
   BadgeCheck,
   ChevronLeft,
+  ChevronRight,
   Clock,
   MapPin,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
+import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   FALLBACK_TECHNICIANS,
@@ -66,6 +68,9 @@ function TechnicianPickerInner() {
   const [settledRequestKey, setSettledRequestKey] = useState<string>("");
   const [pickedId, setPickedId] = useState<string>(selectedTechId);
   const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
+  const [trustTech, setTrustTech] = useState<TechnicianDirectoryItem | null>(
+    null
+  );
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -212,7 +217,7 @@ function TechnicianPickerInner() {
             />
           ) : (
             <p className="text-xs leading-[18px] text-[#6B625E]">
-              All pros pass KTP &amp; skill verification
+              All pros pass 3-Tier Identity, Competency &amp; Track Record checks
             </p>
           )}
         </div>
@@ -292,56 +297,87 @@ function TechnicianPickerInner() {
               const openCount = tech.slots.filter(
                 (s) => !isSlotUnavailable(s)
               ).length;
+              const tier = tech.verification_tier ?? 3;
+              const badgeLabel =
+                tier === 3 ? "Verified Pro" : `Tier ${tier} Verified`;
               return (
-                <button
+                <div
                   key={tech.id}
-                  type="button"
-                  onClick={() => handleSelectTech(tech)}
                   style={
                     idx < 4
                       ? ({ "--i": idx } as React.CSSProperties)
                       : undefined
                   }
-                  className={`${idx < 4 ? "tm-card-reveal" : ""} tm-tactile flex w-full items-center gap-3 rounded-xl border bg-white p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                  className={`${idx < 4 ? "tm-card-reveal" : ""} rounded-xl border bg-white p-3.5 text-left transition-colors ${
                     isSelected
                       ? "border-[1.5px] border-[#E63E32]"
-                      : "border-[#E6E1DE] hover:bg-[#FAF8F7]"
+                      : "border-[#E6E1DE]"
                   }`}
                 >
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[14px] font-bold text-white">
-                    {tech.initials}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate font-display text-[14.5px] font-extrabold text-[#302421]">
-                        {tech.name}
+                  {/* Top Row: Left taps open Technician Profile & Verification Sheet; Right taps select technician */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setTrustTech(tech)}
+                      aria-label={`View profile and verification for ${tech.name}`}
+                      className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    >
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13.5px] font-bold text-white transition-transform group-active:scale-95">
+                        {tech.initials}
                       </span>
-                      <span
-                        title="KTP & skill verified"
-                        className="inline-flex shrink-0 items-center"
-                      >
-                        <BadgeCheck
-                          aria-label="KTP & skill verified"
-                          strokeWidth={2}
-                          className="h-4 w-4 shrink-0 text-[#15803D]"
-                        />
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-[12px] text-[#6B625E]">
-                      {tech.specialty} · {tech.area}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-[#302421]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate font-display text-[14.5px] font-extrabold text-[#302421] group-hover:text-[#E63E32]">
+                            {tech.name}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[#F0FDF4] px-1.5 py-0.5 text-[10.5px] font-bold text-[#15803D]">
+                            <BadgeCheck
+                              strokeWidth={2}
+                              className="h-3 w-3 shrink-0"
+                            />
+                            <span>{badgeLabel}</span>
+                            <ChevronRight size={10} strokeWidth={2.2} />
+                          </span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[12px] text-[#6B625E]">
+                          {tech.specialty} · {tech.area}
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTech(tech)}
+                      aria-label={`Select ${tech.name}`}
+                      className="tm-tactile shrink-0 rounded-lg px-1.5 py-0.5 text-right focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    >
+                      <div className="font-display text-[13px] font-extrabold text-[#302421]">
+                        Rp 35,000
+                      </div>
+                      <div className="text-[10.5px] font-medium text-[#6B625E]">
+                        inspection
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Bottom Row: Tap anywhere to select technician */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTech(tech)}
+                    className="tm-tactile mt-2.5 flex w-full items-center justify-between gap-2 border-t border-[#EFECE9] pt-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#302421]">
                       <span className="inline-flex items-center gap-1">
                         <Star
                           size={12}
                           strokeWidth={1.75}
                           className="fill-[#F59E0B] text-[#F59E0B]"
                         />
-                        {tech.rating.toFixed(1)} ({tech.jobs_count} jobs)
+                        {tech.rating.toFixed(1)} ({tech.jobs_count})
                       </span>
                       <span className="text-[#6B625E]">·</span>
                       <span className="text-[#6B625E]">
-                        {tech.distance_km.toFixed(1)} km away
+                        {tech.distance_km.toFixed(1)} km
                       </span>
                       <span className="text-[#6B625E]">·</span>
                       <span
@@ -354,16 +390,18 @@ function TechnicianPickerInner() {
                           : "Full"}
                       </span>
                     </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className="font-display text-[13px] font-extrabold text-[#302421]">
-                      Rp 35,000
-                    </div>
-                    <div className="text-[10.5px] font-medium text-[#6B625E]">
-                      inspection
-                    </div>
-                  </div>
-                </button>
+
+                    <span
+                      className={`inline-flex h-7 shrink-0 items-center justify-center rounded-lg px-2.5 text-[11.5px] font-bold transition-colors ${
+                        isSelected
+                          ? "bg-[#E63E32] text-white"
+                          : "border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]"
+                      }`}
+                    >
+                      {isSelected ? "Selected" : "Choose"}
+                    </span>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -444,6 +482,20 @@ function TechnicianPickerInner() {
           </button>
         </div>
       </div>
+
+      <TechnicianTrustSheet
+        open={trustTech !== null}
+        technician={trustTech}
+        onSelect={
+          trustTech
+            ? () => {
+                handleSelectTech(trustTech);
+                setTrustTech(null);
+              }
+            : undefined
+        }
+        onClose={() => setTrustTech(null)}
+      />
     </div>
   );
 }

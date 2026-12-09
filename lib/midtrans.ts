@@ -1,4 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+export {
+  getMidtransSimulatorCopyPayload,
+  type MidtransSimulatorCopyField,
+} from "@/lib/midtransCopy";
 
 export type MidtransPaymentMethod = "QRIS" | "VA";
 export type MidtransVaBank = "BCA" | "MANDIRI" | "BNI" | "BRI";
@@ -73,6 +77,66 @@ function getMidtransBaseUrl(): string {
 
 function buildBasicAuthHeader(serverKey: string): string {
   return `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`;
+}
+
+export interface MidtransExtractedDetails {
+  qrUrl: string | null;
+  qrString: string | null;
+  vaNumber: string | null;
+  billerCode: string | null;
+  billKey: string | null;
+}
+
+export function extractMidtransChargeDetails(
+  data: Record<string, unknown> | null | undefined,
+  method: MidtransPaymentMethod,
+  bank: MidtransVaBank | null
+): MidtransExtractedDetails {
+  const actions = Array.isArray(data?.actions)
+    ? (data.actions as Array<{ name?: string; url?: string }>)
+    : [];
+  const qrAction =
+    actions.find((a) => a?.name === "generate-qr-code") ??
+    actions.find((a) => a?.name === "generate-qr-code-v2");
+
+  const qrUrl =
+    method === "QRIS" && typeof qrAction?.url === "string" && qrAction.url.trim()
+      ? qrAction.url.trim()
+      : null;
+
+  const qrString =
+    method === "QRIS" &&
+    typeof data?.qr_string === "string" &&
+    data.qr_string.trim()
+      ? data.qr_string.trim()
+      : null;
+
+  const vaNumbers = Array.isArray(data?.va_numbers)
+    ? (data.va_numbers as Array<{ bank?: string; va_number?: string }>)
+    : [];
+  const vaNumber =
+    method === "VA" && bank !== "MANDIRI"
+      ? vaNumbers[0]?.va_number
+        ? String(vaNumbers[0].va_number).trim()
+        : typeof data?.permata_va_number === "string" &&
+            data.permata_va_number.trim()
+          ? data.permata_va_number.trim()
+          : null
+      : null;
+
+  const billerCode =
+    method === "VA" &&
+    typeof data?.biller_code === "string" &&
+    data.biller_code.trim()
+      ? data.biller_code.trim()
+      : null;
+
+  const billKey =
+    method === "VA" && typeof data?.bill_key === "string" && data.bill_key.trim()
+      ? data.bill_key.trim()
+      : null;
+
+  return { qrUrl, qrString, vaNumber, billerCode, billKey };
 }
 
 export function getMidtransSimulatorUrl(
@@ -212,22 +276,7 @@ export async function createMidtransCharge(
       return buildLocalFallbackCharge(input, msg);
     }
 
-    const actions = Array.isArray(data?.actions)
-      ? (data.actions as Array<{ name?: string; url?: string }>)
-      : [];
-    const qrAction =
-      actions.find((a) => a?.name === "generate-qr-code") ??
-      actions.find((a) => a?.name === "generate-qr-code-v2");
-
-    const vaNumbers = Array.isArray(data?.va_numbers)
-      ? (data.va_numbers as Array<{ bank?: string; va_number?: string }>)
-      : [];
-    const vaNumber =
-      vaNumbers[0]?.va_number
-        ? String(vaNumbers[0].va_number)
-        : typeof data?.permata_va_number === "string"
-          ? data.permata_va_number
-          : null;
+    const extracted = extractMidtransChargeDetails(data, input.method, bank);
 
     return {
       mode: "midtrans_sandbox",
@@ -240,12 +289,11 @@ export async function createMidtransCharge(
       method: input.method,
       bank,
       amount,
-      qrUrl: typeof qrAction?.url === "string" ? qrAction.url : null,
-      qrString: typeof data?.qr_string === "string" ? data.qr_string : null,
-      vaNumber,
-      billerCode:
-        typeof data?.biller_code === "string" ? data.biller_code : null,
-      billKey: typeof data?.bill_key === "string" ? data.bill_key : null,
+      qrUrl: extracted.qrUrl,
+      qrString: extracted.qrString,
+      vaNumber: extracted.vaNumber,
+      billerCode: extracted.billerCode,
+      billKey: extracted.billKey,
       expiryTime:
         typeof data?.expiry_time === "string" ? data.expiry_time : null,
       simulatorUrl: getMidtransSimulatorUrl(input.method, bank),

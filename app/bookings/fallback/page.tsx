@@ -164,11 +164,11 @@ export default function BookingFallbackPage() {
                       {primaryCandidate.tech.name}
                     </span>
                     <span
-                      title="KTP & skill verified"
+                      title="3-Tier Verified"
                       className="inline-flex shrink-0 items-center"
                     >
                       <BadgeCheck
-                        aria-label="KTP & skill verified"
+                        aria-label="3-Tier Verified"
                         strokeWidth={2}
                         className="h-4 w-4 shrink-0 text-[#15803D]"
                       />

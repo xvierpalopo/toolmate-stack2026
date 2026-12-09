@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronLeft,
   Eye,
   EyeOff,
@@ -22,89 +23,68 @@ import {
 } from "@/components/PrivacyEthicsModal";
 import type { UserRole } from "@/types/database";
 
-function GoogleIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.51h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.85z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.86 8.87 4.75 12 4.75z"
-      />
-    </svg>
-  );
-}
-
 export default function SignUpPage() {
   const router = useRouter();
-  const {
-    setActiveRole,
-    updateHomeownerProfile,
-    updateTechnicianProfile,
-    recordConsent,
-  } = useDemoApp();
+  const { signUpWithPassword, authLoading, recordConsent } = useDemoApp();
 
   const [role, setRole] = useState<UserRole>("homeowner");
-  const [fullName, setFullName] = useState("Rani");
-  const [email, setEmail] = useState("rani@toolmate.id");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [specialty, setSpecialty] = useState("AC Specialist");
-  const [password, setPassword] = useState("secret-pass");
+  const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [agreedTerms, setAgreedTerms] = useState(false);
-  const [consentError, setConsentError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmEmailNotice, setConfirmEmailNotice] = useState<string | null>(
+    null
+  );
   const [ethicsOpen, setEthicsOpen] = useState(false);
   const [ethicsTab, setEthicsTab] = useState<PrivacyEthicsTab>("privacy");
 
   function handleRoleToggle(nextRole: UserRole) {
     setRole(nextRole);
-    if (nextRole === "technician") {
-      setFullName("Pak Budi");
-      setEmail("budi@toolmate.id");
-    } else {
-      setFullName("Rani");
-      setEmail("rani@toolmate.id");
-    }
+    setFormError(null);
   }
 
-  function completeRegistration() {
-    recordConsent();
-    if (role === "technician") {
-      updateTechnicianProfile({ fullName, email, specialty });
-      setActiveRole("technician");
-      router.push("/tech/jobs");
-    } else {
-      updateHomeownerProfile({ fullName, email });
-      setActiveRole("homeowner");
-      router.push("/home");
-    }
-  }
-
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (authLoading) return;
+
     if (!agreedTerms) {
-      setConsentError(
-        "Please agree to ToolMate's Terms of Service and Privacy & Data Ethics Policy to continue."
+      setFormError(
+        "Please agree to ToolMate's Terms of Service and Privacy Policy to continue."
       );
       return;
     }
-    setConsentError(null);
-    completeRegistration();
+
+    setFormError(null);
+    setConfirmEmailNotice(null);
+    const consentIso = new Date().toISOString();
+    recordConsent(consentIso);
+
+    const res = await signUpWithPassword({
+      fullName,
+      email,
+      password,
+      role,
+      specialty: role === "technician" ? specialty : undefined,
+      agreedTerms,
+      consentAt: consentIso,
+    });
+
+    if (!res.ok || !res.data) {
+      setFormError(res.error || "Unable to create account.");
+      return;
+    }
+
+    if (res.data.needsEmailConfirmation) {
+      setConfirmEmailNotice(
+        "Account created. Check your email to confirm your address, then sign in."
+      );
+      return;
+    }
+
+    router.push(role === "technician" ? "/tech/jobs" : "/home");
   }
 
   return (
@@ -158,212 +138,237 @@ export default function SignUpPage() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div>
-            <label
-              htmlFor="signup-name"
-              className="block text-[12px] font-bold text-[#302421]"
+        {confirmEmailNotice ? (
+          <div className="mt-4 space-y-3.5">
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-[#15803D] bg-[#F0FDF4] p-3.5 text-[12.5px] text-[#15803D]"
             >
-              Full Name
-            </label>
-            <div className="relative mt-1">
-              <User
+              <CheckCircle2
                 size={16}
-                strokeWidth={1.75}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                strokeWidth={2}
+                className="mt-0.5 shrink-0"
               />
-              <input
-                id="signup-name"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
-              />
+              <span className="leading-snug font-semibold">
+                {confirmEmailNotice}
+              </span>
             </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="signup-email"
-              className="block text-[12px] font-bold text-[#302421]"
+            <Link
+              href="/"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
             >
-              Email
-            </label>
-            <div className="relative mt-1">
-              <Mail
-                size={16}
-                strokeWidth={1.75}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
-              />
-              <input
-                id="signup-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
-              />
-            </div>
+              Go to Sign In
+            </Link>
           </div>
-
-          {role === "technician" && (
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3">
             <div>
               <label
-                htmlFor="signup-specialty"
+                htmlFor="signup-name"
                 className="block text-[12px] font-bold text-[#302421]"
               >
-                Trade Specialty
+                Full Name
               </label>
               <div className="relative mt-1">
-                <Wrench
+                <User
                   size={16}
                   strokeWidth={1.75}
                   className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
                 />
                 <input
-                  id="signup-specialty"
+                  id="signup-name"
                   type="text"
                   required
-                  value={specialty}
-                  onChange={(e) => setSpecialty(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  autoComplete="name"
+                  placeholder={role === "technician" ? "Pak Budi" : "Rani Putri"}
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
-          )}
 
-          <div>
-            <label
-              htmlFor="signup-password"
-              className="block text-[12px] font-bold text-[#302421]"
-            >
-              Password
-            </label>
-            <div className="relative mt-1">
-              <Lock
-                size={16}
-                strokeWidth={1.75}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
-              />
-              <input
-                id="signup-password"
-                type={showPw ? "text" : "password"}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
-              />
-              <button
-                type="button"
-                aria-label={showPw ? "Hide password" : "Show password"}
-                onClick={() => setShowPw((v) => !v)}
-                className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+            <div>
+              <label
+                htmlFor="signup-email"
+                className="block text-[12px] font-bold text-[#302421]"
               >
-                {showPw ? (
-                  <EyeOff size={16} strokeWidth={1.65} />
-                ) : (
-                  <Eye size={16} strokeWidth={1.65} />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Mandatory Terms & Data Ethics Consent */}
-          <div className="space-y-2 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3">
-            <label
-              htmlFor="signup-consent-checkbox"
-              className="flex cursor-pointer items-start gap-2.5 text-left"
-            >
-              <input
-                id="signup-consent-checkbox"
-                type="checkbox"
-                checked={agreedTerms}
-                onChange={(e) => {
-                  setAgreedTerms(e.target.checked);
-                  if (e.target.checked) setConsentError(null);
-                }}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#E6E1DE] accent-[#E63E32]"
-              />
-              <span className="text-[12px] leading-[1.45] text-[#302421]">
-                I agree to ToolMate&apos;s{" "}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setEthicsTab("terms");
-                    setEthicsOpen(true);
-                  }}
-                  className="font-bold text-[#E63E32] underline underline-offset-2"
-                >
-                  Terms of Service
-                </button>{" "}
-                and{" "}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setEthicsTab("privacy");
-                    setEthicsOpen(true);
-                  }}
-                  className="font-bold text-[#E63E32] underline underline-offset-2"
-                >
-                  Privacy &amp; Data Ethics Policy
-                </button>
-                .
-              </span>
-            </label>
-
-            <div className="flex items-start gap-1.5 text-[11px] leading-[1.4] text-[#6B625E]">
-              <ShieldCheck
-                size={13}
-                strokeWidth={1.75}
-                className="mt-0.5 shrink-0 text-[#15803D]"
-              />
-              <span>
-                Your exact address stays hidden until a verified technician
-                accepts your order.
-              </span>
-            </div>
-
-            {consentError && (
-              <div
-                role="alert"
-                className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-2.5 py-2 text-[11.5px] font-semibold text-[#B91C1C]"
-              >
-                <AlertCircle
-                  size={13}
+                Email
+              </label>
+              <div className="relative mt-1">
+                <Mail
+                  size={16}
                   strokeWidth={1.75}
-                  className="mt-0.5 shrink-0"
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
                 />
-                <span>{consentError}</span>
+                <input
+                  id="signup-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {role === "technician" && (
+              <div>
+                <label
+                  htmlFor="signup-specialty"
+                  className="block text-[12px] font-bold text-[#302421]"
+                >
+                  Trade Specialty
+                </label>
+                <div className="relative mt-1">
+                  <Wrench
+                    size={16}
+                    strokeWidth={1.75}
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                  />
+                  <input
+                    id="signup-specialty"
+                    type="text"
+                    required
+                    value={specialty}
+                    onChange={(e) => setSpecialty(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
             )}
-          </div>
 
-          <button
-            type="submit"
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            Create Account
-          </button>
-        </form>
+            <div>
+              <label
+                htmlFor="signup-password"
+                className="block text-[12px] font-bold text-[#302421]"
+              >
+                Password
+              </label>
+              <div className="relative mt-1">
+                <Lock
+                  size={16}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[#6B625E]"
+                />
+                <input
+                  id="signup-password"
+                  type={showPw ? "text" : "password"}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  placeholder="At least 6 characters"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label={showPw ? "Hide password" : "Show password"}
+                  onClick={() => setShowPw((v) => !v)}
+                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[#6B625E] hover:bg-[#FAF8F7]"
+                >
+                  {showPw ? (
+                    <EyeOff size={16} strokeWidth={1.65} />
+                  ) : (
+                    <Eye size={16} strokeWidth={1.65} />
+                  )}
+                </button>
+              </div>
+            </div>
 
-        {/* Divider */}
-        <div className="my-4 flex items-center gap-3 text-center">
-          <div className="h-px flex-1 bg-[#EFECE9]" />
-          <span className="text-[11.5px] font-semibold text-[#6B625E]">or</span>
-          <div className="h-px flex-1 bg-[#EFECE9]" />
-        </div>
+            {/* Mandatory Terms & Data Ethics Consent */}
+            <div className="space-y-2 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3">
+              <label
+                htmlFor="signup-consent-checkbox"
+                className="flex cursor-pointer items-start gap-2.5 text-left"
+              >
+                <input
+                  id="signup-consent-checkbox"
+                  type="checkbox"
+                  checked={agreedTerms}
+                  onChange={(e) => {
+                    setAgreedTerms(e.target.checked);
+                    if (e.target.checked) setFormError(null);
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#E6E1DE] accent-[#E63E32]"
+                />
+                <span className="text-[12px] leading-[1.45] text-[#302421]">
+                  I agree to ToolMate&apos;s{" "}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setEthicsTab("terms");
+                      setEthicsOpen(true);
+                    }}
+                    className="font-bold text-[#E63E32] underline underline-offset-2"
+                  >
+                    Terms of Service
+                  </button>{" "}
+                  and{" "}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setEthicsTab("privacy");
+                      setEthicsOpen(true);
+                    }}
+                    className="font-bold text-[#E63E32] underline underline-offset-2"
+                  >
+                    Privacy &amp; Data Ethics Policy
+                  </button>
+                  .
+                </span>
+              </label>
 
-        <button
-          type="button"
-          onClick={completeRegistration}
-          className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-        >
-          <GoogleIcon />
-          <span>Continue with Google</span>
-        </button>
+              <div className="flex items-start gap-1.5 text-[11px] leading-[1.4] text-[#6B625E]">
+                <ShieldCheck
+                  size={13}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[#15803D]"
+                />
+                <span>
+                  Your exact address stays hidden until a verified technician
+                  accepts your order.
+                </span>
+              </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-2.5 py-2 text-[11.5px] font-semibold text-[#B91C1C]"
+                >
+                  <AlertCircle
+                    size={13}
+                    strokeWidth={1.75}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>{formError}</span>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+            >
+              {authLoading ? "Creating Account..." : "Create Account"}
+            </button>
+          </form>
+        )}
       </section>
 
       {/* Bottom Links */}
@@ -388,7 +393,7 @@ export default function SignUpPage() {
         showAcceptAction
         onAccept={() => {
           setAgreedTerms(true);
-          setConsentError(null);
+          setFormError(null);
         }}
         onClose={() => setEthicsOpen(false)}
       />

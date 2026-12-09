@@ -9,9 +9,23 @@ import { HandyQuickChatSheet } from "@/components/HandyQuickChatSheet";
 import { LocationPickerModal } from "@/components/LocationPickerModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { GuidedTourCoachmark } from "@/components/GuidedTourCoachmark";
+import { DemoToolsDrawer } from "@/components/DemoToolsDrawer";
 
-const HIDE_NAV_ROUTES = new Set(["/", "/demo", "/signup", "/checkout"]);
-const HIDE_FAB_ROUTES = new Set(["/", "/demo", "/signup"]);
+const HIDE_NAV_ROUTES = new Set([
+  "/",
+  "/demo",
+  "/signup",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/checkout",
+]);
+const HIDE_FAB_ROUTES = new Set([
+  "/",
+  "/demo",
+  "/signup",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+]);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -46,6 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <LocationPickerModal />
         <OnboardingModal />
         <GuidedTourCoachmark />
+        <DemoToolsDrawer />
       </div>
     </div>
   );

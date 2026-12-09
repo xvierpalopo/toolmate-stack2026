@@ -25,7 +25,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: "verified-pros",
     title: "Pick a verified local pro",
-    body: "Browse KTP-checked AC, plumbing, and electrical pros in Depok with live 2-hour arrival slots.",
+    body: "Browse verified AC, plumbing, and electrical pros in Depok with live 2-hour arrival slots.",
   },
   {
     target: "handy-fab",
@@ -42,9 +42,8 @@ interface SpotlightRect {
 }
 
 /**
- * Revolut Coachmark Border Pulse adapted to ToolMate Flat V3.
- * Highlights 3 Home elements via data-tour attributes with #E63E32 SVG stroke-dashoffset
- * border sweep, dimmed backdrop, and vertical text crossfade.
+ * Guided Tour Coachmark with a true SVG mask spotlight cutout so the
+ * highlighted element stays 100% bright, crisp, and undimmed.
  */
 export function GuidedTourCoachmark() {
   const pathname = usePathname();
@@ -93,7 +92,8 @@ export function GuidedTourCoachmark() {
     }
 
     const rafId = window.requestAnimationFrame(measureTarget);
-    const timerId = window.setTimeout(measureTarget, 260);
+    const timer1 = window.setTimeout(measureTarget, 180);
+    const timer2 = window.setTimeout(measureTarget, 420);
 
     const onUpdate = () => window.requestAnimationFrame(measureTarget);
     window.addEventListener("resize", onUpdate);
@@ -101,7 +101,8 @@ export function GuidedTourCoachmark() {
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(timerId);
+      window.clearTimeout(timer1);
+      window.clearTimeout(timer2);
       window.removeEventListener("resize", onUpdate);
       window.removeEventListener("scroll", onUpdate);
     };
@@ -122,7 +123,7 @@ export function GuidedTourCoachmark() {
       setStorageFlag(TOUR_DONE_KEY, true);
       setExiting(false);
       setStepIdx(0);
-    }, 260);
+    }, 340);
   }, [exiting]);
 
   useEffect(() => {
@@ -139,6 +140,11 @@ export function GuidedTourCoachmark() {
   const isLast = stepIdx === TOUR_STEPS.length - 1;
   const pad = 6;
   const hasRect = Boolean(rect && rect.width > 0 && rect.height > 0);
+  const cutLeft = hasRect && rect ? rect.left - pad : 0;
+  const cutTop = hasRect && rect ? rect.top - pad : 0;
+  const cutWidth = hasRect && rect ? rect.width + pad * 2 : 0;
+  const cutHeight = hasRect && rect ? rect.height + pad * 2 : 0;
+
   const placeCardAbove =
     hasRect && rect ? rect.top > window.innerHeight * 0.52 : false;
 
@@ -168,25 +174,47 @@ export function GuidedTourCoachmark() {
         exiting ? "opacity-0" : "opacity-100"
       }`}
     >
-      {/* Dimmed Backdrop */}
-      <button
-        type="button"
-        aria-label="Skip guided tour"
+      {/* True Spotlight Cutout Backdrop via SVG Mask */}
+      <svg
+        aria-hidden="true"
         onClick={closeTour}
-        className="absolute inset-0 cursor-default bg-[#302421]/55"
-      />
+        className="fixed inset-0 z-[75] h-full w-full cursor-default"
+      >
+        <defs>
+          <mask id="tm-tour-spotlight-mask">
+            <rect width="100%" height="100%" fill="white" />
+            {hasRect && (
+              <rect
+                x={cutLeft}
+                y={cutTop}
+                width={cutWidth}
+                height={cutHeight}
+                rx="16"
+                ry="16"
+                fill="black"
+              />
+            )}
+          </mask>
+        </defs>
+        <rect
+          width="100%"
+          height="100%"
+          fill="rgba(48, 36, 33, 0.58)"
+          mask="url(#tm-tour-spotlight-mask)"
+        />
+      </svg>
 
-      {/* Spotlight Ring + Revolut #E63E32 SVG Border Sweep */}
-      {hasRect && rect && (
+      {/* Crisp Undimmed Spotlight Border Sweep + Persistent Pulse */}
+      {hasRect && (
         <div
           aria-hidden="true"
           style={{
-            top: rect.top - pad,
-            left: rect.left - pad,
-            width: rect.width + pad * 2,
-            height: rect.height + pad * 2,
+            top: cutTop,
+            left: cutLeft,
+            width: cutWidth,
+            height: cutHeight,
           }}
-          className="pointer-events-none fixed z-[76] rounded-2xl bg-[#FEECEB]/15 ring-2 ring-[#E63E32]/40"
+          className="tm-spotlight-pulse pointer-events-none fixed z-[76] rounded-2xl transition-all duration-300"
         >
           <svg
             key={currentStep.target}
@@ -197,14 +225,14 @@ export function GuidedTourCoachmark() {
             <rect
               x="1"
               y="1"
-              width={Math.max(2, rect.width + pad * 2 - 2)}
-              height={Math.max(2, rect.height + pad * 2 - 2)}
+              width={Math.max(2, cutWidth - 2)}
+              height={Math.max(2, cutHeight - 2)}
               rx="16"
               ry="16"
               fill="none"
               stroke="#E63E32"
               strokeWidth="2.5"
-              strokeDasharray="1000"
+              strokeDasharray="1200"
               className="tm-border-sweep"
             />
           </svg>

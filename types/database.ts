@@ -39,6 +39,15 @@ export interface HandyTriageResult {
   estimated_price_min: number;
   estimated_price_max: number;
   job_brief: string;
+  hazard_score?: number;
+  hazard_reasons?: string[];
+  is_hazard?: boolean;
+  decision_source?:
+    | "deterministic_rule_override"
+    | "ai_threshold"
+    | "fallback_keyword";
+  threshold_used?: number;
+  matched_safety_rules?: string[];
 }
 
 export interface Profile {
@@ -224,6 +233,49 @@ export interface TechnicianDirectoryRecord {
   map_pin: { x: number; y: number };
   location: { lat: number; lng: number } | null;
   slots: TechnicianSlotView[];
+}
+
+export type PaymentGatewayMethod = "QRIS" | "VA";
+
+export type PaymentVaBank = "BCA" | "MANDIRI" | "BNI" | "BRI";
+
+export interface MidtransChargePaymentView {
+  orderId: string;
+  transactionId: string;
+  method: PaymentGatewayMethod;
+  bank: PaymentVaBank | null;
+  amount: number;
+  qrUrl: string | null;
+  qrString: string | null;
+  vaNumber: string | null;
+  billerCode: string | null;
+  billKey: string | null;
+  expiryTime: string | null;
+  simulatorUrl: string;
+}
+
+export interface MidtransChargeApiResponse {
+  ok: boolean;
+  mode?: "midtrans_sandbox" | "local_fallback";
+  reason?: string;
+  payment?: MidtransChargePaymentView;
+  error?: string;
+  code?: string;
+}
+
+export interface MidtransStatusApiResponse {
+  ok: boolean;
+  mode?: "midtrans_sandbox" | "local_fallback";
+  reason?: string;
+  orderId?: string;
+  transactionStatus?: string;
+  escrowStatus?: EscrowStatus | null;
+  bookingStatus?: BookingStatus | null;
+  settled?: boolean;
+  escrow?: EscrowTransaction | null;
+  booking?: Booking | null;
+  error?: string;
+  code?: string;
 }
 
 export interface ApiSuccess<T> {

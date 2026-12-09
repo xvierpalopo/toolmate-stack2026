@@ -2,14 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeftRight,
-  BadgeCheck,
   CheckCircle2,
   ChevronLeft,
-  HelpCircle,
   MessageSquare,
   ShieldCheck,
   Star,
@@ -19,7 +15,14 @@ import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { QuickStatusMorphPills } from "@/components/QuickStatusMorphPills";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
+import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { CompletionProofCard } from "@/components/CompletionProofCard";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import {
+  canConfirmBookingCompletion,
+  resolveBookingCategory,
+  validateReviewSubmission,
+} from "@/lib/completionProof";
 
 const PRAISE_CHIPS = [
   "Transparent Price",
@@ -35,17 +38,18 @@ const QUICK_FAQS = [
     a: "Your remaining repair payment is released immediately to your verified technician.",
   },
   {
-    q: "What if the leak returns before automatic release?",
+    q: "What if the issue returns before automatic release?",
     a: "Tap Report an Issue before 48 hours end to pause the payout and attach proof for review.",
   },
 ];
 
 export default function BookingCompletePage() {
-  const router = useRouter();
   const {
     activeBookingId,
+    liveBooking,
     selectedTechName,
     selectedTechSpecialty,
+    triageResult,
     quoteItems,
     serverTotalQuote,
     bookingStage,
@@ -61,7 +65,6 @@ export default function BookingCompletePage() {
     reviewTags,
     submitVerifiedReview,
     setQuickChatOpen,
-    setActiveRole,
     refreshBookings,
   } = useDemoApp();
 
@@ -86,10 +89,39 @@ export default function BookingCompletePage() {
       185000
     );
 
-  const isInProgress = bookingStage === "in_progress";
+  const category = resolveBookingCategory({
+    techCategory: liveBooking?.technician?.trade_category,
+    triageCategory:
+      liveBooking?.service_request?.ai_triage_json?.trade_category ||
+      triageResult.trade_category,
+    specialty: liveBooking?.technician?.specialty || selectedTechSpecialty,
+  });
+
+  const dbStatus = liveBooking?.status ?? null;
+  const isReadyToConfirm = dbStatus
+    ? canConfirmBookingCompletion(dbStatus)
+    : bookingStage === "completed" && completionStatus === "pending_confirm";
+  const isCompleted =
+    dbStatus === "COMPLETED" || completionStatus === "completed";
+  const isDisputed =
+    dbStatus === "DISPUTED" || completionStatus === "disputed";
+  const isInProgress =
+    dbStatus === "IN_PROGRESS" ||
+    (!dbStatus && bookingStage === "in_progress");
+  const isQuoteWaiting =
+    dbStatus === "QUOTE_SENT" || (!dbStatus && bookingStage === "quote_sent");
+
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
+
+  const proofStatusLabel = isCompleted
+    ? "Repair confirmed"
+    : isReadyToConfirm
+      ? "Proof of completion"
+      : isInProgress
+        ? "Repair in progress"
+        : "Waiting for repair proof";
 
   function toggleTag(tag: string) {
     setSelectedTags((prev) =>
@@ -99,27 +131,47 @@ export default function BookingCompletePage() {
 
   function handleReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
-    submitVerifiedReview(rating, selectedTags, note);
+    const check = validateReviewSubmission({
+      rating,
+      tags: selectedTags,
+      comment: note,
+    });
+    if (!check.ok) {
+      setErrorMsg(check.error);
+      return;
+    }
+    setErrorMsg(null);
+    submitVerifiedReview(check.rating, check.tags, check.comment);
   }
 
   async function handleConfirmComplete() {
     if (confirming) return;
+    if (!isReadyToConfirm) {
+      setErrorMsg(
+        "The technician has not uploaded completion proof yet. Check live tracking for the current step."
+      );
+      return;
+    }
     setConfirming(true);
     setErrorMsg(null);
     const res = await confirmRepairComplete();
     setConfirming(false);
     if (!res.ok) {
-      setErrorMsg(res.error || "Unable to confirm repair completion.");
+      setErrorMsg(
+        res.code === "INVALID_STATE_TRANSITION"
+          ? "This order is not ready for final confirmation yet. Check live tracking first."
+          : res.error || "Unable to confirm repair completion."
+      );
     }
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2">
         <Link
-          href="/bookings/quote"
-          aria-label="Back to quote review"
+          href="/bookings"
+          aria-label="Back to order tracking"
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -136,84 +188,30 @@ export default function BookingCompletePage() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4">
-        {/* Completion Proof & Escrow Release */}
+        {/* Completion Proof & Payment Release */}
         <div className="space-y-3.5">
-          {/* Proof of Completion Photo Card */}
-          <section className="overflow-hidden rounded-xl border border-[#E6E1DE] bg-white">
-            <div className="relative h-52 w-full bg-[#302421]">
-              <img
-                src={completionPhotoUrl || "/demo/ac-fixed.jpg"}
-                alt="Completed AC repair proof"
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#302421] px-2.5 text-[11.5px] font-bold text-white">
-                <CheckCircle2
-                  size={13}
-                  strokeWidth={1.85}
-                  className="shrink-0 text-[#15803D]"
-                />
-                <span>
-                  {isInProgress
-                    ? "Repair in progress"
-                    : "Proof of completion"}
-                </span>
-              </div>
-              <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[#15803D] bg-[#F0FDF4] px-2.5 text-[11px] font-bold text-[#15803D]">
-                <BadgeCheck size={13} strokeWidth={1.75} />
-                <span>Dry &amp; Tested</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
-              <div>
-                <div className="text-[13px] font-bold text-[#302421]">
-                  AC drain flushed and tested leak-free
-                </div>
-                <div className="text-[11.5px] text-[#6B625E]">
-                  Indoor unit sealed &amp; verified clean
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <HelpCircle size={14} strokeWidth={1.65} />
-                <span>Need Help?</span>
-              </button>
-            </div>
-          </section>
+          <CompletionProofCard
+            category={category}
+            completionPhotoUrl={
+              liveBooking?.completion_photo_url || completionPhotoUrl
+            }
+            statusLabel={proofStatusLabel}
+            onOpenHelp={() => setHelpOpen(true)}
+          />
 
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
-              <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <AlertTriangle
+                size={15}
+                strokeWidth={1.75}
+                className="mt-0.5 shrink-0"
+              />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Escrow Status & Actions */}
-          {isInProgress ? (
-            <section className="rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left">
-              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
-                Waiting for {selectedTechName} to Mark Complete
-              </div>
-              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
-                Remaining balance ({formatRupiah(totalPaid)}) stays held until
-                repair completion is verified. Switch to Technician view to
-                upload completion proof.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRole("technician");
-                  router.push("/tech/active-job");
-                }}
-                className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#302421] px-4 font-display text-[13px] font-bold text-white"
-              >
-                <ArrowLeftRight size={14} strokeWidth={1.75} />
-                <span>Act as Technician → Mark Complete</span>
-              </button>
-            </section>
-          ) : completionStatus === "completed" ? (
+          {/* Payment Protection Status & Actions */}
+          {isCompleted ? (
             <section className="rounded-xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">
               <div className="flex items-center gap-3">
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
@@ -243,7 +241,7 @@ export default function BookingCompletePage() {
                 </button>
               </div>
             </section>
-          ) : completionStatus === "disputed" ? (
+          ) : isDisputed ? (
             <section className="rounded-xl border border-[#B91C1C] bg-[#FEF3C7] p-4 text-left">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
@@ -258,7 +256,7 @@ export default function BookingCompletePage() {
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[#302421]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
-                      "Submitted for ToolMate payment protection review."}
+                      "Submitted for ToolMate Payment Protection review."}
                   </p>
                 </div>
               </div>
@@ -280,7 +278,7 @@ export default function BookingCompletePage() {
                 </button>
               </div>
             </section>
-          ) : (
+          ) : isReadyToConfirm ? (
             <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
               <div className="flex items-start gap-2.5">
                 <ShieldCheck
@@ -293,7 +291,8 @@ export default function BookingCompletePage() {
                     Total paid {formatRupiah(totalPaid)} · Protected
                   </div>
                   <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                    Payment releases automatically in 48 hours if no issue is reported.
+                    Payment releases automatically in 48 hours if no issue is
+                    reported.
                   </p>
                 </div>
               </div>
@@ -316,7 +315,59 @@ export default function BookingCompletePage() {
                 </button>
               </div>
             </section>
+          ) : isInProgress ? (
+            <section className="rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Waiting for {selectedTechName} to Mark Complete
+              </div>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Remaining balance ({formatRupiah(totalPaid)}) stays held safely
+                until repair completion proof is uploaded.
+              </p>
+              <Link
+                href="/bookings"
+                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-4 font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+              >
+                Back to Live Tracking
+              </Link>
+            </section>
+          ) : isQuoteWaiting ? (
+            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Quote Waiting for Your Approval
+              </div>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Approve the itemized quote first before repair completion can be
+                confirmed.
+              </p>
+              <Link
+                href="/bookings/quote"
+                className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[13px] font-bold text-white"
+              >
+                Review Itemized Quote
+              </Link>
+            </section>
+          ) : (
+            <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+              <div className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Repair Not Ready for Confirmation Yet
+              </div>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[#6B625E]">
+                Your technician needs to accept the booking, send a quote, and
+                upload completion proof before payment release unlocks.
+              </p>
+              <div className="mt-3">
+                <Link
+                  href="/bookings"
+                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+                >
+                  Back to Live Tracking
+                </Link>
+              </div>
+            </section>
           )}
+
+          <EscrowAuditTrail transactions={liveBooking?.escrow_transactions} />
         </div>
 
         {/* Verified Review */}
@@ -329,9 +380,10 @@ export default function BookingCompletePage() {
               Your verified review helps homeowners near you pick trusted pros.
             </p>
 
-            {/* Quick Check-in Pills (Moods FLIP Morph Expand) */}
+            {/* Quick Check-in Pills */}
             {!reviewSubmitted && (
               <QuickStatusMorphPills
+                category={category}
                 onApplyFeedback={({ rating: nextRating, tag, note: nextNote }) => {
                   setRating(nextRating);
                   setSelectedTags((prev) =>
@@ -343,26 +395,37 @@ export default function BookingCompletePage() {
               />
             )}
 
-            {/* Star Rating */}
-            <div className="mt-3 flex items-center gap-1.5">
+            {/* Interactive 1-5 Star Rating */}
+            <div
+              role="radiogroup"
+              aria-label="Star rating"
+              className="relative z-10 mt-3.5 flex items-center gap-1.5"
+            >
               {[1, 2, 3, 4, 5].map((star) => {
-                const active = star <= (reviewSubmitted ? reviewRating : rating);
+                const currentVal = reviewSubmitted ? reviewRating : rating;
+                const active = star <= currentVal;
                 return (
                   <button
                     key={star}
                     type="button"
+                    role="radio"
+                    aria-checked={star === currentVal}
+                    aria-label={`Rate ${star} out of 5 stars`}
                     disabled={reviewSubmitted}
-                    onClick={() => setRating(star)}
-                    aria-label={`Rate ${star} stars`}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white transition-colors hover:bg-[#FAF8F7] disabled:cursor-default"
+                    onClick={() => {
+                      if (!reviewSubmitted) {
+                        setRating(star);
+                      }
+                    }}
+                    className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[#E6E1DE] bg-white transition-colors hover:border-[#F59E0B] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
                   >
                     <Star
-                      size={18}
+                      size={20}
                       strokeWidth={1.75}
                       className={
                         active
                           ? "fill-[#F59E0B] text-[#F59E0B]"
-                          : "text-[#E6E1DE]"
+                          : "text-[#D6CFCB]"
                       }
                     />
                   </button>
@@ -413,13 +476,16 @@ export default function BookingCompletePage() {
                 )}
               </div>
             ) : (
-              <form onSubmit={handleReviewSubmit} className="mt-3.5 space-y-3">
+              <form
+                onSubmit={handleReviewSubmit}
+                className="relative z-10 mt-3.5 flex flex-col gap-3"
+              >
                 <textarea
                   rows={3}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Share how the repair went (optional)..."
-                  className="w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                  className="min-h-[96px] w-full resize-y rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3 text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -440,7 +506,7 @@ export default function BookingCompletePage() {
         onSubmit={(payload) => submitIssueReport(payload)}
       />
 
-      {/* Need Help Modal — Plasma Duo Floating Bottom Sheet */}
+      {/* Need Help Modal */}
       <FloatingBottomSheet
         open={helpOpen}
         onClose={() => setHelpOpen(false)}

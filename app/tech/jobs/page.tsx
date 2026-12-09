@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  Lock,
   MapPin,
   ShieldCheck,
   Star,
@@ -28,6 +29,8 @@ export default function TechJobsPage() {
   const router = useRouter();
   const {
     activeBookingId,
+    liveBooking,
+    liveBookingsRole,
     technicianProfile,
     isOnline,
     setIsOnline,
@@ -56,6 +59,18 @@ export default function TechJobsPage() {
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
+
+  const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
+  const isAddressMasked =
+    techBooking?.address_masked ??
+    (bookingStage === "waiting_confirmation" ||
+      bookingStage === "fallback_rebook");
+  const displayMaskedArea =
+    techBooking?.masked_area?.trim() || userLocation.area || "Kukusan, Depok";
+  const displayFullAddress =
+    !isAddressMasked && techBooking?.full_address?.trim()
+      ? techBooking.full_address.trim()
+      : null;
 
   async function handleAccept() {
     if (submitting) return;
@@ -115,11 +130,11 @@ export default function TechJobsPage() {
                   {selectedTechName || technicianProfile.fullName}
                 </h1>
                 <span
-                  title="KTP & skill verified"
+                  title="3-Tier Verified"
                   className="inline-flex shrink-0 items-center"
                 >
                   <BadgeCheck
-                    aria-label="KTP & skill verified"
+                    aria-label="3-Tier Verified"
                     strokeWidth={2}
                     className="h-4 w-4 shrink-0 text-[#22C55E]"
                   />
@@ -220,7 +235,7 @@ export default function TechJobsPage() {
                 {/* Customer Summary */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                   <div className="font-bold text-[#302421]">
-                    Rani · {userLocation.area} (#{shortOrderId})
+                    Rani · {displayMaskedArea} (#{shortOrderId})
                   </div>
                   <span className="rounded-md border border-[#15803D] bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D]">
                     Rp 35,000 Paid · Protected
@@ -232,8 +247,27 @@ export default function TechJobsPage() {
                     strokeWidth={1.65}
                     className="shrink-0 text-[#E63E32]"
                   />
-                  <span>Slot {selectedSlotLabel} · Kukusan, Depok</span>
+                  <span>
+                    Slot {selectedSlotLabel} · {displayMaskedArea}
+                  </span>
                 </div>
+
+                {isAddressMasked ? (
+                  <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#F8C9C5] bg-[#FEECEB] px-2.5 py-1 text-[11px] font-bold text-[#B91C1C]">
+                    <Lock size={12} strokeWidth={1.85} className="shrink-0" />
+                    <span>Exact address locked until accepted (UU PDP)</span>
+                  </div>
+                ) : displayFullAddress ? (
+                  <div className="mt-2 rounded-lg border border-[#15803D]/30 bg-[#F0FDF4] px-3 py-2 text-left">
+                    <div className="flex items-center gap-1 text-[10.5px] font-bold text-[#15803D]">
+                      <ShieldCheck size={12} strokeWidth={1.9} />
+                      <span>Full address unlocked</span>
+                    </div>
+                    <p className="mt-0.5 text-[12px] font-semibold text-[#302421]">
+                      {displayFullAddress}
+                    </p>
+                  </div>
+                ) : null}
 
                 {/* Field Photo & Handy AI Brief Box */}
                 <div className="mt-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
@@ -300,7 +334,7 @@ export default function TechJobsPage() {
                     href="/tech/inspection-report"
                     className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white"
                   >
-                    Open Verified Inspection Report →
+                    Open Diagnostic Handover Report →
                   </Link>
                 ) : (
                   <Link
@@ -350,10 +384,10 @@ export default function TechJobsPage() {
                   </span>
                   <div>
                     <div className="text-[13.5px] font-bold text-[#302421]">
-                      Verified Inspection Report
+                      Diagnostic Handover Report
                     </div>
                     <div className="text-[11.5px] text-[#6B625E]">
-                      Upload proof to release Rp 35,000 fee
+                      Inspection protection &amp; carry-forward proof (Rp 35,000)
                     </div>
                   </div>
                 </div>

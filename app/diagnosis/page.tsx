@@ -26,7 +26,26 @@ const TRADE_LABELS: Record<string, string> = {
 
 export default function DiagnosisPage() {
   const { triageInput, triageResult } = useDemoApp();
-  const hasSafetyAlert = Boolean(triageResult.safety_alert);
+  const isHazard =
+    typeof triageResult.is_hazard === "boolean"
+      ? triageResult.is_hazard
+      : Boolean(triageResult.safety_alert);
+  const decisionSource = triageResult.decision_source;
+  const hazardScore =
+    typeof triageResult.hazard_score === "number"
+      ? triageResult.hazard_score
+      : null;
+  const hazardReasons = Array.isArray(triageResult.hazard_reasons)
+    ? triageResult.hazard_reasons
+        .filter(
+          (reason) =>
+            typeof reason === "string" &&
+            reason.trim().length > 0 &&
+            !reason.includes("chip:") &&
+            !reason.includes("keyword:")
+        )
+        .slice(0, 3)
+    : [];
   const thumbUrl = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const userNote = triageInput.description.trim();
 
@@ -49,20 +68,55 @@ export default function DiagnosisPage() {
       <div className="mt-4 grid grid-cols-1 gap-3.5">
         {/* Safety Banner & Issue Summary */}
         <div className="space-y-3.5">
-          {hasSafetyAlert ? (
+          {isHazard ? (
             <section className="rounded-2xl border border-[#E63E32] bg-[#FEECEB] p-4 text-left">
-              <div className="flex items-center gap-3.5">
+              <div className="flex items-start gap-3.5">
                 <HandyMascot pose="panic" size={68} className="shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="inline-flex items-center gap-1 rounded-md bg-[#E63E32] px-2 py-0.5 text-[11px] font-extrabold text-white">
-                    <AlertTriangle size={12} strokeWidth={2} />
-                    <span>Safety Alert</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="inline-flex items-center gap-1 rounded-md bg-[#E63E32] px-2 py-0.5 text-[11px] font-extrabold text-white">
+                      <AlertTriangle size={12} strokeWidth={2} />
+                      <span>Safety Alert</span>
+                    </div>
+                    {decisionSource === "deterministic_rule_override" ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#302421]/20 bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#302421]">
+                        <ShieldCheck
+                          size={11}
+                          strokeWidth={2}
+                          className="shrink-0 text-[#E63E32]"
+                        />
+                        <span>Deterministic Safety Guard · Rule Override</span>
+                      </span>
+                    ) : (decisionSource === "ai_threshold" ||
+                        decisionSource === "fallback_keyword") &&
+                      hazardScore !== null ? (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#E63E32]/30 bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#B91C1C]">
+                        <span>
+                          Cost-Sensitive Safety Score: {hazardScore}/100
+                        </span>
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1.5 text-[13px] font-semibold leading-[1.45] text-[#302421]">
-                    {triageResult.safety_alert}
+                    {triageResult.safety_alert ||
+                      "Potential safety hazard detected. Stay clear of the area and wait for a verified technician."}
                   </p>
                 </div>
               </div>
+              {decisionSource !== "deterministic_rule_override" &&
+                hazardReasons.length > 0 && (
+                  <ul className="mt-2.5 space-y-1 border-t border-[#E63E32]/15 pt-2.5 text-[11.5px] leading-snug text-[#5C4945]">
+                    {hazardReasons.map((reason) => (
+                      <li key={reason} className="flex items-start gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E63E32]"
+                        />
+                        <span>{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
             </section>
           ) : (
             <section className="rounded-2xl border border-[#15803D] bg-[#F0FDF4] p-4 text-left">

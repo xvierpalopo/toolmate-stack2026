@@ -1,0 +1,118 @@
+import type { BookingStatus, TradeCategory } from "@/types/database";
+
+export interface CompletionProofMeta {
+  category: TradeCategory;
+  photoUrl: string | null;
+  useIllustration: boolean;
+  badgeLabel: string;
+  title: string;
+  subtitle: string;
+  alt: string;
+}
+
+export function canConfirmBookingCompletion(
+  status?: BookingStatus | null
+): boolean {
+  return status === "PENDING_CONFIRMATION";
+}
+
+export function resolveBookingCategory(params: {
+  techCategory?: TradeCategory | null;
+  triageCategory?: TradeCategory | null;
+  specialty?: string | null;
+}): TradeCategory {
+  if (
+    params.techCategory === "ac" ||
+    params.techCategory === "plumbing" ||
+    params.techCategory === "electrical"
+  ) {
+    return params.techCategory;
+  }
+
+  if (
+    params.triageCategory === "ac" ||
+    params.triageCategory === "plumbing" ||
+    params.triageCategory === "electrical"
+  ) {
+    return params.triageCategory;
+  }
+
+  const spec = (params.specialty || "").toLowerCase();
+  if (/plumb|pipe|drain|pump|water/.test(spec)) return "plumbing";
+  if (/electric|mcb|wiring|breaker|panel/.test(spec)) return "electrical";
+  return "ac";
+}
+
+export function getCompletionProofMeta(
+  category: TradeCategory,
+  customPhotoUrl?: string | null
+): CompletionProofMeta {
+  const cleanedPhoto =
+    typeof customPhotoUrl === "string" && customPhotoUrl.trim()
+      ? customPhotoUrl.trim()
+      : null;
+  const isDefaultAcPhoto = cleanedPhoto === "/demo/ac-fixed.jpg";
+  const hasCustomNonAcPhoto = Boolean(cleanedPhoto && !isDefaultAcPhoto);
+
+  if (category === "plumbing") {
+    return {
+      category,
+      photoUrl: hasCustomNonAcPhoto ? cleanedPhoto : null,
+      useIllustration: !hasCustomNonAcPhoto,
+      badgeLabel: "Pressure Tested",
+      title: "Pipe joint resealed and tested dry",
+      subtitle: "Drain flow cleared and shutoff valve checked",
+      alt: "Completed plumbing repair proof",
+    };
+  }
+
+  if (category === "electrical") {
+    return {
+      category,
+      photoUrl: hasCustomNonAcPhoto ? cleanedPhoto : null,
+      useIllustration: !hasCustomNonAcPhoto,
+      badgeLabel: "Load & Safety Tested",
+      title: "Circuit isolated, terminal secured and tested",
+      subtitle: "MCB load and outlet grounding verified safe",
+      alt: "Completed electrical repair proof",
+    };
+  }
+
+  return {
+    category: "ac",
+    photoUrl: cleanedPhoto || "/demo/ac-fixed.jpg",
+    useIllustration: false,
+    badgeLabel: "Dry & Tested",
+    title: "AC drain flushed and tested leak-free",
+    subtitle: "Indoor unit sealed and cooling checked",
+    alt: "Completed AC repair proof",
+  };
+}
+
+export function validateReviewSubmission(input: {
+  rating: number;
+  tags: string[];
+  comment: string;
+}):
+  | { ok: true; rating: number; tags: string[]; comment: string }
+  | { ok: false; error: string } {
+  const rating = Math.round(Number(input.rating));
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+    return { ok: false, error: "Select a star rating from 1 to 5." };
+  }
+
+  const tags = Array.from(
+    new Set(
+      (Array.isArray(input.tags) ? input.tags : [])
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+    )
+  ).slice(0, 6);
+
+  const comment =
+    typeof input.comment === "string"
+      ? input.comment.trim().slice(0, 400)
+      : "";
+
+  return { ok: true, rating, tags, comment };
+}

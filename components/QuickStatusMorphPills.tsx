@@ -2,6 +2,7 @@
 
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, AlertTriangle, Clock, X } from "lucide-react";
+import type { TradeCategory } from "@/types/database";
 
 type StatusId = "smooth" | "minor" | "issue";
 
@@ -14,77 +15,129 @@ interface StatusOption {
   subOptions: { label: string; rating: number; tag: string; note: string }[];
 }
 
-const STATUS_OPTIONS: StatusOption[] = [
-  {
-    id: "smooth",
-    label: "Smooth Fix",
-    accentBorder: "border-[#15803D]",
-    accentBg: "bg-[#F0FDF4]",
-    accentText: "text-[#15803D]",
-    subOptions: [
-      {
-        label: "Cold & leak-free",
-        rating: 5,
-        tag: "Clean Work",
-        note: "AC is cold and completely leak-free after the fix.",
-      },
-      {
-        label: "Fair upfront price",
-        rating: 5,
-        tag: "Transparent Price",
-        note: "Quote matched the final price with no surprises.",
-      },
-      {
-        label: "Tidy cleanup",
-        rating: 5,
-        tag: "Friendly",
-        note: "Technician kept the room clean and explained the repair clearly.",
-      },
-    ],
-  },
-  {
-    id: "minor",
-    label: "Minor Note",
-    accentBorder: "border-[#D97706]",
-    accentBg: "bg-[#FEF3C7]",
-    accentText: "text-[#B45309]",
-    subOptions: [
-      {
-        label: "Arrived slightly late",
-        rating: 4,
-        tag: "Clear Explanation",
-        note: "Repair worked well, though arrival was slightly behind schedule.",
-      },
-      {
-        label: "Extra wipe-down needed",
-        rating: 4,
-        tag: "Transparent Price",
-        note: "Issue is fixed, needed a quick extra wipe-down around the unit.",
-      },
-    ],
-  },
-  {
-    id: "issue",
-    label: "Still Has Issue",
-    accentBorder: "border-[#E63E32]",
-    accentBg: "bg-[#FEECEB]",
-    accentText: "text-[#E63E32]",
-    subOptions: [
-      {
-        label: "Leak returned",
-        rating: 2,
-        tag: "Report",
-        note: "Water drip returned shortly after repair.",
-      },
-      {
-        label: "Still not cooling",
-        rating: 2,
-        tag: "Report",
-        note: "Unit is still blowing warm air.",
-      },
-    ],
-  },
-];
+function getStatusOptions(category: TradeCategory): StatusOption[] {
+  const smoothFirst =
+    category === "plumbing"
+      ? {
+          label: "Dry & steady flow",
+          rating: 5,
+          tag: "Clean Work",
+          note: "Pipe joint is completely dry and water flow is back to normal.",
+        }
+      : category === "electrical"
+        ? {
+            label: "Power stable & safe",
+            rating: 5,
+            tag: "Clean Work",
+            note: "Circuit is stable, breaker holds load, and wiring was tested safely.",
+          }
+        : {
+            label: "Cold & leak-free",
+            rating: 5,
+            tag: "Clean Work",
+            note: "AC is cold and completely leak-free after the fix.",
+          };
+
+  const issueOptions =
+    category === "plumbing"
+      ? [
+          {
+            label: "Leak returned",
+            rating: 2,
+            tag: "Report",
+            note: "Water drip returned at the pipe joint.",
+          },
+          {
+            label: "Still draining slow",
+            rating: 2,
+            tag: "Report",
+            note: "Drain is still backing up after repair.",
+          },
+        ]
+      : category === "electrical"
+        ? [
+            {
+              label: "Breaker still trips",
+              rating: 2,
+              tag: "Report",
+              note: "MCB breaker tripped again after repair.",
+            },
+            {
+              label: "Outlet not working",
+              rating: 2,
+              tag: "Report",
+              note: "Wall outlet still has no power.",
+            },
+          ]
+        : [
+            {
+              label: "Leak returned",
+              rating: 2,
+              tag: "Report",
+              note: "Water drip returned shortly after repair.",
+            },
+            {
+              label: "Still not cooling",
+              rating: 2,
+              tag: "Report",
+              note: "Unit is still blowing warm air.",
+            },
+          ];
+
+  return [
+    {
+      id: "smooth",
+      label: "Smooth Fix",
+      accentBorder: "border-[#15803D]",
+      accentBg: "bg-[#F0FDF4]",
+      accentText: "text-[#15803D]",
+      subOptions: [
+        smoothFirst,
+        {
+          label: "Fair upfront price",
+          rating: 5,
+          tag: "Transparent Price",
+          note: "Quote matched the final price with no surprises.",
+        },
+        {
+          label: "Tidy cleanup",
+          rating: 5,
+          tag: "Friendly",
+          note: "Technician kept the room clean and explained the repair clearly.",
+        },
+      ],
+    },
+    {
+      id: "minor",
+      label: "Minor Note",
+      accentBorder: "border-[#D97706]",
+      accentBg: "bg-[#FEF3C7]",
+      accentText: "text-[#B45309]",
+      subOptions: [
+        {
+          label: "Arrived slightly late",
+          rating: 4,
+          tag: "Clear Explanation",
+          note: "Repair worked well, though arrival was slightly behind schedule.",
+        },
+        {
+          label: "Extra wipe-down needed",
+          rating: 4,
+          tag: "Transparent Price",
+          note: "Issue is fixed, needed a quick extra wipe-down around the area.",
+        },
+      ],
+    },
+    {
+      id: "issue",
+      label: "Still Has Issue",
+      accentBorder: "border-[#E63E32]",
+      accentBg: "bg-[#FEECEB]",
+      accentText: "text-[#E63E32]",
+      subOptions: issueOptions,
+    },
+  ];
+}
 
 function StatusIcon({ id }: { id: StatusId }) {
   if (id === "smooth") return <CheckCircle2 size={14} strokeWidth={2} />;
@@ -97,9 +150,11 @@ function StatusIcon({ id }: { id: StatusId }) {
  * Uses FLIP (getBoundingClientRect + CSS transform) without animating raw width/height.
  */
 export function QuickStatusMorphPills({
+  category = "ac",
   onApplyFeedback,
   onOpenReportIssue,
 }: {
+  category?: TradeCategory;
   onApplyFeedback: (payload: {
     rating: number;
     tag: string;
@@ -117,8 +172,9 @@ export function QuickStatusMorphPills({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const originRectRef = useRef<DOMRect | null>(null);
 
+  const statusOptions = getStatusOptions(category);
   const activeOption =
-    STATUS_OPTIONS.find((opt) => opt.id === expandedId) || null;
+    statusOptions.find((opt) => opt.id === expandedId) || null;
 
   useLayoutEffect(() => {
     if (!expandedId || !cardRef.current || !originRectRef.current) return;
@@ -200,7 +256,7 @@ export function QuickStatusMorphPills({
 
       {/* Row of Pills */}
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {STATUS_OPTIONS.map((opt) => {
+        {statusOptions.map((opt) => {
           const isOtherDimmed = expandedId !== null && expandedId !== opt.id;
           return (
             <button
@@ -225,23 +281,16 @@ export function QuickStatusMorphPills({
 
       {/* Expanded FLIP Morph Card */}
       {activeOption && (
-        <div className="relative mt-2.5">
-          {/* Soft static light backdrop tint (no blur) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-1.5 rounded-2xl opacity-45 transition-opacity duration-200"
-            style={{
-              background:
-                activeOption.id === "smooth"
-                  ? "radial-gradient(circle at 50% 40%, #DCFCE7 0%, transparent 72%)"
-                  : activeOption.id === "minor"
-                    ? "radial-gradient(circle at 50% 40%, #FEF3C7 0%, transparent 72%)"
-                    : "radial-gradient(circle at 50% 40%, #FEECEB 0%, transparent 72%)",
-            }}
-          />
-
+        <div className="relative mt-2.5 overflow-hidden rounded-2xl">
           <div
             ref={cardRef}
+            onTransitionEnd={() => {
+              if (cardRef.current) {
+                cardRef.current.style.transition = "";
+                cardRef.current.style.transform = "";
+                cardRef.current.style.transformOrigin = "";
+              }
+            }}
             className={`relative rounded-2xl border bg-white p-3.5 text-left transition-opacity duration-150 ${activeOption.accentBorder} ${
               collapsing ? "opacity-0" : "opacity-100"
             }`}

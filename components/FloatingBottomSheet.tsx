@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+
+export interface BottomSheetRenderHelpers {
+  requestClose: () => void;
+}
 
 interface FloatingBottomSheetProps {
   open: boolean;
@@ -11,14 +15,40 @@ interface FloatingBottomSheetProps {
   statusBadge?: string;
   ariaLabel?: string;
   disableClose?: boolean;
-  footer?: React.ReactNode;
+  hasUnsavedChanges?: boolean;
+  unsavedTitle?: string;
+  unsavedMessage?: string;
+  onDiscardChanges?: () => void;
+  footer?:
+    | React.ReactNode
+    | ((helpers: BottomSheetRenderHelpers) => React.ReactNode);
   children: React.ReactNode;
 }
 
+function SheetFooterSlot({
+  footer,
+  onRequestClose,
+}: {
+  footer:
+    | React.ReactNode
+    | ((helpers: BottomSheetRenderHelpers) => React.ReactNode);
+  onRequestClose: () => void;
+}) {
+  return (
+    <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      {typeof footer === "function"
+        ? footer({ requestClose: onRequestClose })
+        : footer}
+    </div>
+  );
+}
+
 /**
- * Plasma Duo floating bottom sheet adapted to ToolMate Flat V3.
- * Solid semi-transparent scrim (no blur), rounded-[28px] floating card,
- * spring rise, staggered slots, and crisp exit animation.
+ * Canonical ToolMate Flat V3 BottomSheet:
+ * - Flush edge-to-edge inside max-w-[430px] shell (zero left/right white gaps)
+ * - 60fps slide-up/down animation
+ * - Pointer swipe-down gesture from the top gray handle
+ * - Built-in Unsaved Changes confirmation guard
  */
 export function FloatingBottomSheet({
   open,
@@ -28,14 +58,35 @@ export function FloatingBottomSheet({
   statusBadge,
   ariaLabel,
   disableClose = false,
+  hasUnsavedChanges = false,
+  unsavedTitle = "Discard unsaved changes?",
+  unsavedMessage = "You have unsaved updates in this sheet. Closing now will discard them.",
+  onDiscardChanges,
   footer,
   children,
 }: FloatingBottomSheetProps) {
   const [closing, setClosing] = useState(false);
-  const closeTimerRef = useRef<number | null>(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
-  const requestClose = useCallback(() => {
+  const closeTimerRef = useRef<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+  const dragStartYRef = useRef(0);
+  const dragStartTimeRef = useRef(0);
+  const dragDeltaYRef = useRef(0);
+
+  const resetSheetPosition = useCallback((animate: boolean) => {
+    const el = sheetRef.current;
+    if (!el) return;
+    el.style.transition = animate
+      ? "transform 240ms cubic-bezier(0.22, 1.12, 0.36, 1)"
+      : "none";
+    el.style.transform = "translate3d(0, 0, 0)";
+  }, []);
+
+  const performClose = useCallback(() => {
     if (disableClose || closing) return;
+    setConfirmDiscardOpen(false);
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -49,6 +100,16 @@ export function FloatingBottomSheet({
       onClose();
     }, 250);
   }, [closing, disableClose, onClose]);
+
+  const requestClose = useCallback(() => {
+    if (disableClose || closing) return;
+    if (hasUnsavedChanges) {
+      resetSheetPosition(true);
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    performClose();
+  }, [closing, disableClose, hasUnsavedChanges, performClose, resetSheetPosition]);
 
   useEffect(() => {
     return () => {
@@ -69,11 +130,55 @@ export function FloatingBottomSheet({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, requestClose]);
 
+  function handleDragStart(e: React.PointerEvent<HTMLDivElement>) {
+    if (disableClose || closing) return;
+    draggingRef.current = true;
+    dragStartYRef.current = e.clientY;
+    dragStartTimeRef.current = Date.now();
+    dragDeltaYRef.current = 0;
+
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = "none";
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture failure
+    }
+  }
+
+  function handleDragMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!draggingRef.current) return;
+    const dy = Math.max(0, e.clientY - dragStartYRef.current);
+    dragDeltaYRef.current = dy;
+    if (sheetRef.current) {
+      sheetRef.current.style.transform = `translate3d(0, ${dy}px, 0)`;
+    }
+  }
+
+  function handleDragEnd() {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+
+    const dy = dragDeltaYRef.current;
+    const elapsedMs = Math.max(1, Date.now() - dragStartTimeRef.current);
+    const velocity = dy / elapsedMs;
+    const shouldClose = dy > 90 || (dy > 36 && velocity > 0.45);
+
+    if (shouldClose) {
+      requestClose();
+    } else {
+      resetSheetPosition(true);
+    }
+  }
+
   if (!open) return null;
+
+  const hasFooter = footer !== undefined && footer !== null && footer !== false;
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 z-[65] flex w-full max-w-[430px] -translate-x-1/2 items-end justify-center px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-y-0 left-1/2 z-[65] flex w-full max-w-[430px] -translate-x-1/2 items-end justify-center"
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel || title}
@@ -89,13 +194,24 @@ export function FloatingBottomSheet({
       />
 
       <div
-        className={`relative z-[70] flex max-h-[86dvh] w-full flex-col overflow-hidden rounded-[28px] border border-[#E6E1DE] bg-white ${
+        ref={sheetRef}
+        className={`relative z-[70] flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-[#E6E1DE] bg-white ${
           closing ? "tm-plasma-sheet-out" : "tm-plasma-sheet-in"
         }`}
       >
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
+        {/* Swipe-Down Drag Handle */}
+        <div
+          role="presentation"
+          onPointerDown={handleDragStart}
+          onPointerMove={handleDragMove}
+          onPointerUp={handleDragEnd}
+          onPointerCancel={handleDragEnd}
+          className="flex h-7 w-full shrink-0 cursor-grab items-center justify-center touch-none select-none active:cursor-grabbing"
+        >
+          <span className="h-1 w-10 rounded-full bg-[#D6CFCA]" />
+        </div>
 
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-3.5 pb-3 text-left">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EFECE9] px-5 pt-1 pb-3 text-left">
           <div className="min-w-0 flex-1">
             {statusBadge && (
               <span className="tm-plasma-badge mb-1.5 inline-flex items-center rounded-lg bg-[#FEECEB] px-2 py-0.5 text-[10.5px] font-bold text-[#E63E32]">
@@ -120,14 +236,61 @@ export function FloatingBottomSheet({
           </button>
         </div>
 
-        <div className="tm-plasma-stagger min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+        {confirmDiscardOpen && (
+          <div
+            role="alertdialog"
+            aria-label={unsavedTitle}
+            className="mx-5 mt-3 shrink-0 space-y-2.5 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-3.5 text-left"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                size={16}
+                strokeWidth={2}
+                className="mt-0.5 shrink-0 text-[#B45309]"
+              />
+              <div className="min-w-0">
+                <div className="font-display text-[13.5px] font-extrabold text-[#302421]">
+                  {unsavedTitle}
+                </div>
+                <p className="mt-0.5 text-[12px] leading-snug text-[#6B625E]">
+                  {unsavedMessage}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+                className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[#E6E1DE] bg-white px-3 text-[12px] font-bold text-[#302421] hover:bg-[#FAF8F7]"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDiscardChanges?.();
+                  performClose();
+                }}
+                className="flex h-9 flex-1 items-center justify-center rounded-lg bg-[#E63E32] px-3 text-[12px] font-bold text-white"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div
+          className={`tm-plasma-stagger min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 ${
+            hasFooter
+              ? ""
+              : "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+          }`}
+        >
           {children}
         </div>
 
-        {footer && (
-          <div className="shrink-0 border-t border-[#EFECE9] bg-white px-5 pt-3 pb-4">
-            {footer}
-          </div>
+        {hasFooter && (
+          <SheetFooterSlot footer={footer} onRequestClose={requestClose} />
         )}
       </div>
     </div>

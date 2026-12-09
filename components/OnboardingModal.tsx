@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BadgeCheck,
@@ -10,11 +10,11 @@ import {
   Lock,
   MapPin,
   ShieldAlert,
-  ShieldCheck,
   Wrench,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
+import { LogoLockup } from "@/components/LogoLockup";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   ONBOARDING_DONE_KEY,
@@ -60,15 +60,115 @@ const DEPOK_PILOT_AREAS: DepokPilotPreset[] = [
     address: "Jl. Pondok Cina No. 9, Beji, Depok",
     coords: { lat: -6.3728, lng: 106.8322 },
   },
+  {
+    id: "ui-campus",
+    label: "UI Campus Area",
+    area: "UI Campus Area, Depok",
+    address: "Jl. Prof. DR. Miriam Budiardjo, Kukusan, Depok",
+    coords: { lat: -6.3627, lng: 106.8272 },
+  },
 ];
 
-const ORBIT_BOTS = [
-  { angle: 0, fill: "#FEECEB", stroke: "#E63E32", blinkDur: "3.7s", blinkDelay: "0.2s", glanceDur: "5.1s", glanceDelay: "0.4s" },
-  { angle: 60, fill: "#FFFFFF", stroke: "#302421", blinkDur: "4.3s", blinkDelay: "1.1s", glanceDur: "6.4s", glanceDelay: "1.5s" },
-  { angle: 120, fill: "#E6E1DE", stroke: "#302421", blinkDur: "5.1s", blinkDelay: "2.0s", glanceDur: "4.3s", glanceDelay: "0.8s" },
-  { angle: 180, fill: "#FEECEB", stroke: "#E63E32", blinkDur: "6.4s", blinkDelay: "0.7s", glanceDur: "3.7s", glanceDelay: "2.1s" },
-  { angle: 240, fill: "#FFFFFF", stroke: "#302421", blinkDur: "3.7s", blinkDelay: "2.6s", glanceDur: "5.1s", glanceDelay: "1.2s" },
-  { angle: 300, fill: "#E6E1DE", stroke: "#302421", blinkDur: "4.3s", blinkDelay: "1.8s", glanceDur: "6.4s", glanceDelay: "2.8s" },
+interface FloatingToolSpec {
+  id: string;
+  src: string;
+  alt: string;
+  size: number;
+  left: string;
+  top: string;
+  tilt: string;
+  popDelay: string;
+  floatDur: string;
+  floatDelay: string;
+  floatY: string;
+  floatRot: string;
+}
+
+const FLOATING_TOOLS: FloatingToolSpec[] = [
+  {
+    id: "pipe-wrench",
+    src: "/assets/tools/pipe-wrench.png",
+    alt: "Pipe wrench",
+    size: 56,
+    left: "8%",
+    top: "14%",
+    tilt: "-18deg",
+    popDelay: "60ms",
+    floatDur: "4.4s",
+    floatDelay: "0.1s",
+    floatY: "-7px",
+    floatRot: "5deg",
+  },
+  {
+    id: "hammer",
+    src: "/assets/tools/hammer.png",
+    alt: "Hammer",
+    size: 54,
+    left: "76%",
+    top: "12%",
+    tilt: "16deg",
+    popDelay: "130ms",
+    floatDur: "4.9s",
+    floatDelay: "0.4s",
+    floatY: "-6px",
+    floatRot: "-5deg",
+  },
+  {
+    id: "screwdriver",
+    src: "/assets/tools/screwdriver.png",
+    alt: "Screwdriver",
+    size: 46,
+    left: "4%",
+    top: "58%",
+    tilt: "-12deg",
+    popDelay: "200ms",
+    floatDur: "3.9s",
+    floatDelay: "0.7s",
+    floatY: "-5px",
+    floatRot: "4deg",
+  },
+  {
+    id: "pliers",
+    src: "/assets/tools/pliers.png",
+    alt: "Pliers",
+    size: 46,
+    left: "79%",
+    top: "56%",
+    tilt: "20deg",
+    popDelay: "260ms",
+    floatDur: "4.2s",
+    floatDelay: "0.2s",
+    floatY: "-6px",
+    floatRot: "-4deg",
+  },
+  {
+    id: "tape-measure",
+    src: "/assets/tools/tape-measure.png",
+    alt: "Tape measure",
+    size: 40,
+    left: "22%",
+    top: "78%",
+    tilt: "-16deg",
+    popDelay: "320ms",
+    floatDur: "5.2s",
+    floatDelay: "0.9s",
+    floatY: "-5px",
+    floatRot: "6deg",
+  },
+  {
+    id: "bolt-nut",
+    src: "/assets/tools/bolt-nut.png",
+    alt: "Bolt and nut",
+    size: 38,
+    left: "65%",
+    top: "78%",
+    tilt: "12deg",
+    popDelay: "380ms",
+    floatDur: "3.7s",
+    floatDelay: "0.5s",
+    floatY: "-5px",
+    floatRot: "-6deg",
+  },
 ];
 
 const AMBIENT_GRADIENTS = [
@@ -77,78 +177,48 @@ const AMBIENT_GRADIENTS = [
   "radial-gradient(circle at 50% 24%, rgba(230, 225, 222, 0.72) 0%, rgba(246, 246, 246, 0) 70%)",
 ];
 
-function GrokOrbitRing() {
+function FloatingToolsHero() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+      className="relative mx-auto flex h-[228px] w-full max-w-[360px] items-center justify-center"
     >
-      <div className="tm-orbit-ring relative h-[212px] w-[212px]">
-        {ORBIT_BOTS.map((bot) => {
-          const rad = (bot.angle * Math.PI) / 180;
-          const x = Math.round(Math.cos(rad) * 92);
-          const y = Math.round(Math.sin(rad) * 92);
-          return (
-            <div
-              key={bot.angle}
-              style={{
-                left: `calc(50% + ${x}px - 15px)`,
-                top: `calc(50% + ${y}px - 15px)`,
-              }}
-              className="absolute h-[30px] w-[30px]"
-            >
-              <div className="tm-orbit-item h-full w-full">
-                <svg
-                  width="30"
-                  height="30"
-                  viewBox="0 0 30 30"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  style={
-                    {
-                      "--glance-dur": bot.glanceDur,
-                      "--glance-delay": bot.glanceDelay,
-                    } as React.CSSProperties
-                  }
-                  className="tm-bot-glance"
-                >
-                  <rect
-                    x="3"
-                    y="4"
-                    width="24"
-                    height="22"
-                    rx="9"
-                    fill={bot.fill}
-                    stroke={bot.stroke}
-                    strokeWidth="1.8"
-                  />
-                  <g
-                    style={
-                      {
-                        "--glance-dur": bot.glanceDur,
-                        "--glance-delay": bot.glanceDelay,
-                      } as React.CSSProperties
-                    }
-                    className="tm-eye-glance"
-                  >
-                    <g
-                      style={
-                        {
-                          "--blink-dur": bot.blinkDur,
-                          "--blink-delay": bot.blinkDelay,
-                        } as React.CSSProperties
-                      }
-                      className="tm-eye-blink"
-                    >
-                      <circle cx="11.5" cy="14.5" r="1.9" fill="#302421" />
-                      <circle cx="18.5" cy="14.5" r="1.9" fill="#302421" />
-                    </g>
-                  </g>
-                </svg>
-              </div>
-            </div>
-          );
-        })}
+      {FLOATING_TOOLS.map((tool) => (
+        <div
+          key={tool.id}
+          style={
+            {
+              left: tool.left,
+              top: tool.top,
+              width: tool.size,
+              height: tool.size,
+              "--tilt": tool.tilt,
+              "--pop-delay": tool.popDelay,
+            } as React.CSSProperties
+          }
+          className="tm-tool-pop pointer-events-none absolute select-none"
+        >
+          <img
+            src={tool.src}
+            alt={tool.alt}
+            width={tool.size}
+            height={tool.size}
+            style={
+              {
+                "--tilt": tool.tilt,
+                "--float-dur": tool.floatDur,
+                "--float-delay": tool.floatDelay,
+                "--float-y": tool.floatY,
+                "--float-rot": tool.floatRot,
+              } as React.CSSProperties
+            }
+            className="tm-tool-float h-full w-full object-contain"
+          />
+        </div>
+      ))}
+
+      <div className="tm-handy-float relative z-10 flex h-[116px] w-[116px] items-center justify-center rounded-full border border-[#E6E1DE] bg-white">
+        <HandyMascot pose="happy" size={92} />
       </div>
     </div>
   );
@@ -164,16 +234,52 @@ export function OnboardingModal() {
   const [step, setStep] = useState<1 | 2>(1);
   const [slideIdx, setSlideIdx] = useState(0);
   const [selectedAreaId, setSelectedAreaId] = useState<string>("kukusan");
+  const [streetAddress, setStreetAddress] = useState<string>(
+    DEPOK_PILOT_AREAS[0].address
+  );
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(
+    null
+  );
+  const [gpsAreaLabel, setGpsAreaLabel] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<
-    "idle" | "requesting" | "fallback"
+    "idle" | "requesting" | "synced" | "fallback"
   >("idle");
   const [gpsNote, setGpsNote] = useState<string | null>(null);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const pausedUntilRef = useRef<number>(0);
+  const slideIdxRef = useRef<number>(0);
 
   const isAllowedRoute = pathname === "/" || pathname === "/home";
   const open = !onboardingDone && isAllowedRoute;
+
+  useEffect(() => {
+    slideIdxRef.current = slideIdx;
+  }, [slideIdx]);
+
+  const scrollToSlide = useCallback((idx: number) => {
+    const track = trackRef.current;
+    const el = slideRefs.current[idx];
+    if (!track || !el) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (idx === 0) {
+      track.scrollTo({
+        left: 0,
+        behavior: reduced ? "auto" : "smooth",
+      });
+    } else {
+      el.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+    setSlideIdx(idx);
+  }, []);
 
   useEffect(() => {
     if (!open || step !== 1) return;
@@ -201,24 +307,31 @@ export function OnboardingModal() {
     return () => observer.disconnect();
   }, [open, step]);
 
+  // Auto-swipe carousel: 0 -> 1 -> 2 -> fast smooth loop back to 0
+  useEffect(() => {
+    if (!open || step !== 1) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    const intervalId = window.setInterval(() => {
+      if (Date.now() < pausedUntilRef.current) return;
+      const nextIdx = (slideIdxRef.current + 1) % 3;
+      scrollToSlide(nextIdx);
+    }, 3200);
+
+    return () => window.clearInterval(intervalId);
+  }, [open, step, scrollToSlide]);
+
   if (!open) return null;
 
   const selectedPreset =
     DEPOK_PILOT_AREAS.find((a) => a.id === selectedAreaId) ||
     DEPOK_PILOT_AREAS[0];
 
-  function scrollToSlide(idx: number) {
-    const el = slideRefs.current[idx];
-    if (!el) return;
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-      inline: "center",
-      block: "nearest",
-    });
-    setSlideIdx(idx);
+  function pauseAutoScroll(durationMs = 4500) {
+    pausedUntilRef.current = Date.now() + durationMs;
   }
 
   function finishOnboarding(targetRoute?: string) {
@@ -239,11 +352,20 @@ export function OnboardingModal() {
     setStep(1);
   }
 
-  function handleUseSelectedArea() {
+  function handleSelectArea(preset: DepokPilotPreset) {
+    setSelectedAreaId(preset.id);
+    setStreetAddress(preset.address);
+    setGpsCoords(null);
+    setGpsAreaLabel(null);
+    setGpsStatus("idle");
+    setGpsNote(null);
+  }
+
+  function handleContinueSelectedArea() {
     setUserLocation({
-      area: selectedPreset.area,
-      address: selectedPreset.address,
-      coords: selectedPreset.coords,
+      area: gpsAreaLabel || selectedPreset.area,
+      address: streetAddress.trim() || selectedPreset.address,
+      coords: gpsCoords || selectedPreset.coords,
     });
     finishOnboarding("/home");
   }
@@ -253,12 +375,6 @@ export function OnboardingModal() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setGpsStatus("fallback");
       setGpsNote(`GPS unavailable. Using ${selectedPreset.area}.`);
-      setUserLocation({
-        area: selectedPreset.area,
-        address: selectedPreset.address,
-        coords: selectedPreset.coords,
-      });
-      window.setTimeout(() => finishOnboarding("/home"), 600);
       return;
     }
 
@@ -271,33 +387,23 @@ export function OnboardingModal() {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
         };
+        setGpsCoords(coords);
         try {
           const geo = await reverseGeocodeNominatim(coords.lat, coords.lng);
-          setUserLocation({
-            area: geo.area,
-            address: geo.address,
-            coords,
-          });
+          setGpsAreaLabel(geo.area);
+          setStreetAddress(geo.address);
+          setGpsStatus("synced");
+          setGpsNote(`Live location synced: ${geo.area}`);
         } catch {
-          setUserLocation({
-            area: selectedPreset.area,
-            address: selectedPreset.address,
-            coords,
-          });
+          setGpsStatus("synced");
+          setGpsNote(`GPS coordinates synced near ${selectedPreset.area}.`);
         }
-        finishOnboarding("/home");
       },
       () => {
         setGpsStatus("fallback");
         setGpsNote(
-          `Location permission skipped. Using ${selectedPreset.area} instead.`
+          `Location permission skipped. Using ${selectedPreset.area}.`
         );
-        setUserLocation({
-          area: selectedPreset.area,
-          address: selectedPreset.address,
-          coords: selectedPreset.coords,
-        });
-        window.setTimeout(() => finishOnboarding("/home"), 700);
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 }
     );
@@ -310,7 +416,7 @@ export function OnboardingModal() {
       aria-label="Welcome to ToolMate"
       className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[430px] -translate-x-1/2 flex-col bg-[#F6F6F6]"
     >
-      {/* Ambient Tint Crossfade Layers (Runmo 450ms delayed opacity crossfade) */}
+      {/* Ambient Tint Crossfade Layers */}
       {step === 1 &&
         AMBIENT_GRADIENTS.map((bg, idx) => (
           <div
@@ -325,12 +431,9 @@ export function OnboardingModal() {
           />
         ))}
 
-      {/* Top Bar with always-accessible Skip */}
+      {/* Clean Top Bar: Logo Left + Skip Right */}
       <div className="relative z-10 flex items-center justify-between px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] pb-2">
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E1DE] bg-white px-2.5 py-1 text-[11px] font-bold text-[#302421]">
-          <span className="h-2 w-2 rounded-full bg-[#E63E32]" />
-          <span>ToolMate · Step {step} of 2</span>
-        </span>
+        <LogoLockup variant="light" size="sm" />
         <button
           type="button"
           onClick={handleSkip}
@@ -342,19 +445,20 @@ export function OnboardingModal() {
 
       {step === 1 ? (
         <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          {/* Grok Orbit Ring + Handy Mascot Hero */}
-          <div className="relative mx-auto flex h-[178px] w-full items-center justify-center">
-            <GrokOrbitRing />
-            <div className="relative z-10 flex h-[106px] w-[106px] items-center justify-center rounded-full border border-[#E6E1DE] bg-white">
-              <HandyMascot pose="happy" size={84} />
-            </div>
+          {/* Centered Floating 3D Tools + Handy Hero */}
+          <div className="flex flex-1 items-center justify-center px-4">
+            <FloatingToolsHero />
           </div>
 
-          {/* Runmo Scroll-Snap 3-Slide Value Carousel */}
+          {/* Bottom-Balanced Carousel + Pagination + CTAs */}
           <div className="flex flex-col">
             <div
               ref={trackRef}
-              className="no-scrollbar flex w-full snap-x snap-mandatory overflow-x-auto px-5"
+              onPointerDown={() => pauseAutoScroll(5000)}
+              onTouchStart={() => pauseAutoScroll(5000)}
+              onMouseEnter={() => pauseAutoScroll(10000)}
+              onMouseLeave={() => pauseAutoScroll(2500)}
+              className="no-scrollbar flex w-full snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-5"
             >
               {/* Slide 1 */}
               <div
@@ -362,10 +466,10 @@ export function OnboardingModal() {
                   slideRefs.current[0] = el;
                 }}
                 data-slide-index="0"
-                className="w-full shrink-0 snap-center pr-1"
+                className="w-full shrink-0 snap-center"
               >
-                <div className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#F8C9C5] bg-[#FEECEB] px-3.5 py-3">
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[#F8C9C5] bg-[#FEECEB] px-3.5">
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E63E32] text-white">
                         <Camera size={18} strokeWidth={1.9} />
@@ -380,18 +484,20 @@ export function OnboardingModal() {
                       </div>
                     </div>
                     <ShieldAlert
-                      size={20}
+                      size={18}
                       strokeWidth={1.9}
                       className="shrink-0 text-[#E63E32]"
                     />
                   </div>
-                  <h2 className="mt-3.5 font-display text-[19px] font-extrabold leading-tight text-[#302421]">
-                    Snap &amp; Spot Hazards
-                  </h2>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B625E]">
-                    Take a photo of the issue. Handy flags electrical and flood
-                    risks before anyone touches a tool.
-                  </p>
+                  <div>
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                      Snap &amp; Spot Hazards
+                    </h2>
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                      Take one photo. Handy spots electrical and water risks
+                      before work starts.
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -401,10 +507,10 @@ export function OnboardingModal() {
                   slideRefs.current[1] = el;
                 }}
                 data-slide-index="1"
-                className="w-full shrink-0 snap-center px-0.5"
+                className="w-full shrink-0 snap-center"
               >
-                <div className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-3">
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+                  <div className="flex h-[56px] items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5">
                     <div className="flex items-center gap-2.5">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white">
                         <BadgeCheck size={18} strokeWidth={1.9} />
@@ -414,7 +520,7 @@ export function OnboardingModal() {
                           3-Tier Vetting
                         </div>
                         <div className="text-[12.5px] font-extrabold text-[#302421]">
-                          KTP, tool-kit &amp; track record
+                          ID, tools &amp; verified track record
                         </div>
                       </div>
                     </div>
@@ -424,13 +530,15 @@ export function OnboardingModal() {
                       className="shrink-0 text-[#15803D]"
                     />
                   </div>
-                  <h2 className="mt-3.5 font-display text-[19px] font-extrabold leading-tight text-[#302421]">
-                    3-Tier Verified Local Pros
-                  </h2>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B625E]">
-                    Every technician passes KTP ID checks, practical tool-kit
-                    vetting, and verified job reviews.
-                  </p>
+                  <div>
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                      Verified Local Pros
+                    </h2>
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                      Every technician passes ID checks, tool-kit screening, and
+                      verified job reviews.
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -440,34 +548,36 @@ export function OnboardingModal() {
                   slideRefs.current[2] = el;
                 }}
                 data-slide-index="2"
-                className="w-full shrink-0 snap-center pl-1"
+                className="w-full shrink-0 snap-center"
               >
-                <div className="rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
-                  <div className="flex items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-2.5">
-                    <EscrowLockBadge size="md" />
+                <div className="flex h-[172px] flex-col justify-between rounded-2xl border border-[#E6E1DE] bg-white p-4 text-left">
+                  <div className="flex h-[56px] items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5">
+                    <EscrowLockBadge size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-bold text-[#E63E32]">
-                        2-Stage Escrow
+                        Payment Protection
                       </div>
                       <div className="text-[12.5px] font-extrabold text-[#302421]">
                         Rp 35,000 credited to repair
                       </div>
                     </div>
                   </div>
-                  <h2 className="mt-3.5 font-display text-[19px] font-extrabold leading-tight text-[#302421]">
-                    Protected 2-Stage Escrow
-                  </h2>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B625E]">
-                    Pay Rp 35,000 for inspection. Approve the quote and that fee
-                    is credited straight to your repair.
-                  </p>
+                  <div>
+                    <h2 className="font-display text-[18px] font-extrabold leading-tight text-[#302421]">
+                      Protected 2-Stage Payment
+                    </h2>
+                    <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[#6B625E]">
+                      Pay Rp 35,000 for inspection. Approve the quote and it
+                      credits toward your fix.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Pinned Pagination Dots */}
             <div
-              className="mt-3.5 flex items-center justify-center gap-1.5"
+              className="mt-3 flex items-center justify-center gap-1.5"
               role="tablist"
               aria-label="Onboarding highlights"
             >
@@ -480,7 +590,10 @@ export function OnboardingModal() {
                     role="tab"
                     aria-selected={active}
                     aria-label={`Slide ${idx + 1}`}
-                    onClick={() => scrollToSlide(idx)}
+                    onClick={() => {
+                      pauseAutoScroll(4500);
+                      scrollToSlide(idx);
+                    }}
                     className={`h-2 rounded-full transition-all duration-300 ${
                       active ? "w-6 bg-[#E63E32]" : "w-2 bg-[#D6CFCA]"
                     }`}
@@ -488,52 +601,53 @@ export function OnboardingModal() {
                 );
               })}
             </div>
-          </div>
 
-          {/* Pinned Bottom CTAs */}
-          <div className="mt-4 space-y-2 px-5">
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              Start Instant Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStorageFlag(ONBOARDING_DONE_KEY, true);
-                router.push("/signup");
-              }}
-              className="flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#EFECE9] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              Sign In / Register
-            </button>
+            {/* Pinned Bottom CTAs close to carousel */}
+            <div className="mt-3.5 space-y-2 px-5">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                Start Instant Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStorageFlag(ONBOARDING_DONE_KEY, true);
+                  router.push("/");
+                }}
+                className="flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#EFECE9] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              >
+                Sign In / Register
+              </button>
+            </div>
           </div>
         </div>
       ) : (
-        /* Step 2: Depok Pilot Area & Pre-Permission GPS Nudge */
+        /* Step 2: Depok Pilot Area + Street Address Detail + Integrated GPS */
         <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="space-y-4 text-left">
             <div>
               <h1 className="font-display text-[21px] font-extrabold leading-tight text-[#302421]">
-                Choose Your Depok Area
+                Set Your Service Area
               </h1>
               <p className="mt-1 text-[13px] text-[#6B625E]">
-                We match verified pros near your neighborhood.
+                Choose your Depok pilot area or use live GPS to match nearby
+                pros.
               </p>
             </div>
 
-            {/* Depok Pilot Pills + Coming Soon Badge */}
+            {/* Depok Pilot Area Pills */}
             <div>
               <div className="flex flex-wrap gap-2">
                 {DEPOK_PILOT_AREAS.map((preset) => {
-                  const active = preset.id === selectedAreaId;
+                  const active = !gpsAreaLabel && preset.id === selectedAreaId;
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setSelectedAreaId(preset.id)}
+                      onClick={() => handleSelectArea(preset)}
                       className={`tm-tactile inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-bold transition-colors ${
                         active
                           ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
@@ -554,54 +668,35 @@ export function OnboardingModal() {
               </div>
             </div>
 
-            {/* Runmo 280ms Spring Nudge Pre-Permission Card */}
-            <div className="rounded-2xl border border-[#E6E1DE] bg-white p-3.5">
-              {/* Light Mockup Preview Frame with 280ms Spring Banner */}
-              <div className="relative overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3">
-                {/* Placeholder icon grid */}
-                <div
-                  aria-hidden="true"
-                  className="grid grid-cols-4 gap-2 opacity-50"
-                >
-                  {[0, 1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="h-7 rounded-lg bg-[#E6E1DE]/70"
-                    />
-                  ))}
-                </div>
-
-                {/* Simulated Banner entering at 280ms with gentle spring */}
-                <div className="tm-nudge-spring relative z-10 -mt-5 flex items-start gap-2.5 rounded-xl border border-[#E6E1DE] bg-white p-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FEECEB] text-[#E63E32]">
-                    <Lock size={15} strokeWidth={2} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11.5px] font-extrabold text-[#302421]">
-                        UU PDP Address Masking
-                      </span>
-                      <span className="text-[10px] font-bold text-[#15803D]">
-                        Protected
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-[#6B625E]">
-                      Your exact street stays hidden until a technician accepts
-                      your booking.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-3 flex items-start gap-2 text-[12px] leading-snug text-[#6B625E]">
-                <ShieldCheck
-                  size={15}
+            {/* Street Address Detail + Contextual Privacy Note */}
+            <div className="rounded-2xl border border-[#E6E1DE] bg-white p-4">
+              <label
+                htmlFor="onboarding-street-address"
+                className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#302421]"
+              >
+                <MapPin
+                  size={14}
+                  strokeWidth={1.85}
+                  className="shrink-0 text-[#E63E32]"
+                />
+                <span>Street Address Detail</span>
+              </label>
+              <input
+                id="onboarding-street-address"
+                type="text"
+                value={streetAddress}
+                onChange={(e) => setStreetAddress(e.target.value)}
+                placeholder="Enter your street address, house or kos number..."
+                className="mt-2 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+              />
+              <div className="mt-2.5 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#6B625E]">
+                <Lock
+                  size={13}
                   strokeWidth={1.9}
                   className="mt-0.5 shrink-0 text-[#15803D]"
                 />
                 <span>
-                  Allow GPS to sort nearby pros by real distance, or continue
-                  with {selectedPreset.area}.
+                  Your exact street stays hidden until a technician accepts.
                 </span>
               </div>
             </div>
@@ -620,23 +715,27 @@ export function OnboardingModal() {
           <div className="mt-5 space-y-2">
             <button
               type="button"
-              disabled={gpsStatus === "requesting"}
-              onClick={handleAllowLocation}
-              className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              onClick={handleContinueSelectedArea}
+              className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              <LocateFixed size={16} strokeWidth={2} />
-              <span>
-                {gpsStatus === "requesting"
-                  ? "Checking location..."
-                  : "Allow Location"}
-              </span>
+              Continue with Selected Area
             </button>
             <button
               type="button"
-              onClick={handleUseSelectedArea}
-              className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-4 font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              disabled={gpsStatus === "requesting"}
+              onClick={handleAllowLocation}
+              className="tm-tactile flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-white px-4 font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
-              Use Selected Area
+              <LocateFixed
+                size={15}
+                strokeWidth={2}
+                className="shrink-0 text-[#E63E32]"
+              />
+              <span>
+                {gpsStatus === "requesting"
+                  ? "Detecting Live Location..."
+                  : "Allow Live Location (GPS)"}
+              </span>
             </button>
           </div>
         </div>

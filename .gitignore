@@ -42,3 +42,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local video/media & heavy design exports (keep local files, do not track)
+video-demo/
+design/perkakas-export/
+design/exports/*.zip
+*.mp4
+*.mov
+*.wav
+
+# eval generated outputs
+eval/raw_predictions.csv
+eval/summary_metrics.json
+eval/threshold_sweep.csv
+eval/cost_sensitivity_curve.png

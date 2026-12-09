@@ -2,10 +2,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeftRight,
   Camera,
   CheckCircle2,
   ChevronLeft,
@@ -20,11 +18,13 @@ import {
   useDemoApp,
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
+import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 
 export default function TechActiveJobPage() {
-  const router = useRouter();
   const {
     activeBookingId,
+    liveBooking,
+    liveBookingsRole,
     userLocation,
     triageInput,
     triageResult,
@@ -35,7 +35,6 @@ export default function TechActiveJobPage() {
     markRepairComplete,
     bookingStage,
     completionPhotoUrl,
-    setActiveRole,
     refreshBookings,
   } = useDemoApp();
 
@@ -67,24 +66,31 @@ export default function TechActiveJobPage() {
   }, []);
 
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
-  const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-  const inspectionCredit = 35000;
-  const customerRemaining = Math.max(0, subtotal - inspectionCredit);
+  const { totalQuote: subtotal, inspectionCredit, remainingAmount: customerRemaining } =
+    calculateQuoteTotals(items);
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
 
   function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
-    const numeric = Number(newAmount.replace(/\D/g, ""));
-    if (!newLabel.trim() || numeric <= 0) return;
+    const result = validateQuoteItemInput({
+      label: newLabel,
+      amount: newAmount,
+      section: newSection,
+    });
+    if (!result.ok) {
+      setErrorMsg(result.error);
+      return;
+    }
+    setErrorMsg(null);
     setItems((prev) => [
       ...prev,
       {
-        id: `q-${prev.length + 1}-${numeric}`,
-        section: newSection,
-        label: newLabel.trim(),
-        amount: numeric,
+        id: `q-${prev.length + 1}-${result.item.amount}`,
+        section: result.item.section,
+        label: result.item.label,
+        amount: result.item.amount,
       },
     ]);
     setNewLabel("");
@@ -132,8 +138,16 @@ export default function TechActiveJobPage() {
     }
   }
 
+  const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
+  const isAddressMasked = techBooking?.address_masked ?? false;
+  const displayArea =
+    techBooking?.masked_area?.trim() || userLocation.area || "Kukusan, Depok";
+  const displayAddress = isAddressMasked
+    ? `${displayArea} (Exact address locked until accepted)`
+    : techBooking?.full_address?.trim() || userLocation.address;
+
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-    userLocation.address
+    isAddressMasked ? displayArea : displayAddress
   )}`;
 
   return (
@@ -171,7 +185,7 @@ export default function TechActiveJobPage() {
                   </div>
                   <div className="flex items-center gap-1 text-[12px] text-[#6B625E]">
                     <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
-                    <span className="truncate">{userLocation.area}</span>
+                    <span className="truncate">{displayArea}</span>
                   </div>
                 </div>
               </div>
@@ -187,7 +201,7 @@ export default function TechActiveJobPage() {
             </div>
 
             <p className="mt-2.5 rounded-lg border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2 text-[12px] text-[#302421]">
-              {userLocation.address}
+              {displayAddress}
             </p>
 
             <div className="mt-3 flex items-start gap-3">
@@ -223,7 +237,7 @@ export default function TechActiveJobPage() {
             className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
           >
             <FileText size={14} strokeWidth={1.75} />
-            <span>Open Verified Inspection Report</span>
+            <span>Open Diagnostic Handover Report</span>
           </Link>
         </div>
 
@@ -305,17 +319,6 @@ export default function TechActiveJobPage() {
                 Waiting for Rani to confirm repair completion and release your
                 payout.
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRole("homeowner");
-                  router.push("/bookings/complete");
-                }}
-                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] font-display text-[13px] font-bold text-white"
-              >
-                <ArrowLeftRight size={14} strokeWidth={1.75} />
-                <span>Switch to Homeowner → Confirm Completion</span>
-              </button>
             </section>
           ) : (
             <>
@@ -380,16 +383,31 @@ export default function TechActiveJobPage() {
                     placeholder="Amount (Rp)"
                     className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-3 text-[12.5px] text-[#302421] placeholder:text-[#9A908C] focus:border-[#E63E32] focus:outline-none"
                   />
-                  <select
-                    value={newSection}
-                    onChange={(e) =>
-                      setNewSection(e.target.value as "parts" | "labor")
-                    }
-                    className="h-9 rounded-xl border border-[#E6E1DE] bg-white px-2 text-[12px] font-semibold text-[#302421]"
+                  <div
+                    role="radiogroup"
+                    aria-label="Quote line item type"
+                    className="grid grid-cols-2 gap-1 rounded-xl border border-[#E6E1DE] bg-white p-1"
                   >
-                    <option value="parts">Parts</option>
-                    <option value="labor">Labor</option>
-                  </select>
+                    {(["parts", "labor"] as const).map((sec) => {
+                      const active = newSection === sec;
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setNewSection(sec)}
+                          className={`flex h-8 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
+                            active
+                              ? "bg-[#302421] text-white"
+                              : "text-[#6B625E] hover:text-[#302421]"
+                          }`}
+                        >
+                          {sec === "parts" ? "Parts" : "Labor"}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     type="submit"
                     className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[#302421] bg-[#302421] px-2.5 text-[12px] font-bold text-white"
@@ -429,20 +447,9 @@ export default function TechActiveJobPage() {
                     <span>
                       Quote sent ({formatRupiah(serverTotalQuote ?? subtotal)} total ·{" "}
                       {formatRupiah(serverRemainingAmount ?? customerRemaining)}{" "}
-                      remaining).
+                      remaining). Waiting for homeowner approval.
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveRole("homeowner");
-                      router.push("/bookings/quote");
-                    }}
-                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#302421] text-[12.5px] font-bold text-white"
-                  >
-                    <ArrowLeftRight size={13} strokeWidth={1.75} />
-                    <span>Switch to Homeowner → Review Quote</span>
-                  </button>
                 </div>
               )}
 

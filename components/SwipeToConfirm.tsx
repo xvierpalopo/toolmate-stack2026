@@ -19,7 +19,7 @@ interface SwipeToConfirmProps {
  */
 export function SwipeToConfirm({
   label,
-  submittingLabel = "Verifying escrow...",
+  submittingLabel = "Confirming payment...",
   fallbackButtonLabel = "Or tap here to confirm",
   disabled = false,
   submitting = false,
@@ -202,7 +202,7 @@ export function SwipeToConfirm({
 export function CredConfirmationView({
   title = "Payment Confirmed",
   amountLabel = "Rp 35,000",
-  subtitle = "Held safely in 2-stage escrow until repair is confirmed.",
+  subtitle = "Held safely until repair is confirmed.",
   receiptMeta = [],
 }: {
   title?: string;
@@ -219,7 +219,7 @@ export function CredConfirmationView({
         className="tm-cred-pill-in fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-[90] flex items-center gap-1.5 rounded-full border border-[#15803D] bg-[#F0FDF4] px-4 py-2 text-[12px] font-bold text-[#15803D]"
       >
         <Check size={14} strokeWidth={2.5} />
-        <span>Escrow Confirmed</span>
+        <span>Payment Protected</span>
       </div>
 
       {/* Soft Radial Tint Bloom */}

@@ -3,55 +3,28 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
-function GoogleIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.51h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.85z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.86 8.87 4.75 12 4.75z"
-      />
-    </svg>
-  );
-}
-
 export default function LoginPage() {
   const router = useRouter();
-  const { setActiveRole, consentAt, recordConsent } = useDemoApp();
-  const [email, setEmail] = useState("rani.demo@toolmate.id");
-  const [password, setPassword] = useState("demo-password");
+  const { signInWithPassword, authLoading } = useDemoApp();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  function enterHomeownerSession() {
-    if (!consentAt) recordConsent();
-    setActiveRole("homeowner");
-    router.push("/home");
-  }
-
-  function handleLogin(e: React.FormEvent) {
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    enterHomeownerSession();
+    if (authLoading) return;
+    setErrorMsg(null);
+    const res = await signInWithPassword({ email, password });
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error || "Invalid email or password.");
+      return;
+    }
+    router.push(res.data.role === "technician" ? "/tech/jobs" : "/home");
   }
 
   return (
@@ -102,20 +75,33 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 required
+                autoComplete="email"
+                placeholder="you@example.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-3.5 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label
-              htmlFor="login-password"
-              className="block text-[12px] font-bold text-[#302421]"
-            >
-              Password
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="login-password"
+                className="block text-[12px] font-bold text-[#302421]"
+              >
+                Password
+              </label>
+              <Link
+                href="/auth/forgot-password"
+                className="text-[11.5px] font-bold text-[#E63E32] underline-offset-2 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative mt-1">
               <Lock
                 size={16}
@@ -126,9 +112,14 @@ export default function LoginPage() {
                 id="login-password"
                 type={showPw ? "text" : "password"}
                 required
+                autoComplete="current-password"
+                placeholder="Enter your password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="h-12 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] pr-11 pl-10 text-[13.5px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
@@ -145,29 +136,28 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[#FEF2F2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C]"
+            >
+              <AlertCircle
+                size={14}
+                strokeWidth={1.75}
+                className="mt-0.5 shrink-0"
+              />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           <button
             type="submit"
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            disabled={authLoading}
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
           >
-            Sign In
+            {authLoading ? "Signing In..." : "Sign In"}
           </button>
         </form>
-
-        {/* Divider */}
-        <div className="my-4 flex items-center gap-3 text-center">
-          <div className="h-px flex-1 bg-[#EFECE9]" />
-          <span className="text-[11.5px] font-semibold text-[#6B625E]">or</span>
-          <div className="h-px flex-1 bg-[#EFECE9]" />
-        </div>
-
-        <button
-          type="button"
-          onClick={enterHomeownerSession}
-          className="flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-4 text-center font-display text-[14px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-        >
-          <GoogleIcon />
-          <span>Continue with Google</span>
-        </button>
       </section>
 
       {/* Bottom Links & Try Instant Demo */}

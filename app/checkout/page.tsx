@@ -1,32 +1,22 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Calendar,
   ChevronLeft,
-  Clock,
-  Copy,
   FileText,
-  RefreshCw,
 } from "lucide-react";
-import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
-import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import {
-  CredConfirmationView,
-  SwipeToConfirm,
-} from "@/components/SwipeToConfirm";
-
-const VA_BANKS = [
-  { id: "BCA", code: "88010 8123 4567 890" },
-  { id: "Mandiri", code: "89508 8123 4567 890" },
-  { id: "BNI", code: "88100 8123 4567 890" },
-  { id: "BRI", code: "88810 8123 4567 890" },
-];
+  MidtransPaymentSheet,
+  type MidtransChargeBundle,
+} from "@/components/MidtransPaymentSheet";
+import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -39,45 +29,36 @@ export default function CheckoutPage() {
     selectedSlotLabel,
     userLocation,
     paymentMethod,
+    selectedVaBank,
+    setSelectedVaBank,
     qrisSeconds,
     resetQrisTimer,
-    createBookingAndPayInspection,
+    ensureBookingForCheckout,
+    initiateMidtransCharge,
+    checkMidtransPaymentStatus,
+    confirmInstantEscrowBackup,
   } = useDemoApp();
 
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [checkoutBookingId, setCheckoutBookingId] = useState<string | null>(
+    null
+  );
+  const [charge, setCharge] = useState<MidtransChargeBundle | null>(null);
+  const [charging, setCharging] = useState(false);
+  const [chargeError, setChargeError] = useState<string | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [backupSubmitting, setBackupSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [vaBank, setVaBank] = useState("BCA");
-  const [copied, setCopied] = useState(false);
   const [errorBanner, setErrorBanner] = useState<{
     message: string;
     isSlotConflict: boolean;
   } | null>(null);
 
-  const navTimeoutRef = useRef<number | null>(null);
   const idempotencyRef = useRef<{
     signature: string;
     key: string;
   } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (navTimeoutRef.current !== null) {
-        window.clearTimeout(navTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!sheetOpen) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !submitting) {
-        setSheetOpen(false);
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [sheetOpen, submitting]);
 
   const currentSignature = `${selectedTechId}:${selectedSlotId}`;
   function getAttemptIdempotencyKey(): string {
@@ -99,62 +80,130 @@ export default function CheckoutPage() {
     return idempotencyRef.current.key;
   }
 
-  const isQris = paymentMethod === "qris";
-  const isExpired = isQris && qrisSeconds <= 0;
-  const activeVa = VA_BANKS.find((b) => b.id === vaBank) || VA_BANKS[0];
+  const gatewayMethod: PaymentGatewayMethod =
+    paymentMethod === "qris" ? "QRIS" : "VA";
+
+  async function runChargeFlow(
+    existingBookingId: string | null,
+    method: PaymentGatewayMethod,
+    bank: PaymentVaBank
+  ) {
+    setCharging(true);
+    setChargeError(null);
+    setStatusMessage(null);
+
+    try {
+      let bookingId = existingBookingId;
+      if (!bookingId) {
+        const bookingRes = await ensureBookingForCheckout({
+          idempotencyKey: getAttemptIdempotencyKey(),
+        });
+        if (!bookingRes.ok || !bookingRes.data) {
+          const isConflict =
+            bookingRes.code === "SLOT_ALREADY_BOOKED" ||
+            bookingRes.code === "SLOT_LOCKED" ||
+            bookingRes.code === "SLOT_UNAVAILABLE";
+          if (isConflict) {
+            idempotencyRef.current = null;
+          }
+          setSheetOpen(false);
+          setErrorBanner({
+            message:
+              bookingRes.error ||
+              "Unable to reserve this time slot. Please choose another slot.",
+            isSlotConflict: isConflict,
+          });
+          return;
+        }
+        bookingId = bookingRes.data.id;
+        setCheckoutBookingId(bookingId);
+      }
+
+      const chargeRes = await initiateMidtransCharge({
+        bookingId,
+        stage: "INSPECTION_FEE",
+        method,
+        bank: method === "VA" ? bank : undefined,
+      });
+
+      if (!chargeRes.ok || !chargeRes.data) {
+        setChargeError(
+          chargeRes.error || "Unable to create Midtrans payment charge."
+        );
+        return;
+      }
+
+      setCharge(chargeRes.data);
+      resetQrisTimer();
+    } finally {
+      setCharging(false);
+    }
+  }
 
   function handleOpenPaymentSheet() {
     setErrorBanner(null);
     setConfirmed(false);
-    resetQrisTimer();
+    setCharge(null);
+    setChargeError(null);
+    setStatusMessage(null);
     setSheetOpen(true);
+    void runChargeFlow(checkoutBookingId, gatewayMethod, selectedVaBank);
   }
 
-  async function handleConfirmPayment() {
-    if (submitting || isExpired || confirmed) return;
-    setSubmitting(true);
-    setErrorBanner(null);
+  function handleChangeBank(bank: PaymentVaBank) {
+    setSelectedVaBank(bank);
+    if (checkoutBookingId && !charging) {
+      void runChargeFlow(checkoutBookingId, "VA", bank);
+    }
+  }
 
+  async function handleCheckStatus() {
+    if (!charge?.payment.orderId || checkingStatus || confirmed) return;
+    setCheckingStatus(true);
+    setStatusMessage(null);
     try {
-      const res = await createBookingAndPayInspection({
-        idempotencyKey: getAttemptIdempotencyKey(),
+      const res = await checkMidtransPaymentStatus({
+        orderId: charge.payment.orderId,
+        stage: "INSPECTION_FEE",
       });
-      if (!res.ok) {
-        const isConflict =
-          res.code === "SLOT_ALREADY_BOOKED" ||
-          res.code === "SLOT_LOCKED" ||
-          res.code === "SLOT_UNAVAILABLE";
-        if (isConflict) {
-          idempotencyRef.current = null;
-        }
-        setSheetOpen(false);
-        setErrorBanner({
-          message:
-            res.error || "Unable to complete payment for this time slot.",
-          isSlotConflict: isConflict,
-        });
+      if (!res.ok || !res.data) {
+        setStatusMessage(res.error || "Unable to check payment status yet.");
         return;
       }
-
-      idempotencyRef.current = null;
-      setConfirmed(true);
-      const reduced =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      navTimeoutRef.current = window.setTimeout(() => {
-        router.push("/bookings");
-      }, reduced ? 900 : 2400);
+      if (res.data.settled) {
+        idempotencyRef.current = null;
+        setConfirmed(true);
+      } else {
+        const txStatus = res.data.transactionStatus || "pending";
+        setStatusMessage(
+          `Current status: ${txStatus}. Complete payment in Midtrans Simulator, then check again.`
+        );
+      }
     } finally {
-      setSubmitting(false);
+      setCheckingStatus(false);
     }
   }
 
-  function handleCopyVa() {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      void navigator.clipboard.writeText(activeVa.code.replace(/\s+/g, ""));
+  async function handleInstantBackupPay() {
+    if (!checkoutBookingId || backupSubmitting || confirmed) return;
+    setBackupSubmitting(true);
+    setStatusMessage(null);
+    try {
+      const res = await confirmInstantEscrowBackup({
+        bookingId: checkoutBookingId,
+        stage: "INSPECTION_FEE",
+        method: gatewayMethod,
+        bank: selectedVaBank,
+      });
+      if (!res.ok) {
+        setStatusMessage(res.error || "Unable to confirm protected payment.");
+        return;
+      }
+      idempotencyRef.current = null;
+      setConfirmed(true);
+    } finally {
+      setBackupSubmitting(false);
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
   }
 
   return (
@@ -239,8 +288,8 @@ export default function CheckoutPage() {
             <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-2.5">
               <EscrowLockBadge size="sm" />
               <p className="text-[12px] leading-snug text-[#6B625E]">
-                Held safely in 2-stage escrow. Credited to your repair if you
-                approve the quote.
+                Held safely with Payment Protection. Credited to your repair if
+                you approve the quote.
               </p>
             </div>
           </section>
@@ -281,155 +330,31 @@ export default function CheckoutPage() {
         </div>
       </div>
 
-      {/* Step 2 Payment Bottom Sheet (Plasma Duo + CRED Swipe to Confirm) */}
-      <FloatingBottomSheet
+      {/* Stage 1 Midtrans Payment Sheet */}
+      <MidtransPaymentSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        disableClose={submitting}
-        title={
-          confirmed
-            ? "Payment Confirmed"
-            : isQris
-              ? "Scan QRIS"
-              : "Virtual Account"
+        stage="INSPECTION_FEE"
+        amount={35000}
+        technicianName={selectedTechName}
+        qrisSeconds={qrisSeconds}
+        charge={charge}
+        charging={charging}
+        chargeError={chargeError}
+        selectedBank={selectedVaBank}
+        onChangeBank={handleChangeBank}
+        onRetryCharge={() =>
+          void runChargeFlow(checkoutBookingId, gatewayMethod, selectedVaBank)
         }
-        statusBadge={confirmed ? "Escrow Active" : "2-Stage Escrow"}
-        ariaLabel={
-          confirmed
-            ? "Payment Confirmed"
-            : isQris
-              ? "Scan QRIS"
-              : "Virtual Account"
-        }
-        footer={
-          confirmed ? (
-            <button
-              type="button"
-              onClick={() => router.push("/bookings")}
-              className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
-            >
-              View Order Tracking
-            </button>
-          ) : (
-            <SwipeToConfirm
-              label="Swipe to Pay Rp 35,000"
-              submittingLabel="Confirming escrow payment..."
-              fallbackButtonLabel="Or tap to confirm payment"
-              disabled={submitting || isExpired}
-              submitting={submitting}
-              onConfirm={handleConfirmPayment}
-            />
-          )
-        }
-      >
-        {confirmed ? (
-          <CredConfirmationView
-            title="Payment Confirmed"
-            amountLabel="Rp 35,000"
-            subtitle="Held safely until inspection & repair are confirmed."
-            receiptMeta={[
-              {
-                label: "Method",
-                value: isQris ? "QRIS Instant" : `${activeVa.id} Virtual Account`,
-              },
-              { label: "Technician", value: selectedTechName },
-              { label: "Protection", value: "2-Stage Escrow Active" },
-            ]}
-          />
-        ) : isQris ? (
-          <div className="flex flex-col items-center text-center">
-            <span className="text-[12px] font-semibold text-[#6B625E]">
-              Scan with GoPay, OVO, Dana, or m-Banking
-            </span>
-
-            <div className="tm-plasma-hero mt-3 flex h-[156px] w-[156px] items-center justify-center rounded-xl border border-[#E6E1DE] bg-white p-2">
-              <img
-                src="/demo/qris-dynamic.svg"
-                alt="ToolMate Dynamic QRIS code"
-                width={140}
-                height={140}
-                className={`h-[140px] w-[140px] ${isExpired ? "opacity-30" : ""}`}
-              />
-            </div>
-
-            <div className="mt-3 font-display text-[22px] font-extrabold text-[#302421]">
-              Rp 35,000
-            </div>
-
-            {isExpired ? (
-              <button
-                type="button"
-                onClick={resetQrisTimer}
-                className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#D97706] bg-[#FEF3C7] px-3 text-[12px] font-bold text-[#B45309]"
-              >
-                <RefreshCw
-                  size={12}
-                  strokeWidth={1.65}
-                  className="shrink-0"
-                />
-                <span>QR Expired — Generate New QR</span>
-              </button>
-            ) : (
-              <div className="mt-1.5 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#FEECEB] px-3 text-center text-[12px] font-bold text-[#E63E32]">
-                <Clock size={12} strokeWidth={1.65} className="shrink-0" />
-                <span>Expires in {formatCountdown(qrisSeconds)}</span>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="text-left">
-            <div className="text-[12px] font-semibold text-[#6B625E]">
-              Select a bank for sandbox transfer
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-              {VA_BANKS.map((bank) => {
-                const active = bank.id === vaBank;
-                return (
-                  <button
-                    key={bank.id}
-                    type="button"
-                    onClick={() => setVaBank(bank.id)}
-                    className={`h-9 rounded-[10px] border text-center text-[12px] font-bold transition-all active:scale-95 ${
-                      active
-                        ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                        : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
-                    }`}
-                  >
-                    {bank.id}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3.5 py-3">
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-[#6B625E]">
-                  {activeVa.id} Virtual Account
-                </div>
-                <div className="truncate font-display text-[15px] font-extrabold tracking-wide text-[#302421]">
-                  {activeVa.code}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleCopyVa}
-                className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
-              >
-                <Copy size={12} strokeWidth={1.65} className="shrink-0" />
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </button>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between border-t border-[#EFECE9] pt-3 text-[13px]">
-              <span className="text-[#6B625E]">Amount Due</span>
-              <span className="font-display text-[20px] font-extrabold text-[#302421]">
-                Rp 35,000
-              </span>
-            </div>
-          </div>
-        )}
-      </FloatingBottomSheet>
+        onCheckStatus={handleCheckStatus}
+        checkingStatus={checkingStatus}
+        statusMessage={statusMessage}
+        onInstantBackupPay={handleInstantBackupPay}
+        backupSubmitting={backupSubmitting}
+        confirmed={confirmed}
+        confirmedCtaLabel="View Order Tracking"
+        onConfirmedNavigate={() => router.push("/bookings")}
+      />
     </div>
   );
 }

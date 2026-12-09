@@ -1,11 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
-  ArrowLeftRight,
   Camera,
   Check,
   ChevronLeft,
@@ -15,16 +12,16 @@ import {
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
+import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
 
 export default function BookingsTrackingPage() {
-  const router = useRouter();
   const {
     activeBookingId,
+    liveBooking,
     selectedTechId,
     selectedTechName,
-    technicianProfile,
     homeownerProfile,
     userLocation,
     countdownSeconds,
@@ -33,14 +30,9 @@ export default function BookingsTrackingPage() {
     isOutsideDepokPilot,
     liveGpsActive,
     stopLiveGps,
-    setActiveRole,
     refreshBookings,
     refreshTechnicians,
-    expireBookingSla,
   } = useDemoApp();
-
-  const [expiring, setExpiring] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -66,25 +58,22 @@ export default function BookingsTrackingPage() {
     bookingStage === "in_progress" ||
     bookingStage === "completed";
 
+  const serverMaskedArea =
+    liveBooking?.masked_area?.trim() || userLocation.area;
+  const serverFullAddress =
+    liveBooking?.full_address?.trim() || userLocation.address;
+  const isMaskedForTech =
+    typeof liveBooking?.address_masked === "boolean" &&
+    liveBooking.address_masked
+      ? true
+      : !techAccepted;
+
   const quoteReady =
     bookingStage === "quote_sent" ||
     bookingStage === "in_progress" ||
     bookingStage === "completed";
 
   const repairDone = bookingStage === "completed";
-
-  async function handleSimulateExpire() {
-    if (expiring) return;
-    setExpiring(true);
-    setErrorMsg(null);
-    const res = await expireBookingSla();
-    setExpiring(false);
-    if (!res.ok) {
-      setErrorMsg(res.error || "Unable to expire booking window.");
-      return;
-    }
-    router.push("/bookings/fallback");
-  }
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
@@ -170,12 +159,12 @@ export default function BookingsTrackingPage() {
             <section className="flex items-center gap-2.5 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-2.5 text-left">
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                  techAccepted
+                  !isMaskedForTech
                     ? "bg-[#F0FDF4] text-[#15803D]"
                     : "bg-[#FEECEB] text-[#E63E32]"
                 }`}
               >
-                {techAccepted ? (
+                {!isMaskedForTech ? (
                   <ShieldCheck size={14} strokeWidth={1.75} className="shrink-0" />
                 ) : (
                   <Lock size={14} strokeWidth={1.65} className="shrink-0" />
@@ -183,12 +172,14 @@ export default function BookingsTrackingPage() {
               </span>
               <div className="min-w-0 text-[12px] text-[#302421]">
                 <div className="font-semibold">
-                  {techAccepted
-                    ? `Address shared with ${selectedTechName} for active job`
-                    : "Exact address hidden until technician accepts"}
+                  {!isMaskedForTech
+                    ? `Full address shared with ${selectedTechName}`
+                    : "Exact address hidden until accepted (UU PDP)"}
                 </div>
                 <div className="truncate text-[11px] text-[#6B625E]">
-                  {techAccepted ? userLocation.address : userLocation.area}
+                  {!isMaskedForTech
+                    ? serverFullAddress
+                    : `Visible to technician: ${serverMaskedArea}`}
                 </div>
               </div>
             </section>
@@ -235,17 +226,6 @@ export default function BookingsTrackingPage() {
                 </Link>
               )}
 
-              {bookingStage === "waiting_confirmation" && (
-                <button
-                  type="button"
-                  disabled={expiring}
-                  onClick={handleSimulateExpire}
-                  className="mt-3 inline-flex h-9 items-center justify-center rounded-[10px] border border-white/25 bg-white/10 px-3 text-[12px] font-bold text-white transition-colors hover:bg-white/15 disabled:opacity-60"
-                >
-                  {expiring ? "Expiring Window..." : "Simulate 15m Timeout"}
-                </button>
-              )}
-
               {bookingStage === "quote_sent" && (
                 <Link
                   href="/bookings/quote"
@@ -255,13 +235,6 @@ export default function BookingsTrackingPage() {
                 </Link>
               )}
             </section>
-
-            {errorMsg && (
-              <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">
-                <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
           </div>
 
           {/* Vertical Timeline + Demo Shortcuts */}
@@ -393,46 +366,7 @@ export default function BookingsTrackingPage() {
               </div>
             </section>
 
-            <div className="rounded-xl border border-[#E6E1DE] bg-white p-3.5">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#6B625E]">
-                <span>Role &amp; Stage Shortcuts</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveRole("technician");
-                    router.push("/tech/jobs");
-                  }}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2 font-bold text-[#E63E32] hover:bg-[#FAF8F7]"
-                >
-                  <ArrowLeftRight
-                    size={11}
-                    strokeWidth={1.65}
-                    className="shrink-0"
-                  />
-                  Act as {technicianProfile.fullName}
-                </button>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[11px] font-semibold">
-                <Link
-                  href="/bookings/quote"
-                  className="flex h-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
-                >
-                  Quote (08B)
-                </Link>
-                <Link
-                  href="/bookings/fallback"
-                  className="flex h-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
-                >
-                  Rebook (08C)
-                </Link>
-                <Link
-                  href="/bookings/complete"
-                  className="flex h-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-[#F0FDF4] text-[#15803D] hover:opacity-90"
-                >
-                  Done (09)
-                </Link>
-              </div>
-            </div>
+            <EscrowAuditTrail transactions={liveBooking?.escrow_transactions} />
           </div>
         </div>
       )}

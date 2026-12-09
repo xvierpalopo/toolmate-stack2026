@@ -57,15 +57,31 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
 
   let idCounter = 1;
   let nextInsertError: { table: MockTableName; error: QueryError } | null = null;
+  let mockAuthUser: {
+    id: string;
+    email?: string;
+    user_metadata?: Record<string, unknown>;
+  } | null = null;
 
   function setNextInsertError(table: MockTableName, error: QueryError | null) {
     nextInsertError = error ? { table, error } : null;
   }
 
+  function setMockAuthUser(
+    user: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    } | null
+  ) {
+    mockAuthUser = user;
+  }
+
   class QueryBuilder implements PromiseLike<QueryResult> {
-    private action: "select" | "insert" | "update" = "select";
+    private action: "select" | "insert" | "update" | "upsert" = "select";
     private selectCols = "*";
     private payload: MockRow | MockRow[] | null = null;
+    private upsertConflictCol = "id";
     private filters: FilterFn[] = [];
     private orderSpec: { col: string; ascending: boolean } | null = null;
     private mode: "many" | "single" | "maybeSingle" = "many";
@@ -86,6 +102,13 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
     update(patch: MockRow) {
       this.action = "update";
       this.payload = patch;
+      return this;
+    }
+
+    upsert(payload: MockRow | MockRow[], opts?: { onConflict?: string }) {
+      this.action = "upsert";
+      this.payload = payload;
+      this.upsertConflictCol = opts?.onConflict || "id";
       return this;
     }
 
@@ -189,6 +212,42 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
         return { data: inserted, error: null };
       }
 
+      if (this.action === "upsert") {
+        const rawItems = Array.isArray(this.payload)
+          ? this.payload
+          : this.payload
+            ? [this.payload]
+            : [];
+        const nowIso = new Date().toISOString();
+        const upserted: MockRow[] = rawItems.map((item) => {
+          const conflictKey = this.upsertConflictCol;
+          const existing = tableRows.find(
+            (r) =>
+              item[conflictKey] !== undefined &&
+              r[conflictKey] === item[conflictKey]
+          );
+          if (existing) {
+            Object.assign(existing, item, { updated_at: nowIso });
+            return { ...existing };
+          }
+          const row: MockRow = {
+            id: typeof item.id === "string" ? item.id : nextUuid(idCounter++),
+            created_at:
+              typeof item.created_at === "string" ? item.created_at : nowIso,
+            updated_at:
+              typeof item.updated_at === "string" ? item.updated_at : nowIso,
+            ...item,
+          };
+          tableRows.push(row);
+          return { ...row };
+        });
+
+        if (this.mode === "single" || this.mode === "maybeSingle") {
+          return { data: upserted[0] ?? null, error: null };
+        }
+        return { data: upserted, error: null };
+      }
+
       if (this.action === "update") {
         const patch = (this.payload ?? {}) as MockRow;
         const matched: MockRow[] = [];
@@ -249,7 +308,21 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
     from(table: MockTableName) {
       return new QueryBuilder(table);
     },
+    auth: {
+      async getUser(token?: string) {
+        if (!token || !mockAuthUser) {
+          return {
+            data: { user: null },
+            error: { message: "Invalid token" },
+          };
+        }
+        return {
+          data: { user: mockAuthUser },
+          error: null,
+        };
+      },
+    },
   } as unknown as SupabaseClient;
 
-  return { client, store, setNextInsertError };
+  return { client, store, setNextInsertError, setMockAuthUser };
 }

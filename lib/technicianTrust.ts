@@ -1,4 +1,14 @@
-import type { VerificationProfile } from "@/types/database";
+import type { TradeCategory, VerificationProfile } from "@/types/database";
+
+export interface TechnicianCustomerReview {
+  id: string;
+  reviewerName: string;
+  area: string;
+  rating: number;
+  dateLabel: string;
+  tags: string[];
+  comment: string;
+}
 
 export interface TechnicianTrustBundle {
   verification_tier: number;
@@ -278,4 +288,180 @@ export function resolveTechnicianVerification(
       },
     },
   };
+}
+
+export const PILOT_REVIEWS_BY_TECH_ID: Record<
+  string,
+  TechnicianCustomerReview[]
+> = {
+  "22222222-2222-4222-8222-222222222201": [
+    {
+      id: "rev-budi-1",
+      reviewerName: "Nadia P.",
+      area: "Kukusan, Depok",
+      rating: 5,
+      dateLabel: "4 days ago",
+      tags: ["Transparent Price", "Clean Work"],
+      comment:
+        "Cleared the clogged AC drain line fast and showed the sludge before flushing. Final price matched the quote.",
+    },
+    {
+      id: "rev-budi-2",
+      reviewerName: "Dimas R.",
+      area: "Margonda, Depok",
+      rating: 5,
+      dateLabel: "2 weeks ago",
+      tags: ["On Time", "Clear Explanation"],
+      comment:
+        "Arrived right on slot, tested the outdoor capacitor with his meter, and did not push unnecessary freon refills.",
+    },
+  ],
+  "22222222-2222-4222-8222-222222222202": [
+    {
+      id: "rev-andi-1",
+      reviewerName: "Sari W.",
+      area: "Pondok Cina, Depok",
+      rating: 5,
+      dateLabel: "1 week ago",
+      tags: ["Clean Work", "Friendly"],
+      comment:
+        "Brought a full AC wash cover so the bedroom wall stayed completely dry. Cooling returned immediately.",
+    },
+    {
+      id: "rev-andi-2",
+      reviewerName: "Farhan K.",
+      area: "UI Campus Area, Depok",
+      rating: 5,
+      dateLabel: "3 weeks ago",
+      tags: ["Transparent Price", "On Time"],
+      comment:
+        "Fixed a noisy outdoor fan bracket and walked me through each part cost before starting.",
+    },
+  ],
+  "tech-ac-reza": [
+    {
+      id: "rev-reza-1",
+      reviewerName: "Aulia M.",
+      area: "Beji, Depok",
+      rating: 5,
+      dateLabel: "1 week ago",
+      tags: ["On Time", "Clean Work"],
+      comment:
+        "Quick indoor coil wash and drain check. Neat cleanup after the job.",
+    },
+    {
+      id: "rev-reza-2",
+      reviewerName: "Bagas T.",
+      area: "Kukusan, Depok",
+      rating: 5,
+      dateLabel: "3 weeks ago",
+      tags: ["Transparent Price"],
+      comment:
+        "Honest check-up and no surprise add-ons. Would book again.",
+    },
+  ],
+  "22222222-2222-4222-8222-222222222203": [
+    {
+      id: "rev-agus-1",
+      reviewerName: "Rina H.",
+      area: "Beji, Depok",
+      rating: 5,
+      dateLabel: "5 days ago",
+      tags: ["Clean Work", "Transparent Price"],
+      comment:
+        "Replaced the cracked under-sink P-trap and pressure-tested the joint until completely dry.",
+    },
+    {
+      id: "rev-agus-2",
+      reviewerName: "Hendra S.",
+      area: "Kukusan, Depok",
+      rating: 5,
+      dateLabel: "2 weeks ago",
+      tags: ["On Time", "Clear Explanation"],
+      comment:
+        "Unclogged our kitchen drain with a proper auger and showed how to prevent grease buildup.",
+    },
+  ],
+  "22222222-2222-4222-8222-222222222204": [
+    {
+      id: "rev-dedi-1",
+      reviewerName: "Putri A.",
+      area: "Kukusan, Depok",
+      rating: 5,
+      dateLabel: "1 week ago",
+      tags: ["Friendly", "Transparent Price"],
+      comment:
+        "Fixed our leaking bathroom faucet cartridge in under 30 minutes. Fair labor rate.",
+    },
+    {
+      id: "rev-dedi-2",
+      reviewerName: "Yoga N.",
+      area: "Beji, Depok",
+      rating: 5,
+      dateLabel: "3 weeks ago",
+      tags: ["On Time"],
+      comment:
+        "Diagnosed the water pump pressure switch cleanly and tested flow before leaving.",
+    },
+  ],
+  "22222222-2222-4222-8222-222222222205": [
+    {
+      id: "rev-rizal-1",
+      reviewerName: "Fajar B.",
+      area: "Cinere, Depok",
+      rating: 5,
+      dateLabel: "3 days ago",
+      tags: ["Clear Explanation", "Clean Work"],
+      comment:
+        "Found the loose MCB terminal that kept tripping our bedroom circuit. Tested insulation safely with his meter.",
+    },
+    {
+      id: "rev-rizal-2",
+      reviewerName: "Maya L.",
+      area: "Margonda, Depok",
+      rating: 5,
+      dateLabel: "2 weeks ago",
+      tags: ["On Time", "Transparent Price"],
+      comment:
+        "Replaced a scorched wall outlet and verified grounding across the room. Very thorough.",
+    },
+  ],
+  "22222222-2222-4222-8222-222222222206": [
+    {
+      id: "rev-yusuf-1",
+      reviewerName: "Kevin D.",
+      area: "Pondok Cina, Depok",
+      rating: 5,
+      dateLabel: "6 days ago",
+      tags: ["On Time", "Transparent Price"],
+      comment:
+        "Sorted out our overloaded kitchen breaker and labeled the panel switches clearly.",
+    },
+    {
+      id: "rev-yusuf-2",
+      reviewerName: "Lina S.",
+      area: "Kukusan, Depok",
+      rating: 5,
+      dateLabel: "3 weeks ago",
+      tags: ["Friendly", "Clean Work"],
+      comment:
+        "Fast, safe outlet replacement with clear upfront pricing.",
+    },
+  ],
+};
+
+export function getTechnicianReviews(
+  techId: string,
+  tradeCategory?: TradeCategory
+): TechnicianCustomerReview[] {
+  const direct = PILOT_REVIEWS_BY_TECH_ID[techId];
+  if (direct && direct.length > 0) return direct;
+
+  if (tradeCategory === "plumbing") {
+    return PILOT_REVIEWS_BY_TECH_ID["22222222-2222-4222-8222-222222222203"];
+  }
+  if (tradeCategory === "electrical") {
+    return PILOT_REVIEWS_BY_TECH_ID["22222222-2222-4222-8222-222222222205"];
+  }
+  return PILOT_REVIEWS_BY_TECH_ID["22222222-2222-4222-8222-222222222201"];
 }

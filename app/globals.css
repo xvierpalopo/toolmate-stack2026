@@ -260,22 +260,79 @@ body {
   animation: tm-nudge-spring 340ms cubic-bezier(0.22, 1.18, 0.36, 1) 280ms backwards;
 }
 
+/* 1. Onboarding 3D Tools Zero-Gravity Float & Pop-In */
+@keyframes tm-handy-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes tm-tool-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(var(--tilt, 0deg));
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) rotate(var(--tilt, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--tilt, 0deg));
+  }
+}
+
+@keyframes tm-tool-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translate3d(0, var(--float-y, -6px), 0)
+      rotate(calc(var(--tilt, 0deg) + var(--float-rot, 4deg)));
+  }
+}
+
+.tm-handy-float {
+  animation: tm-handy-float 4.2s ease-in-out infinite;
+}
+
+.tm-tool-pop {
+  animation: tm-tool-pop 440ms cubic-bezier(0.22, 1.2, 0.36, 1)
+    var(--pop-delay, 0ms) backwards;
+}
+
+.tm-tool-float {
+  animation: tm-tool-float var(--float-dur, 4.4s) ease-in-out
+    var(--float-delay, 0ms) infinite;
+}
+
 /* 3. Revolut Coachmark Border Sweep & Text Crossfade */
 @keyframes tm-border-sweep {
   0% {
-    stroke-dashoffset: 1000;
-    opacity: 0;
+    stroke-dashoffset: 1200;
+    opacity: 0.2;
   }
-  20% {
-    opacity: 1;
-  }
-  75% {
-    stroke-dashoffset: 0;
+  18% {
     opacity: 1;
   }
   100% {
-    stroke-dashoffset: -120;
-    opacity: 0;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes tm-spotlight-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
   }
 }
 
@@ -291,11 +348,15 @@ body {
 }
 
 .tm-border-sweep {
-  animation: tm-border-sweep 850ms cubic-bezier(0.4, 0, 0.2, 1) 180ms 1 both;
+  animation: tm-border-sweep 1400ms cubic-bezier(0.22, 1, 0.36, 1) 120ms 1 both;
+}
+
+.tm-spotlight-pulse {
+  animation: tm-spotlight-pulse 2.6s ease-in-out 1.5s infinite;
 }
 
 .tm-tour-text-in {
-  animation: tm-tour-text-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tm-tour-text-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 4. Uber Conveyor Loader */
@@ -668,6 +729,10 @@ body {
   .animate-sheet-up,
   .animate-screen-enter,
   .animate-map-loading,
+  .tm-handy-float,
+  .tm-tool-pop,
+  .tm-tool-float,
+  .tm-spotlight-pulse,
   .tm-orbit-ring,
   .tm-orbit-item,
   .tm-eye-blink,
@@ -715,6 +780,10 @@ body {
 .reduce-motion-mode .animate-sheet-up,
 .reduce-motion-mode .animate-screen-enter,
 .reduce-motion-mode .animate-map-loading,
+.reduce-motion-mode .tm-handy-float,
+.reduce-motion-mode .tm-tool-pop,
+.reduce-motion-mode .tm-tool-float,
+.reduce-motion-mode .tm-spotlight-pulse,
 .reduce-motion-mode .tm-orbit-ring,
 .reduce-motion-mode .tm-orbit-item,
 .reduce-motion-mode .tm-eye-blink,

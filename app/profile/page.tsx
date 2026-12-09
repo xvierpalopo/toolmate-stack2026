@@ -42,6 +42,7 @@ export default function ProfilePage() {
     recordConsent,
     setLocationModalOpen,
     resetDemo,
+    signOut,
   } = useDemoApp();
 
   const [modalKey, setModalKey] = useState<ProfileModalKey>(null);
@@ -443,7 +444,10 @@ export default function ProfilePage() {
           </button>
           <button
             type="button"
-            onClick={() => router.push("/")}
+            onClick={async () => {
+              await signOut();
+              router.push("/");
+            }}
             className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-white px-3 text-center font-display text-[13px] font-bold text-[#E63E32] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <LogOut size={14} strokeWidth={1.75} className="shrink-0" />

@@ -97,16 +97,16 @@ export default function TechInspectionReportPage() {
         </Link>
         <div className="text-left">
           <h1 className="font-display text-[20px] font-extrabold leading-tight text-[#302421]">
-            Verified Inspection Report
+            Diagnostic Handover Report
           </h1>
           <p className="text-[12px] text-[#6B625E]">
-            Order #{shortOrderId} · On-Site Inspection
+            Inspection Protection &amp; Carry-Forward Report · #{shortOrderId}
           </p>
         </div>
       </div>
 
       {/* Diagnostic Handover Status Pill Bar */}
-      <div className="mt-3.5">
+      <div className="mt-3.5 space-y-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11.5px] font-bold ${
             isCompleted
@@ -117,10 +117,14 @@ export default function TechInspectionReportPage() {
           <ShieldCheck size={13} strokeWidth={1.9} className="shrink-0" />
           <span>
             {isCompleted
-              ? "Quote Declined · Diagnostic Handover Verified"
-              : "Quote Declined · Diagnostic Handover Required"}
+              ? "Quote Declined · Inspection Protection & Carry-Forward Complete"
+              : "Quote Declined · Inspection Protection & Carry-Forward Required"}
           </span>
         </span>
+        <p className="text-left text-[11.5px] leading-snug text-[#6B625E]">
+          Proves on-site inspection so the Rp 35,000 fee is fair and gives the
+          homeowner portable findings to bring to another technician.
+        </p>
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">

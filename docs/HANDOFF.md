@@ -1,41 +1,54 @@
-# ToolMate Session Handoff (Batch 3 -> Merge + UI Wiring)
+# ToolMate Session Handoff (Pre-Push Audit & Team Split Ready)
 
-Status: Batch 3 (Session 1 - Automated Verification: Vitest + 14 Server Guardrail Tests) is complete, verified (14/14 passed, 0 TypeScript errors), and ready for `/clear` before the Merge + UI Wiring phase.
+Status: Batch 5 + Pre-Push Git/Codebase Audit complete, verified, and ready for manual Git commit & push to `origin/main` and 2-person collaboration (`feat/ui-polish` vs `feat/backend-logic`). No `git commit`, `git push`, `git filter-repo`, or `git reset --hard` was run.
 
-## Files Created / Modified in Batch 3
+## Pre-Push Audit & Team Split Summary
+- **Git & Worktree Status:** Active branch `main` is ahead of `origin/main` by 3 commits (`3e9c65c`, `30e20fd`, `f527134`) plus uncommitted Batch 4/5 + audit files. `feat/ui-ux-onboarding` is already merged into `main`. `git worktree list` shows only the main repo (`../ToolMate-ui` no longer exists).
+- **Large Files & Secrets:** Largest tracked blob in Git history is `design/exports/final-asset-pack.zip` (17.58 MB); zero blobs exceed 50 MB or 100 MB (no `git filter-repo` required). Zero `.env.local` or secret files are tracked (`git ls-files` only tracks `.env.example`).
+- **`.gitignore` Updated:** Added `video-demo/`, `design/perkakas-export/`, `design/exports/*.zip`, `*.mp4`, `*.mov`, `*.wav`, and generated `eval/` outputs so teammates never commit heavy media/exports while preserving all local files.
+- **Collaboration Guide Added:** Created `docs/TEAM_SPLIT.md` with branch rules (`feat/ui-polish` vs `feat/backend-logic`), anti-conflict folder ownership, shared-zone rules (`types/database.ts`, `components/DemoAppProvider.tsx`), local `.env.local` setup checklist, active `app/api/` map, and concrete Frontend vs Backend backlogs (including moving inline demo controls to a top-right `FlaskConical` Demo Control Drawer in Demo Mode and adding `/auth/reset-password`).
 
-- `package.json` & `package-lock.json` (modified): Added `vitest@^3` (`3.2.7`) as devDependency and added scripts `test`, `test:watch`, and `test:guardrails`.
-- `vitest.config.ts` (new): Configured Vitest with `node` environment, `tests/**/*.test.ts` include pattern, and `@/` path alias synced with `tsconfig.json`.
-- `tests/mockSupabase.ts` (new): Deterministic in-memory Supabase admin query-builder stub supporting `select`, `insert`, `update`, `eq`, `neq`, `in`, `or`, `order`, `single`, `maybeSingle`, `profiles` join for technician enrichment, and single-shot insert error injection (`23505`).
-- `tests/guardrails.test.ts` (new): 14 deterministic offline server guardrail tests (`G01`–`G14`) importing real production modules (`lib/safetyRules.ts`, `lib/bookingPrivacy.ts`, `lib/midtrans.ts`, `lib/escrowSync.ts`, `lib/technicianTrust.ts`) and route handlers (`app/api/bookings/route.ts`, `app/api/schedule/route.ts`, `app/api/escrow/route.ts`, `app/api/payments/midtrans/charge/route.ts`, `app/api/webhooks/midtrans/route.ts`):
-  - `G01`: Idempotent Booking Creation (`201` then `200` with `idempotent: true`, 1 row)
-  - `G02`: Active Slot Double-Booking Guard (`409` on active slot conflict and PG `23505` `idx_bookings_active_slot` race)
-  - `G03`: Active Slot Schedule Edit Lock (`409` on `PATCH /api/schedule` for active booking slot; `200` on free slot)
-  - `G04`: 15-Min SLA Expiry & 1-Tap Backup Rebook (`WAITING_TECH` -> `REBOOK_REQUIRED` -> `WAITING_TECH`, slot unlocked, Rp 35,000 `HELD_IN_ESCROW` preserved without double charge)
-  - `G05`: 30-Minute Travel Buffer on Accept (slot locked with `travel_buffer_minutes = 30`, adjacent slot auto-locked, conflicting accept blocked with `409`)
-  - `G06`: Server-Side Quote Recalculation & Invalid Item Guard (`400` on empty/negative items; ignores client totals; clamps `remaining_amount` at `>= 0`)
-  - `G07`: Declined Quote Handover Report Gate (`400` on missing photo, `root_cause < 10` chars, or empty parts; holds Rp 35,000 payout)
-  - `G08`: Valid Handover Report Unlocks Inspection Payout (`DECLINED_PENDING_REPORT` -> `HANDOVER_COMPLETED`, Stage 1 `PAID_OUT`, slot unlocked)
-  - `G09`: 48-Hour Dispute Freeze & Post-Payout Block (`DISPUTED` freeze during `PENDING_CONFIRMATION`; `409 ALREADY_SETTLED` after `COMPLETED`/`PAID_OUT`)
-  - `G10`: Midtrans Webhook Signature Guard (`403` on forged SHA-512; idempotent settlement to `HELD_IN_ESCROW` + `QUOTE_SENT` -> `IN_PROGRESS` + audit log; terminal `PAID_OUT` protected)
-  - `G11`: Authoritative Payment Amount Enforcement (ignores tampered client amounts; enforces `35000` for `INSPECTION_FEE` and DB `remaining_amount` for `REPAIR_BALANCE` via offline `local_fallback`)
-  - `G12`: Deterministic Safety Override (critical chip & ID/EN hazard keywords force `is_hazard = true` with `deterministic_rule_override` even at Gemini score `0`; benign `tapi`/`rapi` do not false-trigger)
-  - `G13`: Cost-Sensitive Threshold Calibration (`OPTIMAL_HAZARD_THRESHOLD = 35`, `ai_threshold` decision source, fallback stabilization alert at `>= 35`)
-  - `G14`: UU PDP Server-Side Address Masking (`full_address: null` & `address_masked: true` for technician in `WAITING_TECH`/`REBOOK_REQUIRED`/`CANCELLED`; revealed at `ACCEPTED`+ and for `homeowner`; verified both directly and via `GET /api/bookings` with 3-tier trust metadata)
+## Summary of Changes in Batch 5
 
-## Verification Run
+### A. Real Supabase Authentication & Forgot Password
+- `lib/auth.ts` (new): Pure email/password/role validation helpers and `AuthUserView` type.
+- `app/api/auth/sync-profile/route.ts` (new): Verifies `Authorization: Bearer <token>` via `admin.auth.getUser(token)` and upserts `full_name`, `role`, `phone`, `consent_at` into `public.profiles`.
+- `app/api/auth/forgot-password/route.ts` (new): Non-enumerating password reset endpoint ready for Resend email integration.
+- `app/auth/forgot-password/page.tsx` (new): Flat V3 reset password flow.
+- `supabase/migration_v4_auth.sql` (new): Optional idempotent trigger to sync `auth.users` to `public.profiles` while preserving seeded Depok pilot profiles.
+- `components/DemoAppProvider.tsx`, `app/page.tsx`, `app/signup/page.tsx`, `app/profile/page.tsx`, `components/AppShell.tsx`: Wired real `signInWithPassword`, `signUpWithPassword`, and `signOut` while keeping 1-tap Instant Demo and `/api/demo/reset` intact.
 
-- `npm run test:guardrails`: **14 passed (14)** in 15ms (420ms total), 100% offline.
-- `npx tsc --noEmit`: passed with 0 errors.
-- `git status --short`: verified strict isolation (only `package.json`, `package-lock.json`, `vitest.config.ts`, `tests/`, and `docs/HANDOFF.md` added/modified in Batch 3; zero forbidden directories touched; no `git commit` or `git push`).
+### B. Midtrans QRIS Simulator Fix & Debug Copy Cleanup
+- `lib/midtrans.ts`: Extracted `extractMidtransChargeDetails` and `getMidtransSimulatorCopyPayload` so QRIS copies `generate-qr-code` URL (or space-preserved `qr_string`) instead of Gateway Order ID; VA copies VA number or separate Mandiri Biller Code and Bill Key.
+- `components/MidtransPaymentSheet.tsx`: Primary `Copy QRIS URL` button with 1-line simulator guidance, Order ID demoted to secondary reference, removed `"Midtrans Sandbox Live"` debug badge, and kept `Open Midtrans Simulator`, `Check Payment Status`, and `Simulate Instant Pay`.
 
-## Previous Batches Summary
+### C & D. Onboarding Step 1 & Step 2 Redesign
+- `public/assets/tools/` (new): Copied 6 remove-bg 3D tool PNGs from `design/perkakas-export/` (read-only) as `bolt-nut.png`, `hammer.png`, `pipe-wrench.png`, `pliers.png`, `screwdriver.png`, and `tape-measure.png`.
+- `components/OnboardingModal.tsx` & `app/globals.css`:
+  - Clean top header with `LogoLockup` left and `Skip` right (removed step pill).
+  - Step 1: Floating 3D tools around zero-gravity floating Handy (`prefers-reduced-motion` compliant), balanced spacing above CTAs, auto-scrolling looping carousel (3.2s interval, pauses on interaction) with locked identical `172px` card heights.
+  - Step 2: 5 Depok pilot areas (`Kukusan`, `Margonda`, `Beji`, `Pondok Cina`, `UI Campus Area`), inline `Street Address Detail` input, contextual privacy note directly underneath, integrated `Allow Live Location (GPS)`, and `Continue with Selected Area`.
 
-- Batch 1: Deterministic safety override layer (`lib/safetyRules.ts`) and eval harness (`eval/`).
-- Batch 2: Migration V3 (`supabase/migration_v3.sql`), 3-tier technician trust (`lib/technicianTrust.ts`), server-side address masking (`lib/bookingPrivacy.ts`), and Midtrans Core API Sandbox (`lib/midtrans.ts`, `lib/escrowSync.ts`, `app/api/payments/midtrans/*`, `app/api/webhooks/midtrans/route.ts`).
+### E. Guided Tour Coachmark Fix
+- `components/GuidedTourCoachmark.tsx` & `app/globals.css`: Replaced full-screen dimming button with a true SVG `<mask>` spotlight cutout so highlighted elements stay bright and sharp, and extended highlight animation duration so the border stays visible.
 
-## Next Steps (Merge + UI Wiring)
+### F. Unified Profile Bottom Sheets, Swipe-Down & Unsaved Changes Guard
+- `components/FloatingBottomSheet.tsx`: Removed side gaps for flush `max-w-[430px]` alignment, added 60fps pointer swipe-down drag on the top handle, and added built-in `hasUnsavedChanges` confirmation dialog.
+- `components/LocationPickerModal.tsx`, `components/ProfileModals.tsx`, `components/PrivacyEthicsModal.tsx`: Unified all Profile overlays onto `FloatingBottomSheet` with draft state and unsaved-changes protection.
 
-1. Run `/clear` to start the next session cleanly.
-2. Execute `supabase/migration_v3.sql` and `supabase/seed.sql` in Supabase SQL Editor if not yet applied.
-3. Merge parallel UI/design work and wire frontend components to the verified Batch 1–3 backend contracts, keeping `npm test` green.
+### G. Technician Cards & Humanized Trust Sheet + Reviews
+- `app/technicians/page.tsx`: Split each card into separate tap zones (avatar/name/verified badge opens `TechnicianTrustSheet`; price/slots/choose button selects technician).
+- `components/TechnicianTrustSheet.tsx` & `lib/technicianTrust.ts`: Humanized headings (`Identity Verified`, `Skills & Tool-Kit`, `Track Record`, `Verified Jobs`) while keeping all 3-tier verification proof, and added per-technician `Customer Reviews`.
+
+### H, I & J. Quote Toggle, Completion Fixes & Copy Sweep
+- `lib/quote.ts` (new) & `app/tech/active-job/page.tsx`: Replaced native `<select>` with a Flat V3 segmented `Parts | Labor` pill toggle.
+- `app/checkout/page.tsx` & `app/bookings/quote/page.tsx`: Disabled rapid 2.2s auto-redirect after payment confirmation in favor of the manual CTA button.
+- `lib/completionProof.ts` (new), `components/CompletionProofCard.tsx` (new), `components/QuickStatusMorphPills.tsx`, `app/bookings/complete/page.tsx`, `app/bookings/page.tsx`: Category-dynamic completion proof (AC / Plumbing / Electrical), interactive 1-5 star rating, fixed Quick Check-in layout clearance, `PENDING_CONFIRMATION` guard with friendly status actions, and `Done (09)` shortcut advancing through valid server states.
+- Replaced repetitive `"escrow"` consumer UI copy with `"Payment Protection"` / `"Held safely"` while keeping `"Escrow"` in `EscrowAuditTrail`.
+
+## Verification Results
+1. `npm run test:guardrails`: **18 passed (18)** (G01-G14 existing + G15-G18 new), 14ms.
+2. `npx tsc --noEmit`: **0 errors**.
+3. `npx eslint app/ components/ types/ lib/`: **0 errors** (19 pre-existing `@next/next/no-img-element` warnings).
+4. `npm run build`: **Passed** (Next.js 16.4.6 Turbopack, 37/37 static pages generated, 0 errors).
+5. Scope check (`git status --short`): Zero modifications in `design/`, `video-demo/Voice/`, or `eslint.config.mjs`.

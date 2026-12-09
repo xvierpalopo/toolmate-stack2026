@@ -21,16 +21,30 @@ import {
   isOutsideDepokPilotCoords,
   reverseGeocodeNominatim,
 } from "@/lib/geo";
+import { supabase } from "@/lib/supabase";
+import {
+  isValidUserRole,
+  validateSignInInput,
+  validateSignUpInput,
+  type AuthUserView,
+} from "@/lib/auth";
 import type {
   AvailabilitySlot,
   Booking,
   BookingStatus,
+  EscrowStage,
   EscrowTransaction,
   HandyTriageResult,
+  MidtransChargeApiResponse,
+  MidtransChargePaymentView,
+  MidtransStatusApiResponse,
+  PaymentGatewayMethod,
+  PaymentVaBank,
   ServiceRequest,
   TechnicianDirectoryRecord,
   TradeCategory,
   UserRole,
+  VerificationProfile,
 } from "@/types/database";
 
 export type BookingStage =
@@ -145,6 +159,8 @@ export interface EnrichedBooking extends Booking {
     phone: string | null;
     trade_category: TradeCategory;
     is_verified: boolean;
+    verification_tier?: number;
+    verification_profile?: VerificationProfile;
     rating: number;
     base_inspection_fee: number;
     specialty?: string | null;
@@ -162,6 +178,7 @@ interface PersistedDemoState {
   technicianProfile: TechnicianProfileState;
   privacyHideAddress: boolean;
   paymentMethod: "qris" | "ewallet_va";
+  selectedVaBank: PaymentVaBank;
   payoutAccounts: PayoutAccount[];
   preferences: AppPreferences;
   userLocation: UserLocationState;
@@ -222,7 +239,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     role: "homeowner",
     icon: "escrow",
     title: "ToolMate Pilot Ready",
-    body: "Scan an issue or choose a KTP-verified technician in Depok. Rp 35,000 fee is payment-protected.",
+    body: "Scan an issue or choose a 3-Tier Verified technician in Depok. Rp 35,000 fee is payment-protected.",
     timeLabel: "Now",
     href: "/home",
     read: false,
@@ -257,6 +274,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   },
   privacyHideAddress: true,
   paymentMethod: "qris",
+  selectedVaBank: "BCA",
   payoutAccounts: [
     {
       id: "pa-bank",
@@ -349,12 +367,35 @@ const DEFAULT_STATE: PersistedDemoState = {
 
 interface DemoAppContextValue extends PersistedDemoState {
   hydrated: boolean;
+  authUser: AuthUserView | null;
+  authLoading: boolean;
+  signInWithPassword: (params: {
+    email: string;
+    password: string;
+  }) => Promise<ActionResult<AuthUserView>>;
+  signUpWithPassword: (params: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    specialty?: string;
+    agreedTerms: boolean;
+    consentAt?: string;
+  }) => Promise<
+    ActionResult<{
+      user?: AuthUserView;
+      needsEmailConfirmation?: boolean;
+    }>
+  >;
+  signOut: () => Promise<void>;
+  advanceDemoBookingToCompletion: () => Promise<ActionResult>;
   quickChatOpen: boolean;
   setQuickChatOpen: (open: boolean) => void;
   locationModalOpen: boolean;
   setLocationModalOpen: (open: boolean) => void;
   liveTechnicians: TechnicianDirectoryRecord[];
   liveBookings: EnrichedBooking[];
+  liveBookingsRole: UserRole | null;
   liveBooking: EnrichedBooking | null;
   loadingTechnicians: boolean;
   loadingBookings: boolean;
@@ -381,6 +422,31 @@ interface DemoAppContextValue extends PersistedDemoState {
   setSelectedSlotLabel: (slotLabel: string) => void;
   setBookingStage: (stage: BookingStage) => void;
   resetQrisTimer: () => void;
+  ensureBookingForCheckout: (params: {
+    idempotencyKey: string;
+  }) => Promise<ActionResult<Booking>>;
+  initiateMidtransCharge: (params: {
+    bookingId: string;
+    stage: EscrowStage;
+    method: PaymentGatewayMethod;
+    bank?: PaymentVaBank;
+  }) => Promise<
+    ActionResult<{
+      mode: "midtrans_sandbox" | "local_fallback";
+      reason?: string;
+      payment: MidtransChargePaymentView;
+    }>
+  >;
+  checkMidtransPaymentStatus: (params: {
+    orderId: string;
+    stage: EscrowStage;
+  }) => Promise<ActionResult<MidtransStatusApiResponse>>;
+  confirmInstantEscrowBackup: (params: {
+    bookingId: string;
+    stage: EscrowStage;
+    method: PaymentGatewayMethod;
+    bank?: PaymentVaBank;
+  }) => Promise<ActionResult>;
   createBookingAndPayInspection: (params: {
     idempotencyKey: string;
   }) => Promise<ActionResult<EnrichedBooking | Booking>>;
@@ -426,6 +492,7 @@ interface DemoAppContextValue extends PersistedDemoState {
   updateTechnicianProfile: (patch: Partial<TechnicianProfileState>) => void;
   setPrivacyHideAddress: (hide: boolean) => void;
   setPaymentMethod: (method: "qris" | "ewallet_va") => void;
+  setSelectedVaBank: (bank: PaymentVaBank) => void;
   setPrimaryPayoutAccount: (id: string) => void;
   addSimulatedPayoutAccount: (bankName: string, last4: string) => void;
   updatePreferences: (patch: Partial<AppPreferences>) => void;
@@ -629,12 +696,16 @@ function applyBookingToState(
 export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedDemoState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserView | null>(null);
+  const [authLoading, setAuthLoading] = useState(false);
+  const authUserRef = useRef<AuthUserView | null>(null);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [liveTechnicians, setLiveTechnicians] = useState<
     TechnicianDirectoryRecord[]
   >([]);
   const [liveBookings, setLiveBookings] = useState<EnrichedBooking[]>([]);
+  const [liveBookingsRole, setLiveBookingsRole] = useState<UserRole | null>(null);
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [liveGpsActive, setLiveGpsActive] = useState(false);
@@ -650,6 +721,86 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    authUserRef.current = authUser;
+  }, [authUser]);
+
+  const applyAuthenticatedUser = useCallback((user: AuthUserView) => {
+    authUserRef.current = user;
+    setAuthUser(user);
+    setState((prev) => ({
+      ...prev,
+      activeRole: user.role,
+      consentAt: user.consentAt ?? prev.consentAt,
+      ...(user.role === "technician"
+        ? {
+            technicianProfile: {
+              ...prev.technicianProfile,
+              fullName: user.fullName,
+              email: user.email,
+            },
+          }
+        : {
+            homeownerProfile: {
+              ...prev.homeownerProfile,
+              fullName: user.fullName,
+              email: user.email,
+            },
+          }),
+    }));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const toAuthView = (sessionUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }): AuthUserView => {
+      const meta = sessionUser.user_metadata ?? {};
+      const role: UserRole = isValidUserRole(meta.role)
+        ? meta.role
+        : "homeowner";
+      const email = (sessionUser.email || "").trim().toLowerCase();
+      const fullName =
+        typeof meta.full_name === "string" && meta.full_name.trim()
+          ? meta.full_name.trim()
+          : email.split("@")[0] || "ToolMate User";
+      const consentAt =
+        typeof meta.consent_at === "string" && meta.consent_at.trim()
+          ? meta.consent_at.trim()
+          : null;
+      return { id: sessionUser.id, email, fullName, role, consentAt };
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active || !data.session?.user) return;
+        applyAuthenticatedUser(toAuthView(data.session.user));
+      })
+      .catch(() => {
+        // Ignore offline/unconfigured auth session check
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (!active) return;
+        if (session?.user) {
+          applyAuthenticatedUser(toAuthView(session.user));
+        } else {
+          authUserRef.current = null;
+          setAuthUser(null);
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [applyAuthenticatedUser]);
 
   useEffect(() => {
     return () => {
@@ -719,10 +870,53 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               }
               return merged;
             })(),
-            triageResult: {
-              ...prev.triageResult,
-              ...(parsed.triageResult || {}),
-            },
+            triageResult: parsed.triageResult
+              ? {
+                  trade_category:
+                    parsed.triageResult.trade_category ??
+                    prev.triageResult.trade_category,
+                  issue_summary:
+                    parsed.triageResult.issue_summary ??
+                    prev.triageResult.issue_summary,
+                  safety_alert:
+                    parsed.triageResult.safety_alert !== undefined
+                      ? parsed.triageResult.safety_alert
+                      : prev.triageResult.safety_alert,
+                  symptom_checklist:
+                    parsed.triageResult.symptom_checklist ??
+                    prev.triageResult.symptom_checklist,
+                  estimated_price_min:
+                    parsed.triageResult.estimated_price_min ??
+                    prev.triageResult.estimated_price_min,
+                  estimated_price_max:
+                    parsed.triageResult.estimated_price_max ??
+                    prev.triageResult.estimated_price_max,
+                  job_brief:
+                    parsed.triageResult.job_brief ?? prev.triageResult.job_brief,
+                  is_hazard:
+                    typeof parsed.triageResult.is_hazard === "boolean"
+                      ? parsed.triageResult.is_hazard
+                      : Boolean(parsed.triageResult.safety_alert),
+                  ...(typeof parsed.triageResult.hazard_score === "number"
+                    ? { hazard_score: parsed.triageResult.hazard_score }
+                    : {}),
+                  ...(Array.isArray(parsed.triageResult.hazard_reasons)
+                    ? { hazard_reasons: parsed.triageResult.hazard_reasons }
+                    : {}),
+                  ...(parsed.triageResult.decision_source
+                    ? { decision_source: parsed.triageResult.decision_source }
+                    : {}),
+                  ...(typeof parsed.triageResult.threshold_used === "number"
+                    ? { threshold_used: parsed.triageResult.threshold_used }
+                    : {}),
+                  ...(Array.isArray(parsed.triageResult.matched_safety_rules)
+                    ? {
+                        matched_safety_rules:
+                          parsed.triageResult.matched_safety_rules,
+                      }
+                    : {}),
+                }
+              : prev.triageResult,
             inspectionReport: {
               ...prev.inspectionReport,
               ...(parsed.inspectionReport || {}),
@@ -862,9 +1056,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setLoadingBookings(true);
       try {
         const role = roleOverride || stateRef.current.activeRole;
+        const activeHomeownerId =
+          authUserRef.current && authUserRef.current.role === "homeowner"
+            ? authUserRef.current.id
+            : DEMO_USERS.homeowner.id;
         const userId =
           role === "homeowner"
-            ? DEMO_USERS.homeowner.id
+            ? activeHomeownerId
             : stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
 
         const res = await fetch(
@@ -900,6 +1098,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         }
 
         setLiveBookings(list);
+        setLiveBookingsRole(role);
 
         if (list.length > 0) {
           const current =
@@ -1127,6 +1326,345 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, qrisSeconds: 899 }));
   }, []);
 
+  const ensureBookingForCheckout = useCallback(
+    async ({
+      idempotencyKey,
+    }: {
+      idempotencyKey: string;
+    }): Promise<ActionResult<Booking>> => {
+      const snap = stateRef.current;
+
+      const buildPayload = (includeRequestId: boolean) => ({
+        idempotency_key: idempotencyKey,
+        technician_id: snap.selectedTechId,
+        slot_id: snap.selectedSlotId,
+        address: snap.userLocation.address,
+        full_address: snap.userLocation.address,
+        masked_area: snap.userLocation.area,
+        ...(includeRequestId && snap.serviceRequestId
+          ? { request_id: snap.serviceRequestId }
+          : {
+              homeowner_id:
+                authUserRef.current && authUserRef.current.role === "homeowner"
+                  ? authUserRef.current.id
+                  : DEMO_USERS.homeowner.id,
+              description:
+                snap.triageInput.description.trim() ||
+                snap.triageResult.issue_summary,
+              photo_url: snap.triageInput.photoUrl || "/demo/ac-leaking.jpg",
+              ai_triage_json: snap.triageResult,
+            }),
+      });
+
+      let bookingRes = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildPayload(true)),
+      });
+      let bookingJson = await parseApiJson<Booking>(bookingRes);
+
+      if (!bookingJson.ok && bookingJson.code === "SERVICE_REQUEST_NOT_FOUND") {
+        bookingRes = await fetch("/api/bookings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildPayload(false)),
+        });
+        bookingJson = await parseApiJson<Booking>(bookingRes);
+      }
+
+      if (!bookingJson.ok || !bookingJson.data) {
+        return {
+          ok: false,
+          error:
+            bookingJson.error || "Unable to create booking for this time slot.",
+          code: bookingJson.code,
+        };
+      }
+
+      const createdBooking = bookingJson.data;
+      setState((prev) => ({
+        ...prev,
+        activeBookingId: createdBooking.id,
+        serviceRequestId: createdBooking.request_id,
+        reviewSubmitted: false,
+        reviewRating: 5,
+        reviewComment: "",
+      }));
+
+      return { ok: true, data: createdBooking };
+    },
+    []
+  );
+
+  const initiateMidtransCharge = useCallback(
+    async ({
+      bookingId,
+      stage,
+      method,
+      bank,
+    }: {
+      bookingId: string;
+      stage: EscrowStage;
+      method: PaymentGatewayMethod;
+      bank?: PaymentVaBank;
+    }): Promise<
+      ActionResult<{
+        mode: "midtrans_sandbox" | "local_fallback";
+        reason?: string;
+        payment: MidtransChargePaymentView;
+      }>
+    > => {
+      try {
+        const res = await fetch("/api/payments/midtrans/charge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId,
+            stage,
+            method,
+            ...(method === "VA" ? { bank: bank ?? "BCA" } : {}),
+          }),
+        });
+        const json = (await res
+          .json()
+          .catch(() => null)) as MidtransChargeApiResponse | null;
+
+        if (!res.ok || !json?.ok || !json.payment) {
+          return {
+            ok: false,
+            error: json?.error || "Unable to initiate payment charge.",
+            code: json?.code || "MIDTRANS_CHARGE_FAILED",
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            mode: json.mode ?? "local_fallback",
+            ...(json.reason ? { reason: json.reason } : {}),
+            payment: json.payment,
+          },
+        };
+      } catch {
+        return {
+          ok: false,
+          error: "Network error while creating payment charge.",
+          code: "MIDTRANS_NETWORK_ERROR",
+        };
+      }
+    },
+    []
+  );
+
+  const checkMidtransPaymentStatus = useCallback(
+    async ({
+      orderId,
+      stage,
+    }: {
+      orderId: string;
+      stage: EscrowStage;
+    }): Promise<ActionResult<MidtransStatusApiResponse>> => {
+      try {
+        const res = await fetch(
+          `/api/payments/midtrans/status?orderId=${encodeURIComponent(orderId)}`,
+          { cache: "no-store" }
+        );
+        const json = (await res
+          .json()
+          .catch(() => null)) as MidtransStatusApiResponse | null;
+
+        if (!res.ok || !json?.ok) {
+          return {
+            ok: false,
+            error: json?.error || "Unable to check payment status.",
+            code: json?.code || "MIDTRANS_STATUS_FAILED",
+          };
+        }
+
+        if (json.settled) {
+          if (stage === "INSPECTION_FEE") {
+            setState((prev) => ({
+              ...prev,
+              bookingStage: "waiting_confirmation",
+              completionStatus: "pending_confirm",
+              countdownSeconds: 900,
+              issueReport: null,
+              escrowReleased: false,
+              reviewSubmitted: false,
+              reviewRating: 5,
+              reviewComment: "",
+              notifications: prependNotifications(prev.notifications, [
+                {
+                  id: nextNotifId(),
+                  role: "homeowner",
+                  icon: "escrow",
+                  title: "Inspection Payment Protected",
+                  body: `Rp 35,000 held safely (${orderId}). Waiting for ${prev.selectedTechName}.`,
+                  timeLabel: "Just now",
+                  href: "/bookings",
+                  read: false,
+                },
+                {
+                  id: nextNotifId(),
+                  role: "technician",
+                  icon: "job",
+                  title: "New Paid Booking Request",
+                  body: `${prev.homeownerProfile.fullName} (${prev.userLocation.area}) booked slot ${prev.selectedSlotLabel}.`,
+                  timeLabel: "Just now",
+                  href: "/tech/jobs",
+                  read: false,
+                },
+              ]),
+            }));
+            await Promise.all([
+              refreshBookings("homeowner"),
+              refreshTechnicians("all"),
+            ]);
+          } else {
+            setState((prev) => ({
+              ...prev,
+              bookingStage: "in_progress",
+              completionStatus: "pending_confirm",
+              escrowReleased: false,
+              issueReport: null,
+              notifications: prependNotifications(prev.notifications, [
+                {
+                  id: nextNotifId(),
+                  role: "technician",
+                  icon: "check",
+                  title: "Repair Quote Approved",
+                  body: `${prev.homeownerProfile.fullName} settled the protected repair balance. Upload proof once repair is done.`,
+                  timeLabel: "Just now",
+                  href: "/tech/active-job",
+                  read: false,
+                },
+              ]),
+            }));
+            await refreshBookings("homeowner");
+          }
+        }
+
+        return { ok: true, data: json };
+      } catch {
+        return {
+          ok: false,
+          error: "Network error while checking payment status.",
+          code: "MIDTRANS_STATUS_NETWORK_ERROR",
+        };
+      }
+    },
+    [refreshBookings, refreshTechnicians]
+  );
+
+  const confirmInstantEscrowBackup = useCallback(
+    async ({
+      bookingId,
+      stage,
+      method,
+      bank,
+    }: {
+      bookingId: string;
+      stage: EscrowStage;
+      method: PaymentGatewayMethod;
+      bank?: PaymentVaBank;
+    }): Promise<ActionResult> => {
+      const paymentMethodCode =
+        method === "QRIS" ? "MIDTRANS_QRIS" : `MIDTRANS_VA_${bank ?? "BCA"}`;
+      const action =
+        stage === "INSPECTION_FEE" ? "pay_inspection" : "approve_quote";
+
+      const escrowRes = await fetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action,
+          payment_method: paymentMethodCode,
+        }),
+      });
+      const escrowJson = await parseApiJson(escrowRes);
+
+      if (
+        !escrowJson.ok &&
+        escrowJson.code !== "INSPECTION_ALREADY_PAID" &&
+        escrowJson.code !== "REPAIR_BALANCE_ALREADY_PAID"
+      ) {
+        return {
+          ok: false,
+          error: escrowJson.error || "Unable to confirm protected payment.",
+          code: escrowJson.code,
+        };
+      }
+
+      if (stage === "INSPECTION_FEE") {
+        setState((prev) => ({
+          ...prev,
+          activeBookingId: bookingId,
+          bookingStage: "waiting_confirmation",
+          completionStatus: "pending_confirm",
+          countdownSeconds: 900,
+          issueReport: null,
+          escrowReleased: false,
+          reviewSubmitted: false,
+          reviewRating: 5,
+          reviewComment: "",
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "homeowner",
+              icon: "escrow",
+              title: "Inspection Payment Secured",
+              body: `Rp 35,000 held safely via ${
+                method === "QRIS" ? "QRIS Instant" : `${bank ?? "BCA"} Virtual Account`
+              }. Waiting for ${prev.selectedTechName}.`,
+              timeLabel: "Just now",
+              href: "/bookings",
+              read: false,
+            },
+            {
+              id: nextNotifId(),
+              role: "technician",
+              icon: "job",
+              title: "New Paid Booking Request",
+              body: `${prev.homeownerProfile.fullName} (${prev.userLocation.area}) booked slot ${prev.selectedSlotLabel}.`,
+              timeLabel: "Just now",
+              href: "/tech/jobs",
+              read: false,
+            },
+          ]),
+        }));
+        await Promise.all([
+          refreshBookings("homeowner"),
+          refreshTechnicians("all"),
+        ]);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          bookingStage: "in_progress",
+          completionStatus: "pending_confirm",
+          escrowReleased: false,
+          issueReport: null,
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "technician",
+              icon: "check",
+              title: "Repair Quote Approved",
+              body: `${prev.homeownerProfile.fullName} approved the quote. Upload proof once repair is done.`,
+              timeLabel: "Just now",
+              href: "/tech/active-job",
+              read: false,
+            },
+          ]),
+        }));
+        await refreshBookings("homeowner");
+      }
+
+      return { ok: true, data: escrowJson.data };
+    },
+    [refreshBookings, refreshTechnicians]
+  );
+
   const createBookingAndPayInspection = useCallback(
     async ({
       idempotencyKey,
@@ -1140,10 +1678,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         technician_id: snap.selectedTechId,
         slot_id: snap.selectedSlotId,
         address: snap.userLocation.address,
+        full_address: snap.userLocation.address,
+        masked_area: snap.userLocation.area,
         ...(includeRequestId && snap.serviceRequestId
           ? { request_id: snap.serviceRequestId }
           : {
-              homeowner_id: DEMO_USERS.homeowner.id,
+              homeowner_id:
+                authUserRef.current && authUserRef.current.role === "homeowner"
+                  ? authUserRef.current.id
+                  : DEMO_USERS.homeowner.id,
               description:
                 snap.triageInput.description.trim() ||
                 snap.triageResult.issue_summary,
@@ -1500,7 +2043,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           role: "technician",
           icon: "alert",
           title: "Quote Declined — Report Required",
-          body: "Submit your Verified Inspection Report to release the Rp 35,000 inspection fee.",
+          body: "Submit your Diagnostic Handover Report (inspection protection & carry-forward proof) to release the Rp 35,000 fee.",
           timeLabel: "Just now",
           href: "/tech/inspection-report",
           read: false,
@@ -1679,7 +2222,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           reason: report.description,
           description: report.description,
           photo_url: report.photoUrl,
-          reported_by: DEMO_USERS.homeowner.id,
+          reported_by:
+            authUserRef.current && authUserRef.current.role === "homeowner"
+              ? authUserRef.current.id
+              : DEMO_USERS.homeowner.id,
         }),
       });
       const json = await parseApiJson(res);
@@ -1781,7 +2327,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             role: "technician",
             icon: "escrow",
             title: "Rp 35,000 Inspection Fee Released",
-            body: "Verified Inspection Report attached cleanly.",
+            body: "Diagnostic Handover Report attached cleanly for homeowner carry-forward.",
             timeLabel: "Just now",
             href: "/tech/inspection-report",
             read: false,
@@ -1943,6 +2489,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, paymentMethod: method }));
   }, []);
 
+  const setSelectedVaBank = useCallback((bank: PaymentVaBank) => {
+    setState((prev) => ({ ...prev, selectedVaBank: bank }));
+  }, []);
+
   const setPrimaryPayoutAccount = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
@@ -1983,6 +2533,262 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       preferences: { ...prev.preferences, ...patch },
     }));
   }, []);
+
+  const signInWithPassword = useCallback(
+    async ({
+      email,
+      password,
+    }: {
+      email: string;
+      password: string;
+    }): Promise<ActionResult<AuthUserView>> => {
+      const validation = validateSignInInput({ email, password });
+      if (!validation.ok || !validation.data) {
+        return {
+          ok: false,
+          error: validation.error || "Invalid email or password.",
+          code: "INVALID_CREDENTIALS",
+        };
+      }
+
+      setAuthLoading(true);
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: validation.data.email,
+          password: validation.data.password,
+        });
+
+        if (error || !data.session?.user) {
+          return {
+            ok: false,
+            error: error?.message || "Invalid email or password.",
+            code: "AUTH_SIGNIN_FAILED",
+          };
+        }
+
+        const session = data.session;
+        const meta = (session.user.user_metadata ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const role: UserRole = isValidUserRole(meta.role)
+          ? meta.role
+          : "homeowner";
+        const fullName =
+          typeof meta.full_name === "string" && meta.full_name.trim()
+            ? meta.full_name.trim()
+            : validation.data.email.split("@")[0] || "ToolMate User";
+        const consentAt =
+          typeof meta.consent_at === "string" && meta.consent_at.trim()
+            ? meta.consent_at.trim()
+            : new Date().toISOString();
+
+        // Sync authenticated account to public.profiles safely
+        await fetch("/api/auth/sync-profile", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            role,
+            full_name: fullName,
+            consent_at: consentAt,
+          }),
+        }).catch(() => null);
+
+        const nextUser: AuthUserView = {
+          id: session.user.id,
+          email: (session.user.email || validation.data.email).toLowerCase(),
+          fullName,
+          role,
+          consentAt,
+        };
+        applyAuthenticatedUser(nextUser);
+        await refreshBookings(role);
+        return { ok: true, data: nextUser };
+      } catch {
+        return {
+          ok: false,
+          error: "Unable to sign in right now. Please try again.",
+          code: "AUTH_NETWORK_ERROR",
+        };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [applyAuthenticatedUser, refreshBookings]
+  );
+
+  const signUpWithPassword = useCallback(
+    async ({
+      fullName,
+      email,
+      password,
+      role,
+      specialty,
+      agreedTerms,
+      consentAt,
+    }: {
+      fullName: string;
+      email: string;
+      password: string;
+      role: UserRole;
+      specialty?: string;
+      agreedTerms: boolean;
+      consentAt?: string;
+    }): Promise<
+      ActionResult<{
+        user?: AuthUserView;
+        needsEmailConfirmation?: boolean;
+      }>
+    > => {
+      const validation = validateSignUpInput({
+        fullName,
+        email,
+        password,
+        role,
+        agreedTerms,
+      });
+      if (!validation.ok || !validation.data) {
+        return {
+          ok: false,
+          error: validation.error || "Check your registration details.",
+          code: "INVALID_SIGNUP_INPUT",
+        };
+      }
+
+      const recordedConsent = consentAt || new Date().toISOString();
+      setAuthLoading(true);
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: validation.data.email,
+          password: validation.data.password,
+          options: {
+            data: {
+              full_name: validation.data.fullName,
+              role: validation.data.role,
+              ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
+              consent_at: recordedConsent,
+            },
+          },
+        });
+
+        if (error) {
+          return {
+            ok: false,
+            error: error.message || "Unable to create account.",
+            code: "AUTH_SIGNUP_FAILED",
+          };
+        }
+
+        if (data.session?.user) {
+          await fetch("/api/auth/sync-profile", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${data.session.access_token}`,
+            },
+            body: JSON.stringify({
+              role: validation.data.role,
+              full_name: validation.data.fullName,
+              consent_at: recordedConsent,
+            }),
+          }).catch(() => null);
+
+          const nextUser: AuthUserView = {
+            id: data.session.user.id,
+            email: validation.data.email,
+            fullName: validation.data.fullName,
+            role: validation.data.role,
+            consentAt: recordedConsent,
+          };
+          applyAuthenticatedUser(nextUser);
+          if (validation.data.role === "technician" && specialty?.trim()) {
+            updateTechnicianProfile({ specialty: specialty.trim() });
+          }
+          return { ok: true, data: { user: nextUser } };
+        }
+
+        return { ok: true, data: { needsEmailConfirmation: true } };
+      } catch {
+        return {
+          ok: false,
+          error: "Unable to create account right now. Please try again.",
+          code: "AUTH_NETWORK_ERROR",
+        };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [applyAuthenticatedUser, updateTechnicianProfile]
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore sign-out network errors
+    }
+    authUserRef.current = null;
+    setAuthUser(null);
+    setState((prev) => ({
+      ...prev,
+      activeRole: "homeowner",
+      homeownerProfile: { ...DEFAULT_STATE.homeownerProfile },
+      technicianProfile: { ...DEFAULT_STATE.technicianProfile },
+    }));
+  }, []);
+
+  const advanceDemoBookingToCompletion = useCallback(async (): Promise<ActionResult> => {
+    const bookingId = stateRef.current.activeBookingId;
+    if (!bookingId) {
+      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+    }
+
+    const latestList = await refreshBookings("homeowner");
+    const current =
+      latestList.find((b) => b.id === bookingId) ?? latestList[0] ?? null;
+    let status = current?.status ?? null;
+
+    if (!status) {
+      return { ok: false, error: "Booking not found.", code: "NO_BOOKING" };
+    }
+
+    if (status === "WAITING_TECH") {
+      const acceptRes = await acceptIncomingJob();
+      if (!acceptRes.ok) return acceptRes;
+      status = "ACCEPTED";
+    }
+
+    if (status === "ACCEPTED") {
+      const quoteRes = await sendQuote(stateRef.current.quoteItems);
+      if (!quoteRes.ok) return quoteRes;
+      status = "QUOTE_SENT";
+    }
+
+    if (status === "QUOTE_SENT") {
+      const approveRes = await approveQuote();
+      if (!approveRes.ok) return approveRes;
+      status = "IN_PROGRESS";
+    }
+
+    if (status === "IN_PROGRESS") {
+      const completeRes = await markRepairComplete(
+        stateRef.current.completionPhotoUrl || "/demo/ac-fixed.jpg"
+      );
+      if (!completeRes.ok) return completeRes;
+    }
+
+    await refreshBookings("homeowner");
+    return { ok: true };
+  }, [
+    acceptIncomingJob,
+    approveQuote,
+    markRepairComplete,
+    refreshBookings,
+    sendQuote,
+  ]);
 
   const resetDemo = useCallback(async (): Promise<ActionResult> => {
     try {
@@ -2033,12 +2839,19 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ...state,
       hydrated,
+      authUser,
+      authLoading,
+      signInWithPassword,
+      signUpWithPassword,
+      signOut,
+      advanceDemoBookingToCompletion,
       quickChatOpen,
       setQuickChatOpen,
       locationModalOpen,
       setLocationModalOpen,
       liveTechnicians,
       liveBookings,
+      liveBookingsRole,
       liveBooking,
       loadingTechnicians,
       loadingBookings,
@@ -2062,6 +2875,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setSelectedSlotLabel,
       setBookingStage,
       resetQrisTimer,
+      ensureBookingForCheckout,
+      initiateMidtransCharge,
+      checkMidtransPaymentStatus,
+      confirmInstantEscrowBackup,
       createBookingAndPayInspection,
       simulatePaymentSuccess,
       acceptIncomingJob,
@@ -2087,6 +2904,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       updateTechnicianProfile,
       setPrivacyHideAddress,
       setPaymentMethod,
+      setSelectedVaBank,
       setPrimaryPayoutAccount,
       addSimulatedPayoutAccount,
       updatePreferences,
@@ -2095,10 +2913,17 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       hydrated,
+      authUser,
+      authLoading,
+      signInWithPassword,
+      signUpWithPassword,
+      signOut,
+      advanceDemoBookingToCompletion,
       quickChatOpen,
       locationModalOpen,
       liveTechnicians,
       liveBookings,
+      liveBookingsRole,
       liveBooking,
       loadingTechnicians,
       loadingBookings,
@@ -2122,6 +2947,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setSelectedSlotLabel,
       setBookingStage,
       resetQrisTimer,
+      ensureBookingForCheckout,
+      initiateMidtransCharge,
+      checkMidtransPaymentStatus,
+      confirmInstantEscrowBackup,
       createBookingAndPayInspection,
       simulatePaymentSuccess,
       acceptIncomingJob,
@@ -2147,6 +2976,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       updateTechnicianProfile,
       setPrivacyHideAddress,
       setPaymentMethod,
+      setSelectedVaBank,
       setPrimaryPayoutAccount,
       addSimulatedPayoutAccount,
       updatePreferences,

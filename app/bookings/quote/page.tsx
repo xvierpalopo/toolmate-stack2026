@@ -12,11 +12,18 @@ import {
 } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
+import {
+  MidtransPaymentSheet,
+  type MidtransChargeBundle,
+} from "@/components/MidtransPaymentSheet";
+import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
 export default function QuoteApprovalPage() {
   const router = useRouter();
   const {
     activeBookingId,
+    liveBooking,
     selectedTechName,
     selectedTechInitials,
     quoteItems,
@@ -24,6 +31,14 @@ export default function QuoteApprovalPage() {
     serverRemainingAmount,
     triageResult,
     bookingStage,
+    paymentMethod,
+    selectedVaBank,
+    setSelectedVaBank,
+    qrisSeconds,
+    resetQrisTimer,
+    initiateMidtransCharge,
+    checkMidtransPaymentStatus,
+    confirmInstantEscrowBackup,
     approveQuote,
     declineQuote,
     setActiveRole,
@@ -32,6 +47,14 @@ export default function QuoteApprovalPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [charge, setCharge] = useState<MidtransChargeBundle | null>(null);
+  const [charging, setCharging] = useState(false);
+  const [chargeError, setChargeError] = useState<string | null>(null);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [backupSubmitting, setBackupSubmitting] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -51,17 +74,112 @@ export default function QuoteApprovalPage() {
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
 
+  const gatewayMethod: PaymentGatewayMethod =
+    paymentMethod === "qris" ? "QRIS" : "VA";
+
+  async function runRepairCharge(
+    method: PaymentGatewayMethod,
+    bank: PaymentVaBank
+  ) {
+    if (!activeBookingId) return;
+    setCharging(true);
+    setChargeError(null);
+    setStatusMessage(null);
+    try {
+      const chargeRes = await initiateMidtransCharge({
+        bookingId: activeBookingId,
+        stage: "REPAIR_BALANCE",
+        method,
+        bank: method === "VA" ? bank : undefined,
+      });
+      if (!chargeRes.ok || !chargeRes.data) {
+        setChargeError(
+          chargeRes.error || "Unable to create Midtrans payment charge."
+        );
+        return;
+      }
+      setCharge(chargeRes.data);
+      resetQrisTimer();
+    } finally {
+      setCharging(false);
+    }
+  }
+
   async function handleApprove() {
     if (submitting) return;
-    setSubmitting(true);
     setErrorMsg(null);
-    const res = await approveQuote();
-    setSubmitting(false);
-    if (!res.ok) {
-      setErrorMsg(res.error || "Unable to approve quote.");
+    if (remaining <= 0 || !activeBookingId) {
+      setSubmitting(true);
+      const res = await approveQuote();
+      setSubmitting(false);
+      if (!res.ok) {
+        setErrorMsg(res.error || "Unable to approve quote.");
+        return;
+      }
+      router.push("/bookings/complete");
       return;
     }
-    router.push("/bookings/complete");
+
+    setConfirmed(false);
+    setCharge(null);
+    setChargeError(null);
+    setStatusMessage(null);
+    setSheetOpen(true);
+    void runRepairCharge(gatewayMethod, selectedVaBank);
+  }
+
+  function handleChangeBank(bank: PaymentVaBank) {
+    setSelectedVaBank(bank);
+    if (!charging) {
+      void runRepairCharge("VA", bank);
+    }
+  }
+
+  async function handleCheckStatus() {
+    if (!charge?.payment.orderId || checkingStatus || confirmed) return;
+    setCheckingStatus(true);
+    setStatusMessage(null);
+    try {
+      const res = await checkMidtransPaymentStatus({
+        orderId: charge.payment.orderId,
+        stage: "REPAIR_BALANCE",
+      });
+      if (!res.ok || !res.data) {
+        setStatusMessage(res.error || "Unable to check payment status yet.");
+        return;
+      }
+      if (res.data.settled) {
+        setConfirmed(true);
+      } else {
+        const txStatus = res.data.transactionStatus || "pending";
+        setStatusMessage(
+          `Current status: ${txStatus}. Complete payment in Midtrans Simulator, then check again.`
+        );
+      }
+    } finally {
+      setCheckingStatus(false);
+    }
+  }
+
+  async function handleInstantBackupPay() {
+    if (!activeBookingId || backupSubmitting || confirmed) return;
+    setBackupSubmitting(true);
+    setStatusMessage(null);
+    try {
+      const res = await confirmInstantEscrowBackup({
+        bookingId: activeBookingId,
+        stage: "REPAIR_BALANCE",
+        method: gatewayMethod,
+        bank: selectedVaBank,
+      });
+      if (!res.ok) {
+        setStatusMessage(res.error || "Unable to confirm repair payment.");
+        return;
+      }
+      setConfirmed(true);
+    } finally {
+      setBackupSubmitting(false);
+    }
   }
 
   async function handleDecline() {
@@ -188,15 +306,20 @@ export default function QuoteApprovalPage() {
 
           {isDeclined ? (
             <div className="space-y-3 rounded-xl border border-[#D97706] bg-[#FEF3C7] p-4 text-left text-[13px] text-[#78350F]">
-              <p className="font-display font-bold text-[#991B1B]">
-                {bookingStage === "handover_completed"
-                  ? "Inspection Report Completed"
-                  : "Quote Declined"}
-              </p>
+              <div>
+                <span className="inline-flex rounded-md border border-[#D97706]/40 bg-white px-2 py-0.5 text-[10.5px] font-bold text-[#92400E]">
+                  Inspection Protection &amp; Carry-Forward Report
+                </span>
+                <p className="mt-1.5 font-display font-bold text-[#991B1B]">
+                  {bookingStage === "handover_completed"
+                    ? "Diagnostic Handover Report Completed"
+                    : "Quote Declined · Handover Report Required"}
+                </p>
+              </div>
               <p className="text-[12.5px] leading-snug">
                 {bookingStage === "handover_completed"
-                  ? `${selectedTechName} submitted the Verified Inspection Report and Rp 35,000 has been released.`
-                  : `${selectedTechName} must submit a Verified Inspection Report before claiming the Rp 35,000 inspection fee.`}
+                  ? `${selectedTechName} submitted your Inspection Protection & Carry-Forward Report. Rp 35,000 has been released, and you can carry these diagnostic findings to another technician.`
+                  : `${selectedTechName} must submit an Inspection Protection & Carry-Forward Report (fault photo + root cause) before claiming the Rp 35,000 fee, so you keep usable findings for any other technician.`}
               </p>
               <button
                 type="button"
@@ -206,7 +329,7 @@ export default function QuoteApprovalPage() {
                 }}
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-[#302421] text-center font-display text-[13.5px] font-bold text-white"
               >
-                Open Tech Report (12) →
+                Open Diagnostic Handover Report →
               </button>
             </div>
           ) : isInProgressOrDone ? (
@@ -285,12 +408,41 @@ export default function QuoteApprovalPage() {
               )}
 
               <p className="text-center text-[11.5px] text-[#6B625E]">
-                Declining requires an inspection report from the tech.
+                Declining requires an Inspection Protection &amp; Carry-Forward
+                Report so your Rp 35,000 inspection stays fair and portable.
               </p>
             </div>
           )}
+
+          <EscrowAuditTrail transactions={liveBooking?.escrow_transactions} />
         </div>
       </div>
+
+      {/* Stage 2 Midtrans Payment Sheet */}
+      <MidtransPaymentSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        stage="REPAIR_BALANCE"
+        amount={remaining}
+        technicianName={selectedTechName}
+        qrisSeconds={qrisSeconds}
+        charge={charge}
+        charging={charging}
+        chargeError={chargeError}
+        selectedBank={selectedVaBank}
+        onChangeBank={handleChangeBank}
+        onRetryCharge={() =>
+          void runRepairCharge(gatewayMethod, selectedVaBank)
+        }
+        onCheckStatus={handleCheckStatus}
+        checkingStatus={checkingStatus}
+        statusMessage={statusMessage}
+        onInstantBackupPay={handleInstantBackupPay}
+        backupSubmitting={backupSubmitting}
+        confirmed={confirmed}
+        confirmedCtaLabel="Go to Completion Tracker"
+        onConfirmedNavigate={() => router.push("/bookings/complete")}
+      />
     </div>
   );
 }
