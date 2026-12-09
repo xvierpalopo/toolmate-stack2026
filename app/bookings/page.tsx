@@ -19,6 +19,10 @@ import {
   formatRupiah,
   useDemoApp,
 } from "@/components/DemoAppProvider";
+import {
+  getBookingStatusMeta,
+  getHomeownerBookingRoute,
+} from "@/lib/bookingRoutes";
 
 export default function BookingsTrackingPage() {
   const {
@@ -59,11 +63,29 @@ export default function BookingsTrackingPage() {
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
 
+  const dbStatus = liveBooking?.status ?? null;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
+  const statusMeta = getBookingStatusMeta(dbStatus);
+  const primaryRoute = getHomeownerBookingRoute(dbStatus, {
+    issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+    hasHandoverReport,
+  });
+
   const techAccepted =
-    bookingStage === "accepted" ||
-    bookingStage === "quote_sent" ||
-    bookingStage === "in_progress" ||
-    bookingStage === "completed";
+    dbStatus === "ACCEPTED" ||
+    dbStatus === "QUOTE_SENT" ||
+    dbStatus === "DECLINED_PENDING_REPORT" ||
+    dbStatus === "HANDOVER_REVIEW" ||
+    dbStatus === "HANDOVER_COMPLETED" ||
+    dbStatus === "IN_PROGRESS" ||
+    dbStatus === "PENDING_CONFIRMATION" ||
+    dbStatus === "DISPUTED" ||
+    dbStatus === "UNDER_CS_REVIEW" ||
+    dbStatus === "COMPLETED";
+
+  const showSlaCountdown = dbStatus === "WAITING_TECH";
 
   const serverMaskedArea =
     liveBooking?.masked_area?.trim() || userLocation.area;
@@ -76,11 +98,65 @@ export default function BookingsTrackingPage() {
       : !techAccepted;
 
   const quoteReady =
-    bookingStage === "quote_sent" ||
-    bookingStage === "in_progress" ||
-    bookingStage === "completed";
+    dbStatus === "QUOTE_SENT" ||
+    dbStatus === "IN_PROGRESS" ||
+    dbStatus === "PENDING_CONFIRMATION" ||
+    dbStatus === "DISPUTED" ||
+    dbStatus === "UNDER_CS_REVIEW" ||
+    dbStatus === "COMPLETED";
 
-  const repairDone = bookingStage === "completed";
+  const repairDone =
+    dbStatus === "PENDING_CONFIRMATION" || dbStatus === "COMPLETED";
+
+  const statusCardSubtitle =
+    dbStatus === "WAITING_TECH"
+      ? "1-Tap Rebook unlocks automatically if missed"
+      : dbStatus === "REBOOK_REQUIRED"
+        ? "Your Rp 35,000 carries over with zero extra charge"
+        : dbStatus === "ACCEPTED"
+          ? "30-min travel buffer locked · Preparing on-site check"
+          : dbStatus === "QUOTE_SENT"
+            ? "Review parts & labor before approving repair"
+            : dbStatus === "DECLINED_PENDING_REPORT"
+              ? `${selectedTechName} is preparing your diagnostic handover report`
+              : dbStatus === "HANDOVER_REVIEW"
+                ? "Inspect the report before releasing Rp 35,000"
+                : dbStatus === "HANDOVER_COMPLETED"
+                  ? "Rp 35,000 released · Report ready to carry forward"
+                  : dbStatus === "IN_PROGRESS"
+                    ? "Repair underway · Payment held safely"
+                    : dbStatus === "PENDING_CONFIRMATION"
+                      ? "Review completion proof to release payment"
+                      : dbStatus === "DISPUTED"
+                        ? "Funds paused while your issue is being resolved"
+                        : dbStatus === "UNDER_CS_REVIEW"
+                          ? "ToolMate Support is mediating · Funds stay protected"
+                          : dbStatus === "REFUNDED"
+                            ? "Your payment has been refunded in full"
+                            : "Payment released · Thank you for using ToolMate";
+
+  const primaryCtaLabel =
+    dbStatus === "REBOOK_REQUIRED"
+      ? "Choose Replacement Technician →"
+      : dbStatus === "QUOTE_SENT"
+        ? "Review & Pay Quote →"
+        : dbStatus === "DECLINED_PENDING_REPORT"
+          ? "View Handover Status →"
+          : dbStatus === "HANDOVER_REVIEW"
+            ? "Review Handover Report →"
+            : dbStatus === "HANDOVER_COMPLETED"
+              ? "Open Saved Handover Report →"
+              : dbStatus === "IN_PROGRESS"
+                ? "Track Repair Progress →"
+                : dbStatus === "PENDING_CONFIRMATION"
+                  ? "Confirm Repair & Release →"
+                  : dbStatus === "DISPUTED" || dbStatus === "UNDER_CS_REVIEW"
+                    ? "Open Issue Resolution →"
+                    : dbStatus === "COMPLETED"
+                      ? "View Receipt & Review →"
+                      : dbStatus === "REFUNDED"
+                        ? "Book Another Technician →"
+                        : null;
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
@@ -195,60 +271,49 @@ export default function BookingsTrackingPage() {
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-display text-[15px] font-bold text-white">
-                    {bookingStage === "fallback_rebook"
-                      ? "15-Minute Window Expired"
-                      : techAccepted
+                    {dbStatus === "WAITING_TECH"
+                      ? `Waiting for ${selectedTechName}`
+                      : dbStatus === "ACCEPTED"
                         ? `${selectedTechName} Confirmed Arrival`
-                        : `Waiting for ${selectedTechName}`}
+                        : statusMeta.label}
                   </p>
                   <p className="mt-0.5 text-[12px] text-[#D6CFCB]">
-                    {techAccepted
-                      ? "30-min travel buffer locked"
-                      : "1-Tap Rebook unlocks if missed"}
+                    {statusCardSubtitle}
                   </p>
                 </div>
-                <div className="shrink-0 text-right">
-                  <div className="font-display text-[28px] font-extrabold leading-none tracking-tight text-white">
-                    {formatCountdown(safeSeconds)}
+                {showSlaCountdown && (
+                  <div className="shrink-0 text-right">
+                    <div className="font-display text-[28px] font-extrabold leading-none tracking-tight text-white">
+                      {formatCountdown(safeSeconds)}
+                    </div>
+                    <div className="mt-1 text-[11px] font-medium text-[#D6CFCB]">
+                      min left
+                    </div>
                   </div>
-                  <div className="mt-1 text-[11px] font-medium text-[#D6CFCB]">
-                    min left
-                  </div>
+                )}
+              </div>
+
+              {showSlaCountdown && (
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    style={{ width: `${progressPct}%` }}
+                    className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500"
+                  />
                 </div>
-              </div>
-
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                <div
-                  style={{ width: `${progressPct}%` }}
-                  className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500"
-                />
-              </div>
-
-              {bookingStage === "fallback_rebook" && (
-                <Link
-                  href="/bookings/fallback"
-                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
-                >
-                  Choose Another Technician →
-                </Link>
               )}
 
-              {bookingStage === "quote_sent" && (
+              {primaryCtaLabel && (
                 <Link
-                  href="/bookings/quote"
-                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
+                  href={dbStatus === "REFUNDED" ? "/technicians" : primaryRoute}
+                  className={`mt-3 inline-flex h-10 items-center justify-center rounded-[10px] px-4 text-center font-display text-[13px] font-bold text-white ${
+                    dbStatus === "COMPLETED" ||
+                    dbStatus === "HANDOVER_COMPLETED" ||
+                    dbStatus === "IN_PROGRESS"
+                      ? "bg-[#15803D]"
+                      : "bg-[var(--accent-primary)]"
+                  }`}
                 >
-                  Review &amp; Pay Quote →
-                </Link>
-              )}
-
-              {(bookingStage === "in_progress" ||
-                bookingStage === "completed") && (
-                <Link
-                  href="/bookings/complete"
-                  className="mt-3 inline-flex h-10 items-center justify-center rounded-[10px] bg-[#15803D] px-4 text-center font-display text-[13px] font-bold text-white"
-                >
-                  Open Completion &amp; Review →
+                  {primaryCtaLabel}
                 </Link>
               )}
             </section>

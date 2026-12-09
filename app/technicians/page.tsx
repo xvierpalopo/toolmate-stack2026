@@ -35,6 +35,8 @@ function TechnicianPickerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryCategory = searchParams.get("category") as TradeCategory | null;
+  const isRebookMode = searchParams.get("rebook") === "1";
+  const carryReportMode = searchParams.get("carryReport") === "1";
 
   const {
     triageResult,
@@ -50,7 +52,12 @@ function TechnicianPickerInner() {
     refreshTechnicians,
     liveGpsActive,
     isOutsideDepokPilot,
+    rebookWithTechnician,
+    inspectionReport,
+    isMutating,
   } = useDemoApp();
+  const [rebooking, setRebooking] = useState(false);
+  const [rebookError, setRebookError] = useState<string | null>(null);
 
   const initialCategory: CategoryFilter =
     queryCategory && ["ac", "plumbing", "electrical"].includes(queryCategory)
@@ -169,8 +176,28 @@ function TechnicianPickerInner() {
     }
   }
 
-  function handleContinue() {
-    if (!pickedSlotObj) return;
+  async function handleContinue() {
+    if (!pickedSlotObj || rebooking || isMutating) return;
+    if (isRebookMode) {
+      setRebookError(null);
+      setRebooking(true);
+      const res = await rebookWithTechnician({
+        id: activeTech.id,
+        name: activeTech.name,
+        initials: activeTech.initials,
+        rating: activeTech.rating,
+        distanceKm: activeTech.distance_km,
+        slotId: pickedSlotObj.id,
+        slotLabel: pickedSlotObj.label,
+      });
+      setRebooking(false);
+      if (!res.ok) {
+        setRebookError(res.error || "Could not rebook with this technician.");
+        return;
+      }
+      router.push("/bookings");
+      return;
+    }
     selectTechnician(activeTech);
     setSelectedSlotId(pickedSlotObj.id);
     setSelectedSlotLabel(pickedSlotObj.label);
@@ -182,8 +209,8 @@ function TechnicianPickerInner() {
       {/* Top Row (leaves right clearance for Demo pill) */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
-          href="/diagnosis"
-          aria-label="Back to diagnosis"
+          href={isRebookMode ? "/bookings/fallback" : carryReportMode ? "/bookings/handover" : "/diagnosis"}
+          aria-label="Back"
           className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -461,13 +488,43 @@ function TechnicianPickerInner() {
             </div>
           </section>
 
+          {isRebookMode && (
+            <div className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-left text-[12px] text-[var(--success-fg)]">
+              <p className="font-bold">Rebook Mode · Zero Extra Fee</p>
+              <p className="mt-0.5 text-[var(--text-secondary)]">
+                Your Rp 35,000 inspection fee carries over automatically to the replacement technician you choose.
+              </p>
+            </div>
+          )}
+
+          {carryReportMode && inspectionReport.rootCause && (
+            <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] p-3 text-left text-[12px]">
+              <p className="font-bold text-[var(--text-primary)]">
+                Diagnostic Handover Report Attached
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[var(--text-secondary)]">
+                {inspectionReport.rootCause}
+              </p>
+            </div>
+          )}
+
+          {rebookError && (
+            <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
+              {rebookError}
+            </div>
+          )}
+
           <button
             type="button"
-            disabled={!pickedSlotObj}
-            onClick={handleContinue}
+            disabled={!pickedSlotObj || rebooking || isMutating}
+            onClick={() => void handleContinue()}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
-            Continue to Payment
+            {isRebookMode
+              ? rebooking
+                ? "Transferring Booking..."
+                : "Confirm 1-Tap Rebook (Rp 0 Extra)"
+              : "Continue to Payment"}
           </button>
         </div>
       </div>

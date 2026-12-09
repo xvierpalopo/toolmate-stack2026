@@ -1,0 +1,427 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Flag,
+  MessageSquare,
+  RotateCcw,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { SwipeToConfirm } from "@/components/SwipeToConfirm";
+import { ReportIssueModal } from "@/components/ReportIssueModal";
+import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+
+export default function HomeownerHandoverPage() {
+  const router = useRouter();
+  const {
+    selectedTechName,
+    selectedSlotLabel,
+    inspectionReport,
+    issueReport,
+    liveBooking,
+    activeRole,
+    isMutating,
+    refreshBookings,
+    confirmHandoverReport,
+    submitIssueReport,
+    withdrawIssueReport,
+    setQuickChatOpen,
+  } = useDemoApp();
+
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  useEffect(() => {
+    void refreshBookings("homeowner");
+  }, [refreshBookings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setReportModalOpen(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRole]);
+
+  const dbStatus = liveBooking?.status ?? null;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
+  const mismatch = getRouteMismatchRedirect("/bookings/handover", dbStatus, {
+    issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+    hasHandoverReport,
+  });
+
+  const serverReport =
+    liveBooking?.escrow_transactions?.find((tx) => tx.diagnostic_handover_report)
+      ?.diagnostic_handover_report ?? null;
+
+  const photoUrl = serverReport?.photo_url || inspectionReport.photoUrl;
+  const rootCause = serverReport?.root_cause || inspectionReport.rootCause;
+  const recommendedParts =
+    serverReport?.recommended_parts || inspectionReport.partsSummary;
+  const checkedComponents =
+    serverReport?.checked_components ?? inspectionReport.checkedComponents ?? [];
+  const safetyNotes =
+    serverReport?.safety_notes || inspectionReport.safetyNotes || "";
+
+  const isWaitingReport = dbStatus === "DECLINED_PENDING_REPORT";
+  const isReviewReady = dbStatus === "HANDOVER_REVIEW";
+  const isApproved = dbStatus === "HANDOVER_COMPLETED";
+  const isDisputed = dbStatus === "DISPUTED";
+  const isUnderCs = dbStatus === "UNDER_CS_REVIEW";
+  const isRefunded = dbStatus === "REFUNDED";
+
+  async function handleConfirmHandover() {
+    if (releasing || isMutating) return;
+    setActionError(null);
+    setReleasing(true);
+    const res = await confirmHandoverReport();
+    setReleasing(false);
+    if (!res.ok) {
+      setActionError(res.error || "Could not release inspection fee right now.");
+    }
+  }
+
+  async function handleWithdrawDispute() {
+    if (withdrawing || isMutating) return;
+    setActionError(null);
+    setWithdrawing(true);
+    const res = await withdrawIssueReport();
+    setWithdrawing(false);
+    if (!res.ok) {
+      setActionError(res.error || "Could not withdraw your issue report.");
+    }
+  }
+
+  return (
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] pb-28">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5">
+        <button
+          type="button"
+          onClick={() => router.push("/bookings")}
+          aria-label="Back to bookings"
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+        >
+          <ArrowLeft size={18} strokeWidth={1.75} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-[17px] font-bold text-[var(--text-primary)]">
+            Diagnostic Handover Report
+          </h1>
+          <p className="truncate text-[12px] text-[var(--text-secondary)]">
+            {selectedTechName} · {selectedSlotLabel}
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col gap-4 px-5 pt-5">
+        {mismatch.mismatch ? (
+          <RouteStateGuard
+            currentLabel={mismatch.targetLabel}
+            targetHref={mismatch.targetHref}
+          />
+        ) : (
+          <>
+            {/* Status Banner */}
+            {isWaitingReport && (
+              <section className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning-fg)]">
+                    <Clock size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--warning-title)]">
+                      Waiting for {selectedTechName}&apos;s handover report
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      Your Rp 35,000 inspection fee stays protected until the technician uploads clear diagnostic notes and you review them.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {isReviewReady && (
+              <section className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white">
+                    <FileText size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+                      Review report before releasing Rp 35,000
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      Check the root cause, parts spec, and fault photo below. Only release the inspection fee if the diagnosis is complete and accurate.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {isApproved && (
+              <section className="rounded-2xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--success-bg-strong)] text-[var(--success-fg)]">
+                    <CheckCircle2 size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--success-fg)]">
+                      Rp 35,000 released · Report saved
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      This diagnostic report is yours to keep. Bring it to another verified technician so you do not start from scratch.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {isDisputed && (
+              <section className="rounded-2xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--danger-border)] text-white">
+                    <AlertTriangle size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--danger-title)]">
+                      Payout paused while your issue is open
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      Your Rp 35,000 inspection fee is frozen. {selectedTechName} can approve a refund or request ToolMate Support mediation.
+                    </p>
+                    {issueReport && (
+                      <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[12.5px]">
+                        <p className="font-semibold text-[var(--text-primary)]">
+                          {issueReport.category}
+                        </p>
+                        <p className="mt-0.5 text-[var(--text-secondary)]">
+                          {issueReport.description}
+                        </p>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={withdrawing || isMutating}
+                      onClick={() => void handleWithdrawDispute()}
+                      className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] disabled:opacity-60"
+                    >
+                      <RotateCcw size={15} />
+                      <span>
+                        {withdrawing
+                          ? "Restoring review..."
+                          : "Withdraw Issue Report"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {isUnderCs && (
+              <section className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--warning-bg)] text-[var(--warning-fg)]">
+                    <ShieldCheck size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--warning-title)]">
+                      Under ToolMate Support review
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      Our support team is reviewing the handover report and your notes. Your Rp 35,000 remains safely held until mediation finishes.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setQuickChatOpen(true)}
+                      className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)]"
+                    >
+                      <MessageSquare size={15} />
+                      <span>Ask Handy Support</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {isRefunded && (
+              <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--success-bg)] text-[var(--success-fg)]">
+                    <CheckCircle2 size={20} strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+                      Rp 35,000 refunded to your account
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                      Your inspection fee has been returned in full. You can book another verified technician whenever you are ready.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Structured Handover Report Card (shown when submitted) */}
+            {!isWaitingReport && (
+              <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+                    Inspection Findings
+                  </h3>
+                  <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+                    Carry-forward ready
+                  </span>
+                </div>
+
+                {photoUrl && (
+                  <div className="mb-3 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                    <img
+                      src={photoUrl}
+                      alt="Diagnostic fault evidence"
+                      className="h-44 w-full object-cover"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-3 text-[13.5px]">
+                  <div>
+                    <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
+                      Root cause found
+                    </p>
+                    <p className="mt-1 leading-relaxed text-[var(--text-primary)]">
+                      {rootCause || "Diagnostic summary attached by technician."}
+                    </p>
+                  </div>
+
+                  {checkedComponents.length > 0 && (
+                    <div>
+                      <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
+                        Components checked
+                      </p>
+                      <ul className="mt-1.5 space-y-1.5">
+                        {checkedComponents.map((item) => (
+                          <li
+                            key={item}
+                            className="flex items-center gap-2 text-[13px] text-[var(--text-primary)]"
+                          >
+                            <CheckCircle2
+                              size={14}
+                              className="shrink-0 text-[var(--success-fg)]"
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
+                      Recommended spare parts & specs
+                    </p>
+                    <p className="mt-1 leading-relaxed text-[var(--text-primary)]">
+                      {recommendedParts || "See technician notes above."}
+                    </p>
+                  </div>
+
+                  {safetyNotes && (
+                    <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3">
+                      <p className="text-[11.5px] font-semibold text-[var(--warning-title)]">
+                        Safety note
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                        {safetyNotes}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {actionError && (
+              <p className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--danger-title)]">
+                {actionError}
+              </p>
+            )}
+
+            {/* Homeowner Decision Actions during HANDOVER_REVIEW */}
+            {isReviewReady && (
+              <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                <SwipeToConfirm
+                  label="Swipe to Release Rp 35,000"
+                  submittingLabel="Releasing Rp 35,000..."
+                  fallbackButtonLabel="Or tap to approve report & release Rp 35,000"
+                  disabled={releasing || isMutating}
+                  submitting={releasing}
+                  onConfirm={handleConfirmHandover}
+                />
+
+                <button
+                  type="button"
+                  disabled={releasing || isMutating}
+                  onClick={() => setReportModalOpen(true)}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-4 py-3 text-[13.5px] font-semibold text-[var(--danger-fg)] transition-colors hover:bg-[var(--danger-bg)] disabled:opacity-50"
+                >
+                  <Flag size={16} />
+                  <span>Report an Issue</span>
+                </button>
+              </section>
+            )}
+
+            {/* Carry-Forward CTA once approved or refunded */}
+            {(isApproved || isRefunded) && (
+              <Link
+                href="/technicians?carryReport=1"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
+              >
+                <Wrench size={17} />
+                <span>Book Another Tech with This Report</span>
+                <ArrowRight size={16} />
+              </Link>
+            )}
+
+            {/* Payment Timeline */}
+            {liveBooking && (
+              <EscrowAuditTrail
+                transactions={liveBooking.escrow_transactions ?? []}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <ReportIssueModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        onSubmit={async (payload) => {
+          const res = await submitIssueReport(payload);
+          if (!res.ok) {
+            setActionError(res.error || "Could not submit your issue report.");
+            return { ok: false, error: res.error };
+          }
+          setReportModalOpen(false);
+          return { ok: true };
+        }}
+      />
+    </div>
+  );
+}

@@ -57,6 +57,12 @@ import {
   resolveFinalHazardDecision,
 } from "@/lib/safetyRules";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import {
+  getHomeownerBookingRoute,
+  getRouteMismatchRedirect,
+  getTechBookingRoute,
+} from "@/lib/bookingRoutes";
+import type { BookingStatus } from "@/types/database";
 
 const IDS = {
   homeowner: "11111111-1111-4111-8111-111111111101",
@@ -585,7 +591,7 @@ describe("ToolMate Server Guardrails (G01-G14)", () => {
     expect(mockDb.store.escrow_transactions[0].status).toBe("HELD_IN_ESCROW");
   });
 
-  it("G08: Valid Handover Report unlocks Rp 35,000 inspection payout", async () => {
+  it("G08: Anti-Asal Handover Report enters HANDOVER_REVIEW and unlocks Rp 35,000 only on confirm_handover", async () => {
     seedDb({
       availability_slots: [
         {
@@ -619,23 +625,42 @@ describe("ToolMate Server Guardrails (G01-G14)", () => {
       ],
     });
 
-    const res = await postEscrow(
+    // Step 1: Technician submits structured handover report -> HANDOVER_REVIEW (funds stay HELD_IN_ESCROW)
+    const submitRes = await postEscrow(
       jsonReq("http://localhost/api/escrow", "POST", {
         booking_id: IDS.booking1,
         action: "submit_handover_report",
         photo_url: "https://cdn.toolmate.id/diag-01.jpg",
         root_cause: "Kapasitor outdoor drop ke 12uF sehingga kompresor gagal start",
         recommended_parts: ["Kapasitor 35uF", "Skun Kabel Tahan Panas"],
+        checked_components: ["Evaporator coil & drain pan", "Capacitor reading"],
+        safety_notes: "Turn off AC breaker before opening unit.",
       })
     );
-    const json = await res.json();
-    expect(res.status).toBe(200);
-    expect(json.data.booking.status).toBe("HANDOVER_COMPLETED");
-    expect(json.data.transaction.status).toBe("PAID_OUT");
-    expect(json.data.released_amount).toBe(35000);
-    expect(json.data.transaction.diagnostic_handover_report.root_cause).toContain(
+    const submitJson = await submitRes.json();
+    expect(submitRes.status).toBe(200);
+    expect(submitJson.data.booking.status).toBe("HANDOVER_REVIEW");
+    expect(submitJson.data.transaction.status).toBe("HELD_IN_ESCROW");
+    expect(submitJson.data.transaction.diagnostic_handover_report.root_cause).toContain(
       "Kapasitor"
     );
+    expect(
+      submitJson.data.transaction.diagnostic_handover_report.checked_components
+    ).toEqual(["Evaporator coil & drain pan", "Capacitor reading"]);
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(true);
+
+    // Step 2: Homeowner confirms handover -> HANDOVER_COMPLETED + Rp 35,000 PAID_OUT + slot unlocked
+    const confirmRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "confirm_handover",
+      })
+    );
+    const confirmJson = await confirmRes.json();
+    expect(confirmRes.status).toBe(200);
+    expect(confirmJson.data.booking.status).toBe("HANDOVER_COMPLETED");
+    expect(confirmJson.data.transaction.status).toBe("PAID_OUT");
+    expect(confirmJson.data.released_amount).toBe(35000);
     expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
   });
 
@@ -2380,5 +2405,248 @@ describe("Batch 9 Full-Stack Guardrails (G24-G26)", () => {
     expect(
       applySttNameCorrections("water dripping from ac unit near wall outlet", dict)
     ).toBe("water dripping from ac unit near wall outlet");
+  });
+});
+
+describe("Batch 10A Handover Review, Dispute Resolution & Routing Guardrails (G27-G30)", () => {
+  it("G27: HANDOVER_REVIEW -> report_issue -> DISPUTED -> withdraw_dispute restores HANDOVER_REVIEW", async () => {
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "HANDOVER_REVIEW",
+          idempotency_key: "idem-g27",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          diagnostic_handover_report: {
+            photo_url: "/demo/ac-component.jpg",
+            root_cause: "Capacitor degraded",
+            recommended_parts: "35uF capacitor",
+            submitted_at: new Date().toISOString(),
+          },
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const reportRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "report_issue",
+        category: "Incomplete report",
+        reason: "Photo is blurry and spare part specs are missing",
+      })
+    );
+    const reportJson = await reportRes.json();
+    expect(reportRes.status).toBe(200);
+    expect(reportJson.data.booking.status).toBe("DISPUTED");
+    expect(reportJson.data.booking.issue_report.previous_status).toBe(
+      "HANDOVER_REVIEW"
+    );
+    expect(mockDb.store.escrow_transactions[0].status).toBe("DISPUTED");
+
+    const withdrawRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "withdraw_dispute",
+      })
+    );
+    const withdrawJson = await withdrawRes.json();
+    expect(withdrawRes.status).toBe(200);
+    expect(withdrawJson.data.booking.status).toBe("HANDOVER_REVIEW");
+    expect(withdrawJson.data.restored_status).toBe("HANDOVER_REVIEW");
+    expect(mockDb.store.escrow_transactions[0].status).toBe("HELD_IN_ESCROW");
+  });
+
+  it("G28: DISPUTED supports technician accept_refund (-> REFUNDED + unlock) and escalate_cs (-> UNDER_CS_REVIEW)", async () => {
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T02:00:00.000Z",
+          slot_end: "2026-12-10T04:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotFar,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T06:00:00.000Z",
+          slot_end: "2026-12-10T08:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g28-refund",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "DISPUTED",
+          idempotency_key: "idem-g28-cs",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // Branch A: Technician accepts refund -> REFUNDED + slot unlocked
+    const refundRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "accept_refund",
+      })
+    );
+    const refundJson = await refundRes.json();
+    expect(refundRes.status).toBe(200);
+    expect(refundJson.data.booking.status).toBe("REFUNDED");
+    expect(refundJson.data.refunded_amount).toBe(35000);
+    expect(mockDb.store.escrow_transactions[0].status).toBe("REFUNDED");
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
+
+    // Branch B: Technician escalates to CS -> UNDER_CS_REVIEW (escrow stays DISPUTED)
+    const csRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking2,
+        action: "escalate_cs",
+        note: "Work matched itemized quote",
+      })
+    );
+    const csJson = await csRes.json();
+    expect(csRes.status).toBe(200);
+    expect(csJson.data.booking.status).toBe("UNDER_CS_REVIEW");
+    expect(mockDb.store.escrow_transactions[1].status).toBe("DISPUTED");
+  });
+
+  it("G29: REBOOK_REQUIRED -> cancel_refund refunds Rp 35,000 and unlocks slot", async () => {
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T02:00:00.000Z",
+          slot_end: "2026-12-10T04:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "REBOOK_REQUIRED",
+          idempotency_key: "idem-g29",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const res = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "cancel_refund",
+      })
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.data.booking.status).toBe("REFUNDED");
+    expect(json.data.refunded_amount).toBe(35000);
+    expect(mockDb.store.escrow_transactions[0].status).toBe("REFUNDED");
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
+  });
+
+  it("G30: Central bookingRoutes never leaks cross-role routes and catches stale URL ambushes", () => {
+    const allStatuses: BookingStatus[] = [
+      "WAITING_TECH",
+      "ACCEPTED",
+      "REBOOK_REQUIRED",
+      "QUOTE_SENT",
+      "IN_PROGRESS",
+      "DECLINED_PENDING_REPORT",
+      "HANDOVER_REVIEW",
+      "HANDOVER_COMPLETED",
+      "PENDING_CONFIRMATION",
+      "COMPLETED",
+      "DISPUTED",
+      "UNDER_CS_REVIEW",
+      "REFUNDED",
+      "CANCELLED",
+    ];
+
+    for (const status of allStatuses) {
+      const hoRoute = getHomeownerBookingRoute(status);
+      const techRoute = getTechBookingRoute(status);
+      expect(hoRoute.startsWith("/bookings")).toBe(true);
+      expect(hoRoute.startsWith("/tech")).toBe(false);
+      expect(techRoute.startsWith("/tech")).toBe(true);
+      expect(techRoute.startsWith("/bookings")).toBe(false);
+    }
+
+    // Direct URL ambush checks
+    expect(
+      getRouteMismatchRedirect("/bookings/quote", "WAITING_TECH").mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/handover", "WAITING_TECH").mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/complete", "WAITING_TECH").mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/quote", "COMPLETED").mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/handover", "HANDOVER_REVIEW").mismatch
+    ).toBe(false);
+    expect(
+      getRouteMismatchRedirect("/tech/inspection-report", "ACCEPTED").mismatch
+    ).toBe(true);
   });
 });

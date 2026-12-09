@@ -12,7 +12,9 @@ import {
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { SonarRebookButton } from "@/components/SonarRebookButton";
+import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import {
   FALLBACK_TECHNICIANS,
   type TechnicianDirectoryItem,
@@ -21,17 +23,41 @@ import {
 export default function BookingFallbackPage() {
   const router = useRouter();
   const {
+    activeBookingId,
     selectedTechId,
     selectedTechName,
     triageResult,
+    liveBooking,
     liveTechnicians,
+    isMutating,
     refreshTechnicians,
     refreshBookings,
     rebookWithTechnician,
+    cancelAndRefundBooking,
   } = useDemoApp();
 
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState(false);
+  const [refundedDone, setRefundedDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const dbStatus = liveBooking?.status ?? null;
+  const mismatch = getRouteMismatchRedirect("/bookings/fallback", dbStatus, {
+    issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+  });
+
+  async function handleCancelAndRefund() {
+    if (refunding || isMutating) return;
+    setErrorMsg(null);
+    setRefunding(true);
+    const res = await cancelAndRefundBooking();
+    setRefunding(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Could not process instant refund right now.");
+      return;
+    }
+    setRefundedDone(true);
+  }
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -152,7 +178,9 @@ export default function BookingFallbackPage() {
 
         {/* Backup Technicians from Live Supabase Directory */}
         <div className="space-y-3">
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+          {!mismatch.mismatch && !refundedDone && dbStatus !== "REFUNDED" && (
+            <>
+              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
@@ -246,15 +274,58 @@ export default function BookingFallbackPage() {
               </button>
             </section>
           )}
+            </>
+          )}
 
-          <div className="pt-1 text-center">
-            <Link
-              href="/technicians"
-              className="text-[12.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
-            >
-              Browse All Verified Depok Technicians
-            </Link>
-          </div>
+          {mismatch.mismatch ? (
+            <RouteStateGuard
+              currentLabel={mismatch.targetLabel}
+              targetHref={mismatch.targetHref}
+            />
+          ) : refundedDone || dbStatus === "REFUNDED" ? (
+            <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <p className="font-display text-[15px] font-bold text-[var(--success-fg)]">
+                Instant Full Refund Processed
+              </p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                Your Rp 35,000 inspection fee has been refunded in full and the time slot was released.
+              </p>
+              <Link
+                href="/home"
+                className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13.5px] font-bold text-white"
+              >
+                Back to Home
+              </Link>
+            </section>
+          ) : (
+            <>
+              <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={refunding || submittingId !== null || isMutating}
+                  onClick={() => void handleCancelAndRefund()}
+                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                >
+                  {refunding
+                    ? "Processing Instant Refund..."
+                    : "Cancel & Instant Full Refund (Rp 35,000)"}
+                </button>
+
+                <div className="pt-0.5 text-center">
+                  <Link
+                    href={
+                      activeBookingId
+                        ? `/technicians?rebook=1&bookingId=${encodeURIComponent(activeBookingId)}`
+                        : "/technicians?rebook=1"
+                    }
+                    className="text-[12.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
+                  >
+                    Browse All Verified Depok Technicians
+                  </Link>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

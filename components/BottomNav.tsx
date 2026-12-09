@@ -7,20 +7,36 @@ import {
   Briefcase,
   Calendar,
   CalendarCheck,
+  ClipboardList,
   Home,
   ScanLine,
   User,
   Wrench,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  getHomeownerBookingRoute,
+  getTechBookingRoute,
+} from "@/lib/bookingRoutes";
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { activeRole } = useDemoApp();
+  const { activeRole, setActiveRole, liveBooking } = useDemoApp();
 
   const isTechRoute = pathname === "/tech" || pathname.startsWith("/tech/");
   const showTechNav =
     isTechRoute || (activeRole === "technician" && pathname === "/profile");
+
+  const activeTechHref = getTechBookingRoute(liveBooking?.status);
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
+  const activeHomeownerBookingHref = liveBooking?.status
+    ? getHomeownerBookingRoute(liveBooking.status, {
+        issuePreviousStatus: liveBooking.issue_report?.previous_status ?? null,
+        hasHandoverReport,
+      })
+    : "/bookings";
 
   if (showTechNav) {
     const techTabs = [
@@ -28,8 +44,13 @@ export function BottomNav() {
         label: "Jobs",
         href: "/tech/jobs",
         icon: Briefcase,
+        active: pathname.startsWith("/tech/jobs"),
+      },
+      {
+        label: "Active Job",
+        href: activeTechHref === "/tech/jobs" ? "/tech/active-job" : activeTechHref,
+        icon: ClipboardList,
         active:
-          pathname.startsWith("/tech/jobs") ||
           pathname.startsWith("/tech/active-job") ||
           pathname.startsWith("/tech/quote") ||
           pathname.startsWith("/tech/report") ||
@@ -61,6 +82,11 @@ export function BottomNav() {
               <Link
                 key={tab.href}
                 href={tab.href}
+                onClick={
+                  tab.href === "/profile"
+                    ? () => setActiveRole("technician")
+                    : undefined
+                }
                 className={`flex h-full flex-1 flex-col items-center justify-center gap-1 border-0 bg-transparent ring-0 outline-none focus:outline-none focus-visible:outline-none transition-colors ${
                   tab.active
                     ? "text-[var(--accent-primary)]"
@@ -103,7 +129,7 @@ export function BottomNav() {
     },
     {
       label: "Bookings",
-      href: "/bookings",
+      href: activeHomeownerBookingHref,
       icon: CalendarCheck,
       isScan: false,
       active: pathname.startsWith("/bookings"),
@@ -120,7 +146,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[430px] border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)] md:border-x"
+      className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 tm-shell-frame tm-shell-bordered border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex h-[68px] items-end justify-between px-1.5 pb-2">
         {homeownerTabs.map((tab) => {
@@ -152,6 +178,11 @@ export function BottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
+              onClick={
+                tab.href === "/profile"
+                  ? () => setActiveRole("homeowner")
+                  : undefined
+              }
               className={`flex h-[52px] flex-1 flex-col items-center justify-center gap-1 border-0 bg-transparent ring-0 outline-none focus:outline-none focus-visible:outline-none transition-colors ${
                 tab.active
                   ? "text-[var(--accent-primary)]"

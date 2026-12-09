@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { usePathname } from "next/navigation";
 import {
   DEFAULT_TRIAGE_RESULT,
   DEMO_USERS,
@@ -54,8 +55,13 @@ export type BookingStage =
   | "quote_sent"
   | "in_progress"
   | "declined_report_required"
+  | "handover_review"
   | "handover_completed"
   | "fallback_rebook"
+  | "pending_confirmation"
+  | "disputed"
+  | "under_cs_review"
+  | "refunded"
   | "completed";
 
 export type DemoTargetStage =
@@ -64,6 +70,7 @@ export type DemoTargetStage =
   | "accepted"
   | "quote_sent"
   | "declined_report"
+  | "handover_review"
   | "in_progress"
   | "pending_confirmation";
 
@@ -111,6 +118,8 @@ export interface InspectionReportState {
   photoUrl: string;
   rootCause: string;
   partsSummary: string;
+  checkedComponents?: string[];
+  safetyNotes?: string;
   submitted: boolean;
 }
 
@@ -409,6 +418,9 @@ interface DemoAppContextValue extends PersistedDemoState {
   liveBooking: EnrichedBooking | null;
   loadingTechnicians: boolean;
   loadingBookings: boolean;
+  isMutating: boolean;
+  syncNotice: string | null;
+  clearSyncNotice: () => void;
   liveGpsActive: boolean;
   liveGpsLoading: boolean;
   liveGpsError: string | null;
@@ -481,10 +493,14 @@ interface DemoAppContextValue extends PersistedDemoState {
     slotLabel: string;
   }) => Promise<ActionResult>;
   confirmRepairComplete: () => Promise<ActionResult>;
+  confirmHandoverReport: () => Promise<ActionResult>;
   submitIssueReport: (
     report: Omit<IssueReportRecord, "submittedAt">
   ) => Promise<ActionResult>;
-  withdrawIssueReport: () => void;
+  withdrawIssueReport: () => Promise<ActionResult>;
+  acceptDisputeRefund: () => Promise<ActionResult>;
+  escalateDisputeToCs: (note?: string) => Promise<ActionResult>;
+  cancelAndRefundBooking: () => Promise<ActionResult>;
   submitVerifiedReview: (
     rating: number,
     tags: string[],
@@ -562,11 +578,19 @@ function mapDbStatusToStage(status: BookingStatus): BookingStage {
       return "in_progress";
     case "DECLINED_PENDING_REPORT":
       return "declined_report_required";
+    case "HANDOVER_REVIEW":
+      return "handover_review";
     case "HANDOVER_COMPLETED":
       return "handover_completed";
     case "PENDING_CONFIRMATION":
-    case "COMPLETED":
+      return "pending_confirmation";
     case "DISPUTED":
+      return "disputed";
+    case "UNDER_CS_REVIEW":
+      return "under_cs_review";
+    case "REFUNDED":
+      return "refunded";
+    case "COMPLETED":
       return "completed";
     case "CANCELLED":
     default:
@@ -576,7 +600,7 @@ function mapDbStatusToStage(status: BookingStatus): BookingStage {
 
 function mapDbStatusToCompletion(status: BookingStatus): CompletionStatus {
   if (status === "COMPLETED") return "completed";
-  if (status === "DISPUTED") return "disputed";
+  if (status === "DISPUTED" || status === "UNDER_CS_REVIEW") return "disputed";
   return "pending_confirm";
 }
 
@@ -707,11 +731,16 @@ function applyBookingToState(
           photoUrl: handoverTx.diagnostic_handover_report.photo_url,
           rootCause: handoverTx.diagnostic_handover_report.root_cause,
           partsSummary: handoverTx.diagnostic_handover_report.recommended_parts,
+          checkedComponents:
+            handoverTx.diagnostic_handover_report.checked_components ?? [],
+          safetyNotes: handoverTx.diagnostic_handover_report.safety_notes ?? "",
           submitted: true,
         }
       : {
           ...prev.inspectionReport,
-          submitted: booking.status === "HANDOVER_COMPLETED",
+          submitted:
+            booking.status === "HANDOVER_REVIEW" ||
+            booking.status === "HANDOVER_COMPLETED",
         },
     issueReport: booking.issue_report
       ? {
@@ -735,6 +764,7 @@ function applyBookingToState(
 }
 
 export function DemoAppProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [state, setState] = useState<PersistedDemoState>(DEFAULT_STATE);
   const [hydrated, setHydrated] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUserView | null>(null);
@@ -742,6 +772,59 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const authUserRef = useRef<AuthUserView | null>(null);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const mutationLockRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
+
+  const clearSyncNotice = useCallback(() => {
+    setSyncNotice(null);
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+  }, []);
+
+  const showSyncNotice = useCallback((message: string) => {
+    setSyncNotice(message);
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      setSyncNotice(null);
+      syncTimerRef.current = null;
+    }, 3600);
+  }, []);
+
+  // Clean teardown of global modals/overlays on route or role switch
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setQuickChatOpen(false);
+      setLocationModalOpen(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, state.activeRole]);
+
+  const authFetch = useCallback(
+    async (input: string, init: RequestInit = {}): Promise<Response> => {
+      const headers = new Headers(init.headers);
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data?.session?.access_token;
+        if (token && !headers.has("Authorization")) {
+          headers.set("Authorization", `Bearer ${token}`);
+        }
+      } catch {
+        // Safe no-op in demo mode
+      }
+      return fetch(input, { ...init, headers });
+    },
+    []
+  );
   const [liveTechnicians, setLiveTechnicians] = useState<
     TechnicianDirectoryRecord[]
   >([]);
@@ -1106,7 +1189,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             ? activeHomeownerId
             : stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
 
-        const res = await fetch(
+        const res = await authFetch(
           `/api/bookings?role=${role}&userId=${encodeURIComponent(userId)}`,
           { cache: "no-store" }
         );
@@ -1116,7 +1199,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         // If switching to technician view after rebooking or with default selectedTechId,
         // inspect homeowner's active booking so the current demo booking stays synced.
         if (role === "technician" && list.length === 0) {
-          const hoRes = await fetch(
+          const hoRes = await authFetch(
             `/api/bookings?role=homeowner&userId=${encodeURIComponent(
               DEMO_USERS.homeowner.id
             )}`,
@@ -1125,7 +1208,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           const hoJson = await parseApiJson<EnrichedBooking[]>(hoRes);
           if (hoJson.ok && Array.isArray(hoJson.data) && hoJson.data.length > 0) {
             const latestOwnerBooking = hoJson.data[0];
-            const techRes = await fetch(
+            const techRes = await authFetch(
               `/api/bookings?role=technician&userId=${encodeURIComponent(
                 latestOwnerBooking.technician_id
               )}`,
@@ -1168,7 +1251,54 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         setLoadingBookings(false);
       }
     },
+    [authFetch]
+  );
+
+  const runSingleFlight = useCallback(
+    async <T,>(
+      fn: () => Promise<ActionResult<T>>
+    ): Promise<ActionResult<T>> => {
+      if (mutationLockRef.current) {
+        return {
+          ok: false,
+          error: "Please wait while we finish your previous action.",
+          code: "IN_FLIGHT",
+        };
+      }
+      mutationLockRef.current = true;
+      setIsMutating(true);
+      try {
+        return await fn();
+      } finally {
+        mutationLockRef.current = false;
+        setIsMutating(false);
+      }
+    },
     []
+  );
+
+  const handleMutationFailure = useCallback(
+    async (
+      res: Response,
+      json: { error?: string; code?: string },
+      roleToSync?: UserRole
+    ): Promise<ActionResult> => {
+      if (res.status === 409) {
+        showSyncNotice("Booking status updated — syncing latest view");
+        await refreshBookings(roleToSync);
+        return {
+          ok: false,
+          error: "Booking status updated — syncing latest view",
+          code: json.code || "CONFLICT_SYNCED",
+        };
+      }
+      return {
+        ok: false,
+        error: json.error || "Something went wrong. Please try again.",
+        code: json.code,
+      };
+    },
+    [refreshBookings, showSyncNotice]
   );
 
   useEffect(() => {
@@ -1397,7 +1527,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             }),
       });
 
-      let bookingRes = await fetch("/api/bookings", {
+      let bookingRes = await authFetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(true)),
@@ -1405,7 +1535,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       let bookingJson = await parseApiJson<Booking>(bookingRes);
 
       if (!bookingJson.ok && bookingJson.code === "SERVICE_REQUEST_NOT_FOUND") {
-        bookingRes = await fetch("/api/bookings", {
+        bookingRes = await authFetch("/api/bookings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(buildPayload(false)),
@@ -1456,7 +1586,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       }>
     > => {
       try {
-        const res = await fetch("/api/payments/midtrans/charge", {
+        const res = await authFetch("/api/payments/midtrans/charge", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1506,7 +1636,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       stage: EscrowStage;
     }): Promise<ActionResult<MidtransStatusApiResponse>> => {
       try {
-        const res = await fetch(
+        const res = await authFetch(
           `/api/payments/midtrans/status?orderId=${encodeURIComponent(orderId)}`,
           { cache: "no-store" }
         );
@@ -1614,7 +1744,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       const action =
         stage === "INSPECTION_FEE" ? "pay_inspection" : "approve_quote";
 
-      const escrowRes = await fetch("/api/escrow", {
+      const escrowRes = await authFetch("/api/escrow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1736,7 +1866,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             }),
       });
 
-      let bookingRes = await fetch("/api/bookings", {
+      let bookingRes = await authFetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload(true)),
@@ -1744,7 +1874,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       let bookingJson = await parseApiJson<Booking>(bookingRes);
 
       if (!bookingJson.ok && bookingJson.code === "SERVICE_REQUEST_NOT_FOUND") {
-        bookingRes = await fetch("/api/bookings", {
+        bookingRes = await authFetch("/api/bookings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(buildPayload(false)),
@@ -1765,7 +1895,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       const paymentMethodCode =
         snap.paymentMethod === "qris" ? "SANDBOX_QRIS" : "SANDBOX_VA";
 
-      const escrowRes = await fetch("/api/escrow", {
+      const escrowRes = await authFetch("/api/escrow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1843,107 +1973,113 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const acceptIncomingJob = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const res = await fetch("/api/bookings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ booking_id: bookingId, action: "accept" }),
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ booking_id: bookingId, action: "accept" }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "technician");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "accepted",
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "check",
+            title: `${prev.selectedTechName} Accepted Your Job`,
+            body: `Slot ${prev.selectedSlotLabel} confirmed.`,
+            timeLabel: "Just now",
+            href: "/bookings",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
     });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      bookingStage: "accepted",
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "homeowner",
-          icon: "check",
-          title: `${prev.selectedTechName} Accepted Your Job`,
-          body: `Slot ${prev.selectedSlotLabel} confirmed.`,
-          timeLabel: "Just now",
-          href: "/bookings",
-          read: false,
-        },
-      ]),
-    }));
-    await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
-    return { ok: true, data: json.data };
-  }, [refreshBookings, refreshTechnicians]);
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
 
   const declineIncomingJob = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const res = await fetch("/api/bookings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ booking_id: bookingId, action: "decline" }),
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ booking_id: bookingId, action: "decline" }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "technician");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "fallback_rebook",
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "alert",
+            title: "1-Tap Rebook Ready",
+            body: `${prev.selectedTechName} declined. Your Rp 35,000 carries over with zero extra fee.`,
+            timeLabel: "Just now",
+            href: "/bookings/fallback",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
     });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      bookingStage: "fallback_rebook",
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "homeowner",
-          icon: "alert",
-          title: "1-Tap Rebook Ready",
-          body: `${prev.selectedTechName} declined. Your Rp 35,000 carries over with zero extra fee.`,
-          timeLabel: "Just now",
-          href: "/bookings/fallback",
-          read: false,
-        },
-      ]),
-    }));
-    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
-    return { ok: true, data: json.data };
-  }, [refreshBookings, refreshTechnicians]);
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
 
   const expireBookingSla = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const res = await fetch("/api/bookings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ booking_id: bookingId, action: "expire" }),
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/bookings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ booking_id: bookingId, action: "expire" }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "homeowner");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "fallback_rebook",
+        countdownSeconds: 0,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "alert",
+            title: "15-Min Window Expired",
+            body: `${prev.selectedTechName} didn't respond in time. 1-Tap Rebook is ready.`,
+            timeLabel: "Just now",
+            href: "/bookings/fallback",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
     });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      bookingStage: "fallback_rebook",
-      countdownSeconds: 0,
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "homeowner",
-          icon: "alert",
-          title: "15-Min Window Expired",
-          body: `${prev.selectedTechName} didn't respond in time. 1-Tap Rebook is ready.`,
-          timeLabel: "Just now",
-          href: "/bookings/fallback",
-          read: false,
-        },
-      ]),
-    }));
-    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
-    return { ok: true, data: json.data };
-  }, [refreshBookings, refreshTechnicians]);
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
 
   const sendQuote = useCallback(
     async (
@@ -1970,7 +2106,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           amount: Math.round(i.amount),
         }));
 
-      const res = await fetch("/api/escrow", {
+      const res = await authFetch("/api/escrow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1984,7 +2120,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         remaining_amount: number;
       }>(res);
       if (!json.ok || !json.data) {
-        return { ok: false, error: json.error, code: json.code };
+        return handleMutationFailure(res, json, "technician") as Promise<
+          ActionResult<{ total_quote: number; remaining_amount: number }>
+        >;
       }
 
       const { total_quote, remaining_amount } = json.data;
@@ -2015,127 +2153,133 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const approveQuote = useCallback(async (): Promise<ActionResult> => {
-    const snap = stateRef.current;
-    if (!snap.activeBookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const paymentMethodCode =
-      snap.paymentMethod === "qris" ? "SANDBOX_QRIS" : "SANDBOX_VA";
-    const res = await fetch("/api/escrow", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        booking_id: snap.activeBookingId,
-        action: "approve_quote",
-        payment_method: paymentMethodCode,
-      }),
-    });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      bookingStage: "in_progress",
-      completionStatus: "pending_confirm",
-      escrowReleased: false,
-      issueReport: null,
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "technician",
-          icon: "check",
-          title: "Repair Quote Approved",
-          body: `${prev.homeownerProfile.fullName} approved the quote. Upload proof once repair is done.`,
-          timeLabel: "Just now",
-          href: "/tech/active-job",
-          read: false,
-        },
-      ]),
-    }));
-    await refreshBookings("homeowner");
-    return { ok: true, data: json.data };
-  }, [refreshBookings]);
-
-  const declineQuote = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const res = await fetch("/api/escrow", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        booking_id: bookingId,
-        action: "decline_quote",
-      }),
-    });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      bookingStage: "declined_report_required",
-      inspectionReport: { ...prev.inspectionReport, submitted: false },
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "technician",
-          icon: "alert",
-          title: "Quote Declined — Report Required",
-          body: "Submit your Diagnostic Handover Report (inspection protection & carry-forward proof) to release the Rp 35,000 fee.",
-          timeLabel: "Just now",
-          href: "/tech/inspection-report",
-          read: false,
-        },
-      ]),
-    }));
-    await refreshBookings("homeowner");
-    return { ok: true, data: json.data };
-  }, [refreshBookings]);
-
-  const markRepairComplete = useCallback(
-    async (completionPhotoUrl: string): Promise<ActionResult> => {
-      const bookingId = stateRef.current.activeBookingId;
-      if (!bookingId) {
+    return runSingleFlight(async () => {
+      const snap = stateRef.current;
+      if (!snap.activeBookingId) {
         return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
       }
-      const res = await fetch("/api/bookings", {
-        method: "PATCH",
+      const paymentMethodCode =
+        snap.paymentMethod === "qris" ? "SANDBOX_QRIS" : "SANDBOX_VA";
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          booking_id: bookingId,
-          action: "mark_complete",
-          completion_photo_url: completionPhotoUrl.trim(),
+          booking_id: snap.activeBookingId,
+          action: "approve_quote",
+          payment_method: paymentMethodCode,
         }),
       });
       const json = await parseApiJson(res);
       if (!json.ok) {
-        return { ok: false, error: json.error, code: json.code };
+        return handleMutationFailure(res, json, "homeowner");
       }
       setState((prev) => ({
         ...prev,
-        bookingStage: "completed",
+        bookingStage: "in_progress",
         completionStatus: "pending_confirm",
-        completionPhotoUrl: completionPhotoUrl.trim(),
+        escrowReleased: false,
+        issueReport: null,
         notifications: prependNotifications(prev.notifications, [
           {
             id: nextNotifId(),
-            role: "homeowner",
+            role: "technician",
             icon: "check",
-            title: "Repair Marked Complete",
-            body: `${prev.selectedTechName} uploaded proof. Confirm completion to release payment.`,
+            title: "Repair Quote Approved",
+            body: `${prev.homeownerProfile.fullName} approved the quote. Upload proof once repair is done.`,
             timeLabel: "Just now",
-            href: "/bookings/complete",
+            href: "/tech/active-job",
             read: false,
           },
         ]),
       }));
-      await refreshBookings("technician");
+      await refreshBookings("homeowner");
       return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]);
+
+  const declineQuote = useCallback(async (): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "decline_quote",
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "homeowner");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "declined_report_required",
+        inspectionReport: { ...prev.inspectionReport, submitted: false },
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "technician",
+            icon: "alert",
+            title: "Quote Declined — Handover Report Needed",
+            body: "Submit your structured handover report for homeowner review to release the Rp 35,000 fee.",
+            timeLabel: "Just now",
+            href: "/tech/inspection-report",
+            read: false,
+          },
+        ]),
+      }));
+      await refreshBookings("homeowner");
+      return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]);
+
+  const markRepairComplete = useCallback(
+    async (completionPhotoUrl: string): Promise<ActionResult> => {
+      return runSingleFlight(async () => {
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+        }
+        const res = await authFetch("/api/bookings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "mark_complete",
+            completion_photo_url: completionPhotoUrl.trim(),
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "technician");
+        }
+        setState((prev) => ({
+          ...prev,
+          bookingStage: "pending_confirmation",
+          completionStatus: "pending_confirm",
+          completionPhotoUrl: completionPhotoUrl.trim(),
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "homeowner",
+              icon: "check",
+              title: "Repair Marked Complete",
+              body: `${prev.selectedTechName} uploaded proof. Confirm completion to release payment.`,
+              timeLabel: "Just now",
+              href: "/bookings/complete",
+              read: false,
+            },
+          ]),
+        }));
+        await refreshBookings("technician");
+        return { ok: true, data: json.data };
+      });
     },
-    [refreshBookings]
+    [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]
   );
 
   const reopenQuoteDemo = useCallback(() => {
@@ -2159,7 +2303,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       if (!bookingId) {
         return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
       }
-      const res = await fetch("/api/bookings", {
+      const res = await authFetch("/api/bookings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2171,7 +2315,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       });
       const json = await parseApiJson(res);
       if (!json.ok) {
-        return { ok: false, error: json.error, code: json.code };
+        return handleMutationFailure(res, json, "homeowner");
       }
       setState((prev) => ({
         ...prev,
@@ -2206,111 +2350,309 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const confirmRepairComplete = useCallback(async (): Promise<ActionResult> => {
-    const bookingId = stateRef.current.activeBookingId;
-    if (!bookingId) {
-      return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
-    }
-    const res = await fetch("/api/escrow", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        booking_id: bookingId,
-        action: "confirm_complete",
-      }),
-    });
-    const json = await parseApiJson(res);
-    if (!json.ok) {
-      return { ok: false, error: json.error, code: json.code };
-    }
-    setState((prev) => ({
-      ...prev,
-      completionStatus: "completed",
-      escrowReleased: true,
-      issueReport: null,
-      bookingStage: "completed",
-      notifications: prependNotifications(prev.notifications, [
-        {
-          id: nextNotifId(),
-          role: "both",
-          icon: "escrow",
-          title: `Payment Released to ${prev.selectedTechName}`,
-          body: "Payment has been released cleanly.",
-          timeLabel: "Just now",
-          href: "/bookings/complete",
-          read: false,
-        },
-      ]),
-    }));
-    await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
-    return { ok: true, data: json.data };
-  }, [refreshBookings, refreshTechnicians]);
-
-  const submitIssueReport = useCallback(
-    async (
-      report: Omit<IssueReportRecord, "submittedAt">
-    ): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
       const bookingId = stateRef.current.activeBookingId;
       if (!bookingId) {
         return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
       }
-      const res = await fetch("/api/escrow", {
+      const res = await authFetch("/api/escrow", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           booking_id: bookingId,
-          action: "report_issue",
-          category: report.category,
-          reason: report.description,
-          description: report.description,
-          photo_url: report.photoUrl,
-          reported_by:
-            authUserRef.current && authUserRef.current.role === "homeowner"
-              ? authUserRef.current.id
-              : DEMO_USERS.homeowner.id,
+          action: "confirm_complete",
         }),
       });
       const json = await parseApiJson(res);
       if (!json.ok) {
-        return { ok: false, error: json.error, code: json.code };
+        return handleMutationFailure(res, json, "homeowner");
       }
       setState((prev) => ({
         ...prev,
-        completionStatus: "disputed",
-        escrowReleased: false,
-        issueReport: {
-          ...report,
-          submittedAt: "Just now",
-        },
+        completionStatus: "completed",
+        escrowReleased: true,
+        issueReport: null,
+        bookingStage: "completed",
         notifications: prependNotifications(prev.notifications, [
           {
             id: nextNotifId(),
             role: "both",
-            icon: "alert",
-            title: "Payout Paused — Issue Under Review",
-            body: `Issue reported (${report.category}). Payout is held safely during review.`,
+            icon: "escrow",
+            title: `Payment Released to ${prev.selectedTechName}`,
+            body: "Payment has been released cleanly.",
             timeLabel: "Just now",
             href: "/bookings/complete",
             read: false,
           },
         ]),
       }));
-      await refreshBookings("homeowner");
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
       return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
+
+  const confirmHandoverReport = useCallback(async (): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "confirm_handover",
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "homeowner");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "handover_completed",
+        escrowReleased: true,
+        pendingPayout: 35000,
+        issueReport: null,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "both",
+            icon: "escrow",
+            title: "Rp 35,000 Inspection Fee Released",
+            body: "Handover report approved. You can carry this report to another technician.",
+            timeLabel: "Just now",
+            href: "/bookings/handover",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
+
+  const submitIssueReport = useCallback(
+    async (
+      report: Omit<IssueReportRecord, "submittedAt">
+    ): Promise<ActionResult> => {
+      return runSingleFlight(async () => {
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+        }
+        const res = await authFetch("/api/escrow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "report_issue",
+            category: report.category,
+            reason: report.description,
+            description: report.description,
+            photo_url: report.photoUrl,
+            reported_by:
+              authUserRef.current && authUserRef.current.role === "homeowner"
+                ? authUserRef.current.id
+                : DEMO_USERS.homeowner.id,
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "homeowner");
+        }
+        const fromHandover = stateRef.current.bookingStage === "handover_review";
+        setState((prev) => ({
+          ...prev,
+          bookingStage: "disputed",
+          completionStatus: "disputed",
+          escrowReleased: false,
+          issueReport: {
+            ...report,
+            submittedAt: "Just now",
+          },
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "both",
+              icon: "alert",
+              title: "Payout Paused — Issue Reported",
+              body: `Issue reported (${report.category}). Funds are held safely while resolved.`,
+              timeLabel: "Just now",
+              href: fromHandover ? "/bookings/handover" : "/bookings/complete",
+              read: false,
+            },
+          ]),
+        }));
+        await refreshBookings("homeowner");
+        return { ok: true, data: json.data };
+      });
     },
-    [refreshBookings]
+    [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]
   );
 
-  const withdrawIssueReport = useCallback(() => {
-    setState((prev) => {
-      if (prev.completionStatus !== "disputed") return prev;
-      return {
+  const withdrawIssueReport = useCallback(async (): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "withdraw_dispute",
+        }),
+      });
+      const json = await parseApiJson<{
+        restored_status?: BookingStatus;
+      }>(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "homeowner");
+      }
+      const restoredStage =
+        json.data?.restored_status === "HANDOVER_REVIEW"
+          ? "handover_review"
+          : "pending_confirmation";
+      setState((prev) => ({
         ...prev,
+        bookingStage: restoredStage,
         completionStatus: "pending_confirm",
         escrowReleased: false,
         issueReport: null,
-      };
+      }));
+      await refreshBookings("homeowner");
+      return { ok: true, data: json.data };
     });
-  }, []);
+  }, [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]);
+
+  const acceptDisputeRefund = useCallback(async (): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "accept_refund",
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "technician");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "refunded",
+        completionStatus: "pending_confirm",
+        escrowReleased: false,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "both",
+            icon: "escrow",
+            title: "Refund Approved",
+            body: "Held payment has been refunded to the homeowner.",
+            timeLabel: "Just now",
+            href: "/bookings",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
+
+  const escalateDisputeToCs = useCallback(
+    async (note?: string): Promise<ActionResult> => {
+      return runSingleFlight(async () => {
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+        }
+        const res = await authFetch("/api/escrow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "escalate_cs",
+            ...(note?.trim() ? { note: note.trim() } : {}),
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "technician");
+        }
+        setState((prev) => ({
+          ...prev,
+          bookingStage: "under_cs_review",
+          completionStatus: "disputed",
+          escrowReleased: false,
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "both",
+              icon: "alert",
+              title: "Escalated to ToolMate Support",
+              body: "Our support team is mediating this case while funds stay protected.",
+              timeLabel: "Just now",
+              href: "/bookings",
+              read: false,
+            },
+          ]),
+        }));
+        await refreshBookings("technician");
+        return { ok: true, data: json.data };
+      });
+    },
+    [authFetch, handleMutationFailure, refreshBookings, runSingleFlight]
+  );
+
+  const cancelAndRefundBooking = useCallback(async (): Promise<ActionResult> => {
+    return runSingleFlight(async () => {
+      const bookingId = stateRef.current.activeBookingId;
+      if (!bookingId) {
+        return { ok: false, error: "No active booking found.", code: "NO_BOOKING" };
+      }
+      const res = await authFetch("/api/escrow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          booking_id: bookingId,
+          action: "cancel_refund",
+        }),
+      });
+      const json = await parseApiJson(res);
+      if (!json.ok) {
+        return handleMutationFailure(res, json, "homeowner");
+      }
+      setState((prev) => ({
+        ...prev,
+        bookingStage: "refunded",
+        escrowReleased: false,
+        notifications: prependNotifications(prev.notifications, [
+          {
+            id: nextNotifId(),
+            role: "homeowner",
+            icon: "escrow",
+            title: "Instant Full Refund Processed",
+            body: "Your Rp 35,000 inspection fee has been refunded.",
+            timeLabel: "Just now",
+            href: "/bookings",
+            read: false,
+          },
+        ]),
+      }));
+      await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
+      return { ok: true, data: json.data };
+    });
+  }, [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]);
 
   const submitVerifiedReview = useCallback(
     async (
@@ -2318,100 +2660,104 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       tags: string[],
       comment: string
     ): Promise<ActionResult> => {
-      if (rating < 1) {
-        return { ok: false, error: "Select a star rating from 1 to 5.", code: "INVALID_REVIEW" };
-      }
-      const bookingId = stateRef.current.activeBookingId;
-      if (!bookingId) {
-        return {
-          ok: false,
-          error: "Complete your repair payment before submitting a review.",
-          code: "REPAIR_BALANCE_UNPAID",
-        };
-      }
-      const res = await fetch("/api/escrow", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          booking_id: bookingId,
-          action: "submit_review",
-          rating,
-          tags,
-          comment: comment.trim(),
-        }),
+      return runSingleFlight(async () => {
+        if (rating < 1) {
+          return { ok: false, error: "Select a star rating from 1 to 5.", code: "INVALID_REVIEW" };
+        }
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return {
+            ok: false,
+            error: "Complete your repair payment before submitting a review.",
+            code: "REPAIR_BALANCE_UNPAID",
+          };
+        }
+        const res = await authFetch("/api/escrow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "submit_review",
+            rating,
+            tags,
+            comment: comment.trim(),
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "homeowner");
+        }
+        setState((prev) => ({
+          ...prev,
+          reviewSubmitted: true,
+          reviewRating: rating,
+          reviewTags: tags,
+          reviewComment: comment.trim(),
+        }));
+        return { ok: true, data: json.data };
       });
-      const json = await parseApiJson(res);
-      if (!json.ok) {
-        return {
-          ok: false,
-          error:
-            json.error ||
-            "Complete your repair payment before submitting a review.",
-          code: json.code,
-        };
-      }
-      setState((prev) => ({
-        ...prev,
-        reviewSubmitted: true,
-        reviewRating: rating,
-        reviewTags: tags,
-        reviewComment: comment.trim(),
-      }));
-      return { ok: true, data: json.data };
     },
-    []
+    [authFetch, handleMutationFailure, runSingleFlight]
   );
 
   const submitInspectionReport = useCallback(
     async (
       report: Omit<InspectionReportState, "submitted">
     ): Promise<ActionResult> => {
-      const bookingId = stateRef.current.activeBookingId;
-      if (!bookingId) {
-        return {
-          ok: false,
-          error: "No declined booking found for inspection handover report.",
-          code: "NO_BOOKING",
-        };
-      }
-      const res = await fetch("/api/escrow", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          booking_id: bookingId,
-          action: "submit_handover_report",
-          photo_url: report.photoUrl,
-          root_cause: report.rootCause,
-          recommended_parts: report.partsSummary,
-        }),
+      return runSingleFlight(async () => {
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return {
+            ok: false,
+            error: "No declined booking found for inspection handover report.",
+            code: "NO_BOOKING",
+          };
+        }
+        const res = await authFetch("/api/escrow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "submit_handover_report",
+            photo_url: report.photoUrl,
+            root_cause: report.rootCause,
+            recommended_parts: report.partsSummary,
+            ...(report.checkedComponents?.length
+              ? { checked_components: report.checkedComponents }
+              : {}),
+            ...(report.safetyNotes?.trim()
+              ? { safety_notes: report.safetyNotes.trim() }
+              : {}),
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "technician");
+        }
+        setState((prev) => ({
+          ...prev,
+          bookingStage: "handover_review",
+          inspectionReport: { ...report, submitted: true },
+          pendingPayout: 35000,
+          escrowReleased: false,
+          notifications: prependNotifications(prev.notifications, [
+            {
+              id: nextNotifId(),
+              role: "homeowner",
+              icon: "escrow",
+              title: "Handover Report Ready for Review",
+              body: `${prev.selectedTechName} submitted the diagnostic handover report. Review it to release Rp 35,000.`,
+              timeLabel: "Just now",
+              href: "/bookings/handover",
+              read: false,
+            },
+          ]),
+        }));
+        await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
+        return { ok: true, data: json.data };
       });
-      const json = await parseApiJson(res);
-      if (!json.ok) {
-        return { ok: false, error: json.error, code: json.code };
-      }
-      setState((prev) => ({
-        ...prev,
-        bookingStage: "handover_completed",
-        inspectionReport: { ...report, submitted: true },
-        pendingPayout: 35000,
-        escrowReleased: true,
-        notifications: prependNotifications(prev.notifications, [
-          {
-            id: nextNotifId(),
-            role: "technician",
-            icon: "escrow",
-            title: "Rp 35,000 Inspection Fee Released",
-            body: "Diagnostic Handover Report attached cleanly for homeowner carry-forward.",
-            timeLabel: "Just now",
-            href: "/tech/inspection-report",
-            read: false,
-          },
-        ]),
-      }));
-      await Promise.all([refreshBookings("technician"), refreshTechnicians("all")]);
-      return { ok: true, data: json.data };
     },
-    [refreshBookings, refreshTechnicians]
+    [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians, runSingleFlight]
   );
 
   const toggleScheduleSlot = useCallback(
@@ -2420,7 +2766,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       nextIsLocked: boolean,
       technicianId?: string
     ): Promise<ActionResult> => {
-      const res = await fetch("/api/schedule", {
+      const res = await authFetch("/api/schedule", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2458,7 +2804,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const setWeeklyHours = useCallback(
     async (hours: string, technicianId?: string): Promise<ActionResult> => {
       const targetTechId = technicianId || stateRef.current.selectedTechId;
-      const res = await fetch("/api/schedule", {
+      const res = await authFetch("/api/schedule", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -2857,8 +3203,11 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         COMPLETED: 6,
         REBOOK_REQUIRED: -1,
         DECLINED_PENDING_REPORT: -1,
+        HANDOVER_REVIEW: -1,
         HANDOVER_COMPLETED: -1,
         DISPUTED: -1,
+        UNDER_CS_REVIEW: -1,
+        REFUNDED: -1,
         CANCELLED: -1,
       };
       const TARGET_ORDER: Record<DemoTargetStage, number> = {
@@ -2867,6 +3216,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         accepted: 2,
         quote_sent: 3,
         declined_report: 3,
+        handover_review: 3,
         in_progress: 4,
         pending_confirmation: 5,
       };
@@ -2890,6 +3240,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           typeof current?.total_quote === "number" &&
           current.total_quote > 0) ||
         (target === "declined_report" && status === "DECLINED_PENDING_REPORT") ||
+        (target === "handover_review" && status === "HANDOVER_REVIEW") ||
         (target === "in_progress" && status === "IN_PROGRESS") ||
         (target === "pending_confirmation" && status === "PENDING_CONFIRMATION")
       ) {
@@ -2953,6 +3304,26 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         const decRes = await declineQuote();
         if (!decRes.ok) return decRes;
         await refreshBookings("technician");
+        return { ok: true };
+      }
+
+      if (target === "handover_review") {
+        const decRes = await declineQuote();
+        if (!decRes.ok) return decRes;
+        const repRes = await submitInspectionReport({
+          photoUrl: "/demo/ac-leaking.jpg",
+          rootCause:
+            "Drain pan blocked and indoor blower capacitor dropped below 1.2 uF, causing coil icing and water drip.",
+          partsSummary: "1.5 uF 450V Run Capacitor + Drain Line Flush",
+          checkedComponents: [
+            "Indoor evaporator coil & drain pan",
+            "Blower fan capacitor reading",
+            "Refrigerant suction line pressure",
+          ],
+          safetyNotes: "Turn off the dedicated AC breaker before opening the cover.",
+        });
+        if (!repRes.ok) return repRes;
+        await refreshBookings("homeowner");
         return { ok: true };
       }
 
@@ -3028,6 +3399,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveBooking,
       loadingTechnicians,
       loadingBookings,
+      isMutating,
+      syncNotice,
+      clearSyncNotice,
       liveGpsActive,
       liveGpsLoading,
       liveGpsError,
@@ -3064,8 +3438,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       reopenQuoteDemo,
       rebookWithTechnician,
       confirmRepairComplete,
+      confirmHandoverReport,
       submitIssueReport,
       withdrawIssueReport,
+      acceptDisputeRefund,
+      escalateDisputeToCs,
+      cancelAndRefundBooking,
       submitVerifiedReview,
       submitInspectionReport,
       toggleScheduleSlot,
@@ -3101,6 +3479,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       liveBooking,
       loadingTechnicians,
       loadingBookings,
+      isMutating,
+      syncNotice,
+      clearSyncNotice,
       liveGpsActive,
       liveGpsLoading,
       liveGpsError,
@@ -3137,8 +3518,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       reopenQuoteDemo,
       rebookWithTechnician,
       confirmRepairComplete,
+      confirmHandoverReport,
       submitIssueReport,
       withdrawIssueReport,
+      acceptDisputeRefund,
+      escalateDisputeToCs,
+      cancelAndRefundBooking,
       submitVerifiedReview,
       submitInspectionReport,
       toggleScheduleSlot,
@@ -3159,7 +3544,28 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <DemoAppContext.Provider value={value}>{children}</DemoAppContext.Provider>
+    <DemoAppContext.Provider value={value}>
+      {children}
+      {syncNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 top-4 z-[120] mx-auto flex max-w-[410px] justify-center px-4"
+        >
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)] shadow-lg">
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={clearSyncNotice}
+              className="ml-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              aria-label="Dismiss status notice"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+    </DemoAppContext.Provider>
   );
 }
 

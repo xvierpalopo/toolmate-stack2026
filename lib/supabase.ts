@@ -64,6 +64,7 @@ export const ACTIVE_BOOKING_STATUSES: readonly BookingStatus[] = [
   "QUOTE_SENT",
   "IN_PROGRESS",
   "DECLINED_PENDING_REPORT",
+  "HANDOVER_REVIEW",
   "PENDING_CONFIRMATION",
 ];
 

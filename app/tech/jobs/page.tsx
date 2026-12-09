@@ -26,6 +26,7 @@ import {
   getInitials,
   useDemoApp,
 } from "@/components/DemoAppProvider";
+import { getBookingStatusMeta, getTechBookingRoute } from "@/lib/bookingRoutes";
 
 export default function TechJobsPage() {
   const router = useRouter();
@@ -33,6 +34,8 @@ export default function TechJobsPage() {
     activeBookingId,
     liveBooking,
     liveBookingsRole,
+    liveTechnicians,
+    homeownerProfile,
     technicianProfile,
     isOnline,
     setIsOnline,
@@ -43,14 +46,58 @@ export default function TechJobsPage() {
     triageResult,
     userLocation,
     selectedSlotLabel,
+    selectedTechId,
     selectedTechName,
+    selectedTechRating,
+    issueReport,
+    isMutating,
     acceptIncomingJob,
     declineIncomingJob,
+    acceptDisputeRefund,
+    escalateDisputeToCs,
     refreshBookings,
   } = useDemoApp();
 
   const [submitting, setSubmitting] = useState(false);
+  const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const currentTechRecord =
+    liveTechnicians.find((t) => t.id === selectedTechId) ?? null;
+  const techArea =
+    currentTechRecord?.area ||
+    liveBooking?.technician?.area ||
+    "Depok, West Java";
+  const techJobsCount = currentTechRecord?.jobs_count ?? 42;
+  const techRating =
+    currentTechRecord?.rating ??
+    liveBooking?.technician?.rating ??
+    selectedTechRating ??
+    4.9;
+  const homeownerName = homeownerProfile.fullName || "Homeowner";
+  const dbStatus = liveBooking?.status ?? null;
+  const statusMeta = getBookingStatusMeta(dbStatus);
+  const activeJobHref = getTechBookingRoute(dbStatus);
+
+  async function handleAcceptRefund() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("refund");
+    const res = await acceptDisputeRefund();
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+  }
+
+  async function handleEscalateCs() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("cs");
+    const res = await escalateDisputeToCs(
+      "Technician requested ToolMate Support mediation."
+    );
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+  }
 
   useEffect(() => {
     void refreshBookings("technician");
@@ -143,7 +190,7 @@ export default function TechJobsPage() {
                 </span>
               </div>
               <p className="mt-0.5 text-[12.5px] text-white/80">
-                {technicianProfile.specialty} · Margonda, Depok
+                {technicianProfile.specialty} · {techArea}
               </p>
             </div>
           </div>
@@ -167,7 +214,9 @@ export default function TechJobsPage() {
               Verified Jobs Done
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
-              <span>42 jobs · 4.9</span>
+              <span>
+                {techJobsCount} jobs · {techRating.toFixed(1)}
+              </span>
               <Star
                 size={15}
                 strokeWidth={1.75}
@@ -214,30 +263,30 @@ export default function TechJobsPage() {
               <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    {bookingStage === "accepted"
-                      ? "Job Accepted · Send Quote"
-                      : bookingStage === "quote_sent"
-                        ? "Quote Sent · Awaiting Approval"
-                        : bookingStage === "in_progress"
-                          ? "Repair Approved · Upload Proof"
-                          : bookingStage === "declined_report_required"
-                            ? "Quote Declined · Report Required"
-                            : bookingStage === "handover_completed"
-                              ? "Inspection Report Submitted"
-                              : bookingStage === "completed"
-                                ? "Completion Stage"
-                                : "New Job Request"}
+                    {dbStatus === "WAITING_TECH"
+                      ? "New Job Request"
+                      : dbStatus === "ACCEPTED"
+                        ? "Job Accepted · Send Quote"
+                        : dbStatus === "QUOTE_SENT"
+                          ? "Quote Sent · Awaiting Approval"
+                          : dbStatus === "IN_PROGRESS"
+                            ? "Repair Approved · Upload Proof"
+                            : dbStatus === "DECLINED_PENDING_REPORT"
+                              ? "Quote Declined · Report Needed"
+                              : statusMeta.label}
                   </span>
-                  <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--accent-primary)] bg-[var(--danger-bg)] px-2 text-[11.5px] font-bold text-[var(--accent-primary)]">
-                    <Clock size={12} strokeWidth={1.75} />
-                    <span>{formatCountdown(countdownSeconds)}</span>
-                  </span>
+                  {dbStatus === "WAITING_TECH" && (
+                    <span className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--accent-primary)] bg-[var(--danger-bg)] px-2 text-[11.5px] font-bold text-[var(--accent-primary)]">
+                      <Clock size={12} strokeWidth={1.75} />
+                      <span>{formatCountdown(countdownSeconds)}</span>
+                    </span>
+                  )}
                 </div>
 
                 {/* Customer Summary */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                   <div className="font-bold text-[var(--text-primary)]">
-                    Rani · {displayMaskedArea} (#{shortOrderId})
+                    {homeownerName} · {displayMaskedArea} (#{shortOrderId})
                   </div>
                   <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                     Rp 35,000 Paid · Protected
@@ -320,11 +369,53 @@ export default function TechJobsPage() {
                   </div>
                 )}
 
-                {bookingStage === "waiting_confirmation" ? (
+                {dbStatus === "DISPUTED" && (
+                  <div className="mt-3 space-y-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left">
+                    <div className="text-[13px] font-extrabold text-[var(--danger-title)]">
+                      Issue Reported by {homeownerName} · Payout Paused
+                    </div>
+                    <p className="text-[12px] text-[var(--text-primary)]">
+                      {issueReport?.description ||
+                        liveBooking?.issue_report?.reason ||
+                        "The homeowner reported an issue. Choose how to resolve below."}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={resolving !== null || isMutating}
+                        onClick={() => void handleAcceptRefund()}
+                        className="flex h-10 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
+                      >
+                        {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resolving !== null || isMutating}
+                        onClick={() => void handleEscalateCs()}
+                        className="flex h-10 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 text-[12px] font-bold text-white disabled:opacity-60"
+                      >
+                        {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {dbStatus === "UNDER_CS_REVIEW" && (
+                  <div className="mt-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3 text-left text-[12px]">
+                    <p className="font-bold text-[var(--warning-title)]">
+                      Under ToolMate Support Review
+                    </p>
+                    <p className="mt-0.5 text-[var(--text-secondary)]">
+                      Support is reviewing this dispute while funds remain protected.
+                    </p>
+                  </div>
+                )}
+
+                {dbStatus === "WAITING_TECH" ? (
                   <div className="mt-4 grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      disabled={submitting}
+                      disabled={submitting || isMutating}
                       onClick={handleDecline}
                       className="flex h-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                     >
@@ -332,27 +423,21 @@ export default function TechJobsPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={submitting}
+                      disabled={submitting || isMutating}
                       onClick={handleAccept}
                       className="flex h-12 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                     >
                       {submitting ? "Accepting..." : "Accept Job"}
                     </button>
                   </div>
-                ) : bookingStage === "declined_report_required" ||
-                  bookingStage === "handover_completed" ? (
-                  <Link
-                    href="/tech/inspection-report"
-                    className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
-                  >
-                    Open Diagnostic Handover Report →
-                  </Link>
                 ) : (
                   <Link
-                    href="/tech/active-job"
+                    href={activeJobHref}
                     className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
                   >
-                    Open Active Job Workspace →
+                    {dbStatus === "DECLINED_PENDING_REPORT"
+                      ? "Submit Diagnostic Handover Report →"
+                      : "Open Active Job Workspace →"}
                   </Link>
                 )}
               </section>

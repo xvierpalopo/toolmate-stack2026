@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -75,6 +75,13 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
     target: "quote_sent",
   },
   {
+    id: "ho-handover-review",
+    label: "4b. Handover Report Review",
+    routeHint: "/bookings/handover",
+    href: "/bookings/handover",
+    target: "handover_review",
+  },
+  {
     id: "ho-complete",
     label: "5. Repair Done (Confirm & Rate)",
     routeHint: "/bookings/complete",
@@ -135,6 +142,17 @@ export function DemoToolsDrawer() {
     type: "ok" | "err";
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setOpen(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, activeRole]);
 
   const onboardingActive =
     !onboardingDone && (pathname === "/" || pathname === "/home");

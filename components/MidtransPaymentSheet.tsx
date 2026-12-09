@@ -614,6 +614,30 @@ export function MidtransPaymentSheet({
             </div>
           )}
 
+          {((isQris && qrisSeconds <= 0) ||
+            Boolean(
+              statusMessage &&
+                /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
+                  statusMessage
+                )
+            )) && (
+            <button
+              type="button"
+              disabled={charging}
+              onClick={onRetryCharge}
+              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white transition-opacity disabled:opacity-60"
+            >
+              <RefreshCw size={14} strokeWidth={2} />
+              <span>
+                {charging
+                  ? "Generating new payment..."
+                  : isQris
+                    ? "Generate New QRIS / Try Again"
+                    : "Generate New Payment / Try Again"}
+              </span>
+            </button>
+          )}
+
           {/* Secondary Reference: Order ID */}
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-divider)] bg-[var(--bg-card)] px-3 py-2 text-left">
             <div className="min-w-0">

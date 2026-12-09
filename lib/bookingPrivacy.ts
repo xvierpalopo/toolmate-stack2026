@@ -6,6 +6,7 @@ export const MASKED_ADDRESS_BOOKING_STATUSES = [
   "WAITING_TECH",
   "REBOOK_REQUIRED",
   "CANCELLED",
+  "REFUNDED",
 ] as const;
 
 export function deriveMaskedArea(

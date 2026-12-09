@@ -1,3 +1,32 @@
+# ToolMate Session Handoff (Batch 10A Flowchart Lock, Anti-Asal Handover Review & Chaos Resilience Complete)
+
+Status: Batch 10A is complete on branch `feat/ui-polish`. All P0, P1, and P2 findings from `docs/FLOWCHART_AUDIT.md` are resolved, official `docs/FLOWCHART.md` is locked, Anti-Asal `HANDOVER_REVIEW` and Dispute Resolution (`accept_refund`, `escalate_cs`, `withdraw_dispute`, `cancel_refund`) are implemented end-to-end, and all 4 CLI gates plus 6-scenario Live Browser Chaos QA passed. No `git commit` or `git push` was run.
+
+> **Action Required in Supabase SQL Editor:** Run [migration_v6_handover_review.sql](../supabase/migration_v6_handover_review.sql) (idempotent) to extend `bookings.status` CHECK constraint and `idx_bookings_active_slot` with `HANDOVER_REVIEW`, `UNDER_CS_REVIEW`, and `REFUNDED`.
+
+## Summary of Changes in Batch 10A
+- **1. Supabase Schema Migration (`supabase/migration_v6_handover_review.sql`, `types/database.ts`, `lib/supabase.ts`, `lib/bookingPrivacy.ts`):**
+  - Added idempotent SQL migration v6 extending `bookings_status_check` and `idx_bookings_active_slot` for `HANDOVER_REVIEW`, `UNDER_CS_REVIEW`, and `REFUNDED`.
+- **2. Anti-Asal `HANDOVER_REVIEW` & Dispute Resolution Backend (`app/api/escrow/route.ts`):**
+  - `submit_handover_report` now transitions `DECLINED_PENDING_REPORT -> HANDOVER_REVIEW` while keeping Rp 35,000 `HELD_IN_ESCROW` and storing structured `checked_components` + `safety_notes`.
+  - Added `confirm_handover` (`HANDOVER_REVIEW -> HANDOVER_COMPLETED`, `PAID_OUT`, slot unlocked), `accept_refund` (`DISPUTED -> REFUNDED`, slot unlocked), `escalate_cs` (`DISPUTED -> UNDER_CS_REVIEW`, funds frozen), and `cancel_refund` (`REBOOK_REQUIRED -> REFUNDED`, slot unlocked).
+  - Extended `report_issue` to work from `HANDOVER_REVIEW` and `PENDING_CONFIRMATION` (recording `previous_status`), and updated `withdraw_dispute` to restore the exact prior state and `HELD_IN_ESCROW`.
+  - Updated `INVALID_ACTION` error message dynamically from `VALID_ESCROW_ACTIONS`.
+- **3. Dedicated Homeowner Handover UI & Chaos Protections (`app/bookings/handover/page.tsx`, `lib/bookingRoutes.ts`, `components/RouteStateGuard.tsx`, `components/DemoAppProvider.tsx`, `components/BottomNav.tsx`):**
+  - Built `/bookings/handover` for homeowners (Swipe to Release Rp 35,000, Report an Issue, Withdraw Issue Report, Support Review, Refunded, and "Book Another Tech with This Report" -> `/technicians?carryReport=1`) with zero role-switching to technician.
+  - Wired `withdrawIssueReport` in `DemoAppProvider` to `POST /api/escrow` (`withdraw_dispute`) + server refresh (closing P0 #1).
+  - Added central `lib/bookingRoutes.ts` (`getHomeownerBookingRoute`, `getTechBookingRoute`, `getRouteMismatchRedirect`), `RouteStateGuard` across booking/tech pages, `authFetch` Bearer header attachment, single-flight `runSingleFlight` mutation lock, automatic 409 conflict self-healing sync toast, and clean modal/overlay teardown on route/role change.
+  - Added 4-tab Technician BottomNav (`Jobs`, `Active Job`, `Schedule`, `Profile`) with role persistence on `/profile`.
+- **4. Remaining P1/P2 Fixes (`app/home/page.tsx`, `app/bookings/page.tsx`, `app/bookings/quote/page.tsx`, `app/bookings/fallback/page.tsx`, `app/bookings/complete/page.tsx`, `app/technicians/page.tsx`, `app/tech/inspection-report/page.tsx`, `app/tech/jobs/page.tsx`, `app/tech/active-job/page.tsx`, `components/MidtransPaymentSheet.tsx`, `components/EscrowAuditTrail.tsx`, `app/login/page.tsx`):**
+  - Locked Quote Builder on `/tech/active-job` strictly to `ACCEPTED`; added technician Dispute alert + Accept Refund / Escalate to Support on `/tech/jobs`, `/tech/active-job`, and `/tech/inspection-report`; replaced hardcoded tech/homeowner metadata with dynamic values.
+  - Added "Cancel & Instant Full Refund" on `/bookings/fallback` and `?rebook=1` zero-extra-fee rebook flow + `?carryReport=1` banner on `/technicians`.
+  - Replaced "Report an Issue" after `COMPLETED` on `/bookings/complete` with "Need Help? Ask Handy", fixed `IN_PROGRESS` copy to `balanceAfterCredit`, added Midtrans retry button on expired/failed status, added `/login -> /` redirect, and completed `EscrowAuditTrail` labels.
+- **5. Official Flowchart & Guardrails (`docs/FLOWCHART.md`, `tests/guardrails.test.ts`):**
+  - Locked `docs/FLOWCHART.md` with Mermaid state machine (Phases A–D), transition table, and BottomNav routing matrix.
+  - Updated `G08` and added `G27`–`G30` (`30/30` passing).
+
+---
+
 # ToolMate Session Handoff (Batch 9 Full-Stack Polish & Bug Fixes Complete)
 
 Status: Batch 9 (Full-Stack Polish & Bug Fixes) is complete on branch `feat/ui-polish`. All 4 CLI verification gates and Live Browser QA on `http://localhost:3000` (430px and 440px viewports) passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.

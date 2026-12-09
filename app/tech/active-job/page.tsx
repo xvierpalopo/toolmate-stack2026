@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   formatRupiah,
+  getInitials,
   useDemoApp,
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
@@ -26,16 +27,21 @@ export default function TechActiveJobPage() {
     activeBookingId,
     liveBooking,
     liveBookingsRole,
+    homeownerProfile,
     userLocation,
     triageInput,
     triageResult,
     quoteItems,
     serverTotalQuote,
     serverRemainingAmount,
+    issueReport,
+    isMutating,
     sendQuote,
     acceptIncomingJob,
+    declineIncomingJob,
     markRepairComplete,
-    bookingStage,
+    acceptDisputeRefund,
+    escalateDisputeToCs,
     completionPhotoUrl,
     refreshBookings,
   } = useDemoApp();
@@ -46,11 +52,36 @@ export default function TechActiveJobPage() {
   const [newSection, setNewSection] = useState<"parts" | "labor">("parts");
   const [sendingQuote, setSendingQuote] = useState(false);
   const [markingComplete, setMarkingComplete] = useState(false);
+  const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [proofUrl, setProofUrl] = useState(
     () => completionPhotoUrl || "/demo/ac-fixed.jpg"
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState(false);
+
+  const homeownerName = homeownerProfile.fullName || "Homeowner";
+  const homeownerInitials = getInitials(homeownerName);
+  const dbStatus = liveBooking?.status ?? null;
+
+  async function handleAcceptRefund() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("refund");
+    const res = await acceptDisputeRefund();
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+  }
+
+  async function handleEscalateCs() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("cs");
+    const res = await escalateDisputeToCs(
+      "Technician requested ToolMate Support mediation."
+    );
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+  }
 
   const proofFileRef = useRef<HTMLInputElement>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -179,11 +210,11 @@ export default function TechActiveJobPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
-                  R
+                  {homeownerInitials}
                 </span>
                 <div className="min-w-0">
                   <div className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    Rani (Homeowner)
+                    {homeownerName} (Homeowner)
                   </div>
                   <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
                     <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
@@ -252,7 +283,7 @@ export default function TechActiveJobPage() {
             </div>
           )}
 
-          {bookingStage === "in_progress" ? (
+          {dbStatus === "IN_PROGRESS" ? (
             <section className="space-y-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
@@ -318,16 +349,174 @@ export default function TechActiveJobPage() {
                 </button>
               )}
             </section>
-          ) : bookingStage === "completed" ? (
+          ) : dbStatus === "DISPUTED" ? (
+            <section className="space-y-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--danger-title)]">
+                <AlertTriangle size={18} strokeWidth={1.75} />
+                <span>Issue Reported · Payout Paused</span>
+              </div>
+              <p className="text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+                {homeownerName} flagged an issue:{" "}
+                <span className="font-semibold">
+                  {issueReport?.description ||
+                    liveBooking?.issue_report?.reason ||
+                    "Review requested before payout release."}
+                </span>
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={resolving !== null || isMutating}
+                  onClick={() => void handleAcceptRefund()}
+                  className="flex h-11 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
+                >
+                  {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                </button>
+                <button
+                  type="button"
+                  disabled={resolving !== null || isMutating}
+                  onClick={() => void handleEscalateCs()}
+                  className="flex h-11 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
+                >
+                  {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                </button>
+              </div>
+            </section>
+          ) : dbStatus === "UNDER_CS_REVIEW" ? (
+            <section className="space-y-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
+                Under ToolMate Support Review
+              </div>
+              <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                Our support team is mediating this dispute. Funds remain safely paused until a decision is reached.
+              </p>
+            </section>
+          ) : dbStatus === "REFUNDED" ? (
+            <section className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                Order Refunded
+              </div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">
+                Held funds were refunded to {homeownerName} and your time slot is open again.
+              </p>
+              <Link
+                href="/tech/jobs"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-[13px] font-bold text-white"
+              >
+                Back to Jobs Queue
+              </Link>
+            </section>
+          ) : dbStatus === "PENDING_CONFIRMATION" ? (
             <section className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
                 <span>Completion Proof Uploaded</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                Waiting for Rani to confirm repair completion and release your
-                payout.
+                Waiting for {homeownerName} to confirm repair completion and release your payout.
               </p>
+            </section>
+          ) : dbStatus === "COMPLETED" ? (
+            <section className="space-y-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
+                <CheckCircle2 size={18} strokeWidth={1.75} />
+                <span>Repair Completed · Payment Released</span>
+              </div>
+              <p className="text-[12.5px] text-[var(--text-primary)]">
+                {homeownerName} confirmed completion. Your full payout has been released.
+              </p>
+            </section>
+          ) : dbStatus === "DECLINED_PENDING_REPORT" ? (
+            <section className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
+                Quote Declined · Handover Report Required
+              </div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">
+                Upload your diagnostic handover report so {homeownerName} can review it and release the Rp 35,000 inspection fee.
+              </p>
+              <Link
+                href="/tech/inspection-report"
+                className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
+              >
+                Open Diagnostic Handover Report →
+              </Link>
+            </section>
+          ) : dbStatus === "HANDOVER_REVIEW" ? (
+            <section className="space-y-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
+                Handover Report Under Homeowner Review
+              </div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">
+                {homeownerName} is reviewing your diagnostic report. Rp 35,000 will release once confirmed.
+              </p>
+              <Link
+                href="/tech/inspection-report"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-[12.5px] font-bold text-[var(--text-primary)]"
+              >
+                View Submitted Report
+              </Link>
+            </section>
+          ) : dbStatus === "HANDOVER_COMPLETED" ? (
+            <section className="space-y-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
+                <CheckCircle2 size={18} strokeWidth={1.75} />
+                <span>Handover Approved · Rp 35,000 Released</span>
+              </div>
+              <p className="text-[12.5px] text-[var(--text-primary)]">
+                Your diagnostic handover report was approved and the inspection fee has been paid out.
+              </p>
+            </section>
+          ) : dbStatus === "QUOTE_SENT" ? (
+            <section className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
+                <CheckCircle2 size={18} strokeWidth={1.75} />
+                <span>Itemized Quote Sent</span>
+              </div>
+              <p className="text-[12.5px] text-[var(--text-primary)]">
+                Total {formatRupiah(serverTotalQuote ?? subtotal)} ({formatRupiah(serverRemainingAmount ?? customerRemaining)} remaining after Rp 35,000 credit). Waiting for {homeownerName} to approve or decline.
+              </p>
+            </section>
+          ) : dbStatus === "WAITING_TECH" ? (
+            <section className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
+                Accept Job Before Sending Quote
+              </div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">
+                Confirm this incoming request to unlock {homeownerName}&apos;s full address and open the Quote Builder.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() => void declineIncomingJob()}
+                  className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[13px] font-bold text-[var(--text-primary)] disabled:opacity-60"
+                >
+                  Decline
+                </button>
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() => void acceptIncomingJob()}
+                  className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 text-[13px] font-bold text-white disabled:opacity-60"
+                >
+                  Accept Job
+                </button>
+              </div>
+            </section>
+          ) : dbStatus !== "ACCEPTED" ? (
+            <section className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                No Active Job in Progress
+              </div>
+              <p className="text-[12.5px] text-[var(--text-secondary)]">
+                Accept a new job from your queue to unlock the Quote Builder and repair workspace.
+              </p>
+              <Link
+                href="/tech/jobs"
+                className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
+              >
+                Go to Jobs Queue
+              </Link>
             </section>
           ) : (
             <>
@@ -336,7 +525,7 @@ export default function TechActiveJobPage() {
                   Itemized Repair Quote
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                  Totals update automatically and credit Rani&apos;s Rp 35,000
+                  Totals update automatically and credit {homeownerName}&apos;s Rp 35,000
                   paid inspection fee.
                 </p>
 
@@ -449,7 +638,7 @@ export default function TechActiveJobPage() {
                 </div>
               </section>
 
-              {(sentNotice || bookingStage === "quote_sent") && (
+              {sentNotice && (
                 <div className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
                   <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--success-fg)]">
                     <CheckCircle2 size={16} strokeWidth={1.75} />
@@ -462,39 +651,23 @@ export default function TechActiveJobPage() {
                 </div>
               )}
 
-              {bookingStage === "waiting_confirmation" && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-left">
-                  <span className="text-[12px] font-semibold text-[var(--warning-title)]">
-                    Accept this job first before sending an itemized quote.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void acceptIncomingJob()}
-                    className="shrink-0 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-[11.5px] font-bold text-white"
-                  >
-                    Accept Job
-                  </button>
+              {sendingQuote ? (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] py-3">
+                  <ToolParadeLoader
+                    size="sm"
+                    label="Sending itemized quote..."
+                  />
                 </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={items.length === 0 || sendingQuote || isMutating}
+                  onClick={handleSendQuote}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  Send Itemized Quote
+                </button>
               )}
-
-              {bookingStage !== "quote_sent" &&
-                (sendingQuote ? (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] py-3">
-                    <ToolParadeLoader
-                      size="sm"
-                      label="Sending itemized quote..."
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={items.length === 0 || sendingQuote}
-                    onClick={handleSendQuote}
-                    className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                  >
-                    Send Itemized Quote
-                  </button>
-                ))}
             </>
           )}
         </div>

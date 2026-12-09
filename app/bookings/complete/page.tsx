@@ -16,6 +16,8 @@ import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { QuickStatusMorphPills } from "@/components/QuickStatusMorphPills";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import { CompletionProofCard } from "@/components/CompletionProofCard";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import {
@@ -78,7 +80,9 @@ const QUICK_FAQS = [
 export default function BookingCompletePage() {
   const {
     activeBookingId,
+    activeRole,
     liveBooking,
+    isMutating,
     selectedTechName,
     selectedTechSpecialty,
     triageResult,
@@ -104,7 +108,20 @@ export default function BookingCompletePage() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setIssueOpen(false);
+      setHelpOpen(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRole]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rating, setRating] = useState<number>(reviewRating || 5);
   const [selectedTags, setSelectedTags] = useState<string[]>(
@@ -154,18 +171,37 @@ export default function BookingCompletePage() {
   });
 
   const dbStatus = liveBooking?.status ?? null;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
+  const mismatch = getRouteMismatchRedirect("/bookings/complete", dbStatus, {
+    issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+    hasHandoverReport,
+  });
   const isReadyToConfirm = dbStatus
     ? canConfirmBookingCompletion(dbStatus)
-    : bookingStage === "completed" && completionStatus === "pending_confirm";
+    : bookingStage === "pending_confirmation";
   const isCompleted =
-    dbStatus === "COMPLETED" || completionStatus === "completed";
-  const isDisputed =
-    dbStatus === "DISPUTED" || completionStatus === "disputed";
+    dbStatus === "COMPLETED" || (!dbStatus && completionStatus === "completed");
+  const isDisputed = dbStatus === "DISPUTED";
+  const isUnderCs = dbStatus === "UNDER_CS_REVIEW";
+  const isRefunded = dbStatus === "REFUNDED";
   const isInProgress =
     dbStatus === "IN_PROGRESS" ||
     (!dbStatus && bookingStage === "in_progress");
   const isQuoteWaiting =
     dbStatus === "QUOTE_SENT" || (!dbStatus && bookingStage === "quote_sent");
+
+  async function handleWithdrawDispute() {
+    if (withdrawing || isMutating) return;
+    setErrorMsg(null);
+    setWithdrawing(true);
+    const res = await withdrawIssueReport();
+    setWithdrawing(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Could not withdraw your issue report.");
+    }
+  }
 
   const repairBalancePaid = isRepairBalancePaid({
     bookingStatus: dbStatus,
@@ -354,7 +390,12 @@ export default function BookingCompletePage() {
           )}
 
           {/* Payment Protection Status & Actions */}
-          {isCompleted ? (
+          {mismatch.mismatch ? (
+            <RouteStateGuard
+              currentLabel={mismatch.targetLabel}
+              targetHref={mismatch.targetHref}
+            />
+          ) : isCompleted ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-3">
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
@@ -377,12 +418,54 @@ export default function BookingCompletePage() {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => setIssueOpen(true)}
-                  className="flex h-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  onClick={() => setQuickChatOpen(true)}
+                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
-                  Report an Issue
+                  <MessageSquare size={13} strokeWidth={1.75} />
+                  <span>Need Help? Ask Handy</span>
                 </button>
               </div>
+            </section>
+          ) : isUnderCs ? (
+            <section className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck
+                  size={18}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[var(--warning-fg)]"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[14px] font-extrabold text-[var(--warning-title)]">
+                    Under ToolMate Support Review
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
+                    Our support team is mediating this case while your funds remain safely frozen.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickChatOpen(true)}
+                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white"
+              >
+                <MessageSquare size={13} strokeWidth={1.75} />
+                <span>Chat with Handy Support</span>
+              </button>
+            </section>
+          ) : isRefunded ? (
+            <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+              <div className="font-display text-[15px] font-extrabold text-[var(--success-fg)]">
+                Payment Refunded to Your Account
+              </div>
+              <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
+                Your held payment has been returned in full. You can book another verified technician anytime.
+              </p>
+              <Link
+                href="/technicians"
+                className="mt-3 flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13px] font-bold text-white"
+              >
+                Find Another Technician
+              </Link>
             </section>
           ) : isDisputed ? (
             <section className="rounded-xl border border-[var(--danger-border)] bg-[var(--warning-bg)] p-4 text-left">
@@ -394,7 +477,7 @@ export default function BookingCompletePage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-[14px] font-extrabold text-[var(--danger-fg)]">
-                    Payout Paused · Issue Under Review
+                    Payout Paused · Issue Open
                   </div>
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
@@ -406,10 +489,11 @@ export default function BookingCompletePage() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={withdrawIssueReport}
-                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  disabled={withdrawing || isMutating}
+                  onClick={() => void handleWithdrawDispute()}
+                  className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                 >
-                  Withdraw Local Note
+                  {withdrawing ? "Restoring..." : "Withdraw Issue Report"}
                 </button>
                 <button
                   type="button"
@@ -445,14 +529,15 @@ export default function BookingCompletePage() {
                   label="Swipe to Release Payment"
                   submittingLabel="Releasing protected payment..."
                   fallbackButtonLabel="Or tap to confirm repair complete"
-                  disabled={confirming}
+                  disabled={confirming || isMutating}
                   submitting={confirming}
                   onConfirm={handleConfirmComplete}
                 />
                 <button
                   type="button"
+                  disabled={confirming || isMutating}
                   onClick={() => setIssueOpen(true)}
-                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   Report an Issue
                 </button>
@@ -464,7 +549,7 @@ export default function BookingCompletePage() {
                 Waiting for {selectedTechName} to Mark Complete
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                Remaining balance ({formatRupiah(totalPaid)}) stays held safely
+                Remaining balance ({formatRupiah(balanceAfterCredit)}) stays held safely
                 until repair completion proof is uploaded.
               </p>
               <Link

@@ -15,6 +15,10 @@ import {
 import { NotificationBell } from "@/components/NotificationCenter";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
+import {
+  getBookingStatusMeta,
+  getHomeownerBookingRoute,
+} from "@/lib/bookingRoutes";
 
 const SERVICES_LIST = [
   {
@@ -48,7 +52,7 @@ export default function HomeownerHomePage() {
     homeownerProfile,
     selectedTechName,
     bookingStage,
-    completionStatus,
+    liveBooking,
     countdownSeconds,
     triageResult,
     userLocation,
@@ -61,42 +65,26 @@ export default function HomeownerHomePage() {
     void refreshBookings("homeowner");
   }, [refreshBookings]);
 
+  const dbStatus = liveBooking?.status ?? null;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
   const stageLabel =
-    bookingStage === "idle"
+    bookingStage === "idle" || !dbStatus
       ? "No active booking yet — scan an issue"
-      : completionStatus === "disputed"
-        ? "Payout paused • Under review"
-        : completionStatus === "completed"
-          ? "Completed • Payment released"
-          : bookingStage === "quote_sent"
-            ? "Itemized quote ready"
-            : bookingStage === "in_progress"
-              ? "Repair in progress • Payment protected"
-              : bookingStage === "accepted"
-                ? `${selectedTechName} accepted • Preparing visit`
-                : bookingStage === "declined_report_required"
-                  ? "Quote declined • Report pending"
-                  : bookingStage === "handover_completed"
-                    ? "Inspection report attached"
-                    : bookingStage === "fallback_rebook"
-                      ? "Choose another technician"
-                      : bookingStage === "completed"
-                        ? "Repair completed • Confirm release"
-                        : `Waiting confirmation · ${formatCountdown(countdownSeconds)} left`;
+      : dbStatus === "WAITING_TECH"
+        ? `Waiting for ${selectedTechName} · ${formatCountdown(countdownSeconds)} left`
+        : dbStatus === "ACCEPTED"
+          ? `${selectedTechName} accepted · Preparing visit`
+          : getBookingStatusMeta(dbStatus).label;
 
   const bookingHref =
-    bookingStage === "idle"
+    bookingStage === "idle" || !dbStatus
       ? "/scan"
-      : bookingStage === "quote_sent" ||
-          bookingStage === "declined_report_required"
-        ? "/bookings/quote"
-        : bookingStage === "fallback_rebook"
-          ? "/bookings/fallback"
-          : bookingStage === "in_progress" || bookingStage === "completed"
-            ? "/bookings/complete"
-            : bookingStage === "handover_completed"
-              ? "/tech/inspection-report"
-              : "/bookings";
+      : getHomeownerBookingRoute(dbStatus, {
+          issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+          hasHandoverReport,
+        });
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]">

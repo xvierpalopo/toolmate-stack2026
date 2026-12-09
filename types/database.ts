@@ -9,10 +9,13 @@ export type BookingStatus =
   | "QUOTE_SENT"
   | "IN_PROGRESS"
   | "DECLINED_PENDING_REPORT"
+  | "HANDOVER_REVIEW"
   | "HANDOVER_COMPLETED"
   | "PENDING_CONFIRMATION"
   | "COMPLETED"
   | "DISPUTED"
+  | "UNDER_CS_REVIEW"
+  | "REFUNDED"
   | "CANCELLED";
 
 export type EscrowStage = "INSPECTION_FEE" | "REPAIR_BALANCE";
@@ -137,6 +140,8 @@ export interface DiagnosticHandoverReport {
   photo_url: string;
   root_cause: string;
   recommended_parts: string;
+  checked_components?: string[];
+  safety_notes?: string;
   submitted_at: string;
 }
 
@@ -146,6 +151,7 @@ export interface IssueReportRecord {
   photo_url?: string | null;
   reported_by?: string | null;
   reported_at: string;
+  previous_status?: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION";
 }
 
 export interface Booking {

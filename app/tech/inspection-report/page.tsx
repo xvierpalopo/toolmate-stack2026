@@ -11,17 +11,29 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+
+const CHECKLIST_OPTIONS = [
+  "Evaporator coil & drain pan",
+  "Capacitor & electrical reading",
+  "Compressor & pressure check",
+  "Breaker & insulation safety check",
+] as const;
 
 export default function TechInspectionReportPage() {
   const {
     activeBookingId,
+    liveBooking,
     inspectionReport,
+    issueReport,
     submitInspectionReport,
+    acceptDisputeRefund,
+    escalateDisputeToCs,
     pendingPayout,
-    bookingStage,
+    isMutating,
     refreshBookings,
   } = useDemoApp();
 
@@ -37,8 +49,26 @@ export default function TechInspectionReportPage() {
   const [partsSummary, setPartsSummary] = useState(
     () => inspectionReport.partsSummary
   );
+  const [checkedComponents, setCheckedComponents] = useState<string[]>(() =>
+    inspectionReport.checkedComponents &&
+    inspectionReport.checkedComponents.length > 0
+      ? inspectionReport.checkedComponents
+      : [CHECKLIST_OPTIONS[0], CHECKLIST_OPTIONS[1]]
+  );
+  const [safetyNotes, setSafetyNotes] = useState(
+    () =>
+      inspectionReport.safetyNotes ||
+      "Turn off the dedicated circuit breaker before opening the cover."
+  );
   const [submitting, setSubmitting] = useState(false);
+  const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  function toggleChecklist(item: string) {
+    setCheckedComponents((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
+  }
 
   useEffect(() => {
     void refreshBookings("technician");
@@ -65,13 +95,17 @@ export default function TechInspectionReportPage() {
   }
 
   async function handleConfirmHandoverRelease() {
-    if (submitting) return;
+    if (submitting || isMutating) return;
     if (!photoUrl.trim()) {
-      setErrorMsg("Attach an on-site fault photo before releasing Rp 35,000.");
+      setErrorMsg("Attach an on-site fault photo before submitting your report.");
       return;
     }
-    if (!rootCause.trim()) {
-      setErrorMsg("Describe the root cause found during inspection.");
+    if (rootCause.trim().length < 10) {
+      setErrorMsg("Describe the root cause clearly (at least 10 characters).");
+      return;
+    }
+    if (!partsSummary.trim()) {
+      setErrorMsg("List the recommended spare parts or repair specs.");
       return;
     }
     setSubmitting(true);
@@ -80,11 +114,31 @@ export default function TechInspectionReportPage() {
       photoUrl: photoUrl.startsWith("blob:") ? "/demo/ac-component.jpg" : photoUrl,
       rootCause: rootCause.trim(),
       partsSummary: partsSummary.trim(),
+      checkedComponents,
+      safetyNotes: safetyNotes.trim(),
     });
     setSubmitting(false);
     if (!res.ok) {
-      setErrorMsg(res.error || "Unable to submit inspection handover report.");
+      setErrorMsg(res.error || "Unable to submit handover report.");
     }
+  }
+
+  async function handleAcceptRefund() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("refund");
+    const res = await acceptDisputeRefund();
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+  }
+
+  async function handleEscalateCs() {
+    if (resolving || isMutating) return;
+    setErrorMsg(null);
+    setResolving("cs");
+    const res = await escalateDisputeToCs("Technician requested ToolMate Support review of handover report.");
+    setResolving(null);
+    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -92,8 +146,14 @@ export default function TechInspectionReportPage() {
     await handleConfirmHandoverRelease();
   }
 
-  const isCompleted =
-    inspectionReport.submitted || bookingStage === "handover_completed";
+  const dbStatus = liveBooking?.status ?? null;
+  const mismatch = getRouteMismatchRedirect("/tech/inspection-report", dbStatus);
+  const isReviewPending = dbStatus === "HANDOVER_REVIEW";
+  const isCompleted = dbStatus === "HANDOVER_COMPLETED";
+  const isDisputed = dbStatus === "DISPUTED";
+  const isUnderCs = dbStatus === "UNDER_CS_REVIEW";
+  const isRefunded = dbStatus === "REFUNDED";
+  const canEdit = dbStatus === "DECLINED_PENDING_REPORT" || !dbStatus;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -142,6 +202,13 @@ export default function TechInspectionReportPage() {
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
+        {mismatch.mismatch ? (
+          <RouteStateGuard
+            currentLabel={mismatch.targetLabel}
+            targetHref={mismatch.targetHref}
+          />
+        ) : (
+          <>
         {/* 1. On-Site Fault Photo */}
         <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <div className="flex items-center justify-between gap-2">
@@ -274,6 +341,54 @@ export default function TechInspectionReportPage() {
               />
             </div>
 
+            <div>
+              <p className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
+                COMPONENTS CHECKED
+              </p>
+              <div className="mt-1.5 grid grid-cols-1 gap-1.5">
+                {CHECKLIST_OPTIONS.map((item) => {
+                  const active = checkedComponents.includes(item);
+                  return (
+                    <label
+                      key={item}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-colors ${
+                        active
+                          ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--text-primary)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={!canEdit}
+                        checked={active}
+                        onChange={() => toggleChecklist(item)}
+                        className="h-4 w-4 accent-[var(--accent-primary)]"
+                      />
+                      <span>{item}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="safety-notes-input"
+                className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase"
+              >
+                SAFETY NOTES FOR HOMEOWNER
+              </label>
+              <input
+                id="safety-notes-input"
+                type="text"
+                disabled={!canEdit}
+                value={safetyNotes}
+                onChange={(e) => setSafetyNotes(e.target.value)}
+                placeholder="Any safety precaution before next technician arrives..."
+                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-60"
+              />
+            </div>
+
             {errorMsg && (
               <div className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px] font-semibold text-[var(--danger-title)]">
                 <AlertTriangle
@@ -290,23 +405,83 @@ export default function TechInspectionReportPage() {
                 <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[var(--success-fg)]">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 size={16} strokeWidth={1.85} />
-                    <span>Inspection Payout Unlocked</span>
+                    <span>Handover Approved · Payout Released</span>
                   </span>
                   <span>
                     {formatRupiah(Math.max(pendingPayout, 35000))}
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-[var(--text-primary)]">
-                  Report attached to the homeowner&apos;s order brief.
+                  Homeowner approved your handover report and Rp 35,000 has been released.
+                </p>
+              </div>
+            ) : isReviewPending ? (
+              <div className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3.5">
+                <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[var(--warning-title)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock size={15} strokeWidth={1.85} />
+                    <span>Sent for Homeowner Review</span>
+                  </span>
+                  <span>Rp 35,000 held</span>
+                </div>
+                <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                  The homeowner is reviewing your diagnostic handover report. Rp 35,000 releases once they confirm.
+                </p>
+              </div>
+            ) : isDisputed ? (
+              <div className="space-y-3 rounded-2xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5">
+                <div className="text-[13px] font-extrabold text-[var(--danger-title)]">
+                  Homeowner Reported an Issue · Payout Paused
+                </div>
+                <p className="text-[12px] text-[var(--text-primary)]">
+                  {issueReport?.description ||
+                    liveBooking?.issue_report?.reason ||
+                    "The homeowner flagged a concern with the handover report."}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={resolving !== null || isMutating}
+                    onClick={() => void handleAcceptRefund()}
+                    className="flex h-11 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12.5px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
+                  >
+                    {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resolving !== null || isMutating}
+                    onClick={() => void handleEscalateCs()}
+                    className="flex h-11 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white disabled:opacity-60"
+                  >
+                    {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                  </button>
+                </div>
+              </div>
+            ) : isUnderCs ? (
+              <div className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3.5">
+                <div className="text-[13px] font-extrabold text-[var(--warning-title)]">
+                  Under ToolMate Support Review
+                </div>
+                <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                  ToolMate Support is reviewing both sides. Funds remain safely paused until resolved.
+                </p>
+              </div>
+            ) : isRefunded ? (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
+                <div className="text-[13px] font-extrabold text-[var(--text-primary)]">
+                  Inspection Fee Refunded
+                </div>
+                <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                  The Rp 35,000 fee was refunded to the homeowner and your slot is open again.
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-[12px] text-[var(--success-fg)]">
-                  <div className="flex items-center justify-between gap-2 font-bold">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
+                  <div className="flex items-center justify-between gap-2 font-bold text-[var(--text-primary)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Lock size={13} strokeWidth={1.9} />
-                      <span>Inspection Payout Unlocked on Submit</span>
+                      <span>Rp 35,000 Releases After Homeowner Review</span>
                     </span>
                     <span>Rp 35,000</span>
                   </div>
@@ -315,23 +490,24 @@ export default function TechInspectionReportPage() {
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
                     <ToolParadeLoader
                       size="sm"
-                      label="Verifying report & releasing Rp 35,000..."
+                      label="Sending handover report for review..."
                     />
                   </div>
                 ) : (
-                  <SwipeToConfirm
-                    label="Swipe to Release Rp 35,000"
-                    submittingLabel="Verifying & releasing Rp 35,000..."
-                    fallbackButtonLabel="Or tap to submit report & release Rp 35,000"
-                    disabled={submitting}
-                    submitting={submitting}
-                    onConfirm={handleConfirmHandoverRelease}
-                  />
+                  <button
+                    type="submit"
+                    disabled={submitting || isMutating}
+                    className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white transition-opacity disabled:opacity-60"
+                  >
+                    Submit Report for Homeowner Review
+                  </button>
                 )}
               </div>
             )}
           </form>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

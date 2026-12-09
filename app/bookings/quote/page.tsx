@@ -16,6 +16,8 @@ import {
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
 export default function QuoteApprovalPage() {
@@ -40,7 +42,6 @@ export default function QuoteApprovalPage() {
     confirmInstantEscrowBackup,
     approveQuote,
     declineQuote,
-    setActiveRole,
     refreshBookings,
   } = useDemoApp();
 
@@ -82,11 +83,30 @@ export default function QuoteApprovalPage() {
     serverRemainingAmount ??
     Math.max(0, totalCost - 35000);
 
+  const dbStatus = liveBooking?.status ?? null;
   const isDeclined =
+    dbStatus === "DECLINED_PENDING_REPORT" ||
+    dbStatus === "HANDOVER_REVIEW" ||
+    dbStatus === "HANDOVER_COMPLETED" ||
     bookingStage === "declined_report_required" ||
+    bookingStage === "handover_review" ||
     bookingStage === "handover_completed";
   const isInProgressOrDone =
-    bookingStage === "in_progress" || bookingStage === "completed";
+    dbStatus === "IN_PROGRESS" ||
+    dbStatus === "PENDING_CONFIRMATION" ||
+    dbStatus === "COMPLETED" ||
+    bookingStage === "in_progress" ||
+    bookingStage === "pending_confirmation" ||
+    bookingStage === "completed";
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+  );
+  const mismatch = getRouteMismatchRedirect("/bookings/quote", dbStatus, {
+    issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+    hasHandoverReport,
+  });
+  const showMismatchGuard =
+    mismatch.mismatch && !isDeclined && !isInProgressOrDone;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -390,33 +410,38 @@ export default function QuoteApprovalPage() {
             </div>
           )}
 
-          {isDeclined ? (
+          {showMismatchGuard ? (
+            <RouteStateGuard
+              currentLabel={mismatch.targetLabel}
+              targetHref={mismatch.targetHref}
+            />
+          ) : isDeclined ? (
             <div className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left text-[13px] text-[var(--warning-title)]">
               <div>
                 <span className="inline-flex rounded-md border border-[#D97706]/40 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--warning-title)]">
                   Inspection Protection &amp; Carry-Forward Report
                 </span>
                 <p className="mt-1.5 font-display font-bold text-[var(--danger-title)]">
-                  {bookingStage === "handover_completed"
-                    ? "Diagnostic Handover Report Completed"
-                    : "Quote Declined · Handover Report Required"}
+                  {dbStatus === "HANDOVER_COMPLETED"
+                    ? "Handover Report Approved"
+                    : dbStatus === "HANDOVER_REVIEW"
+                      ? "Handover Report Ready for Your Review"
+                      : "Quote Declined · Handover Report Pending"}
                 </p>
               </div>
               <p className="text-[12.5px] leading-snug">
-                {bookingStage === "handover_completed"
-                  ? `${selectedTechName} submitted your Inspection Protection & Carry-Forward Report. Rp 35,000 has been released, and you can carry these diagnostic findings to another technician.`
-                  : `${selectedTechName} must submit an Inspection Protection & Carry-Forward Report (fault photo + root cause) before claiming the Rp 35,000 fee, so you keep usable findings for any other technician.`}
+                {dbStatus === "HANDOVER_COMPLETED"
+                  ? `${selectedTechName}'s handover report is saved and Rp 35,000 has been released. You can carry these diagnostic findings to another technician.`
+                  : dbStatus === "HANDOVER_REVIEW"
+                    ? `${selectedTechName} uploaded the diagnostic handover report. Review it before releasing the Rp 35,000 inspection fee.`
+                    : `${selectedTechName} must submit a structured handover report (fault photo + root cause + parts spec) for your review before Rp 35,000 is released.`}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveRole("technician");
-                  router.push("/tech/inspection-report");
-                }}
+              <Link
+                href="/bookings/handover"
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13.5px] font-bold text-white"
               >
-                Open Diagnostic Handover Report →
-              </button>
+                Open Handover Report →
+              </Link>
             </div>
           ) : isInProgressOrDone ? (
             <div className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left text-[13px] text-[var(--success-fg)]">
