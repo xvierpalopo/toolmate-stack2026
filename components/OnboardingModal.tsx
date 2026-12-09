@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   BadgeCheck,
   Camera,
   CheckCircle2,
@@ -15,6 +16,12 @@ import {
 import { HandyMascot } from "@/components/HandyMascot";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { LogoLockup } from "@/components/LogoLockup";
+import { LocationMiniMap } from "@/components/LocationMiniMap";
+import {
+  DEPOK_SERVICE_AREAS,
+  isAddressFarFromGps,
+  type DepokServiceAreaPreset,
+} from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   ONBOARDING_DONE_KEY,
@@ -23,151 +30,63 @@ import {
 } from "@/components/onboardingStorage";
 import { reverseGeocodeNominatim } from "@/lib/geo";
 
-interface DepokPilotPreset {
-  id: string;
-  label: string;
-  area: string;
-  address: string;
-  coords: { lat: number; lng: number };
-}
-
-const DEPOK_PILOT_AREAS: DepokPilotPreset[] = [
-  {
-    id: "kukusan",
-    label: "Kukusan",
-    area: "Kukusan, Depok",
-    address: "Jl. Kukusan Raya No. 18, Beji, Depok",
-    coords: { lat: -6.3645, lng: 106.824 },
-  },
-  {
-    id: "margonda",
-    label: "Margonda",
-    area: "Margonda Raya, Depok",
-    address: "Jl. Margonda Raya No. 214, Kemiri Muka, Depok",
-    coords: { lat: -6.3698, lng: 106.8336 },
-  },
-  {
-    id: "beji",
-    label: "Beji",
-    area: "Beji, Depok",
-    address: "Jl. Nusantara Raya No. 42, Beji, Depok",
-    coords: { lat: -6.3742, lng: 106.8145 },
-  },
-  {
-    id: "pondok-cina",
-    label: "Pondok Cina",
-    area: "Pondok Cina, Depok",
-    address: "Jl. Pondok Cina No. 9, Beji, Depok",
-    coords: { lat: -6.3728, lng: 106.8322 },
-  },
-  {
-    id: "ui-campus",
-    label: "UI Campus Area",
-    area: "UI Campus Area, Depok",
-    address: "Jl. Prof. DR. Miriam Budiardjo, Kukusan, Depok",
-    coords: { lat: -6.3627, lng: 106.8272 },
-  },
-];
-
-interface FloatingToolSpec {
+interface OrbitToolSpec {
   id: string;
   src: string;
   alt: string;
   size: number;
-  left: string;
-  top: string;
-  tilt: string;
-  popDelay: string;
-  floatDur: string;
-  floatDelay: string;
-  floatY: string;
-  floatRot: string;
+  angleDeg: number;
+  radius: number;
 }
 
-const FLOATING_TOOLS: FloatingToolSpec[] = [
+const ORBIT_TOOLS: OrbitToolSpec[] = [
   {
     id: "pipe-wrench",
     src: "/assets/tools/pipe-wrench.png",
     alt: "Pipe wrench",
     size: 56,
-    left: "8%",
-    top: "14%",
-    tilt: "-18deg",
-    popDelay: "60ms",
-    floatDur: "4.4s",
-    floatDelay: "0.1s",
-    floatY: "-7px",
-    floatRot: "5deg",
+    angleDeg: 0,
+    radius: 108,
+  },
+  {
+    id: "tape-measure",
+    src: "/assets/tools/tape-measure.png",
+    alt: "Tape measure",
+    size: 34,
+    angleDeg: 60,
+    radius: 112,
+  },
+  {
+    id: "screwdriver",
+    src: "/assets/tools/screwdriver.png",
+    alt: "Screwdriver",
+    size: 44,
+    angleDeg: 120,
+    radius: 106,
   },
   {
     id: "hammer",
     src: "/assets/tools/hammer.png",
     alt: "Hammer",
     size: 54,
-    left: "76%",
-    top: "12%",
-    tilt: "16deg",
-    popDelay: "130ms",
-    floatDur: "4.9s",
-    floatDelay: "0.4s",
-    floatY: "-6px",
-    floatRot: "-5deg",
-  },
-  {
-    id: "screwdriver",
-    src: "/assets/tools/screwdriver.png",
-    alt: "Screwdriver",
-    size: 46,
-    left: "4%",
-    top: "58%",
-    tilt: "-12deg",
-    popDelay: "200ms",
-    floatDur: "3.9s",
-    floatDelay: "0.7s",
-    floatY: "-5px",
-    floatRot: "4deg",
-  },
-  {
-    id: "pliers",
-    src: "/assets/tools/pliers.png",
-    alt: "Pliers",
-    size: 46,
-    left: "79%",
-    top: "56%",
-    tilt: "20deg",
-    popDelay: "260ms",
-    floatDur: "4.2s",
-    floatDelay: "0.2s",
-    floatY: "-6px",
-    floatRot: "-4deg",
-  },
-  {
-    id: "tape-measure",
-    src: "/assets/tools/tape-measure.png",
-    alt: "Tape measure",
-    size: 40,
-    left: "22%",
-    top: "78%",
-    tilt: "-16deg",
-    popDelay: "320ms",
-    floatDur: "5.2s",
-    floatDelay: "0.9s",
-    floatY: "-5px",
-    floatRot: "6deg",
+    angleDeg: 180,
+    radius: 108,
   },
   {
     id: "bolt-nut",
     src: "/assets/tools/bolt-nut.png",
     alt: "Bolt and nut",
-    size: 38,
-    left: "65%",
-    top: "78%",
-    tilt: "12deg",
-    popDelay: "380ms",
-    floatDur: "3.7s",
-    floatDelay: "0.5s",
-    floatY: "-5px",
-    floatRot: "-6deg",
+    size: 32,
+    angleDeg: 240,
+    radius: 114,
+  },
+  {
+    id: "pliers",
+    src: "/assets/tools/pliers.png",
+    alt: "Pliers",
+    size: 42,
+    angleDeg: 300,
+    radius: 104,
   },
 ];
 
@@ -181,44 +100,49 @@ function FloatingToolsHero() {
   return (
     <div
       aria-hidden="true"
-      className="relative mx-auto flex h-[228px] w-full max-w-[360px] items-center justify-center"
+      className="relative mx-auto flex h-[268px] w-[268px] items-center justify-center"
     >
-      {FLOATING_TOOLS.map((tool) => (
-        <div
-          key={tool.id}
-          style={
-            {
-              left: tool.left,
-              top: tool.top,
-              width: tool.size,
-              height: tool.size,
-              "--tilt": tool.tilt,
-              "--pop-delay": tool.popDelay,
-            } as React.CSSProperties
-          }
-          className="tm-tool-pop pointer-events-none absolute select-none"
-        >
-          <img
-            src={tool.src}
-            alt={tool.alt}
-            width={tool.size}
-            height={tool.size}
-            style={
-              {
-                "--tilt": tool.tilt,
-                "--float-dur": tool.floatDur,
-                "--float-delay": tool.floatDelay,
-                "--float-y": tool.floatY,
-                "--float-rot": tool.floatRot,
-              } as React.CSSProperties
-            }
-            className="tm-tool-float h-full w-full object-contain"
-          />
-        </div>
-      ))}
+      {/* Single Continuous Orbit Ring Wrapper */}
+      <div className="tm-onboarding-orbit-ring pointer-events-none absolute inset-0">
+        {ORBIT_TOOLS.map((tool) => {
+          const rad = (tool.angleDeg * Math.PI) / 180;
+          const x = Math.round(Math.cos(rad) * tool.radius);
+          const y = Math.round(Math.sin(rad) * tool.radius);
+          return (
+            <div
+              key={tool.id}
+              style={{
+                left: "50%",
+                top: "50%",
+                width: tool.size,
+                height: tool.size,
+                transform: `translate(-50%, -50%) translate3d(${x}px, ${y}px, 0)`,
+              }}
+              className="pointer-events-none absolute select-none"
+            >
+              <div className="tm-onboarding-orbit-item h-full w-full">
+                <img
+                  src={tool.src}
+                  alt={tool.alt}
+                  width={tool.size}
+                  height={tool.size}
+                  loading="eager"
+                  decoding="sync"
+                  className="h-full w-full object-contain opacity-100 select-none"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
-      <div className="tm-handy-float relative z-10 flex h-[116px] w-[116px] items-center justify-center rounded-full border border-[#E6E1DE] bg-white">
-        <HandyMascot pose="happy" size={92} />
+      {/* Floating Handy Mascot (No white circle background) */}
+      <div className="tm-handy-float relative z-10 flex h-36 w-36 items-center justify-center">
+        <HandyMascot
+          pose="happy"
+          size={144}
+          className="h-36 w-36 drop-shadow-[0_14px_24px_rgba(48,36,33,0.16)]"
+        />
       </div>
     </div>
   );
@@ -235,7 +159,7 @@ export function OnboardingModal() {
   const [slideIdx, setSlideIdx] = useState(0);
   const [selectedAreaId, setSelectedAreaId] = useState<string>("kukusan");
   const [streetAddress, setStreetAddress] = useState<string>(
-    DEPOK_PILOT_AREAS[0].address
+    DEPOK_SERVICE_AREAS[0].address
   );
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(
     null
@@ -327,8 +251,17 @@ export function OnboardingModal() {
   if (!open) return null;
 
   const selectedPreset =
-    DEPOK_PILOT_AREAS.find((a) => a.id === selectedAreaId) ||
-    DEPOK_PILOT_AREAS[0];
+    DEPOK_SERVICE_AREAS.find((a) => a.id === selectedAreaId) ||
+    DEPOK_SERVICE_AREAS[0];
+
+  const activeCoords = gpsCoords || selectedPreset.coords;
+  const activeAreaLabel = gpsAreaLabel || selectedPreset.area;
+  const showDistanceMismatch = isAddressFarFromGps({
+    gpsActive: Boolean(gpsCoords),
+    gpsCoords,
+    gpsAreaLabel,
+    typedAddress: streetAddress,
+  });
 
   function pauseAutoScroll(durationMs = 4500) {
     pausedUntilRef.current = Date.now() + durationMs;
@@ -352,7 +285,7 @@ export function OnboardingModal() {
     setStep(1);
   }
 
-  function handleSelectArea(preset: DepokPilotPreset) {
+  function handleSelectArea(preset: DepokServiceAreaPreset) {
     setSelectedAreaId(preset.id);
     setStreetAddress(preset.address);
     setGpsCoords(null);
@@ -625,51 +558,87 @@ export function OnboardingModal() {
           </div>
         </div>
       ) : (
-        /* Step 2: Depok Pilot Area + Street Address Detail + Integrated GPS */
+        /* Step 2: Quick Area Chips -> Centered GPS -> Mini-Map -> Street Address + Mismatch Guard */
         <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between overflow-y-auto px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          <div className="space-y-4 text-left">
+          <div className="space-y-3.5 text-left">
             <div>
               <h1 className="font-display text-[21px] font-extrabold leading-tight text-[#302421]">
                 Set Your Service Area
               </h1>
               <p className="mt-1 text-[13px] text-[#6B625E]">
-                Choose your Depok pilot area or use live GPS to match nearby
-                pros.
+                Choose your Depok area or turn on live GPS to match nearby pros.
               </p>
             </div>
 
-            {/* Depok Pilot Area Pills */}
+            {/* 1. Quick Area Chips (Privacy Fallback) */}
             <div>
-              <div className="flex flex-wrap gap-2">
-                {DEPOK_PILOT_AREAS.map((preset) => {
-                  const active = !gpsAreaLabel && preset.id === selectedAreaId;
+              <div className="flex flex-wrap gap-1.5">
+                {DEPOK_SERVICE_AREAS.map((preset) => {
+                  const active = !gpsCoords && preset.id === selectedAreaId;
                   return (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() => handleSelectArea(preset)}
-                      className={`tm-tactile inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-bold transition-colors ${
+                      className={`tm-tab-morph active:scale-[0.97] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-bold ${
                         active
                           ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
                           : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
                       }`}
                     >
-                      <MapPin size={13} strokeWidth={2} />
+                      <MapPin size={12} strokeWidth={2} />
                       <span>{preset.label}</span>
                     </button>
                   );
                 })}
               </div>
-
-              <div className="mt-2.5">
-                <span className="inline-flex items-center rounded-lg border border-[#E6E1DE] bg-[#EFECE9] px-2.5 py-1 text-[11px] font-semibold text-[#6B625E]">
-                  Greater Jabodetabek · Coming Soon
-                </span>
-              </div>
+              <p className="mt-1.5 text-[11.5px] text-[#6B625E]">
+                Quick area pick if you prefer not to share GPS
+              </p>
             </div>
 
-            {/* Street Address Detail + Contextual Privacy Note */}
-            <div className="rounded-2xl border border-[#E6E1DE] bg-white p-4">
+            {/* 2. Prominent Centered Primary Action: Allow Live Location (GPS) */}
+            <div className="rounded-2xl border border-[#E63E32]/25 bg-white p-3.5">
+              <button
+                type="button"
+                disabled={gpsStatus === "requesting"}
+                onClick={handleAllowLocation}
+                className={`tm-tactile active:scale-[0.97] flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-display text-[13.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60 ${
+                  gpsCoords
+                    ? "border border-[#15803D] bg-[#F0FDF4] text-[#15803D]"
+                    : "bg-[#FEECEB] text-[#E63E32] hover:bg-[#FDE2E0]"
+                }`}
+              >
+                <LocateFixed size={16} strokeWidth={2} className="shrink-0" />
+                <span>
+                  {gpsStatus === "requesting"
+                    ? "Detecting Live Location..."
+                    : gpsCoords
+                      ? "Live Location Active (Refresh GPS)"
+                      : "Allow Live Location (GPS)"}
+                </span>
+              </button>
+              {gpsNote && (
+                <div
+                  role="status"
+                  className="mt-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[#15803D]"
+                >
+                  <CheckCircle2 size={13} strokeWidth={2} className="shrink-0" />
+                  <span>{gpsNote}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 3. Live Mini-Map Preview */}
+            <LocationMiniMap
+              lat={activeCoords.lat}
+              lng={activeCoords.lng}
+              areaLabel={activeAreaLabel}
+              isLiveGps={Boolean(gpsCoords)}
+            />
+
+            {/* 4. Street Address Detail + Privacy Note */}
+            <div className="rounded-2xl border border-[#E6E1DE] bg-white p-3.5">
               <label
                 htmlFor="onboarding-street-address"
                 className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#302421]"
@@ -689,6 +658,25 @@ export function OnboardingModal() {
                 placeholder="Enter your street address, house or kos number..."
                 className="mt-2 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13px] text-[#302421] placeholder:text-[#9C928E] focus:border-[#E63E32] focus:bg-white focus:outline-none"
               />
+
+              {/* 5. Distance Mismatch Warning (Non-blocking) */}
+              {showDistanceMismatch && (
+                <div
+                  role="alert"
+                  className="mt-2.5 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px] font-medium leading-snug text-[#B45309]"
+                >
+                  <AlertTriangle
+                    size={15}
+                    strokeWidth={2}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>
+                    Your typed address seems far from your GPS pin. Double-check
+                    so your technician arrives at the right place.
+                  </span>
+                </div>
+              )}
+
               <div className="mt-2.5 flex items-start gap-1.5 text-[11.5px] leading-snug text-[#6B625E]">
                 <Lock
                   size={13}
@@ -700,42 +688,15 @@ export function OnboardingModal() {
                 </span>
               </div>
             </div>
-
-            {gpsNote && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-[12px] font-semibold text-[#15803D]"
-              >
-                <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
-                <span>{gpsNote}</span>
-              </div>
-            )}
           </div>
 
-          <div className="mt-5 space-y-2">
+          <div className="mt-4">
             <button
               type="button"
               onClick={handleContinueSelectedArea}
-              className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              Continue with Selected Area
-            </button>
-            <button
-              type="button"
-              disabled={gpsStatus === "requesting"}
-              onClick={handleAllowLocation}
-              className="tm-tactile flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-white px-4 font-display text-[13.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-            >
-              <LocateFixed
-                size={15}
-                strokeWidth={2}
-                className="shrink-0 text-[#E63E32]"
-              />
-              <span>
-                {gpsStatus === "requesting"
-                  ? "Detecting Live Location..."
-                  : "Allow Live Location (GPS)"}
-              </span>
+              {gpsCoords ? "Continue with Live Location" : "Continue with Selected Area"}
             </button>
           </div>
         </div>

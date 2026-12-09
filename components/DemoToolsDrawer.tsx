@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   Clock,
+  CreditCard,
   FileText,
   FlaskConical,
   RefreshCw,
@@ -15,6 +16,10 @@ import {
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import {
+  ONBOARDING_DONE_KEY,
+  useStorageFlag,
+} from "@/components/onboardingStorage";
 
 const HIDE_DRAWER_ROUTES = new Set([
   "/",
@@ -22,6 +27,13 @@ const HIDE_DRAWER_ROUTES = new Set([
   "/signup",
   "/auth/forgot-password",
   "/auth/reset-password",
+]);
+
+const HAS_RIGHT_HEADER_ICON = new Set([
+  "/home",
+  "/bookings",
+  "/tech/jobs",
+  "/profile",
 ]);
 
 export function DemoToolsDrawer() {
@@ -39,6 +51,7 @@ export function DemoToolsDrawer() {
     resetDemo,
   } = useDemoApp();
 
+  const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
   const [open, setOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -46,9 +59,23 @@ export function DemoToolsDrawer() {
     text: string;
   } | null>(null);
 
-  // Only render in Demo Mode (hidden automatically when signed in with a real account)
-  if (authUser || HIDE_DRAWER_ROUTES.has(pathname)) {
+  // Only render in Demo Mode (hidden for real accounts, auth routes, and while Onboarding is open)
+  const onboardingActive =
+    !onboardingDone && (pathname === "/" || pathname === "/home");
+  if (authUser || HIDE_DRAWER_ROUTES.has(pathname) || onboardingActive) {
     return null;
+  }
+
+  const hasRightHeaderIcon = HAS_RIGHT_HEADER_ICON.has(pathname);
+  const isPaymentRoute =
+    pathname === "/checkout" || pathname === "/bookings/quote";
+
+  function handleSimulateInstantPay() {
+    setFeedback(null);
+    setOpen(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("toolmate:demo-instant-pay"));
+    }
   }
 
   function handleSwitchRole(nextRole: "homeowner" | "technician", href: string) {
@@ -132,22 +159,24 @@ export function DemoToolsDrawer() {
         aria-label="Open Demo Controls"
         title="Demo Controls"
         data-testid="demo-flask-trigger"
-        className="fixed top-[max(0.35rem,env(safe-area-inset-top))] right-[max(0.6rem,calc((100vw-430px)/2+0.6rem))] z-40 flex h-7 w-7 items-center justify-center rounded-full border border-[#E6E1DE] bg-white/95 text-[#302421] shadow-[0_2px_8px_rgba(48,36,33,0.14)] backdrop-blur-sm transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+        className={`fixed top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] z-[90] inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#E63E32]/25 bg-[#FEECEB] px-2.5 text-[11.5px] font-bold text-[#E63E32] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+          hasRightHeaderIcon
+            ? "right-[max(4.25rem,calc((100vw-430px)/2+4.25rem))]"
+            : "right-[max(1.25rem,calc((100vw-430px)/2+1.25rem))]"
+        }`}
       >
-        <FlaskConical size={14} strokeWidth={2} />
-        <span
-          aria-hidden="true"
-          className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-[#E63E32]"
-        />
+        <FlaskConical size={14} strokeWidth={2} className="shrink-0" />
+        <span>Demo</span>
       </button>
 
       <FloatingBottomSheet
         open={open}
         onClose={() => setOpen(false)}
         title="Demo Controls"
-        subtitle="Pilot simulation shortcuts — hidden for real accounts"
+        subtitle="Pilot simulation shortcuts, hidden for real accounts"
         statusBadge="DEMO MODE"
         ariaLabel="Demo Controls Drawer"
+        zIndexClass="z-[100]"
       >
         <div className="space-y-4">
           {feedback && (
@@ -180,6 +209,18 @@ export function DemoToolsDrawer() {
               </span>
             </div>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {isPaymentRoute && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleSimulateInstantPay}
+                  className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#15803D]/30 bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D] active:scale-[0.97] transition-transform duration-150 ease-out disabled:opacity-60"
+                >
+                  <CreditCard size={14} strokeWidth={2} className="shrink-0" />
+                  <span>Simulate Instant Pay</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleSwitchRole("homeowner", "/home")}
@@ -215,6 +256,18 @@ export function DemoToolsDrawer() {
             </div>
 
             <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {isPaymentRoute && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleSimulateInstantPay}
+                  className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#15803D]/30 bg-[#F0FDF4] px-3 text-[12px] font-bold text-[#15803D] active:scale-[0.97] transition-transform duration-150 ease-out disabled:opacity-60"
+                >
+                  <CreditCard size={14} strokeWidth={2} className="shrink-0" />
+                  <span>Simulate Instant Pay</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={busyAction !== null}

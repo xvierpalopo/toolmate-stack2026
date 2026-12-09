@@ -8,6 +8,15 @@ const DEFAULT_MESSAGES = [
   "Estimating fair local repair price range...",
 ];
 
+const PARADE_TOOLS = [
+  { id: "pipe-wrench", src: "/assets/tools/pipe-wrench.png", alt: "Pipe wrench" },
+  { id: "hammer", src: "/assets/tools/hammer.png", alt: "Hammer" },
+  { id: "screwdriver", src: "/assets/tools/screwdriver.png", alt: "Screwdriver" },
+  { id: "pliers", src: "/assets/tools/pliers.png", alt: "Pliers" },
+  { id: "tape-measure", src: "/assets/tools/tape-measure.png", alt: "Tape measure" },
+  { id: "bolt-nut", src: "/assets/tools/bolt-nut.png", alt: "Bolt and nut" },
+];
+
 /**
  * Uber conveyor-style rhythmic loader adapted to ToolMate Flat V3.
  * Pure CSS transform/opacity keyframes with fixed status height to avoid CLS.
@@ -71,11 +80,21 @@ export function TriageLoadingCard({
     >
       <div
         aria-hidden="true"
-        className="relative mx-auto flex h-10 w-20 items-center justify-center"
+        className="relative mx-auto flex h-16 w-full max-w-[260px] items-center justify-center gap-2 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)]"
       >
-        <span className="tm-uber-square absolute h-4 w-4 rounded-[5px] bg-[#302421]" />
-        <span className="tm-uber-circle absolute h-4 w-4 rounded-full bg-[#E63E32]" />
-        <span className="tm-uber-accent absolute h-2 w-2 rounded-full bg-[#302421]" />
+        {PARADE_TOOLS.map((tool, idx) => (
+          <img
+            key={tool.id}
+            src={tool.src}
+            alt={tool.alt}
+            width={40}
+            height={40}
+            loading="eager"
+            decoding="sync"
+            style={{ "--idx": idx } as React.CSSProperties}
+            className="tm-tool-parade-item pointer-events-none absolute h-10 w-10 object-contain select-none"
+          />
+        ))}
       </div>
 
       <h3 className="mt-3 font-display text-[15px] font-extrabold text-[#302421]">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -76,6 +76,26 @@ export default function QuoteApprovalPage() {
   const gatewayMethod: PaymentGatewayMethod =
     paymentMethod === "qris" ? "QRIS" : "VA";
 
+  function isAlreadyPaidResponse(code?: string, error?: string): boolean {
+    if (
+      code === "STAGE_ALREADY_PAID" ||
+      code === "REPAIR_BALANCE_ALREADY_PAID"
+    ) {
+      return true;
+    }
+    return Boolean(error && /already\s+(been\s+)?paid/i.test(error));
+  }
+
+  function handleAlreadyPaidRedirect() {
+    setChargeError(null);
+    setStatusMessage(
+      "This repair balance is already paid. Opening completion tracker..."
+    );
+    window.setTimeout(() => {
+      router.push("/bookings/complete");
+    }, 650);
+  }
+
   async function runRepairCharge(
     method: PaymentGatewayMethod,
     bank: PaymentVaBank
@@ -92,6 +112,10 @@ export default function QuoteApprovalPage() {
         bank: method === "VA" ? bank : undefined,
       });
       if (!chargeRes.ok || !chargeRes.data) {
+        if (isAlreadyPaidResponse(chargeRes.code, chargeRes.error)) {
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setChargeError(
           chargeRes.error || "Unable to create Midtrans payment charge."
         );
@@ -172,6 +196,10 @@ export default function QuoteApprovalPage() {
         bank: selectedVaBank,
       });
       if (!res.ok) {
+        if (isAlreadyPaidResponse(res.code, res.error)) {
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setStatusMessage(res.error || "Unable to confirm repair payment.");
         return;
       }
@@ -180,6 +208,22 @@ export default function QuoteApprovalPage() {
       setBackupSubmitting(false);
     }
   }
+
+  const instantPayHandlerRef = useRef(handleInstantBackupPay);
+  useEffect(() => {
+    instantPayHandlerRef.current = handleInstantBackupPay;
+  });
+
+  useEffect(() => {
+    function onDemoInstantPay() {
+      setSheetOpen(true);
+      void instantPayHandlerRef.current();
+    }
+    window.addEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    return () => {
+      window.removeEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    };
+  }, []);
 
   async function handleDecline() {
     if (submitting) return;
@@ -193,7 +237,7 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Header */}
       <header className="flex items-center gap-3">
         <Link

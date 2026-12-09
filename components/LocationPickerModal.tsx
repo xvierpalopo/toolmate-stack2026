@@ -1,44 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, LocateFixed, Lock, MapPin, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  LocateFixed,
+  Lock,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { LocationMiniMap } from "@/components/LocationMiniMap";
+import {
+  DEPOK_SERVICE_AREAS,
+  isAddressFarFromGps,
+} from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { DEPOK_PILOT_CENTER, DEPOK_PILOT_LOCATION } from "@/lib/geo";
-
-interface LocationPreset {
-  area: string;
-  address: string;
-  coords: { lat: number; lng: number };
-}
-
-const DEPOK_PRESETS: LocationPreset[] = [
-  {
-    area: "Kukusan, Depok",
-    address: "Jl. Kukusan Raya No. 18, Beji, Depok",
-    coords: { lat: -6.3645, lng: 106.824 },
-  },
-  {
-    area: "Margonda Raya, Depok",
-    address: "Jl. Margonda Raya No. 214, Kemiri Muka, Depok",
-    coords: { lat: -6.3698, lng: 106.8336 },
-  },
-  {
-    area: "Pondok Cina, Depok",
-    address: "Jl. Pondok Cina No. 9, Beji, Depok",
-    coords: { lat: -6.3728, lng: 106.8322 },
-  },
-  {
-    area: "Beji, Depok",
-    address: "Jl. Nusantara Raya No. 42, Beji, Depok",
-    coords: { lat: -6.3742, lng: 106.8145 },
-  },
-  {
-    area: "UI Campus Area, Depok",
-    address: "Jl. Prof. DR. Miriam Budiardjo, Kukusan, Depok",
-    coords: { lat: -6.3627, lng: 106.8272 },
-  },
-];
 
 export function LocationPickerModal() {
   const {
@@ -108,7 +86,9 @@ function LocationPickerModalInner({
     privacyHideAddress: boolean
   ) => void;
 }) {
-  const matchedPreset = DEPOK_PRESETS.find((p) => p.area === liveLocation.area);
+  const matchedPreset = DEPOK_SERVICE_AREAS.find(
+    (p) => p.area === liveLocation.area
+  );
   const [manualEdited, setManualEdited] = useState(false);
   const [selectedArea, setSelectedArea] = useState(liveLocation.area);
   const [streetAddress, setStreetAddress] = useState(liveLocation.address);
@@ -122,7 +102,14 @@ function LocationPickerModalInner({
   const activeAddress =
     liveGpsActive && !manualEdited ? liveLocation.address : streetAddress;
   const activeCoords =
-    liveGpsActive && !manualEdited ? liveLocation.coords ?? coords : coords;
+    liveGpsActive && liveLocation.coords ? liveLocation.coords : coords;
+
+  const showDistanceMismatch = isAddressFarFromGps({
+    gpsActive: liveGpsActive,
+    gpsCoords: activeCoords,
+    gpsAreaLabel: liveLocation.area,
+    typedAddress: activeAddress,
+  });
 
   const isDirty =
     activeArea.trim() !== liveLocation.area.trim() ||
@@ -154,8 +141,8 @@ function LocationPickerModalInner({
                 return;
               }
               const fallbackPreset =
-                DEPOK_PRESETS.find((p) => p.area === activeArea) ??
-                DEPOK_PRESETS[0];
+                DEPOK_SERVICE_AREAS.find((p) => p.area === activeArea) ??
+                DEPOK_SERVICE_AREAS[0];
               onSave(
                 {
                   area: activeArea || DEPOK_PILOT_LOCATION.area,
@@ -176,6 +163,51 @@ function LocationPickerModalInner({
       )}
     >
       <div className="space-y-4">
+        {/* 1. Quick Area Chips */}
+        <div>
+          <span className="block text-left text-[12px] font-bold text-[#302421]">
+            Depok Service Areas
+          </span>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {DEPOK_SERVICE_AREAS.map((preset) => {
+              const active = !liveGpsActive && activeArea === preset.area;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    if (liveGpsActive) {
+                      onStopLiveGps(false);
+                    }
+                    setManualEdited(true);
+                    setSelectedArea(preset.area);
+                    setStreetAddress(preset.address);
+                    setCoords(preset.coords);
+                  }}
+                  className={`tm-tab-morph active:scale-[0.97] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-center text-[12px] font-semibold focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                    active
+                      ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
+                      : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
+                  }`}
+                >
+                  {active && (
+                    <Check
+                      size={12}
+                      strokeWidth={1.65}
+                      className="shrink-0"
+                    />
+                  )}
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-left text-[11.5px] text-[#6B625E]">
+            Quick area pick if you prefer not to share GPS
+          </p>
+        </div>
+
+        {/* 2. Prominent Centered Live GPS Action */}
         <div className="rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] p-3 text-left">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -217,7 +249,7 @@ function LocationPickerModalInner({
                 setStreetAddress(DEPOK_PILOT_LOCATION.address);
                 setCoords(DEPOK_PILOT_LOCATION.coords);
               }}
-              className="mt-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#302421] bg-white font-display text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="tm-tactile mt-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#302421] bg-white font-display text-[12.5px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               <span>Turn Off Live GPS (Switch to Depok Pilot)</span>
             </button>
@@ -229,26 +261,15 @@ function LocationPickerModalInner({
                 onStartLiveGps();
               }}
               disabled={liveGpsLoading}
-              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E6E1DE] bg-white font-display text-[13px] font-bold text-[#302421] transition-colors hover:bg-[#F6F6F6] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-70"
+              className="tm-tactile mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#FEECEB] font-display text-[13px] font-bold text-[#E63E32] transition-colors hover:bg-[#FDE2E0] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-70"
             >
-              <LocateFixed
-                size={15}
-                strokeWidth={1.75}
-                className="shrink-0 text-[#E63E32]"
-              />
+              <LocateFixed size={15} strokeWidth={2} className="shrink-0" />
               <span>
                 {liveGpsLoading
                   ? "Detecting GPS..."
-                  : "Track My Live Location (GPS)"}
+                  : "Allow Live Location (GPS)"}
               </span>
             </button>
-          )}
-
-          {liveGpsActive && (
-            <p className="mt-2 rounded-lg bg-[#F0FDF4] px-2.5 py-1.5 text-[11.5px] font-medium text-[#15803D]">
-              Live location synced: {liveLocation.area} (
-              {activeCoords.lat.toFixed(4)}, {activeCoords.lng.toFixed(4)})
-            </p>
           )}
 
           {liveGpsError && (
@@ -258,6 +279,56 @@ function LocationPickerModalInner({
           )}
         </div>
 
+        {/* 3. Live Mini-Map Preview */}
+        <LocationMiniMap
+          lat={activeCoords.lat}
+          lng={activeCoords.lng}
+          areaLabel={activeArea}
+          isLiveGps={liveGpsActive}
+        />
+
+        {/* 4. Editable Street Address Detail + Distance Mismatch Warning */}
+        <div className="text-left">
+          <label className="block">
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-[#302421]">
+              <MapPin
+                size={13}
+                strokeWidth={1.65}
+                className="shrink-0 text-[#E63E32]"
+              />
+              Street Address Detail
+            </span>
+            <input
+              type="text"
+              value={activeAddress}
+              onChange={(e) => {
+                setManualEdited(true);
+                setStreetAddress(e.target.value);
+              }}
+              placeholder="Enter street address..."
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
+            />
+          </label>
+
+          {showDistanceMismatch && (
+            <div
+              role="alert"
+              className="mt-2 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px] font-medium leading-snug text-[#B45309]"
+            >
+              <AlertTriangle
+                size={15}
+                strokeWidth={2}
+                className="mt-0.5 shrink-0"
+              />
+              <span>
+                Your typed address seems far from your GPS pin. Double-check so
+                your technician arrives at the right place.
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* 5. Address Privacy Switch */}
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E6E1DE] bg-white px-3.5 py-3 text-left">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F6F6F6] text-[#302421]">
@@ -289,70 +360,6 @@ function LocationPickerModalInner({
             />
           </button>
         </div>
-
-        <div>
-          <span className="block text-left text-[12px] font-bold text-[#302421]">
-            Depok Pilot Service Areas
-          </span>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {DEPOK_PRESETS.map((preset) => {
-              const active = !liveGpsActive && activeArea === preset.area;
-              return (
-                <button
-                  key={preset.area}
-                  type="button"
-                  onClick={() => {
-                    if (liveGpsActive) {
-                      onStopLiveGps(false);
-                    }
-                    setManualEdited(true);
-                    setSelectedArea(preset.area);
-                    setStreetAddress(preset.address);
-                    setCoords(preset.coords);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-center text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
-                    active
-                      ? "border-[1.5px] border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
-                      : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:bg-[#FAF8F7]"
-                  }`}
-                >
-                  {active && (
-                    <Check
-                      size={12}
-                      strokeWidth={1.65}
-                      className="shrink-0"
-                    />
-                  )}
-                  <span>{preset.area}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <label className="block text-left">
-          <span className="flex items-center gap-1.5 text-[12px] font-bold text-[#302421]">
-            <MapPin
-              size={13}
-              strokeWidth={1.65}
-              className="shrink-0 text-[#E63E32]"
-            />
-            Street Address Detail
-          </span>
-          <input
-            type="text"
-            value={activeAddress}
-            onChange={(e) => {
-              if (liveGpsActive) {
-                onStopLiveGps(false);
-              }
-              setManualEdited(true);
-              setStreetAddress(e.target.value);
-            }}
-            placeholder="Enter street address..."
-            className="mt-1.5 h-11 w-full rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 text-[13px] text-[#302421] focus:border-[#E63E32] focus:bg-white focus:outline-none"
-          />
-        </label>
       </div>
     </FloatingBottomSheet>
   );

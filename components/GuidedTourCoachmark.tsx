@@ -68,10 +68,10 @@ export function GuidedTourCoachmark() {
     }
     const r = el.getBoundingClientRect();
     setRect({
-      top: r.top,
-      left: r.left,
-      width: r.width,
-      height: r.height,
+      top: Math.round(r.top),
+      left: Math.round(r.left),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
     });
   }, [currentStep.target]);
 
@@ -92,12 +92,14 @@ export function GuidedTourCoachmark() {
     }
 
     const rafId = window.requestAnimationFrame(measureTarget);
-    const timer1 = window.setTimeout(measureTarget, 180);
-    const timer2 = window.setTimeout(measureTarget, 420);
+    const timer1 = window.setTimeout(measureTarget, 120);
+    const timer2 = window.setTimeout(measureTarget, 320);
 
     const onUpdate = () => window.requestAnimationFrame(measureTarget);
     window.addEventListener("resize", onUpdate);
     window.addEventListener("scroll", onUpdate, { passive: true });
+    window.visualViewport?.addEventListener("resize", onUpdate);
+    window.visualViewport?.addEventListener("scroll", onUpdate);
 
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -105,6 +107,8 @@ export function GuidedTourCoachmark() {
       window.clearTimeout(timer2);
       window.removeEventListener("resize", onUpdate);
       window.removeEventListener("scroll", onUpdate);
+      window.visualViewport?.removeEventListener("resize", onUpdate);
+      window.visualViewport?.removeEventListener("scroll", onUpdate);
     };
   }, [active, currentStep.target, measureTarget]);
 
@@ -138,7 +142,7 @@ export function GuidedTourCoachmark() {
   if (!active) return null;
 
   const isLast = stepIdx === TOUR_STEPS.length - 1;
-  const pad = 6;
+  const pad = currentStep.target === "handy-fab" ? 5 : 6;
   const hasRect = Boolean(rect && rect.width > 0 && rect.height > 0);
   const cutLeft = hasRect && rect ? rect.left - pad : 0;
   const cutTop = hasRect && rect ? rect.top - pad : 0;
@@ -207,14 +211,16 @@ export function GuidedTourCoachmark() {
       {/* Crisp Undimmed Spotlight Border Sweep + Persistent Pulse */}
       {hasRect && (
         <div
+          key={currentStep.target}
           aria-hidden="true"
+          data-testid="tour-spotlight-ring"
           style={{
             top: cutTop,
             left: cutLeft,
             width: cutWidth,
             height: cutHeight,
           }}
-          className="tm-spotlight-pulse pointer-events-none fixed z-[76] rounded-2xl transition-all duration-300"
+          className="tm-spotlight-pulse pointer-events-none fixed z-[76] rounded-2xl"
         >
           <svg
             key={currentStep.target}

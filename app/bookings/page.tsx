@@ -174,7 +174,7 @@ export default function BookingsTrackingPage() {
                 <div className="font-semibold">
                   {!isMaskedForTech
                     ? `Full address shared with ${selectedTechName}`
-                    : "Exact address hidden until accepted (UU PDP)"}
+                    : "Exact address stays hidden until accepted"}
                 </div>
                 <div className="truncate text-[11px] text-[#6B625E]">
                   {!isMaskedForTech

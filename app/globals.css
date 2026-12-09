@@ -143,10 +143,19 @@ body {
 
 /* Tactile press utility */
 .tm-tactile {
-  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 150ms ease-out;
 }
 .tm-tactile:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.tm-tab-morph {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 1. Grok Splash Orbit & Micro-Expressions */
@@ -260,55 +269,77 @@ body {
   animation: tm-nudge-spring 340ms cubic-bezier(0.22, 1.18, 0.36, 1) 280ms backwards;
 }
 
-/* 1. Onboarding 3D Tools Zero-Gravity Float & Pop-In */
+/* 1. Onboarding 3D Tools Orbit & Handy Float */
 @keyframes tm-handy-float {
   0%,
   100% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) rotate(-1.5deg);
   }
   50% {
-    transform: translate3d(0, -7px, 0);
-  }
-}
-
-@keyframes tm-tool-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.55) rotate(var(--tilt, 0deg));
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.06) rotate(var(--tilt, 0deg));
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(var(--tilt, 0deg));
-  }
-}
-
-@keyframes tm-tool-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(var(--tilt, 0deg));
-  }
-  50% {
-    transform: translate3d(0, var(--float-y, -6px), 0)
-      rotate(calc(var(--tilt, 0deg) + var(--float-rot, 4deg)));
+    transform: translate3d(0, -10px, 0) rotate(1.5deg);
   }
 }
 
 .tm-handy-float {
-  animation: tm-handy-float 4.2s ease-in-out infinite;
+  animation: tm-handy-float 3.2s ease-in-out infinite;
+  will-change: transform;
 }
 
-.tm-tool-pop {
-  animation: tm-tool-pop 440ms cubic-bezier(0.22, 1.2, 0.36, 1)
-    var(--pop-delay, 0ms) backwards;
+.tm-onboarding-orbit-ring {
+  animation: tm-orbit-cw 20s linear infinite;
+  will-change: transform;
 }
 
-.tm-tool-float {
-  animation: tm-tool-float var(--float-dur, 4.4s) ease-in-out
-    var(--float-delay, 0ms) infinite;
+.tm-onboarding-orbit-item {
+  animation: tm-orbit-ccw 20s linear infinite;
+  will-change: transform;
+}
+
+/* 3D Tool Parade Conveyor (/scan loading) */
+@keyframes tm-tool-parade {
+  0% {
+    transform: translate3d(115px, 0, 0) scale(0.5);
+    opacity: 0;
+  }
+  10% {
+    transform: translate3d(76px, 0, 0) scale(0.76);
+    opacity: 0.78;
+  }
+  25% {
+    transform: translate3d(0, 0, 0) scale(1.08);
+    opacity: 1;
+  }
+  40% {
+    transform: translate3d(-76px, 0, 0) scale(0.78);
+    opacity: 0.78;
+  }
+  50%,
+  100% {
+    transform: translate3d(-115px, 0, 0) scale(0.55);
+    opacity: 0;
+  }
+}
+
+.tm-tool-parade-item {
+  animation: tm-tool-parade 4.8s linear calc(var(--idx, 0) * -0.8s) infinite;
+  will-change: transform, opacity;
+}
+
+/* Speech-to-Text Mic Listening Pulse (GPU-only) */
+@keyframes tm-mic-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.tm-mic-pulse {
+  animation: tm-mic-pulse 1.2s ease-out infinite;
+  will-change: transform, opacity;
 }
 
 /* 3. Revolut Coachmark Border Sweep & Text Crossfade */
@@ -467,27 +498,23 @@ body {
 
 @keyframes tm-plasma-sheet-in {
   0% {
-    opacity: 0.4;
-    transform: translate3d(0, 100%, 0) scale(0.96);
-  }
-  78% {
-    opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1);
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes tm-plasma-sheet-out {
   from {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    opacity: 0.4;
-    transform: translate3d(0, 100%, 0) scale(0.98);
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
   }
 }
 
@@ -525,19 +552,21 @@ body {
 }
 
 .tm-plasma-scrim-in {
-  animation: tm-plasma-scrim-in 240ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: tm-plasma-scrim-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tm-plasma-scrim-out {
-  animation: tm-plasma-scrim-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: tm-plasma-scrim-out 180ms ease-in both;
 }
 
 .tm-plasma-sheet-in {
-  animation: tm-plasma-sheet-in 460ms cubic-bezier(0.22, 1.08, 0.36, 1) both;
+  animation: tm-plasma-sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .tm-plasma-sheet-out {
-  animation: tm-plasma-sheet-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: tm-plasma-sheet-out 180ms ease-in both;
+  will-change: transform, opacity;
 }
 
 .tm-plasma-stagger {
@@ -552,11 +581,11 @@ body {
   animation: tm-plasma-badge 220ms cubic-bezier(0.16, 1, 0.3, 1) 330ms backwards;
 }
 
-/* 6. Airbnb Tactile Tab Staggered Card Reveal */
-@keyframes tm-card-reveal {
+/* 6. Entrance Fade-Up & Staggered Card Reveal */
+@keyframes tm-fade-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
@@ -564,8 +593,9 @@ body {
   }
 }
 
+.tm-fade-up,
 .tm-card-reveal {
-  animation: tm-card-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 45ms) backwards;
+  animation: tm-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 35ms) backwards;
 }
 
 /* 7. Aave 2D Flat Padlock Unlock / Hold / Slam / Squash-Rebound */
@@ -703,25 +733,25 @@ body {
 }
 
 .tm-cred-bloom {
-  animation: tm-cred-bloom 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 180ms backwards;
+  animation: tm-cred-bloom 240ms cubic-bezier(0.22, 1, 0.36, 1) 0ms backwards;
 }
 
 .tm-cred-flip {
-  animation: tm-cred-flip 320ms cubic-bezier(0.4, 0, 0.2, 1) 360ms both;
+  animation: tm-cred-flip 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
 }
 
 .tm-cred-check {
   stroke-dasharray: 48;
   stroke-dashoffset: 48;
-  animation: tm-cred-check 280ms cubic-bezier(0.4, 0, 0.2, 1) 620ms forwards;
+  animation: tm-cred-check 320ms cubic-bezier(0.22, 1, 0.36, 1) 160ms forwards;
 }
 
 .tm-cred-halo {
-  animation: tm-cred-halo 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 640ms forwards;
+  animation: tm-cred-halo 360ms cubic-bezier(0.22, 1, 0.36, 1) 200ms forwards;
 }
 
 .tm-cred-meta {
-  animation: tm-cred-meta 240ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i, 0) * 80ms + 320ms) backwards;
+  animation: tm-cred-meta 220ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 45ms + 120ms) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -730,8 +760,9 @@ body {
   .animate-screen-enter,
   .animate-map-loading,
   .tm-handy-float,
-  .tm-tool-pop,
-  .tm-tool-float,
+  .tm-onboarding-orbit-ring,
+  .tm-onboarding-orbit-item,
+  .tm-mic-pulse,
   .tm-spotlight-pulse,
   .tm-orbit-ring,
   .tm-orbit-item,
@@ -748,6 +779,7 @@ body {
   .tm-plasma-stagger,
   .tm-plasma-hero,
   .tm-plasma-badge,
+  .tm-fade-up,
   .tm-card-reveal,
   .tm-lock-shackle,
   .tm-lock-body,
@@ -758,6 +790,13 @@ body {
   .tm-cred-meta {
     animation: none !important;
     transition: opacity 150ms ease-out !important;
+  }
+
+  .tm-tool-parade-item {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    position: static !important;
   }
 
   .tm-cred-check {
@@ -781,8 +820,9 @@ body {
 .reduce-motion-mode .animate-screen-enter,
 .reduce-motion-mode .animate-map-loading,
 .reduce-motion-mode .tm-handy-float,
-.reduce-motion-mode .tm-tool-pop,
-.reduce-motion-mode .tm-tool-float,
+.reduce-motion-mode .tm-onboarding-orbit-ring,
+.reduce-motion-mode .tm-onboarding-orbit-item,
+.reduce-motion-mode .tm-mic-pulse,
 .reduce-motion-mode .tm-spotlight-pulse,
 .reduce-motion-mode .tm-orbit-ring,
 .reduce-motion-mode .tm-orbit-item,
@@ -802,6 +842,7 @@ body {
 .reduce-motion-mode .tm-plasma-stagger,
 .reduce-motion-mode .tm-plasma-hero,
 .reduce-motion-mode .tm-plasma-badge,
+.reduce-motion-mode .tm-fade-up,
 .reduce-motion-mode .tm-card-reveal,
 .reduce-motion-mode .tm-lock-shackle,
 .reduce-motion-mode .tm-lock-body,
@@ -814,6 +855,13 @@ body {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+.reduce-motion-mode .tm-tool-parade-item {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+  position: static !important;
 }
 
 .reduce-motion-mode .tm-cred-check {

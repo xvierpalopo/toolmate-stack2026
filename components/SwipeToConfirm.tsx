@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 
 interface SwipeToConfirmProps {
@@ -61,6 +61,17 @@ export function SwipeToConfirm({
     }
   }
 
+  useEffect(() => {
+    if (!submitting && locked) {
+      const timer = window.setTimeout(() => {
+        setLocked(false);
+        progressRef.current = 0;
+        applyVisual(0, 0, true);
+      }, 220);
+      return () => window.clearTimeout(timer);
+    }
+  }, [submitting, locked]);
+
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (disabled || submitting || locked) return;
     const track = trackRef.current;
@@ -117,18 +128,6 @@ export function SwipeToConfirm({
 
   return (
     <div className="w-full space-y-2">
-      {/* Floating Top Status Pill (Standard PWA pill inside 430px frame) */}
-      {submitting && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="tm-cred-pill-in fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-[90] flex items-center gap-2 rounded-full border border-[#E6E1DE] bg-white px-4 py-2 text-[12px] font-bold text-[#302421]"
-        >
-          <span className="h-2 w-2 rounded-full bg-[#E63E32]" />
-          <span>{submittingLabel}</span>
-        </div>
-      )}
-
       {/* Swipe Track */}
       <div
         ref={trackRef}
@@ -212,16 +211,6 @@ export function CredConfirmationView({
 }) {
   return (
     <div className="relative flex flex-col items-center py-4 text-center">
-      {/* Floating Top Success Pill */}
-      <div
-        role="status"
-        aria-live="polite"
-        className="tm-cred-pill-in fixed top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-[90] flex items-center gap-1.5 rounded-full border border-[#15803D] bg-[#F0FDF4] px-4 py-2 text-[12px] font-bold text-[#15803D]"
-      >
-        <Check size={14} strokeWidth={2.5} />
-        <span>Payment Protected</span>
-      </div>
-
       {/* Soft Radial Tint Bloom */}
       <div className="relative flex h-20 w-20 items-center justify-center">
         <span

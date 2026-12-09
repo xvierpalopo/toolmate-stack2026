@@ -24,6 +24,38 @@ import {
   validateReviewSubmission,
 } from "@/lib/completionProof";
 
+const DEFAULT_PILOT_QUOTE_ITEMS: {
+  id: string;
+  section: "parts" | "labor";
+  label: string;
+  amount: number;
+}[] = [
+  {
+    id: "pilot-part",
+    section: "parts",
+    label: "Drain Hose Replacement",
+    amount: 65000,
+  },
+  {
+    id: "pilot-labor",
+    section: "labor",
+    label: "AC Drain Flush & Service Labor",
+    amount: 120000,
+  },
+];
+
+function inferItemSection(
+  section: "parts" | "labor" | undefined,
+  label: string
+): "parts" | "labor" {
+  if (section === "parts" || section === "labor") return section;
+  return /part|hose|pipe|breaker|capacitor|freon|valve|seal|gasket|socket|outlet|switch|cable/i.test(
+    label
+  )
+    ? "parts"
+    : "labor";
+}
+
 const PRAISE_CHIPS = [
   "Transparent Price",
   "On Time",
@@ -82,12 +114,23 @@ export default function BookingCompletePage() {
     void refreshBookings("homeowner");
   }, [refreshBookings]);
 
-  const totalPaid =
-    serverTotalQuote ??
-    Math.max(
-      quoteItems.reduce((sum, i) => sum + i.amount, 0),
-      185000
-    );
+  const rawSummaryItems =
+    liveBooking?.quote_items && liveBooking.quote_items.length > 0
+      ? liveBooking.quote_items
+      : quoteItems.length > 0
+        ? quoteItems
+        : DEFAULT_PILOT_QUOTE_ITEMS;
+
+  const summaryItems = rawSummaryItems.map((item, idx) => ({
+    id: item.id || `summary-item-${idx}`,
+    section: inferItemSection(item.section, item.label),
+    label: item.label,
+    amount: item.amount,
+  }));
+
+  const summarySubtotal = summaryItems.reduce((sum, i) => sum + i.amount, 0);
+  const totalPaid = serverTotalQuote ?? Math.max(summarySubtotal, 185000);
+  const balanceAfterCredit = Math.max(0, totalPaid - 35000);
 
   const category = resolveBookingCategory({
     techCategory: liveBooking?.technician?.trade_category,
@@ -198,6 +241,74 @@ export default function BookingCompletePage() {
             statusLabel={proofStatusLabel}
             onOpenHelp={() => setHelpOpen(true)}
           />
+
+          {/* Itemized Repair Summary (Zero Empty Box) */}
+          <section className="rounded-xl border border-[#E6E1DE] bg-white p-4 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[14.5px] font-extrabold text-[#302421]">
+                Itemized Repair Summary
+              </h2>
+              <span className="text-[11px] font-semibold text-[#6B625E]">
+                {summaryItems.length} item{summaryItems.length > 1 ? "s" : ""}
+              </span>
+            </div>
+
+            <div className="mt-3 space-y-2 text-[12.5px]">
+              {summaryItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                        item.section === "parts"
+                          ? "border-[#E6E1DE] bg-[#FAF8F7] text-[#302421]"
+                          : "border-[#E63E32]/25 bg-[#FEECEB] text-[#E63E32]"
+                      }`}
+                    >
+                      {item.section === "parts" ? "Parts" : "Labor"}
+                    </span>
+                    <span className="truncate font-medium text-[#302421]">
+                      {item.label}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-semibold text-[#302421]">
+                    {formatRupiah(item.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="my-3 h-px bg-[#EFECE9]" />
+
+            <div className="flex items-center justify-between text-[12.5px] font-semibold text-[#6B625E]">
+              <span>Subtotal</span>
+              <span className="text-[#302421]">{formatRupiah(totalPaid)}</span>
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-[12px] font-bold text-[#15803D]">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 size={13} strokeWidth={2} className="shrink-0" />
+                <span>Inspection Fee Credited</span>
+              </span>
+              <span>-Rp 35,000</span>
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] px-3 py-2.5">
+              <div>
+                <div className="text-[12.5px] font-bold text-[#302421]">
+                  Total
+                </div>
+                <div className="text-[11px] text-[#6B625E]">
+                  Repair balance after inspection credit
+                </div>
+              </div>
+              <span className="font-display text-[18px] font-extrabold text-[#302421]">
+                {formatRupiah(balanceAfterCredit)}
+              </span>
+            </div>
+          </section>
 
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[#B91C1C] bg-[#FEF2F2] p-3 text-left text-[12px] font-semibold text-[#991B1B]">

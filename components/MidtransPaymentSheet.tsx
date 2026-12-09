@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -11,10 +11,7 @@ import {
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
-import {
-  CredConfirmationView,
-  SwipeToConfirm,
-} from "@/components/SwipeToConfirm";
+import { CredConfirmationView } from "@/components/SwipeToConfirm";
 import { formatCountdown, formatRupiah } from "@/components/DemoAppProvider";
 import { getMidtransSimulatorCopyPayload } from "@/lib/midtransCopy";
 import type {
@@ -75,14 +72,33 @@ export function MidtransPaymentSheet({
   onCheckStatus,
   checkingStatus,
   statusMessage,
-  onInstantBackupPay,
+  onInstantBackupPay: _onInstantBackupPay,
   backupSubmitting,
   confirmed,
   confirmedCtaLabel,
   onConfirmedNavigate,
 }: MidtransPaymentSheetProps) {
+  void _onInstantBackupPay;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
+  const navigatedRef = useRef(false);
+
+  const handleNavigateOnce = useCallback(() => {
+    if (navigatedRef.current) return;
+    navigatedRef.current = true;
+    onConfirmedNavigate();
+  }, [onConfirmedNavigate]);
+
+  useEffect(() => {
+    if (!open || !confirmed) {
+      navigatedRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      handleNavigateOnce();
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [open, confirmed, handleNavigateOnce]);
 
   const payment = charge?.payment ?? null;
   const isSandbox = charge?.mode === "midtrans_sandbox";
@@ -119,8 +135,6 @@ export function MidtransPaymentSheet({
           ? "Mandiri Bill Payment"
           : `${activeBank} Virtual Account`;
 
-  const statusBadge = confirmed ? "Payment Protected" : "Protected Payment";
-
   const methodDisplay = isQris
     ? "QRIS Instant"
     : isMandiri
@@ -135,57 +149,35 @@ export function MidtransPaymentSheet({
   return (
     <FloatingBottomSheet
       open={open}
-      onClose={onClose}
+      onClose={confirmed ? handleNavigateOnce : onClose}
       disableClose={backupSubmitting || checkingStatus}
       title={sheetTitle}
-      statusBadge={statusBadge}
       ariaLabel={sheetTitle}
       footer={
         confirmed ? (
           <button
             type="button"
-            onClick={onConfirmedNavigate}
-            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
+            onClick={handleNavigateOnce}
+            className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white"
           >
             {confirmedCtaLabel}
           </button>
-        ) : !charge ? null : isSandbox ? (
-          <div className="space-y-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onCheckStatus()}
-              className="tm-tactile flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[13.5px] font-bold text-white disabled:opacity-60"
-            >
-              <RefreshCw
-                size={14}
-                strokeWidth={2}
-                className={checkingStatus ? "animate-spin" : ""}
-              />
-              <span>
-                {checkingStatus ? "Checking Status..." : "Check Payment Status"}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onInstantBackupPay()}
-              className="flex h-9 w-full items-center justify-center rounded-xl border border-[#E6E1DE] bg-white px-3 text-center text-[11.5px] font-semibold text-[#6B625E] transition-colors hover:bg-[#FAF8F7] hover:text-[#302421] disabled:opacity-50"
-            >
-              {backupSubmitting
-                ? "Confirming Payment..."
-                : "Simulate Instant Pay"}
-            </button>
-          </div>
-        ) : (
-          <SwipeToConfirm
-            label={`Swipe to Pay ${formatRupiah(resolvedAmount)}`}
-            submittingLabel="Confirming protected payment..."
-            fallbackButtonLabel="Or tap to confirm payment"
+        ) : !charge ? null : (
+          <button
+            type="button"
             disabled={busy}
-            submitting={backupSubmitting}
-            onConfirm={onInstantBackupPay}
-          />
+            onClick={() => void onCheckStatus()}
+            className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
+          >
+            <RefreshCw
+              size={15}
+              strokeWidth={2}
+              className={checkingStatus ? "animate-spin" : ""}
+            />
+            <span>
+              {checkingStatus ? "Checking Status..." : "Check Payment Status"}
+            </span>
+          </button>
         )
       }
     >
@@ -464,11 +456,12 @@ export function MidtransPaymentSheet({
                 Finish the payment in Midtrans Simulator, then tap Check Payment
                 Status below.
               </p>
-              {statusMessage && (
-                <div className="rounded-lg border border-[#D97706]/40 bg-[#FEF3C7] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#78350F]">
-                  {statusMessage}
-                </div>
-              )}
+            </div>
+          )}
+
+          {statusMessage && (
+            <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-left text-[11.5px] font-semibold text-[#B45309]">
+              {statusMessage}
             </div>
           )}
 

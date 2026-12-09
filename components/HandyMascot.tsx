@@ -36,6 +36,8 @@ export function HandyMascot({
         alt={`Handy mascot (${resolvedPose})`}
         width={size}
         height={size}
+        loading="eager"
+        decoding="sync"
         className="h-full w-full object-contain pointer-events-none"
       />
     </div>

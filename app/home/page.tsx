@@ -21,6 +21,7 @@ const SERVICES_LIST = [
     desc: "Leaks, weak cooling, routine wash",
     fee: "Rp 35,000 inspection",
     category: "ac",
+    queryCategory: "AC",
     icon: Snowflake,
   },
   {
@@ -28,6 +29,7 @@ const SERVICES_LIST = [
     desc: "Pipe leaks, clogged sinks, pump fix",
     fee: "Rp 35,000 inspection",
     category: "plumbing",
+    queryCategory: "Plumbing",
     icon: Wrench,
   },
   {
@@ -35,6 +37,7 @@ const SERVICES_LIST = [
     desc: "Tripping MCB, outlets, wiring check",
     fee: "Rp 35,000 inspection",
     category: "electrical",
+    queryCategory: "Electrical",
     icon: Zap,
   },
 ];
@@ -103,7 +106,7 @@ export default function HomeownerHomePage() {
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="inline-flex h-9 max-w-[78%] items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-left text-[12.5px] font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="tm-tactile inline-flex h-9 max-w-[58%] items-center gap-1.5 rounded-[10px] border border-white/15 bg-white/10 px-3 text-left text-[12.5px] font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               <MapPin
                 size={14}
@@ -168,13 +171,14 @@ export default function HomeownerHomePage() {
                 Services
               </h2>
               <div className="mt-2 overflow-hidden rounded-xl border border-[#E6E1DE] bg-white divide-y divide-[#EFECE9]">
-                {SERVICES_LIST.map((svc) => {
+                {SERVICES_LIST.map((svc, idx) => {
                   const Icon = svc.icon;
                   return (
                     <Link
                       key={svc.category}
-                      href={`/technicians?category=${svc.category}`}
-                      className="tm-tactile flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      href={`/scan?category=${svc.queryCategory}`}
+                      style={{ "--i": idx } as React.CSSProperties}
+                      className="tm-fade-up tm-tactile active:scale-[0.97] flex items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
                         <Icon size={18} strokeWidth={1.75} />

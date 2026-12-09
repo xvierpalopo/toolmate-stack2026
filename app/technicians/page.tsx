@@ -14,7 +14,6 @@ import {
   Star,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
-import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
@@ -181,19 +180,19 @@ function TechnicianPickerInner() {
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
-      {/* Top Row */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Top Row (leaves right clearance for Demo pill) */}
+      <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/diagnosis"
           aria-label="Back to diagnosis"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E6E1DE] bg-white text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <button
           type="button"
           onClick={() => setLocationModalOpen(true)}
-          className="inline-flex h-9 max-w-[78%] items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
+          className="tm-tactile inline-flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-3 text-[12px] font-semibold text-[#302421] transition-colors hover:bg-[#FAF8F7]"
         >
           <MapPin size={14} strokeWidth={1.65} className="shrink-0 text-[#E63E32]" />
           <span className="truncate">{userLocation.area}</span>
@@ -209,18 +208,9 @@ function TechnicianPickerInner() {
         <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[#302421]">
           Verified Technicians Nearby
         </h1>
-        <div className="mt-1 flex min-h-[18px] items-center">
-          {isSyncing ? (
-            <TriageLoadingCard
-              variant="compact"
-              title="Syncing live slots..."
-            />
-          ) : (
-            <p className="text-xs leading-[18px] text-[#6B625E]">
-              All pros pass 3-Tier Identity, Competency &amp; Track Record checks
-            </p>
-          )}
-        </div>
+        <p className="mt-1 text-xs leading-[18px] text-[#6B625E]">
+          All pros pass 3-Tier Identity, Competency &amp; Track Record checks
+        </p>
       </div>
 
       {fetchError && (
@@ -249,7 +239,7 @@ function TechnicianPickerInner() {
               key={opt.id}
               type="button"
               onClick={() => setCategory(opt.id)}
-              className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-all duration-150 active:scale-95 ${
+              className={`tm-tab-morph active:scale-[0.97] rounded-lg border px-3 py-1.5 text-[12px] font-bold ${
                 active
                   ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
                   : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"

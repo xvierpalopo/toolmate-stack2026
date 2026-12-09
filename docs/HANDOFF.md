@@ -1,3 +1,40 @@
+# ToolMate Session Handoff (Batch 7 Complete & Live Browser QA Verified)
+
+Status: Batch 7 frontend polish, flow fixes, and 60fps GPU micro-animations are complete on branch `feat/ui-polish`. All 4 CLI verification gates and the full live browser QA sweep on `http://localhost:3000` passed with 0 errors and zero edits in forbidden zones. No `git commit` or `git push` was run.
+
+## Summary of Changes in Batch 7
+- **Global 60fps Micro-Animations (`app/globals.css`, `components/FloatingBottomSheet.tsx`):**
+  - GPU-only `transform`/`opacity` animations (`tm-tactile` `active:scale-[0.97] 150ms ease-out`, `tm-tab-morph` `200ms cubic-bezier(0.22, 1, 0.36, 1)`, `tm-fade-up` `220ms` stagger `35ms`, bottom sheet enter `260ms cubic-bezier(0.22, 1, 0.36, 1)` & exit `180ms ease-in`).
+  - Added `tm-onboarding-orbit-ring` / `tm-onboarding-orbit-item` (`20s linear infinite`), `tm-handy-float` (`3.2s ease-in-out infinite`), `tm-tool-parade-item` (`4.8s linear infinite`), `tm-mic-pulse`, and tightened `tm-cred-check` (`320ms`). Wrapped all looping/entrance animations in both `@media (prefers-reduced-motion: reduce)` and `.reduce-motion-mode`.
+  - Added `zIndexClass` prop to `FloatingBottomSheet` (default `z-[65]`).
+- **A. Onboarding Step 1 (`components/OnboardingModal.tsx`, `components/HandyMascot.tsx`):**
+  - Removed white circle behind Handy; centered `268×268` stage with `144×144` floating Handy (`drop-shadow-[0_14px_24px_rgba(48,36,33,0.16)]`) and 6 eager-loaded 3D tools (`pipe-wrench` 56px, `hammer` 54px, `screwdriver` 44px, `pliers` 42px, `tape-measure` 34px, `bolt-nut` 32px) orbiting continuously in 1 ring with upright counter-rotation at `0°..300°`.
+- **B. Onboarding Step 2 & Location Picker (`components/depokAreaGuard.ts`, `components/LocationMiniMap.tsx`, `components/LocationMiniMapInner.tsx`, `components/OnboardingModal.tsx`, `components/LocationPickerModal.tsx`):**
+  - Ordered vertically: 6 Quick Area Chips (`Kukusan`, `Margonda`, `Beji`, `Pondok Cina`, `UI Campus Area`, `Kelapa Dua`) + privacy micro-caption, prominent centered `Allow Live Location (GPS)` action, `144px` live Leaflet mini-map preview, editable Street Address Detail (preserving GPS active state while editing), and non-blocking amber distance mismatch warning (`> 3 km` or different Depok area).
+- **C. Demo Pill Trigger & Layering (`components/DemoToolsDrawer.tsx`, `app/home/page.tsx`, `app/technicians/page.tsx`):**
+  - Upgraded trigger to compact `h-8 px-2.5` `Demo` pill (`FlaskConical` 14px + `Demo`) at `z-[90]` and drawer at `z-[100]`, cleanly aligned beside header icons with zero overlap and hidden during Onboarding / real accounts. Added `Simulate Instant Pay` shortcut inside the drawer on `/checkout` and `/bookings/quote`.
+- **D & E. `/scan`, `/home` Category Flow & `/technicians` (`app/scan/page.tsx`, `components/TriageLoadingCard.tsx`, `app/home/page.tsx`, `app/technicians/page.tsx`):**
+  - Removed `"AI Photo Triage"` red badge from upload sheet; added static `SAMPLE_ISSUE_PHOTOS` `"Use Sample Photo"` option that survives Reset Demo; replaced `IssueHighlightGuide` with clean helper copy, untruncated multi-line placeholder, and `36×36` Web Speech API Mic button with GPU pulse and graceful disabled fallback; replaced 2-dot loader in `TriageLoadingCard` with 6-tool 3D conveyor parade.
+  - Routed `/home` category cards to `/scan?category=AC|Plumbing|Electrical` with case-insensitive pre-selection in `/scan`. Removed `"Syncing live slots..."` header swap in `/technicians` so the 3-Tier trust bar stays stable.
+- **F. Checkout & `MidtransPaymentSheet.tsx` (`components/MidtransPaymentSheet.tsx`, `components/SwipeToConfirm.tsx`, `app/checkout/page.tsx`, `app/bookings/quote/page.tsx`):**
+  - Removed top-left `"Protected Payment"` / floating confirmation pills and removed `Swipe to Pay` from QRIS/VA in favor of solid primary `"Check Payment Status"`.
+  - Added `~900ms` auto-redirect after `320ms` SVG checkmark confirmation (plus immediate `"View Booking"` CTA), redirected to `/bookings` when closing `X` after confirmation, and handled `STAGE_ALREADY_PAID` / already-paid responses with friendly redirect. Fixed `SwipeToConfirm` lock-reset on validation error.
+- **G. Bookings, Handover, Complete & Batch 6 Polish (`components/EscrowAuditTrail.tsx`, `app/bookings/page.tsx`, `app/tech/inspection-report/page.tsx`, `app/bookings/complete/page.tsx`, `components/GuidedTourCoachmark.tsx`, `app/bookings/quote/page.tsx`):**
+  - Humanized UI copy (`"Payment Timeline"`, `"Rp 35,000 held safely"`, `"Payment released"`, `"Under review"`).
+  - Wired `"Swipe to Release Rp 35,000"` in `/tech/inspection-report` and kept `"Swipe to Release Payment"` in `/bookings/complete`.
+  - Added **Itemized Repair Summary** (`Parts` & `Labor`, `Subtotal`, green `Inspection Fee Credited (-Rp 35,000)`, `Total`, with default pilot fallback) in `/bookings/complete`.
+  - Fixed `GuidedTourCoachmark` Step 3 spotlight alignment on `handy-fab` and added `pb-28` clearance on `/bookings/quote`.
+
+## Batch 7 Verification Results
+1. `npm run test:guardrails`: **18 passed (18)**, 17ms.
+2. `npx tsc --noEmit`: **0 errors**.
+3. `npx eslint app/ components/ types/ lib/`: **0 errors** (20 pre-existing `@next/next/no-img-element` warnings).
+4. `npm run build`: **Passed** (Next.js 16.4.6 Turbopack, 38/38 static pages generated, 0 errors).
+5. Scope check (`git status --short`): Zero modifications in forbidden zones (`app/api/**`, `lib/**`, `supabase/**`, `tests/**`, `eval/**`, `types/database.ts`, `components/DemoAppProvider.tsx`, `design/`, `video-demo/Voice/`, `eslint.config.mjs`, `.env.local`).
+6. Live Browser QA (`http://localhost:3000` via `browser-use` CDP): **Passed** — 0 horizontal shell overflow (`0px`) across all tested routes; Onboarding Step 1 (no white circle, `144×144` Handy, 6 eager orbiting tools loaded at `opacity: 1`, Demo pill hidden), Step 2 (6 Depok chips incl. `Kelapa Dua`, privacy micro-caption, centered GPS action, `144px` mini-map preview, amber mismatch warning triggered on `Sawangan`), Guided Tour Step 3 (`deltaCx: 0`, `deltaCy: 0` centered on `Ask Handy` FAB), `/home` (Demo pill `z-90`, `11px` gap from NotificationBell, `AC Repair` -> `/scan?category=AC`), `/scan` (clean placeholder + `36×36` Mic, no wireframe preview, no `"AI Photo Triage"` badge, `"Use Sample Photo"` persists after Reset Demo), `/technicians` (stable 3-Tier trust bar without `"Syncing live slots"`), `/checkout` `MidtransPaymentSheet` (no top-left pills, no Swipe on QRIS, solid `"Check Payment Status"`, Demo pill clickable above overlay, `Simulate Instant Pay` auto-redirected to `/bookings`), `/bookings` (`"Payment Timeline"` + `"Rp 35,000 held safely"`, zero raw enum text), `/tech/inspection-report` (`"Swipe to Release Rp 35,000"`), `/bookings/complete` (`"Itemized Repair Summary"` with Parts/Labor, Subtotal, green `-Rp 35,000` credit, Total), and `/bookings/quote` (`pb-28` clearance).
+
+---
+
 # ToolMate Session Handoff (Batch 6 Complete & Browser QA Verified)
 
 Status: Batch 6 is complete, live-browser QA verified at `430x932`, and all 4 verification gates passed. No `git commit` or `git push` was run.

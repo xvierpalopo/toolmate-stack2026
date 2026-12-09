@@ -19,6 +19,46 @@ const STATUS_STYLE: Record<EscrowStatus, string> = {
   FAILED: "border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]",
 };
 
+function formatPaymentStatus(status: EscrowStatus, amount?: number): string {
+  switch (status) {
+    case "HELD_IN_ESCROW":
+      return `${formatRupiah(amount ?? 35000)} held safely`;
+    case "PAID_OUT":
+      return "Payment released";
+    case "DISPUTED":
+      return "Under review";
+    case "PENDING":
+      return "Waiting for payment";
+    case "REFUNDED":
+      return "Refunded";
+    case "EXPIRED":
+      return "Expired";
+    case "FAILED":
+      return "Payment failed";
+    default:
+      return "Payment update";
+  }
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  midtrans_charge_created: "Payment created",
+  midtrans_webhook_settled: "Payment confirmed",
+  midtrans_status_poll: "Payment confirmed",
+  pay_inspection: "Inspection fee held",
+  approve_quote: "Repair balance held",
+  confirm_complete: "Payment released",
+  submit_handover_report: "Inspection fee released",
+  report_issue: "Payout paused for review",
+  refund: "Payment refunded",
+};
+
+function formatEventLabel(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (EVENT_LABELS[key]) return EVENT_LABELS[key];
+  const cleaned = raw.replace(/_/g, " ").trim();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 function formatAuditTime(iso: string): string {
   try {
     const d = new Date(iso);
@@ -67,11 +107,11 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
           </span>
           <div className="min-w-0">
             <div className="font-display text-[13px] font-extrabold text-[#302421]">
-              Escrow Audit Trail
+              Payment Timeline
             </div>
             <div className="truncate text-[11px] text-[#6B625E]">
               {transactions.length} stage{transactions.length > 1 ? "s" : ""} ·{" "}
-              {latest.gateway_order_id || "Server ledger"}
+              {latest.gateway_order_id || "Payment record"}
             </div>
           </div>
         </div>
@@ -82,7 +122,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
               "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421]"
             }`}
           >
-            {latest.status}
+            {formatPaymentStatus(latest.status, latest.amount)}
           </span>
           <ChevronDown
             size={15}
@@ -122,7 +162,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                       "border-[#E6E1DE] bg-white text-[#302421]"
                     }`}
                   >
-                    {tx.status}
+                    {formatPaymentStatus(tx.status, tx.amount)}
                   </span>
                 </div>
 
@@ -154,7 +194,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                 {events.length > 0 && (
                   <div className="mt-2.5 space-y-1.5 border-t border-[#E6E1DE] pt-2">
                     <div className="text-[10px] font-extrabold tracking-wider text-[#9A908C] uppercase">
-                      Event Log ({events.length})
+                      Activity ({events.length})
                     </div>
                     {events.map((ev, idx) => (
                       <div
@@ -162,14 +202,11 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                         className="flex items-start justify-between gap-2 text-[11px]"
                       >
                         <div className="min-w-0">
-                          <span className="font-mono font-bold text-[#302421]">
-                            {ev.event}
+                          <span className="font-semibold text-[#302421]">
+                            {formatEventLabel(ev.event)}
                           </span>
                           <span className="ml-1.5 text-[#6B625E]">
                             · {ev.actor_role}
-                            {ev.transaction_status
-                              ? ` (${ev.transaction_status})`
-                              : ""}
                           </span>
                         </div>
                         <span className="shrink-0 font-mono text-[10.5px] text-[#6B625E]">

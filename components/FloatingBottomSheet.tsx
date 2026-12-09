@@ -14,6 +14,7 @@ interface FloatingBottomSheetProps {
   subtitle?: string;
   statusBadge?: string;
   ariaLabel?: string;
+  zIndexClass?: string;
   disableClose?: boolean;
   hasUnsavedChanges?: boolean;
   unsavedTitle?: string;
@@ -57,6 +58,7 @@ export function FloatingBottomSheet({
   subtitle,
   statusBadge,
   ariaLabel,
+  zIndexClass = "z-[65]",
   disableClose = false,
   hasUnsavedChanges = false,
   unsavedTitle = "Discard unsaved changes?",
@@ -98,7 +100,7 @@ export function FloatingBottomSheet({
     closeTimerRef.current = window.setTimeout(() => {
       setClosing(false);
       onClose();
-    }, 250);
+    }, 185);
   }, [closing, disableClose, onClose]);
 
   const requestClose = useCallback(() => {
@@ -178,7 +180,7 @@ export function FloatingBottomSheet({
 
   return (
     <div
-      className="fixed inset-y-0 left-1/2 z-[65] flex w-full max-w-[430px] -translate-x-1/2 items-end justify-center"
+      className={`fixed inset-y-0 left-1/2 ${zIndexClass} flex w-full max-w-[430px] -translate-x-1/2 items-end justify-center`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel || title}
@@ -188,14 +190,14 @@ export function FloatingBottomSheet({
         aria-label="Close sheet"
         disabled={disableClose}
         onClick={requestClose}
-        className={`absolute inset-0 z-[65] cursor-default bg-[#302421]/45 ${
+        className={`absolute inset-0 z-0 cursor-default bg-[#302421]/45 ${
           closing ? "tm-plasma-scrim-out" : "tm-plasma-scrim-in"
         }`}
       />
 
       <div
         ref={sheetRef}
-        className={`relative z-[70] flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-[#E6E1DE] bg-white ${
+        className={`relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[24px] border-t border-[#E6E1DE] bg-white ${
           closing ? "tm-plasma-sheet-out" : "tm-plasma-sheet-in"
         }`}
       >

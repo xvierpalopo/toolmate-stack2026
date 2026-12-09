@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -83,6 +83,24 @@ export default function CheckoutPage() {
   const gatewayMethod: PaymentGatewayMethod =
     paymentMethod === "qris" ? "QRIS" : "VA";
 
+  function isAlreadyPaidResponse(code?: string, error?: string): boolean {
+    if (code === "STAGE_ALREADY_PAID" || code === "INSPECTION_ALREADY_PAID") {
+      return true;
+    }
+    return Boolean(error && /already\s+(been\s+)?paid/i.test(error));
+  }
+
+  function handleAlreadyPaidRedirect() {
+    idempotencyRef.current = null;
+    setChargeError(null);
+    setStatusMessage(
+      "This booking is already paid. Taking you to your booking..."
+    );
+    window.setTimeout(() => {
+      router.push("/bookings");
+    }, 650);
+  }
+
   async function runChargeFlow(
     existingBookingId: string | null,
     method: PaymentGatewayMethod,
@@ -127,6 +145,10 @@ export default function CheckoutPage() {
       });
 
       if (!chargeRes.ok || !chargeRes.data) {
+        if (isAlreadyPaidResponse(chargeRes.code, chargeRes.error)) {
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setChargeError(
           chargeRes.error || "Unable to create Midtrans payment charge."
         );
@@ -141,6 +163,10 @@ export default function CheckoutPage() {
   }
 
   function handleOpenPaymentSheet() {
+    if (confirmed) {
+      router.push("/bookings");
+      return;
+    }
     setErrorBanner(null);
     setConfirmed(false);
     setCharge(null);
@@ -167,6 +193,10 @@ export default function CheckoutPage() {
         stage: "INSPECTION_FEE",
       });
       if (!res.ok || !res.data) {
+        if (isAlreadyPaidResponse(res.code, res.error)) {
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setStatusMessage(res.error || "Unable to check payment status yet.");
         return;
       }
@@ -185,17 +215,36 @@ export default function CheckoutPage() {
   }
 
   async function handleInstantBackupPay() {
-    if (!checkoutBookingId || backupSubmitting || confirmed) return;
+    if (backupSubmitting || confirmed) return;
     setBackupSubmitting(true);
     setStatusMessage(null);
     try {
+      let bookingId = checkoutBookingId;
+      if (!bookingId) {
+        const bookingRes = await ensureBookingForCheckout({
+          idempotencyKey: getAttemptIdempotencyKey(),
+        });
+        if (!bookingRes.ok || !bookingRes.data) {
+          setStatusMessage(
+            bookingRes.error || "Unable to reserve this time slot."
+          );
+          return;
+        }
+        bookingId = bookingRes.data.id;
+        setCheckoutBookingId(bookingId);
+      }
+      setSheetOpen(true);
       const res = await confirmInstantEscrowBackup({
-        bookingId: checkoutBookingId,
+        bookingId,
         stage: "INSPECTION_FEE",
         method: gatewayMethod,
         bank: selectedVaBank,
       });
       if (!res.ok) {
+        if (isAlreadyPaidResponse(res.code, res.error)) {
+          handleAlreadyPaidRedirect();
+          return;
+        }
         setStatusMessage(res.error || "Unable to confirm protected payment.");
         return;
       }
@@ -205,6 +254,21 @@ export default function CheckoutPage() {
       setBackupSubmitting(false);
     }
   }
+
+  const instantPayHandlerRef = useRef(handleInstantBackupPay);
+  useEffect(() => {
+    instantPayHandlerRef.current = handleInstantBackupPay;
+  });
+
+  useEffect(() => {
+    function onDemoInstantPay() {
+      void instantPayHandlerRef.current();
+    }
+    window.addEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    return () => {
+      window.removeEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    };
+  }, []);
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
@@ -352,7 +416,7 @@ export default function CheckoutPage() {
         onInstantBackupPay={handleInstantBackupPay}
         backupSubmitting={backupSubmitting}
         confirmed={confirmed}
-        confirmedCtaLabel="View Order Tracking"
+        confirmedCtaLabel="View Booking"
         onConfirmedNavigate={() => router.push("/bookings")}
       />
     </div>

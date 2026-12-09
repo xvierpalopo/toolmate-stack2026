@@ -1,25 +1,30 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Camera,
   Check,
   ChevronLeft,
   Image as ImageIcon,
+  Mic,
+  MicOff,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   X,
   Zap,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
-import {
-  ISSUE_HIGHLIGHT_ZONES,
-  IssueHighlightGuide,
-} from "@/components/IssueHighlightGuide";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { getFallbackTriageResult } from "@/lib/demoFallback";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
@@ -39,8 +44,94 @@ const CATEGORY_LABELS: Record<TradeCategory, string> = {
   electrical: "Electrical",
 };
 
-export default function ScanIssuePage() {
+const CATEGORY_OPTIONS: { id: TradeCategory; label: string }[] = [
+  { id: "ac", label: "AC Repair" },
+  { id: "plumbing", label: "Plumbing" },
+  { id: "electrical", label: "Electrical" },
+];
+
+const DEFAULT_SYMPTOMS_BY_CATEGORY: Record<TradeCategory, string[]> = {
+  ac: ["Water dripping from indoor unit"],
+  plumbing: ["Pipe leak or clogged drain"],
+  electrical: ["MCB breaker trips repeatedly"],
+};
+
+const PLACEHOLDER_BY_CATEGORY: Record<TradeCategory, string> = {
+  ac: "e.g., Bedroom AC indoor unit leaking water right above the wall outlet",
+  plumbing: "e.g., Kitchen sink pipe dripping steadily into the cabinet below",
+  electrical: "e.g., Bedroom MCB breaker trips every time the AC turns on",
+};
+
+const SAMPLE_ISSUE_PHOTOS: Record<
+  TradeCategory,
+  { url: string; fileName: string; label: string }
+> = {
+  ac: {
+    url: "/demo/ac-leaking.jpg",
+    fileName: "sample-ac-leaking.jpg",
+    label: "Sample AC leak photo",
+  },
+  plumbing: {
+    url: "/demo/ac-leaking.jpg",
+    fileName: "sample-pipe-leak.jpg",
+    label: "Sample leak photo",
+  },
+  electrical: {
+    url: "/demo/ac-component.jpg",
+    fileName: "sample-electrical-unit.jpg",
+    label: "Sample unit inspection photo",
+  },
+};
+
+function parseQueryCategory(raw: string | null): TradeCategory | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "ac" || normalized === "ac repair") return "ac";
+  if (normalized === "plumbing") return "plumbing";
+  if (normalized === "electrical") return "electrical";
+  return null;
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+const noopSubscribe = () => () => {};
+
+function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
+
+function ScanIssueInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryCategory = parseQueryCategory(searchParams.get("category"));
   const { triageInput, setTriageInput, setTriageResult, setServiceRequestId } =
     useDemoApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -50,14 +141,46 @@ export default function ScanIssuePage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const appliedQueryCatRef = useRef<TradeCategory | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraBusy, setCameraBusy] = useState(false);
-  const [descFocused, setDescFocused] = useState(false);
-  const [guideIdx, setGuideIdx] = useState(0);
+  const [listening, setListening] = useState(false);
+  const speechSupported = useSyncExternalStore(
+    noopSubscribe,
+    () => Boolean(getSpeechRecognitionCtor()),
+    () => false
+  );
 
   const hasPhoto = Boolean(triageInput.photoUrl);
+  const activeCategory: TradeCategory = triageInput.category || "ac";
+  const activeSamplePhoto =
+    SAMPLE_ISSUE_PHOTOS[activeCategory] || SAMPLE_ISSUE_PHOTOS.ac;
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore stop errors on unmount
+        }
+        recognitionRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!queryCategory || appliedQueryCatRef.current === queryCategory) return;
+    appliedQueryCatRef.current = queryCategory;
+    setTriageInput((prev) => ({
+      ...prev,
+      category: queryCategory,
+      symptoms: DEFAULT_SYMPTOMS_BY_CATEGORY[queryCategory],
+    }));
+  }, [queryCategory, setTriageInput]);
 
   function stopCameraTracks() {
     if (mediaStreamRef.current) {
@@ -187,6 +310,78 @@ export default function ScanIssuePage() {
     );
   }
 
+  function handleUseSamplePhoto() {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    selectedFileRef.current = null;
+    setTriageInput((prev) => ({
+      ...prev,
+      photoUrl: activeSamplePhoto.url,
+      photoFileName: activeSamplePhoto.fileName,
+    }));
+    setPhotoSheetOpen(false);
+  }
+
+  function handleSelectCategory(cat: TradeCategory) {
+    setTriageInput((prev) => ({
+      ...prev,
+      category: cat,
+    }));
+  }
+
+  function handleToggleSpeech() {
+    if (!speechSupported) return;
+    if (listening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      setListening(false);
+      return;
+    }
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = "en-US";
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map((res) => res[0]?.transcript || "")
+          .join(" ")
+          .trim();
+        if (transcript) {
+          setTriageInput((prev) => {
+            const combined = prev.description.trim()
+              ? `${prev.description.trim()} ${transcript}`
+              : transcript;
+            return {
+              ...prev,
+              description: combined.slice(0, 300),
+            };
+          });
+        }
+      };
+      recognition.onerror = () => {
+        setListening(false);
+      };
+      recognition.onend = () => {
+        setListening(false);
+      };
+      recognitionRef.current = recognition;
+      setListening(true);
+      recognition.start();
+    } catch {
+      setListening(false);
+    }
+  }
+
   function toggleSymptom(symptom: string) {
     setTriageInput((prev) => {
       const exists = prev.symptoms.includes(symptom);
@@ -291,26 +486,57 @@ export default function ScanIssuePage() {
         </div>
       </section>
 
+      {/* Category Context Pills */}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {CATEGORY_OPTIONS.map((opt) => {
+          const active = activeCategory === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSelectCategory(opt.id)}
+              className={`tm-tab-morph active:scale-[0.97] rounded-lg border px-3 py-1.5 text-[12px] font-bold ${
+                active
+                  ? "border-[#E63E32] bg-[#FEECEB] text-[#E63E32]"
+                  : "border-[#E6E1DE] bg-white text-[#302421] hover:bg-[#FAF8F7]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Photo Evidence */}
-      <section className="mt-3.5 rounded-2xl border border-[#E6E1DE] bg-white p-3 text-left">
+      <section className="mt-3 rounded-2xl border border-[#E6E1DE] bg-white p-3 text-left">
         {!hasPhoto ? (
-          <button
-            type="button"
-            onClick={() => setPhotoSheetOpen(true)}
-            className="flex min-h-[164px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#D6CFCA] bg-[#F6F6F6] px-4 py-6 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFECE9] text-[#302421]">
-              <Camera size={20} strokeWidth={1.75} />
-            </span>
-            <div>
-              <p className="font-display text-[13.5px] font-bold text-[#302421]">
-                Tap to add issue photo
-              </p>
-              <p className="mt-0.5 text-[12px] text-[#6B625E]">
-                Camera or photo library
-              </p>
-            </div>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setPhotoSheetOpen(true)}
+              className="tm-tactile flex min-h-[156px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#D6CFCA] bg-[#F6F6F6] px-4 py-5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFECE9] text-[#302421]">
+                <Camera size={20} strokeWidth={1.75} />
+              </span>
+              <div>
+                <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                  Tap to add issue photo
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#6B625E]">
+                  Camera, gallery, or sample photo
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={handleUseSamplePhoto}
+              className="tm-tactile flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E1DE] bg-[#FAF8F7] px-3 text-[12px] font-bold text-[#302421] transition-colors hover:border-[#E63E32]/40 hover:text-[#E63E32]"
+            >
+              <Sparkles size={13} strokeWidth={2} className="text-[#E63E32]" />
+              <span>Use Sample Photo</span>
+            </button>
+          </div>
         ) : (
           <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#E6E1DE] bg-[#302421]">
             <img
@@ -362,7 +588,7 @@ export default function ScanIssuePage() {
         />
       </section>
 
-      {/* Optional Description (Mic-Free) */}
+      {/* Optional Description + Speech-to-Text */}
       <section className="mt-4 text-left">
         <div className="flex items-center justify-between gap-2">
           <label
@@ -375,35 +601,71 @@ export default function ScanIssuePage() {
             Optional
           </span>
         </div>
+        <p className="mt-1 text-[12px] text-[#6B625E]">
+          Add sounds, smells, or hazards not visible in the photo
+        </p>
 
-        <IssueHighlightGuide
-          paused={descFocused || triageInput.description.length > 0}
-          activeIndex={guideIdx}
-          onIndexChange={setGuideIdx}
-        />
-
-        <div className="mt-2 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 pt-3 pb-2.5 focus-within:border-[#E63E32]">
+        <div className="relative mt-2 rounded-2xl border border-[#E6E1DE] bg-white px-3.5 pt-3 pb-2.5 focus-within:border-[#E63E32]">
           <textarea
             id="triage-notes"
             rows={3}
             maxLength={300}
             value={triageInput.description}
-            onFocus={() => setDescFocused(true)}
-            onBlur={() => setDescFocused(false)}
             onChange={(e) =>
               setTriageInput((prev) => ({
                 ...prev,
                 description: e.target.value.slice(0, 300),
               }))
             }
-            placeholder={
-              ISSUE_HIGHLIGHT_ZONES[guideIdx]?.placeholder ||
-              "e.g., Water dripping near wall socket, blowing warm air..."
-            }
-            className="w-full resize-none bg-transparent text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:outline-none"
+            placeholder={PLACEHOLDER_BY_CATEGORY[activeCategory]}
+            className="w-full resize-none bg-transparent pr-11 text-[13px] leading-relaxed text-[#302421] placeholder:text-[#9A908C] focus:outline-none"
           />
-          <div className="mt-1 flex justify-end text-[11px] font-medium text-[#9A908C]">
-            {triageInput.description.length} / 300
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#9A908C]">
+              {listening ? (
+                <span className="font-bold text-[#E63E32]">Listening...</span>
+              ) : (
+                `${triageInput.description.length} / 300`
+              )}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleToggleSpeech}
+              disabled={!speechSupported}
+              aria-pressed={listening}
+              aria-label={
+                !speechSupported
+                  ? "Voice input not supported in this browser"
+                  : listening
+                    ? "Stop voice input"
+                    : "Start voice input"
+              }
+              title={
+                !speechSupported
+                  ? "Voice input not supported in this browser"
+                  : listening
+                    ? "Tap to stop listening"
+                    : "Speak your issue description"
+              }
+              className={`tm-tactile relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-40 ${
+                listening
+                  ? "border-[#E63E32] bg-[#E63E32] text-white"
+                  : "border-[#E6E1DE] bg-[#F6F6F6] text-[#302421] hover:border-[#E63E32]/40 hover:bg-[#FEECEB] hover:text-[#E63E32]"
+              }`}
+            >
+              {listening && (
+                <span
+                  aria-hidden="true"
+                  className="tm-mic-pulse pointer-events-none absolute inset-0 rounded-xl border-2 border-[#E63E32]"
+                />
+              )}
+              {speechSupported ? (
+                <Mic size={16} strokeWidth={2} className="relative z-10" />
+              ) : (
+                <MicOff size={15} strokeWidth={1.9} />
+              )}
+            </button>
           </div>
         </div>
       </section>
@@ -475,13 +737,12 @@ export default function ScanIssuePage() {
         </button>
       )}
 
-      {/* 2-Option Photo Action Sheet (Plasma Duo Floating Sheet) */}
+      {/* Photo Action Sheet (No red AI Photo Triage badge) */}
       <FloatingBottomSheet
         open={photoSheetOpen}
         onClose={() => setPhotoSheetOpen(false)}
         title="Add Issue Photo"
         subtitle="Clear photos help Handy flag safety hazards."
-        statusBadge="AI Photo Triage"
         ariaLabel="Add issue photo"
       >
         <div className="space-y-2.5">
@@ -521,6 +782,24 @@ export default function ScanIssuePage() {
               </p>
               <p className="text-[12px] text-[#6B625E]">
                 Pick an existing photo
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleUseSamplePhoto}
+            className="tm-tactile flex w-full items-center gap-3 rounded-xl border border-[#E6E1DE] bg-[#F6F6F6] p-3.5 text-left transition-colors hover:border-[#E63E32] hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEECEB] text-[#E63E32]">
+              <Sparkles size={18} strokeWidth={1.85} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[13.5px] font-bold text-[#302421]">
+                Use Sample Photo
+              </p>
+              <p className="text-[12px] text-[#6B625E]">
+                Try with a sample Depok issue photo
               </p>
             </div>
           </button>
@@ -574,5 +853,19 @@ export default function ScanIssuePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ScanIssuePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex w-full flex-1 flex-col bg-[#F6F6F6] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+          <div className="h-9 w-9 rounded-[10px] border border-[#E6E1DE] bg-white" />
+        </div>
+      }
+    >
+      <ScanIssueInner />
+    </Suspense>
   );
 }

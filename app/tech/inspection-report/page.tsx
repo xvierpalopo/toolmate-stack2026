@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 
 export default function TechInspectionReportPage() {
@@ -62,9 +63,16 @@ export default function TechInspectionReportPage() {
     setErrorMsg(null);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleConfirmHandoverRelease() {
     if (submitting) return;
+    if (!photoUrl.trim()) {
+      setErrorMsg("Attach an on-site fault photo before releasing Rp 35,000.");
+      return;
+    }
+    if (!rootCause.trim()) {
+      setErrorMsg("Describe the root cause found during inspection.");
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     const res = await submitInspectionReport({
@@ -76,6 +84,11 @@ export default function TechInspectionReportPage() {
     if (!res.ok) {
       setErrorMsg(res.error || "Unable to submit inspection handover report.");
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await handleConfirmHandoverRelease();
   }
 
   const isCompleted =
@@ -283,7 +296,7 @@ export default function TechInspectionReportPage() {
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-[#302421]">
-                  Report attached to Rani&apos;s order brief cleanly.
+                  Report attached to the homeowner&apos;s order brief.
                 </p>
               </div>
             ) : (
@@ -297,15 +310,14 @@ export default function TechInspectionReportPage() {
                     <span>Rp 35,000</span>
                   </div>
                 </div>
-                <button
-                  type="submit"
+                <SwipeToConfirm
+                  label="Swipe to Release Rp 35,000"
+                  submittingLabel="Verifying & releasing Rp 35,000..."
+                  fallbackButtonLabel="Or tap to submit report & release Rp 35,000"
                   disabled={submitting}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[#E63E32] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                >
-                  {submitting
-                    ? "Verifying & Releasing Fee..."
-                    : "Submit Report & Claim Rp 35,000"}
-                </button>
+                  submitting={submitting}
+                  onConfirm={handleConfirmHandoverRelease}
+                />
               </div>
             )}
           </form>
