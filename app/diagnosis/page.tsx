@@ -30,7 +30,7 @@ const TRADE_LABELS: Record<string, string> = {
 
 export default function DiagnosisPage() {
   const router = useRouter();
-  const { triageInput, triageResult } = useDemoApp();
+  const { triageInput, triageResult, preferredTechId } = useDemoApp();
   const [consultOpen, setConsultOpen] = useState(false);
   const [consultSessionId, setConsultSessionId] = useState("consult-session");
   const [diySolvedRating, setDiySolvedRating] = useState<number | null>(null);
@@ -245,7 +245,11 @@ export default function DiagnosisPage() {
           </section>
 
           <Link
-            href={`/technicians?category=${triageResult.trade_category}`}
+            href={
+              preferredTechId
+                ? `/technicians?category=${triageResult.trade_category}&preferredTech=${encodeURIComponent(preferredTechId)}`
+                : `/technicians?category=${triageResult.trade_category}`
+            }
             className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <span>Book On-Site Inspection (Rp 35,000)</span>
@@ -328,7 +332,9 @@ export default function DiagnosisPage() {
         onConsultSolved={(r) => setDiySolvedRating(r)}
         onConsultEscalateToTech={() =>
           router.push(
-            `/technicians?category=${triageResult.trade_category}&consultCredit=15000`
+            preferredTechId
+              ? `/technicians?category=${triageResult.trade_category}&consultCredit=15000&preferredTech=${encodeURIComponent(preferredTechId)}`
+              : `/technicians?category=${triageResult.trade_category}&consultCredit=15000`
           )
         }
       />

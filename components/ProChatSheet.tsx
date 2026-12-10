@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
+  ImagePlus,
   Lock,
   Send,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   ONLINE_CONSULT_QUICK_CHIPS,
@@ -78,6 +80,7 @@ export function ProChatSheet({
   const [solvedDone, setSolvedDone] = useState(false);
 
   const sendingRef = useRef(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const openedContextRef = useRef<{ pathname: string; role: string } | null>(
     null
@@ -237,34 +240,86 @@ export function ProChatSheet({
     }
   }
 
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || sendingRef.current || effectiveReadOnly) return;
+    if (mode === "pre_arrival" && !bookingId) {
+      setErrorMsg("No active booking found for this chat.");
+      return;
+    }
+
+    sendingRef.current = true;
+    setSending(true);
+    setErrorMsg(null);
+    const caption = input.trim();
+    if (caption) setInput("");
+
+    try {
+      const formData = new FormData();
+      formData.append("mode", mode);
+      formData.append("photo", file);
+      if (caption) formData.append("content", caption);
+      if (mode === "pre_arrival") {
+        formData.append("booking_id", bookingId || "");
+        formData.append("sender_role", senderRole);
+        formData.append("sender_name", senderName);
+      } else {
+        formData.append("session_id", effectiveSessionId);
+        formData.append("sender_role", "homeowner");
+        formData.append("sender_name", homeownerProfile.fullName);
+      }
+
+      const res = await authFetch("/api/chat", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { messages?: BookingChatMessage[] };
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || "Could not upload photo right now.");
+        return;
+      }
+      if (Array.isArray(json.data?.messages)) {
+        setMessages(json.data.messages);
+      }
+    } catch {
+      setErrorMsg("Connection issue. Please try uploading again.");
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
   const activeChips =
-    quickChips ??
-    (mode === "online_consult" ? ONLINE_CONSULT_QUICK_CHIPS : undefined);
+    mode === "online_consult"
+      ? quickChips ?? ONLINE_CONSULT_QUICK_CHIPS
+      : isHighRisk
+        ? quickChips
+        : undefined;
 
   const title =
-    mode === "online_consult"
-      ? "Online Pro Consult"
-      : `Safety Chat · ${peerName}`;
+    mode === "online_consult" ? "Online Pro Consult" : `Chat with ${peerName}`;
   const subtitle =
     peerSubtitle ||
     (mode === "online_consult"
       ? "Guided low-risk troubleshooting with Senior Pro On-Call"
-      : effectiveReadOnly
-        ? "Read-only pre-arrival safety log"
-        : "Coordinate safe preparation before arrival");
+      : "Encrypted in transit (TLS) · Private order chat");
   const statusBadge =
     mode === "online_consult"
       ? "Rp 15,000 · Low-Risk Consult"
-      : isHighRisk
-        ? "High-Risk Safety Prep"
-        : effectiveReadOnly
-          ? "Read-Only"
-          : "Pre-Arrival Active";
+      : effectiveReadOnly
+        ? "Read-Only"
+        : undefined;
 
   const welcomeMessage =
     mode === "online_consult"
       ? buildSeniorProWelcome(triageContext)
-      : `Use this chat to share quick safety prep or arrival updates with ${peerName}.`;
+      : `Share house landmarks, access notes, or extra photos with ${peerName}.`;
 
   return (
     <FloatingBottomSheet
@@ -304,7 +359,7 @@ export function ProChatSheet({
           {effectiveReadOnly ? (
             <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[12px] font-semibold text-[var(--text-secondary)]">
               <Lock size={13} strokeWidth={1.85} />
-              <span>Pre-arrival chat is read-only now that work has started.</span>
+              <span>Order chat is closed for completed bookings.</span>
             </div>
           ) : (
             <form
@@ -312,8 +367,26 @@ export function ProChatSheet({
                 e.preventDefault();
                 void handleSend(input, false);
               }}
-              className="flex items-center gap-2"
+              className="flex items-center gap-1.5"
             >
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePhotoUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => photoInputRef.current?.click()}
+                aria-label="Attach photo"
+                title="Attach photo"
+                data-testid="chat-photo-attach-btn"
+                className="tm-tactile flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-50"
+              >
+                <ImagePlus size={17} strokeWidth={1.8} />
+              </button>
               <input
                 type="text"
                 value={input}
@@ -324,7 +397,14 @@ export function ProChatSheet({
                     ? "Describe what you see..."
                     : `Message ${peerName}...`
                 }
-                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+              />
+              <VoiceMicButton
+                value={input}
+                onChange={setInput}
+                disabled={sending}
+                size="md"
+                ariaLabel="Speak chat message"
               />
               <button
                 type="submit"
@@ -384,18 +464,16 @@ export function ProChatSheet({
           {/* Initial System / Senior Pro Greeting */}
           <div className="flex justify-start">
             <div className="max-w-[88%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-              <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
-                <ShieldCheck
-                  size={12}
-                  strokeWidth={2}
-                  className="text-[var(--success-fg)]"
-                />
-                <span>
-                  {mode === "online_consult"
-                    ? "Senior Pro On-Call"
-                    : "Pre-Arrival Safety Channel"}
-                </span>
-              </div>
+              {mode === "online_consult" && (
+                <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
+                  <ShieldCheck
+                    size={12}
+                    strokeWidth={2}
+                    className="text-[var(--success-fg)]"
+                  />
+                  <span>Senior Pro On-Call</span>
+                </div>
+              )}
               <p>{welcomeMessage}</p>
             </div>
           </div>
@@ -405,6 +483,13 @@ export function ProChatSheet({
               mode === "online_consult"
                 ? msg.sender_role === "homeowner"
                 : msg.sender_role === senderRole;
+            const photoMatch = msg.content.match(
+              /^\[photo:([^\]]+)\](?:\n([\s\S]*))?$/
+            );
+            const msgPhotoUrl = photoMatch ? photoMatch[1] : null;
+            const msgBodyText = photoMatch
+              ? (photoMatch[2] || "").trim()
+              : msg.content;
 
             return (
               <div
@@ -419,14 +504,25 @@ export function ProChatSheet({
                   }`}
                 >
                   <div
-                    className={`mb-0.5 flex items-center justify-between gap-2 text-[10px] font-bold ${
+                    className={`mb-1 flex items-center justify-between gap-2 text-[10px] font-bold ${
                       isMine ? "text-white/80" : "text-[var(--text-secondary)]"
                     }`}
                   >
                     <span>{msg.sender_name}</span>
                     <span>{formatMessageTime(msg.created_at)}</span>
                   </div>
-                  <p>{msg.content}</p>
+                  {msgPhotoUrl && (
+                    <img
+                      src={msgPhotoUrl}
+                      alt="Chat attachment"
+                      className="mb-1.5 max-h-44 w-full rounded-lg object-cover"
+                    />
+                  )}
+                  {msgBodyText && (
+                    <p className="whitespace-pre-wrap break-words">
+                      {msgBodyText}
+                    </p>
+                  )}
                 </div>
               </div>
             );

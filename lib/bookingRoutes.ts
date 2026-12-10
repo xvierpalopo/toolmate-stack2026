@@ -277,3 +277,19 @@ export function getRouteMismatchRedirect(
 
   return { mismatch: false, targetHref: pathname, targetLabel: "" };
 }
+
+/**
+ * Determines whether /technicians should open in privacy-safe Browse Mode
+ * (no active scan/diagnosis yet, and not in rebook/carry-report/consult-credit flow).
+ */
+export function isTechniciansBrowseMode(params: {
+  hasActiveScan: boolean;
+  isRebookMode?: boolean;
+  carryReportMode?: boolean;
+  hasConsultCredit?: boolean;
+}): boolean {
+  if (params.isRebookMode || params.carryReportMode || params.hasConsultCredit) {
+    return false;
+  }
+  return !params.hasActiveScan;
+}

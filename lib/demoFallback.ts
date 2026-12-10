@@ -99,7 +99,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     base_inspection_fee: 35000,
     inspection_fee: 35000,
     map_pin: { x: 116, y: 166 },
-    location: { lat: -6.3676, lng: 106.8335 },
+    location: { lat: -6.3688, lng: 106.8337 },
     slots: [
       {
         id: "slot-budi-09",
@@ -151,7 +151,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     base_inspection_fee: 35000,
     inspection_fee: 35000,
     map_pin: { x: 268, y: 151 },
-    location: { lat: -6.3785, lng: 106.835 },
+    location: { lat: -6.3736, lng: 106.8325 },
     slots: [
       {
         id: "slot-andi-09",
@@ -255,7 +255,7 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     base_inspection_fee: 35000,
     inspection_fee: 35000,
     map_pin: { x: 145, y: 68 },
-    location: { lat: -6.3735, lng: 106.813 },
+    location: { lat: -6.3788, lng: 106.8178 },
     slots: [
       {
         id: "slot-agus-09",

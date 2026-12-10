@@ -238,11 +238,13 @@ export function DemoToolsDrawer() {
         aria-label="Open Demo Controls"
         title="Demo Controls"
         data-testid="demo-flask-trigger"
-        className={`fixed top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] z-[90] inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] ${
-          hasRightHeaderIcon
-            ? "right-[max(4.25rem,calc((100vw-var(--tm-shell-w))/2+4.25rem))]"
-            : "right-[max(1.25rem,calc((100vw-var(--tm-shell-w))/2+1.25rem))]"
-        }`}
+        className={`${
+          isPaymentRoute
+            ? "fixed right-[max(1.25rem,calc((100vw-var(--tm-shell-w))/2+1.25rem))]"
+            : hasRightHeaderIcon
+              ? "absolute right-[4.25rem]"
+              : "absolute right-5"
+        } top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] z-[90] inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
       >
         <FlaskConical size={14} strokeWidth={2} className="shrink-0" />
         <span>Demo</span>
@@ -253,7 +255,6 @@ export function DemoToolsDrawer() {
         onClose={() => setOpen(false)}
         title="Demo Controls"
         subtitle="Pilot simulation shortcuts, hidden for real accounts"
-        statusBadge="DEMO MODE"
         ariaLabel="Demo Controls Drawer"
         zIndexClass="z-[100]"
       >

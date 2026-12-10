@@ -54,7 +54,6 @@ export function TechnicianTrustSheet({
       subtitle={
         technician ? `${technician.specialty} · ${technician.area}` : undefined
       }
-      statusBadge="Verified Pro"
       ariaLabel="Technician profile, verification, and reviews"
       footer={
         onSelect && technician ? (

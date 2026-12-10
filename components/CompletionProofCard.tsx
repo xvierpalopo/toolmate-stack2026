@@ -76,51 +76,42 @@ export function CompletionProofCard({
           />
         )}
 
-        <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--bg-header)] px-2.5 text-[11.5px] font-bold text-white">
-          {isInProgress ? (
-            <Clock
-              size={13}
-              strokeWidth={1.85}
-              className="shrink-0 text-[var(--warning-fg)]"
-            />
-          ) : (
-            <CheckCircle2
-              size={13}
-              strokeWidth={1.85}
-              className="shrink-0 text-[var(--success-fg)]"
-            />
-          )}
-          <span>
-            {isInProgress
-              ? "Original Issue Photo · Repair in progress"
-              : statusLabel}
-          </span>
-        </div>
+        {!isInProgress && (
+          <>
+            <div className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--bg-header)] px-2.5 text-[11.5px] font-bold text-white">
+              <CheckCircle2
+                size={13}
+                strokeWidth={1.85}
+                className="shrink-0 text-[var(--success-fg)]"
+              />
+              <span>{statusLabel}</span>
+            </div>
 
-        <div
-          className={`absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold ${
-            isInProgress
-              ? "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
-              : "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
-          }`}
-        >
-          {isInProgress ? (
-            <Clock size={13} strokeWidth={1.75} />
-          ) : (
-            <BadgeCheck size={13} strokeWidth={1.75} />
-          )}
-          <span>{isInProgress ? "In Progress" : proof.badgeLabel}</span>
-        </div>
+            <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11px] font-bold text-[var(--success-fg)]">
+              <BadgeCheck size={13} strokeWidth={1.75} />
+              <span>{proof.badgeLabel}</span>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="flex items-center justify-between gap-3 px-4 py-3 text-left">
-        <div>
-          <div className="text-[13px] font-bold text-[var(--text-primary)]">
-            {isInProgress
-              ? "Original Issue Photo · Repair in progress"
-              : proof.title}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[13px] font-bold text-[var(--text-primary)]">
+            {isInProgress && (
+              <Clock
+                size={14}
+                strokeWidth={1.85}
+                className="shrink-0 text-[var(--warning-fg)]"
+              />
+            )}
+            <span>
+              {isInProgress
+                ? "Original Issue Photo · Repair in progress"
+                : proof.title}
+            </span>
           </div>
-          <div className="text-[11.5px] text-[var(--text-secondary)]">
+          <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
             {isInProgress
               ? "Completion photo will appear once your technician finishes the repair."
               : proof.subtitle}

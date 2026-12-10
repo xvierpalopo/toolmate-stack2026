@@ -1,3 +1,30 @@
+# ToolMate Session Handoff (Batch 10F Final Pre-Freeze Polish Complete)
+
+Status: Batch 10F is complete on branch feat/ui-polish with zero new SQL migrations. Multi-layer 3D cloud HandyOrbitHero, roadside technician coordinates with OSRM polyline OTW and 2-second 0.0 km demo auto-advance, persistent technician chat with photo uploads and reusable Web Speech voice-to-text, privacy-safe Technicians Browse Mode with realistic certification badges and stale scan cleanup, Stage 2 3-second payment confirmation countdown, clean IN_PROGRESS proof photo, Demo pill anti-overlap, streamlined 0-to-5 star review without Quick Check-in, guardrail G40 (40/40 passing), synced Mermaid v11 flowchart (PASS:3, 0 syntax errors), all 4 CLI gates, and Live Browser QA (430x932 and 440x956, Light and Dark Mode, 0 console errors, 0 failed network requests, 0px horizontal overflow) passed. No git commit or git push was run.
+
+## Summary of Changes in Batch 10F
+- **1. Multi-Layer Floating 3D Cloud Hero (`components/HandyOrbitHero.tsx`, `app/globals.css`):**
+  - Expanded HandyOrbitHero to 13 floating tools (6 sharp foreground tools 42-50px + 7 counter-orbiting mid/far tools 26-34px with depth-of-field blur/opacity) plus 6 micro accents, radial coral/ember glow, 2 tilted elliptical rings (-18deg and 22deg), enlarged hovering Handy mascot with synced floor shadow and tap micro-bounce, GPU-only transforms, and prefers-reduced-motion support.
+- **2. Roadside Coordinates, OSRM Polyline OTW & 0.0 km Auto-Advance (`lib/geo.ts`, `lib/demoFallback.ts`, `app/api/demo/reset/route.ts`, `components/DemoAppProvider.tsx`, `components/DepokMap.tsx`, `components/InteractiveLeafletMap.tsx`, `app/bookings/page.tsx`):**
+  - Moved Depok pilot center and technician pins onto real roads (Jl. Kukusan Raya and surrounding main roads).
+  - Delayed OTW animation until real OSRM polyline resolves, smoothed movement to ~12 seconds along road vertices, and added 2-second "Arrived · Preparing on-site quote..." auto-advance to /bookings/quote in Demo Homeowner mode while preserving manual Technician quote submission.
+- **3. Persistent Technician Chat, Photo Uploads & Reusable Voice-to-Text (`components/VoiceMicButton.tsx`, `app/api/chat/route.ts`, `components/ProChatSheet.tsx`, `components/ReportIssueModal.tsx`, `app/bookings/page.tsx`, `app/bookings/quote/page.tsx`, `app/bookings/handover/page.tsx`, `app/bookings/complete/page.tsx`, `app/tech/active-job/page.tsx`):**
+  - Kept order chat active across all post-accept active states (ACCEPTED through DISPUTED) for both Low-Risk and High-Risk orders, with honest privacy copy "Encrypted in transit (TLS) · Private order chat", simplified /bookings chat card, persistent Chat pills on /bookings/quote, /bookings/complete, and /bookings/handover, inline photo uploads via Supabase Storage issue-photos bucket without SQL migrations, and reusable Web Speech VoiceMicButton on chat, review, and report-issue inputs.
+- **4. Privacy-Safe Browse Mode, Stale Scan Cleanup & Realistic Certification Badges (`lib/bookingRoutes.ts`, `lib/technicianTrust.ts`, `components/TechnicianTrustSheet.tsx`, `components/DemoAppProvider.tsx`, `app/technicians/page.tsx`, `app/scan/page.tsx`, `app/diagnosis/page.tsx`):**
+  - Cleared stale scan photo and requestId when orders finish (COMPLETED / HANDOVER_COMPLETED).
+  - Added Browse Mode on /technicians when no active scan exists: deterministic ~180-220m privacy jitter on map pins, "~X.X km area" distance label, and "Scan Issue to Book {techName}" CTA routing to /scan?preferredTech={id} with pre-selection after triage.
+  - Removed uniform "Verified Pro" badges in technician list and trust sheet, replacing list badges with specific BNSP Certified / BLK Certified / AKLI Certified credentials or leaving blank if uncertified.
+- **5. Stage 2 Countdown, Clean IN_PROGRESS Photo, Anti-Overlap & Streamlined Review (`components/DemoToolsDrawer.tsx`, `components/MidtransPaymentSheet.tsx`, `components/CompletionProofCard.tsx`, `app/bookings/complete/page.tsx`):**
+  - Removed DEMO MODE top-left badge and anchored Demo pill to AppShell header on non-payment routes so it never overlaps scrolled cards (including Payment Released); added safe bottom padding on /bookings/complete.
+  - Added 3-second confirmation countdown plus "Continue Now" CTA on Stage 2 settlement in MidtransPaymentSheet.
+  - Removed dark overlay badges over IN_PROGRESS photo in CompletionProofCard so "Original Issue Photo · Repair in progress" renders cleanly once below the photo.
+  - Removed Quick Check-in pills and Smooth Fix badge from /bookings/complete, defaulted rating to 0 / 5 requiring at least 1 star to submit, kept Highlights and comment optional, and preserved reload persistence.
+- **6. Guardrail G40 & Mermaid Flowchart Sync (`tests/guardrails.test.ts`, `docs/FLOWCHART.md`):**
+  - Updated G32 for COMPLETED read-only chat and added G40 covering Browse Mode, realistic certification badges, and required >= 1 star review without Quick Check-in (40/40 passing).
+  - Synced docs/FLOWCHART.md and validated all 3 Mermaid v11 diagrams in Chromium (PASS:3, errors [], 3 SVGs).
+
+---
+
 # ToolMate Session Handoff (Batch 10E Exhaustive Audit, Stress Hardening & Mermaid Flowchart Sync Complete)
 
 Status: Batch 10E is complete on branch feat/ui-polish. All 226 buttons and 59 links across 67 TSX files were audited across Homeowner and Technician roles with 0 dead buttons, 0 broken internal routes, and 0 raw enum leaks. Three real edge cases discovered during audit and stress testing were patched minimally in place, guardrails G36-G39 were added (39/39 passing), docs/FLOWCHART.md was rebuilt into 3 Mermaid-visualizer-safe diagrams plus the Complete Button Matrix and validated with Mermaid.js v11 (PASS:3, 0 syntax errors), and all 4 CLI gates plus Live Browser QA (430x932 and 440x956, Light and Dark Mode) passed. No git commit or git push was run.

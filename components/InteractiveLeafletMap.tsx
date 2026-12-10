@@ -177,13 +177,32 @@ export interface InteractiveLeafletMapProps {
   selectedTechId: string;
   onSelectTech?: (tech: TechnicianDirectoryItem) => void;
   onRecenter?: () => void;
+  onArrived?: () => void;
   userLat?: number;
   userLng?: number;
   userAreaLabel?: string;
   compact?: boolean;
   hideOtherPins?: boolean;
   animateTechnicianAlongRoute?: boolean;
+  approximatePins?: boolean;
   isLoading?: boolean;
+}
+
+function applyBrowseAreaJitter(
+  coords: { lat: number; lng: number },
+  seed: string
+): { lat: number; lng: number } {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  const angle = ((Math.abs(hash) % 360) * Math.PI) / 180;
+  // ~180m-220m area masking radius so exact technician residence is not disclosed
+  const radiusDeg = 0.00165 + ((Math.abs(hash >> 4) % 40) / 100000);
+  return {
+    lat: coords.lat + Math.sin(angle) * radiusDeg,
+    lng: coords.lng + Math.cos(angle) * radiusDeg,
+  };
 }
 
 export default function InteractiveLeafletMap({
@@ -191,12 +210,14 @@ export default function InteractiveLeafletMap({
   selectedTechId,
   onSelectTech,
   onRecenter,
+  onArrived,
   userLat,
   userLng,
   userAreaLabel = "You · Rani",
   compact = false,
   hideOtherPins = false,
   animateTechnicianAlongRoute = false,
+  approximatePins = false,
   isLoading = false,
 }: InteractiveLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -218,11 +239,14 @@ export default function InteractiveLeafletMap({
 
   const onSelectTechRef = useRef(onSelectTech);
   const onRecenterRef = useRef(onRecenter);
+  const onArrivedRef = useRef(onArrived);
+  const arrivedFiredKeyRef = useRef<string>("");
 
   useEffect(() => {
     onSelectTechRef.current = onSelectTech;
     onRecenterRef.current = onRecenter;
-  }, [onSelectTech, onRecenter]);
+    onArrivedRef.current = onArrived;
+  }, [onSelectTech, onRecenter, onArrived]);
 
   const lastListKeyRef = useRef<string>("");
   const lastSelectedKeyRef = useRef<string>("");
@@ -246,11 +270,14 @@ export default function InteractiveLeafletMap({
 
   const resolvedEntries = useMemo(
     () =>
-      technicians.map((tech, index) => ({
-        tech,
-        coords: resolveTechCoords(tech, index),
-      })),
-    [technicians]
+      technicians.map((tech, index) => {
+        const raw = resolveTechCoords(tech, index);
+        return {
+          tech,
+          coords: approximatePins ? applyBrowseAreaJitter(raw, tech.id) : raw,
+        };
+      }),
+    [approximatePins, technicians]
   );
 
   const selectedEntry = useMemo(
@@ -677,23 +704,34 @@ export default function InteractiveLeafletMap({
     selectedCoordsLng,
   ]);
 
-  // Smoothly advance live technician marker along OSRM road coordinates when active order is in progress
+  // Smoothly advance live technician marker along OSRM road polyline (~12s total) once road route settles
   useEffect(() => {
-    if (!animateTechnicianAlongRoute || !currentRouteKey) return;
+    if (!animateTechnicianAlongRoute || !currentRouteKey || isRouting) return;
 
     const intervalId = window.setInterval(() => {
       setAnimProgress((prev) => {
         const currentVal = prev.key === currentRouteKey ? prev.value : 0;
         if (currentVal >= 1) return prev;
-        const nextVal = Math.min(1, Number((currentVal + 0.04).toFixed(2)));
+        const nextVal = Math.min(1, Number((currentVal + 0.02).toFixed(3)));
         return { key: currentRouteKey, value: nextVal };
       });
-    }, 1000);
+    }, 240);
 
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [animateTechnicianAlongRoute, currentRouteKey]);
+  }, [animateTechnicianAlongRoute, currentRouteKey, isRouting]);
+
+  useEffect(() => {
+    if (!animateTechnicianAlongRoute || !currentRouteKey) {
+      arrivedFiredKeyRef.current = "";
+      return;
+    }
+    if (progressRatio >= 1 && arrivedFiredKeyRef.current !== currentRouteKey) {
+      arrivedFiredKeyRef.current = currentRouteKey;
+      onArrivedRef.current?.();
+    }
+  }, [animateTechnicianAlongRoute, currentRouteKey, progressRatio]);
 
   // Reflect current OSRM route distance/ETA & animated technician coordinate on the active Leaflet marker/polyline
   useEffect(() => {
@@ -830,9 +868,11 @@ export default function InteractiveLeafletMap({
               <span>
                 {animateTechnicianAlongRoute
                   ? progressRatio >= 1
-                    ? "Arrived at your location"
+                    ? "Arrived · Preparing on-site quote..."
                     : `En route · ~${remainingEtaMin} min by road`
-                  : `~${activeRoute?.durationMin ?? 0} min by road`}
+                  : approximatePins
+                    ? "Approximate service area"
+                    : `~${activeRoute?.durationMin ?? 0} min by road`}
               </span>
             </>
           )}

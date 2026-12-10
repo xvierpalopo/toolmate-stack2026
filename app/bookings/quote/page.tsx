@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronLeft,
+  MessageSquare,
   ShieldCheck,
 } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
@@ -15,6 +16,7 @@ import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
+import { ProChatSheet } from "@/components/ProChatSheet";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
@@ -56,6 +58,7 @@ export default function QuoteApprovalPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [backupSubmitting, setBackupSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -416,13 +419,26 @@ export default function QuoteApprovalPage() {
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Banner + Quote Breakdown */}
         <div className="space-y-3">
-          <section className="flex items-center gap-3 rounded-2xl bg-[var(--bg-header)] p-3.5 text-left">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-center font-display text-[13px] font-extrabold text-[var(--accent-primary)]">
-              {selectedTechInitials}
-            </span>
-            <p className="text-[13.5px] font-bold leading-snug text-white">
-              {selectedTechName} sent an itemized quote
-            </p>
+          <section className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--bg-header)] p-3.5 text-left">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-center font-display text-[13px] font-extrabold text-[var(--accent-primary)]">
+                {selectedTechInitials}
+              </span>
+              <p className="text-[13.5px] font-bold leading-snug text-white">
+                {selectedTechName} sent an itemized quote
+              </p>
+            </div>
+            {activeBookingId && (
+              <button
+                type="button"
+                data-testid="quote-tech-chat-btn"
+                onClick={() => setChatOpen(true)}
+                className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-white transition-colors hover:bg-white/20"
+              >
+                <MessageSquare size={14} strokeWidth={1.85} />
+                <span>Chat</span>
+              </button>
+            )}
           </section>
 
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
@@ -678,6 +694,19 @@ export default function QuoteApprovalPage() {
           setSheetOpen(false);
           router.push(activeBookingId ? "/bookings" : "/home");
         }}
+      />
+
+      <ProChatSheet
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={selectedTechName}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
       />
     </div>
   );

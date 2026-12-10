@@ -141,12 +141,14 @@ function ScanIssueInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryCategory = parseQueryCategory(searchParams.get("category"));
+  const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
   const {
     homeownerProfile,
     liveTechnicians,
     triageInput,
     setTriageInput,
     setTriageResult,
+    setPreferredTechId,
     setServiceRequestId,
   } = useDemoApp();
   const sttDictionaryRef = useRef<string[]>([]);
@@ -497,6 +499,12 @@ function ScanIssueInner() {
     });
   }
 
+  useEffect(() => {
+    if (queryPreferredTech) {
+      setPreferredTechId(queryPreferredTech);
+    }
+  }, [queryPreferredTech, setPreferredTechId]);
+
   function commitAndNavigate(
     resolvedTriage: HandyTriageResult,
     requestId: string | null,
@@ -516,7 +524,11 @@ function ScanIssueInner() {
         : {}),
     }));
     setMismatchPending(null);
-    router.push("/diagnosis");
+    router.push(
+      queryPreferredTech
+        ? `/diagnosis?preferredTech=${encodeURIComponent(queryPreferredTech)}`
+        : "/diagnosis"
+    );
   }
 
   async function handleAnalyze() {

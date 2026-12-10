@@ -15,8 +15,8 @@ export interface ServiceHubPreset {
 export const SERVICE_RADIUS_KM = 25;
 
 export const DEPOK_PILOT_CENTER: GeoCoords = {
-  lat: -6.3645,
-  lng: 106.824,
+  lat: -6.3658,
+  lng: 106.8178,
 };
 
 export const DEPOK_PILOT_LOCATION = {
@@ -32,7 +32,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
     hubName: "Depok",
     area: "Kukusan, Depok",
     address: "Jl. Kukusan Raya No. 18, Beji, Depok",
-    coords: { lat: -6.3645, lng: 106.824 },
+    coords: { lat: -6.3658, lng: 106.8178 },
   },
   {
     id: "bandung-itb",

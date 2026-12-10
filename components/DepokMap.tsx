@@ -23,24 +23,28 @@ export function DepokMap({
   selectedTechId,
   onSelectTech,
   onRecenter,
+  onArrived,
   userLat,
   userLng,
   userAreaLabel = "You · Rani",
   compact = false,
   hideOtherPins = false,
   animateTechnicianAlongRoute = false,
+  approximatePins = false,
   isLoading = false,
 }: {
   technicians: TechnicianDirectoryItem[];
   selectedTechId: string;
   onSelectTech?: (tech: TechnicianDirectoryItem) => void;
   onRecenter?: () => void;
+  onArrived?: () => void;
   userLat?: number;
   userLng?: number;
   userAreaLabel?: string;
   compact?: boolean;
   hideOtherPins?: boolean;
   animateTechnicianAlongRoute?: boolean;
+  approximatePins?: boolean;
   isLoading?: boolean;
 }) {
   return (
@@ -54,12 +58,14 @@ export function DepokMap({
         selectedTechId={selectedTechId}
         onSelectTech={onSelectTech}
         onRecenter={onRecenter}
+        onArrived={onArrived}
         userLat={userLat}
         userLng={userLng}
         userAreaLabel={userAreaLabel}
         compact={compact}
         hideOtherPins={hideOtherPins}
         animateTechnicianAlongRoute={animateTechnicianAlongRoute}
+        approximatePins={approximatePins}
         isLoading={isLoading}
       />
     </div>

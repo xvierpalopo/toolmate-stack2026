@@ -19,6 +19,28 @@ export interface TechnicianTrustBundle {
   verification_profile: VerificationProfile;
 }
 
+/**
+ * Returns a realistic, specific formal certification badge (e.g. BNSP / BLK / AKLI)
+ * only when the technician holds that credential. Returns null otherwise.
+ */
+export function getTechnicianCertificationBadge(
+  profile?: VerificationProfile | null
+): string | null {
+  const tier2 = profile?.tier2_competency;
+  if (!tier2) return null;
+  const label = (tier2.certificate_label || "").trim();
+  if (tier2.bnsp_certified || /\bBNSP\b/i.test(label)) {
+    return "BNSP Certified";
+  }
+  if (/\bBLK\b/i.test(label)) {
+    return "BLK Certified";
+  }
+  if (/\bAKLI\b/i.test(label)) {
+    return "AKLI Certified";
+  }
+  return null;
+}
+
 export const PILOT_VERIFICATION_BY_TECH_ID: Record<string, TechnicianTrustBundle> = {
   "22222222-2222-4222-8222-222222222201": {
     verification_tier: 3,

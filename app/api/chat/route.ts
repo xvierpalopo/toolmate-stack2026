@@ -25,14 +25,22 @@ import type {
 const VALID_MODES: readonly ChatMode[] = ["pre_arrival", "online_consult"];
 const SESSION_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
-const READ_ONLY_PRE_ARRIVAL_STATUSES = new Set([
+const ACTIVE_ORDER_CHAT_STATUSES = new Set([
+  "ACCEPTED",
   "QUOTE_SENT",
   "IN_PROGRESS",
-  "PENDING_CONFIRMATION",
-  "COMPLETED",
   "DECLINED_PENDING_REPORT",
   "HANDOVER_REVIEW",
+  "PENDING_CONFIRMATION",
+  "DISPUTED",
+]);
+
+const READ_ONLY_PRE_ARRIVAL_STATUSES = new Set([
+  "COMPLETED",
   "HANDOVER_COMPLETED",
+  "REFUNDED",
+  "CANCELLED",
+  "UNDER_CS_REVIEW",
 ]);
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -143,7 +151,7 @@ export async function GET(request: Request) {
           mode,
           booking_id: booking.id,
           booking_status: booking.status,
-          read_only: booking.status !== "ACCEPTED",
+          read_only: !ACTIVE_ORDER_CHAT_STATUSES.has(booking.status),
           messages,
           storage,
         },
@@ -181,7 +189,29 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await parseJsonBody(request);
+    const contentType = request.headers.get("content-type") || "";
+    let body: Record<string, unknown> | null = null;
+    let uploadedPhotoFile: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await request.formData();
+      const maybePhoto = formData.get("photo");
+      if (maybePhoto instanceof File && maybePhoto.size > 0) {
+        uploadedPhotoFile = maybePhoto;
+      }
+      body = {
+        mode: formData.get("mode")?.toString() || "",
+        booking_id: formData.get("booking_id")?.toString() || "",
+        session_id: formData.get("session_id")?.toString() || "",
+        sender_role: formData.get("sender_role")?.toString() || "",
+        sender_name: formData.get("sender_name")?.toString() || "",
+        content: formData.get("content")?.toString() || "",
+        is_quick_chip: formData.get("is_quick_chip") === "true",
+      };
+    } else {
+      body = await parseJsonBody(request);
+    }
+
     if (!body) {
       return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
     }
@@ -196,15 +226,77 @@ export async function POST(request: Request) {
     }
     const mode = modeRaw as ChatMode;
 
-    const sanitized = sanitizeChatMessage(body.content);
-    if (!sanitized.ok) {
-      return apiError(sanitized.error, "INVALID_MESSAGE", 400);
-    }
-
     const admin = createSupabaseAdmin();
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
     const authUser = auth.user;
+
+    let uploadedPhotoUrl: string | null = null;
+    if (uploadedPhotoFile) {
+      const mime = uploadedPhotoFile.type || "image/jpeg";
+      if (!mime.startsWith("image/") || mime.includes("svg")) {
+        return apiError(
+          "Only JPG, PNG, or WebP photos are supported in chat.",
+          "INVALID_PHOTO",
+          400
+        );
+      }
+      if (uploadedPhotoFile.size > 5 * 1024 * 1024) {
+        return apiError(
+          "Photo must be smaller than 5 MB.",
+          "PHOTO_TOO_LARGE",
+          400
+        );
+      }
+      const buffer = Buffer.from(await uploadedPhotoFile.arrayBuffer());
+      try {
+        const ext =
+          (uploadedPhotoFile.name.split(".").pop() || "jpg")
+            .replace(/[^a-zA-Z0-9]/g, "")
+            .slice(0, 6) || "jpg";
+        const objectPath = `chat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: uploadErr } = await withTimeout(
+          admin.storage
+            .from("issue-photos")
+            .upload(objectPath, buffer, {
+              contentType: mime,
+              upsert: false,
+            }),
+          3500
+        );
+        if (!uploadErr) {
+          const { data: pub } = admin.storage
+            .from("issue-photos")
+            .getPublicUrl(objectPath);
+          if (pub?.publicUrl) {
+            uploadedPhotoUrl = pub.publicUrl;
+          }
+        }
+      } catch {
+        // Fallback to compact inline data URL when storage bucket is unavailable
+      }
+      if (!uploadedPhotoUrl) {
+        uploadedPhotoUrl = `data:${mime};base64,${buffer.toString("base64")}`;
+      }
+    }
+
+    const rawText = typeof body.content === "string" ? body.content.trim() : "";
+    let finalText = "";
+    if (uploadedPhotoUrl) {
+      const captionCheck = rawText ? sanitizeChatMessage(rawText) : null;
+      const safeCaption = captionCheck && captionCheck.ok ? captionCheck.text : "";
+      finalText = safeCaption
+        ? `[photo:${uploadedPhotoUrl}]\n${safeCaption}`
+        : `[photo:${uploadedPhotoUrl}]`;
+    } else {
+      const check = sanitizeChatMessage(body.content);
+      if (!check.ok) {
+        return apiError(check.error, "INVALID_MESSAGE", 400);
+      }
+      finalText = check.text;
+    }
+
+    const sanitized = { ok: true as const, text: finalText };
 
     const isQuickChip = Boolean(body.is_quick_chip);
 
@@ -253,16 +345,16 @@ export async function POST(request: Request) {
         if (forbidden) return forbidden;
       }
 
-      if (booking.status !== "ACCEPTED") {
+      if (!ACTIVE_ORDER_CHAT_STATUSES.has(booking.status)) {
         if (READ_ONLY_PRE_ARRIVAL_STATUSES.has(booking.status)) {
           return apiError(
-            "Pre-arrival safety chat is read-only after inspection or repair begins.",
+            "Order chat is read-only after the booking is closed.",
             "CHAT_READ_ONLY",
             409
           );
         }
         return apiError(
-          `Pre-arrival safety chat is only active once the technician accepts the job (current status: ${booking.status}).`,
+          `Order chat is only active once the technician accepts the job (current status: ${booking.status}).`,
           "CHAT_UNAVAILABLE",
           409
         );
