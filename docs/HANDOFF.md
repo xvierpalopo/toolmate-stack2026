@@ -1,3 +1,101 @@
+# ToolMate Session Handoff (Batch 10J Pre-Freeze Polish & Final Submission README)
+
+Status: Batch 10J is complete on branch `feat/ui-polish` with zero new SQL migrations and zero new npm packages. Fixed the `/bookings` header clearance in Demo Mode at 390px so the `Live Order Tracking` title, floating `Demo` button, and notification bell have clean spacing without overlap; finalized `README.md` for STACK 2026 final submission (Team Bibit Sawit overview, live links, 4-tier architecture, local setup with ENV names only including `ADMIN_ACCESS_PIN`, Demo/Real Auth/Admin access guides, honest Known Limitations & Q1 2027 Production Hardening Roadmap, and AI & Synthetic Asset Disclosure); passed all 4 CLI gates (`test:guardrails` 55/55, `tsc`, `eslint`, `build`) and 390x844 Light & Dark browser QA. No git commit or git push was run.
+
+## Summary of Changes in Batch 10J
+- **1. `/bookings` 390px Header Clearance Fix (`app/bookings/page.tsx`):**
+  - Moved right clearance (`pr-[88px]` + compact `17px` title when `!authUser`) from `<header>` onto the title container only, keeping `NotificationBell` anchored at the right edge while giving the floating `Demo` pill (`right-[4.25rem]`) clean breathing room between the title and the bell in Demo Mode, and full `20px` width for real authenticated accounts.
+- **2. Final Submission `README.md` (`README.md`):**
+  - Updated with full STACK 2026 final submission structure: Project Overview & Live Links, 4-Tier Architecture & verified dependency versions, Local Setup Instructions (including `ADMIN_ACCESS_PIN` with zero real secret values), Demo / Real Auth / Admin access walkthroughs, Known Limitations & Q1 2027 Production Hardening Roadmap (`resolveOptionalAuth` trade-off, Midtrans Sandbox, full RLS/RBAC plan), and AI & Synthetic Asset Disclosure.
+
+---
+
+# ToolMate Session Handoff (Batch 10I Full Stack: Homeowner Polish, Technician Base Radius, & Server-Gated Mini Admin Panel `/admin`)
+
+Status: Batch 10I (Parts 1, 2, and 3 combined) is complete on branch `feat/ui-polish` with zero new SQL migrations and zero new npm packages. All 13 portraits, the Arman Pratama KTP specimen, and 3 AC demo photos were converted and optimized; `UserAvatar` is integrated across Homeowner and Technician flows with `/profile` photo upload (`POST /api/auth/upload-avatar`); `/technicians` cards dropped redundant pills and updated Browse Mode copy to Scan & Consult; `TechnicianTrustSheet` shows live 5-to-1 star distribution bars, Latest/Highest/Lowest sorting, and Show More/Less backed by real JSONB + localStorage review persistence; dedicated Order Chat (`GET/POST /api/bookings/chat`) is wired cleanly on Homeowner and Technician order screens separate from the Handy AI FAB; Technician signup and `/profile` now use GPS + draggable Leaflet pin base location, private base address (UU PDP), and enforced 5/10/15/25 km service radius filtering; `DISPUTED` orders show a Technician clarification banner; both QA 10H bugs (`/tech/schedule` instant Today toggle and `/tech/inspection-report` 390px header clearance) are fixed; and the server-gated Mini Admin Panel (`/admin`) is live with constant-time PIN authentication, HMAC-SHA256 `HttpOnly` session cookies, Desktop-First / Mobile-Stacked adaptive layout, 3 live KPIs, Technician Verification Queue (Approve/Reject with reason), Dispute & Mediation Center (side-by-side evidence, Order Chat, Mediation Notes, Release/Refund), Escrow & Transactions Monitor, and live Admin Mediation sync to Homeowner and Technician order screens. No git commit or git push was run.
+
+## Summary of Changes in Batch 10I
+- **1. Local Photo Conversion & Reusable Avatar System (`public/assets/avatars/*.webp`, `public/assets/demo-ktp/ktp-specimen-arman.jpg`, `public/demo/ac-*.jpg`, `lib/avatars.ts`, `components/UserAvatar.tsx`, `app/api/auth/upload-avatar/route.ts`, `types/database.ts`, `lib/demoFallback.ts`, `lib/multiRegionPros.ts`):**
+  - Converted 6 Depok pilot technician portraits, 6 multi-region pool portraits (assigned uniquely across Bandung and reused across other hubs with zero duplicate faces per city), and Homeowner Rani to 320x320 `.webp` (6.8 KB to 10 KB each), optimized `ktp-specimen-arman.jpg` (97 KB), and compressed the 3 demo AC photos (123 KB to 170 KB) while leaving `FOTO TUKANG DAN KTP/` untouched.
+  - Added `UserAvatar` with automatic initials fallback and wired it across `/technicians`, `TechnicianTrustSheet`, `/checkout`, `/bookings`, `/bookings/quote`, `/bookings/fallback`, `/profile`, `/tech/jobs`, `/tech/active-job`, and `/tech/pending-verification`.
+  - Added profile photo upload on `/profile` for both Homeowner and Technician via `POST /api/auth/upload-avatar` (JPG/PNG/WebP <= 5 MB to `issue-photos/avatars/`, synced to `user_metadata.avatar_url` and `localStorage`).
+- **2. Clean `/technicians` Cards & Scan & Consult Browse Mode (`app/technicians/page.tsx`):**
+  - Removed redundant `KTP Verified` and `Community Vouched` pills from list cards, leaving only a single formal certification badge (`BNSP Certified`, `BLK Certified`, or `AKLI Certified`) when held.
+  - Updated Browse Mode banner and CTA to natural Scan & Consult phrasing (`Browsing nearby pros` / `Scan & Consult with [Tech Name]`).
+- **3. Dynamic Ratings, 5-to-1 Star Distribution & Sorting (`lib/technicianReviews.ts`, `app/api/escrow/route.ts`, `app/api/technicians/route.ts`, `components/TechnicianTrustSheet.tsx`, `components/DemoAppProvider.tsx`):**
+  - Added realistic baseline reviews (5, 4, and 3 stars) and real-time review aggregation (`computeTechnicianReviewSummary`, `sortTechnicianReviews`).
+  - `POST /api/escrow` (`submit_review`) now merges `customer_review` into `escrow_transactions.diagnostic_handover_report` JSONB without overwriting handover fields and updates `technicians.rating`; Demo mode persists in `localStorage` and refreshes live.
+  - Upgraded `TechnicianTrustSheet` with big average score, total review count, responsive 5★–1★ distribution bars, Latest/Highest/Lowest sort pills, and Show More / Show Less (3 visible by default).
+- **4. Dedicated Cross-Role Order Chat & Dispute Clarification (`app/api/bookings/chat/route.ts`, `components/ProChatSheet.tsx`, `components/ReportIssueModal.tsx`, `app/bookings/page.tsx`, `app/bookings/quote/page.tsx`, `app/bookings/complete/page.tsx`, `app/tech/jobs/page.tsx`, `app/tech/active-job/page.tsx`):**
+  - Added `GET/POST /api/bookings/chat` persisting messages in `booking_messages` and `bookings.issue_report.order_chat` JSONB (0 SQL migrations) plus local cache.
+  - Placed `Chat Technician` directly beneath the technician card on Homeowner order screens and `Chat Homeowner` in the top customer action row on Technician screens, separate from the Handy AI FAB.
+  - Added `Report Issue / Contact Admin` during `QUOTE_SENT` and `PENDING_CONFIRMATION`, and a `Dispute Under Review` banner with `Send Clarification` (`submit_dispute_clarification`) on `/tech/active-job`.
+- **5. Technician GPS Base Location, Private Address & Max Service Radius (`lib/technicianLocation.ts`, `components/TechnicianBasePicker.tsx`, `app/signup/page.tsx`, `app/profile/page.tsx`, `app/api/auth/sync-profile/route.ts`, `app/api/technicians/route.ts`, `components/TechPendingVerificationGate.tsx`):**
+  - Replaced the rigid Technician `Service Area` list on `/signup` with `TechnicianBasePicker` (Use Current GPS, Nominatim search, collapsible draggable Leaflet map pin, private complete base address with UU PDP notice, and 5/10/15/25 km radius pills).
+  - Added `Work Base & Service Radius` editor on `/profile` for Technicians and enforced `distance_km <= technician.service_radius_km` in `GET /api/technicians` and fallback helpers.
+- **6. QA 10H Bug Fixes & Verification (`app/tech/schedule/page.tsx`, `components/DemoAppProvider.tsx`, `app/tech/inspection-report/page.tsx`, `tests/guardrails.test.ts`, `docs/FLOWCHART.md`):**
+  - Fixed `/tech/schedule` Today Block/Unblock toggle so slot labels flip immediately on HTTP 200 without reload.
+  - Added `pr-[88px]` safe right clearance to `/tech/inspection-report` header so the floating Demo pill never touches the title at 390px.
+- **7. Server-Gated Mini Admin Panel `/admin` & Dispute Mediation Sync (`lib/adminAuth.ts`, `lib/adminDemoStore.ts`, `app/api/admin/{auth,technicians,disputes,transactions}/route.ts`, `app/admin/page.tsx`, `components/AppShell.tsx`, `components/DemoToolsDrawer.tsx`, `components/AdminMediationBanner.tsx`, `components/TechPendingVerificationGate.tsx`, `components/ProChatSheet.tsx`, `app/bookings/page.tsx`, `app/bookings/complete/page.tsx`, `app/tech/active-job/page.tsx`):**
+  - Implemented server-side PIN verification (`crypto.timingSafeEqual` against `process.env.ADMIN_ACCESS_PIN`, with local sandbox fallback PIN `202604` when `ADMIN_ACCESS_PIN` is not yet configured; set `ADMIN_ACCESS_PIN` in `.env.local` and Vercel Production to override).
+  - Issued HMAC-SHA256 signed `toolmate_admin_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production); all `/api/admin/**` routes (except auth) return `HTTP 401` without a valid session cookie.
+  - Adapted `AppShell` and `DemoToolsDrawer` so `/admin` breaks out of the 430px mobile frame into a desktop-first `max-w-6xl` container while hiding `BottomNav`, Handy AI FAB, and Demo tools, and stacks cleanly into cards on 390px mobile.
+  - Built 3 live KPIs (`Pending Verifications`, `Active Disputes`, `Held in Escrow`) and 3 operational tabs:
+    - Tab 1 (`Technician Verification`): filters (`Pending Review`, `Verified`, `Rejected`, `All`), KTP zoom modal, private address/coords/radius/recommender panel, Approve & Reject (required reason), plus demo pending applicant `Arman Pratama` (`/assets/demo-ktp/ktp-specimen-arman.jpg`).
+    - Tab 2 (`Dispute & Mediation`): side-by-side Homeowner vs Technician evidence, read-only Order Chat, `Send Mediation Note`, `Resolve -> Release to Technician` (`PAID_OUT` + `COMPLETED`), and `Resolve -> Refund to Homeowner` (`REFUNDED`), storing `admin_mediation` cleanly in `bookings.issue_report` JSONB without overwriting handover reports, order chat, or reviews.
+    - Tab 3 (`Escrow & Transactions`): searchable/filterable Stage 1 & Stage 2 escrow monitor with human-readable status badges (zero raw enums).
+  - Synced `AdminMediationBanner` to Homeowner (`/bookings`, `/bookings/complete`) and Technician (`/tech/active-job`), styled `sender_role: "admin"` bubbles in `ProChatSheet`, and surfaced Admin rejection reasons inside `TechPendingVerificationGate`.
+  - Added guardrails G48–G55 (55/55 total) and synced `docs/FLOWCHART.md` (Mermaid v11 validated).
+
+---
+
+# ToolMate Session Handoff (Batch 10H Technician Onboarding, Pending Gate, Role Privacy/Terms, Hero Cleanup & Email PNG Assets)
+
+Status: Batch 10H is complete on branch feat/ui-polish with zero new SQL migrations and zero new npm packages. Signup redirects straight to /auth/verify-email without the old green fallback banner, Technician registration collects Phone/WhatsApp, Experience, optional Certification, KTP photo upload (`POST /api/auth/upload-ktp`), and Community Recommender with `is_verified: false` default and Pending Verification Gate blocking order acceptance until approved while Demo Technician stays instant-verified, PrivacyEthicsModal and consent copy adapt per role (Homeowner vs Technician), decorative micro-accent particles were removed from HandyOrbitHero, crisp transparent email PNGs were exported to `public/assets/email/`, guardrails G44-G47 (47/47 passing), Mermaid v11 flowchart (PASS:3/3), all 4 CLI gates, and mobile Light/Dark Technician stress test passed. No git commit or git push was run.
+
+## Summary of Changes in Batch 10H
+- **1. Locked Signup-to-OTP Redirect & Preset Audit (`app/signup/page.tsx`, `lib/multiRegionPros.ts`):**
+  - Removed the legacy inline green confirmation banner on `/signup` so submitting an account that needs email OTP navigates directly via `router.replace('/auth/verify-email?email=...')` without allowing post-submit role toggles.
+  - Verified zero remaining parenthetical campus labels like `Bandung (ITB / Dago)` across `app/`, `components/`, and `lib/`.
+- **2. Full Technician Onboarding, KTP Upload & Pending Verification Gate (`lib/auth.ts`, `app/api/auth/upload-ktp/route.ts`, `app/api/auth/sync-profile/route.ts`, `app/api/bookings/route.ts`, `components/DemoAppProvider.tsx`, `components/TechPendingVerificationGate.tsx`, `app/tech/pending-verification/page.tsx`, `app/tech/jobs/page.tsx`, `app/tech/schedule/page.tsx`, `app/technicians/page.tsx`):**
+  - Added Technician fields on `/signup`: Active Phone / WhatsApp, Years of Experience, optional Trade Certification (`None`, `BNSP`, `BLK`, `AKLI`, `Other`), required KTP photo upload (`image/jpeg`, `image/png`, `image/webp`, max 5 MB via `POST /api/auth/upload-ktp` to `issue-photos/ktp-verification/`), and Community Recommender Name + Phone.
+  - Updated `POST /api/auth/sync-profile` to write `profiles.phone`, insert new `technicians` rows with `is_verified: false` (preserving existing `is_verified` when already set), and return technician status to the client.
+  - Added `TechPendingVerificationGate` blocking `/tech/jobs` and `/tech/schedule` (plus server-side `403 TECHNICIAN_NOT_VERIFIED` on `PATCH /api/bookings` `accept`) for unverified real accounts while keeping Demo Technician (`/demo`) completely unblocked.
+  - Added `KTP Verified`, specific certification (`BNSP`/`BLK`/`AKLI`), and `Community Vouched` trust signals to Homeowner `/technicians` cards.
+- **3. Role-Specific Consent Copy & Privacy/Terms Modal (`components/PrivacyEthicsModal.tsx`, `app/signup/page.tsx`, `app/profile/page.tsx`):**
+  - Exported `getConsentSummaryCopy(role)` and `getPrivacyEthicsContent(role)` so Homeowner and Technician each see role-accurate Privacy & Data Ethics pillars and Terms of Service clauses.
+- **4. Clean Handy Hero (`components/HandyOrbitHero.tsx`):**
+  - Removed all decorative micro-accent particles (`dot`, `plus`, `spark`), keeping Handy mascot, soft radial glow, 2 tilted rings, and 13 floating 3D tools.
+- **5. Official Email PNG Assets (`public/assets/email/handy-email.png`, `public/assets/email/toolmate-logo.png`):**
+  - Exported transparent, <100 KB email PNGs: `handy-email.png` (43 KB, 164x240) and pure-white `toolmate-logo.png` (4.2 KB, 160x150) rendered from `ToolMateMark` paths.
+- **6. Guardrails G44-G47 & Flowchart Sync (`tests/guardrails.test.ts`, `docs/FLOWCHART.md`):**
+  - Added G44 (Technician validation & `is_verified: false` sync), G45 (Pending Verification Gate + 403 server guard vs Demo Technician), G46 (Homeowner vs Technician Privacy/Terms & consent copy), and G47 (zero campus preset strings, zero hero micro-accents, email PNG assets).
+
+---
+
+# ToolMate Session Handoff (Batch 10G Real Email OTP, Draggable Pin, Saved Home Location & Copy Polish)
+
+Status: Batch 10G is complete on branch feat/ui-polish with zero new SQL migrations and zero new npm packages. Real 6-digit email OTP verification at /auth/verify-email, interactive draggable and tap-to-move Leaflet pin with debounced Nominatim lookup, persistent Saved Home Location separated from temporary order addresses, "Scan & Consult Issue" Home CTA, clean "Area, City" location presets, guardrails G41-G43 (43/43 passing), synced Mermaid v11 flowchart (3 diagrams validated), all 4 CLI gates, and mobile Light/Dark browser verification passed. No git commit or git push was run.
+
+## Summary of Changes in Batch 10G
+- **1. Real Email Sign Up & 6-Digit OTP (`/auth/verify-email`, `lib/auth.ts`, `components/DemoAppProvider.tsx`, `app/signup/page.tsx`, `app/page.tsx`, `components/AppShell.tsx`, `components/DemoToolsDrawer.tsx`):**
+  - Added OTP normalization/validation (`normalizeOtpInput`, `validateOtpCode`), natural English auth error mapping (`mapAuthErrorMessage`, `isEmailNotConfirmedError`), and `sessionStorage` pending verification helpers in `lib/auth.ts`.
+  - Added `verifySignupOtp` (`supabase.auth.verifyOtp` + `POST /api/auth/sync-profile` + role-based redirect) and `resendSignupOtp` (`supabase.auth.resend`) in `components/DemoAppProvider.tsx`.
+  - Created `app/auth/verify-email/page.tsx` with 6 numeric OTP boxes (auto-advance, Backspace back-step, 6-digit paste, `autoComplete="one-time-code"`), 60-second Resend Code cooldown, Change email link, and Flat V3 Light/Dark styling.
+  - Wired `/signup` to redirect to `/auth/verify-email?email=...` when confirmation is required, and added a "Verify email now" shortcut on `/` Sign In for unconfirmed accounts while leaving `/demo` 1-tap Instant Demo completely untouched.
+- **2. Interactive Draggable Map Pin & Saved Home Location (`lib/homeLocation.ts`, `components/LocationMiniMapInner.tsx`, `components/LocationMiniMap.tsx`, `components/LocationPickerModal.tsx`, `components/DemoAppProvider.tsx`, `app/profile/page.tsx`):**
+  - Upgraded `LocationMiniMapInner` to support draggable pins (`draggable: true`) and tap-to-move map clicks (`onPickCoords`), wired to a 350ms debounced `reverseGeocodeNominatim` lookup with loading indicator and clean fallback while keeping GPS strictly opt-in.
+  - Added `lib/homeLocation.ts` and `savedHomeLocation` state persisted to `localStorage` and synced to `user_metadata.saved_home_location` via `supabase.auth.updateUser` for signed-in accounts without any SQL migration.
+  - Updated `/profile` row to "Saved Home Location" (opens `LocationPickerModal` in home mode with Save and Clear actions) and added "Use Saved Home" + optional "Save as my default home location" checkbox in order mode so temporary order picks never overwrite Saved Home Location.
+- **3. Home CTA & Location Preset Standardization (`app/home/page.tsx`, `lib/geo.ts`, `components/depokAreaGuard.ts`, `app/signup/page.tsx`):**
+  - Updated the Home hero button text from "Scan Issue Photo" to "Scan & Consult Issue" on a single line.
+  - Replaced parenthetical campus labels like "Bandung (ITB/Dago)" and "Depok (UI/Kukusan)" with uniform "Area, City" preset labels (`Kukusan, Depok`, `Dago, Bandung`, `Kemang, Jakarta Selatan`, `Pajajaran, Bogor`, `Bintaro, Tangerang`, `Galaxy, Bekasi`, `Solokpandan, Cianjur`).
+- **4. Guardrails G41-G43 & Flowchart Sync (`tests/guardrails.test.ts`, `docs/FLOWCHART.md`):**
+  - Added G41 (OTP normalization/validation & error mapping), G42 (Saved Home Location separation & `Area, City` preset guard), and G43 (`/demo` OTP independence & Home CTA check).
+  - Updated `docs/FLOWCHART.md` Diagrams 1 & 3 and Button Matrix, verified with Mermaid v11.
+
+---
+
 # ToolMate Session Handoff (Batch 10F Final Pre-Freeze Polish Complete)
 
 Status: Batch 10F is complete on branch feat/ui-polish with zero new SQL migrations. Multi-layer 3D cloud HandyOrbitHero, roadside technician coordinates with OSRM polyline OTW and 2-second 0.0 km demo auto-advance, persistent technician chat with photo uploads and reusable Web Speech voice-to-text, privacy-safe Technicians Browse Mode with realistic certification badges and stale scan cleanup, Stage 2 3-second payment confirmation countdown, clean IN_PROGRESS proof photo, Demo pill anti-overlap, streamlined 0-to-5 star review without Quick Check-in, guardrail G40 (40/40 passing), synced Mermaid v11 flowchart (PASS:3, 0 syntax errors), all 4 CLI gates, and Live Browser QA (430x932 and 440x956, Light and Dark Mode, 0 console errors, 0 failed network requests, 0px horizontal overflow) passed. No git commit or git push was run.

@@ -22,15 +22,26 @@ import {
 } from "@/components/DemoAppProvider";
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { ProChatSheet } from "@/components/ProChatSheet";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { UserAvatar } from "@/components/UserAvatar";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  DEMO_TECHNICIAN_AVATAR,
+  resolveTechnicianAvatarUrl,
+} from "@/lib/avatars";
 
 export default function TechActiveJobPage() {
   const {
     activeBookingId,
+    authUser,
     liveBooking,
     liveBookingsRole,
     homeownerProfile,
+    technicianProfile,
+    selectedTechId,
+    selectedTechName,
     userLocation,
     triageInput,
     triageResult,
@@ -45,6 +56,7 @@ export default function TechActiveJobPage() {
     markRepairComplete,
     acceptDisputeRefund,
     escalateDisputeToCs,
+    submitDisputeClarification,
     completionPhotoUrl,
     refreshBookings,
   } = useDemoApp();
@@ -62,10 +74,51 @@ export default function TechActiveJobPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState(false);
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
+  const [clarificationOpen, setClarificationOpen] = useState(false);
+  const [clarificationText, setClarificationText] = useState("");
+  const [sendingClarification, setSendingClarification] = useState(false);
+  const [clarificationSaved, setClarificationSaved] = useState(false);
 
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const homeownerInitials = getInitials(homeownerName);
+  const homeownerAvatarUrl =
+    homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
+  const techDisplayName = selectedTechName || technicianProfile.fullName || "Pak Budi";
+  const techAvatarUrl =
+    authUser?.role === "technician" && authUser.avatarUrl
+      ? authUser.avatarUrl
+      : technicianProfile.avatarUrl ||
+        resolveTechnicianAvatarUrl(selectedTechId) ||
+        DEMO_TECHNICIAN_AVATAR;
   const dbStatus = liveBooking?.status ?? null;
+  const existingClarification =
+    liveBooking?.issue_report?.technician_clarification || null;
+  const canChatHomeowner =
+    dbStatus === "ACCEPTED" ||
+    dbStatus === "QUOTE_SENT" ||
+    dbStatus === "IN_PROGRESS" ||
+    dbStatus === "DECLINED_PENDING_REPORT" ||
+    dbStatus === "HANDOVER_REVIEW" ||
+    dbStatus === "PENDING_CONFIRMATION" ||
+    dbStatus === "DISPUTED" ||
+    dbStatus === "UNDER_CS_REVIEW" ||
+    Boolean(liveBooking?.issue_report?.admin_mediation);
+
+  async function handleSendClarification(e: React.FormEvent) {
+    e.preventDefault();
+    if (sendingClarification || isMutating) return;
+    setErrorMsg(null);
+    setSendingClarification(true);
+    const res = await submitDisputeClarification(clarificationText);
+    setSendingClarification(false);
+    if (!res.ok) {
+      setErrorMsg(res.error || "Could not send clarification.");
+      return;
+    }
+    setClarificationSaved(true);
+    setClarificationOpen(false);
+    setClarificationText("");
+  }
 
   async function handleAcceptRefund() {
     if (resolving || isMutating) return;
@@ -203,19 +256,113 @@ export default function TechActiveJobPage() {
         </span>
       </div>
 
-      <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-        Job Brief &amp; Repair Execution
-      </h1>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <h1 className="text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
+          Job Brief &amp; Repair Execution
+        </h1>
+        <UserAvatar
+          src={techAvatarUrl}
+          name={techDisplayName}
+          size="sm"
+          tone="dark"
+        />
+      </div>
+
+      {dbStatus === "DISPUTED" && (
+        <section
+          data-testid="tech-dispute-under-review-banner"
+          className="mt-3.5 space-y-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle
+              size={16}
+              strokeWidth={2}
+              className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
+                Dispute Under Review
+              </div>
+              <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-primary)]">
+                <span className="font-bold">
+                  {issueReport?.category ||
+                    liveBooking?.issue_report?.category ||
+                    "Homeowner Complaint"}
+                  :
+                </span>{" "}
+                {issueReport?.description ||
+                  liveBooking?.issue_report?.reason ||
+                  "Homeowner requested review before payout release."}
+              </p>
+            </div>
+          </div>
+
+          {existingClarification || clarificationSaved ? (
+            <div className="rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] text-[var(--success-fg)]">
+              <span className="font-bold">Clarification sent to Admin:</span>{" "}
+              <span className="text-[var(--text-primary)]">
+                {existingClarification || "Saved for ToolMate Admin review."}
+              </span>
+            </div>
+          ) : clarificationOpen ? (
+            <form onSubmit={handleSendClarification} className="space-y-2">
+              <textarea
+                rows={2}
+                value={clarificationText}
+                onChange={(e) => setClarificationText(e.target.value)}
+                placeholder="Explain your on-site findings or work completed for Admin review..."
+                className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setClarificationOpen(false)}
+                  className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={sendingClarification || clarificationText.trim().length < 5}
+                  className="flex h-9 flex-[1.5] items-center justify-center rounded-lg bg-[var(--bg-header)] text-[12px] font-bold text-white disabled:opacity-60"
+                >
+                  {sendingClarification ? "Sending..." : "Submit Clarification"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              data-testid="tech-send-clarification-btn"
+              onClick={() => setClarificationOpen(true)}
+              className="tm-tactile flex h-9 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Send Clarification
+            </button>
+          )}
+        </section>
+      )}
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
+        <AdminMediationBanner
+          mediation={liveBooking?.issue_report?.admin_mediation}
+          dbStatus={dbStatus}
+          role="technician"
+          onOpenChat={activeBookingId ? () => setSafetyChatOpen(true) : undefined}
+        />
+
         {/* Customer & Safety Brief */}
         <div className="space-y-3.5">
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
-                  {homeownerInitials}
-                </span>
+                <UserAvatar
+                  src={homeownerAvatarUrl}
+                  name={homeownerName}
+                  initials={homeownerInitials}
+                  size="md"
+                  tone="accent"
+                />
                 <div className="min-w-0">
                   <div className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                     {homeownerName} (Homeowner)
@@ -226,15 +373,28 @@ export default function TechActiveJobPage() {
                   </div>
                 </div>
               </div>
-              <a
-                href={mapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-              >
-                <ExternalLink size={13} strokeWidth={1.75} />
-                <span>Open Maps</span>
-              </a>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {canChatHomeowner && (
+                  <button
+                    type="button"
+                    data-testid="tech-pre-arrival-chat-btn"
+                    onClick={() => setSafetyChatOpen(true)}
+                    className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[12px] font-bold text-[var(--accent-primary)]"
+                  >
+                    <MessageSquare size={13} strokeWidth={2} />
+                    <span>Chat Homeowner</span>
+                  </button>
+                )}
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                >
+                  <ExternalLink size={13} strokeWidth={1.75} />
+                  <span>Maps</span>
+                </a>
+              </div>
             </div>
 
             <p className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
@@ -266,23 +426,6 @@ export default function TechActiveJobPage() {
                 />
                 <span>{triageResult.safety_alert}</span>
               </div>
-            )}
-
-            {(dbStatus === "ACCEPTED" ||
-              dbStatus === "QUOTE_SENT" ||
-              dbStatus === "IN_PROGRESS" ||
-              dbStatus === "HANDOVER_REVIEW" ||
-              dbStatus === "PENDING_CONFIRMATION" ||
-              dbStatus === "DISPUTED") && (
-              <button
-                type="button"
-                data-testid="tech-pre-arrival-chat-btn"
-                onClick={() => setSafetyChatOpen(true)}
-                className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
-              >
-                <MessageSquare size={15} strokeWidth={2} />
-                <span>Chat with {homeownerName}</span>
-              </button>
             )}
           </section>
 

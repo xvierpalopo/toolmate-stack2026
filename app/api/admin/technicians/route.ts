@@ -1,0 +1,429 @@
+import {
+  apiError,
+  apiOk,
+  createSupabaseAdmin,
+  isValidTradeCategory,
+  parseJsonBody,
+  parsePostgisPoint,
+} from "@/lib/supabase";
+import { requireAdminAuth } from "@/lib/adminAuth";
+import {
+  getAdminDemoStore,
+  type AdminTechnicianItem,
+} from "@/lib/adminDemoStore";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import {
+  DEFAULT_PILOT_TECH_RADIUS_KM,
+  normalizeServiceRadiusKm,
+} from "@/lib/technicianLocation";
+import {
+  getTechnicianCertificationBadge,
+  resolveTechnicianVerification,
+} from "@/lib/technicianTrust";
+import type { TradeCategory, VerificationProfile } from "@/types/database";
+
+type StatusFilter = "pending" | "verified" | "rejected" | "all";
+
+interface ProfileMetaRow {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+}
+
+async function loadAuthMetadataMap(
+  admin: ReturnType<typeof createSupabaseAdmin>
+): Promise<Map<string, Record<string, unknown>>> {
+  const map = new Map<string, Record<string, unknown>>();
+  try {
+    const authAdmin = (
+      admin.auth as unknown as {
+        admin?: {
+          listUsers?: (opts?: {
+            page?: number;
+            perPage?: number;
+          }) => Promise<{
+            data?: {
+              users?: Array<{
+                id: string;
+                user_metadata?: Record<string, unknown>;
+              }>;
+            };
+          }>;
+        };
+      }
+    )?.admin;
+    if (authAdmin?.listUsers) {
+      const res = await authAdmin.listUsers({ page: 1, perPage: 200 });
+      for (const u of res?.data?.users ?? []) {
+        map.set(u.id, u.user_metadata ?? {});
+      }
+    }
+  } catch {
+    // Offline or mocked Supabase without auth.admin.listUsers
+  }
+  return map;
+}
+
+export async function GET(request: Request) {
+  const unauth = requireAdminAuth(request);
+  if (unauth) return unauth;
+
+  try {
+    const url = new URL(request.url);
+    const rawStatus = (url.searchParams.get("status") || "all").toLowerCase();
+    const filter: StatusFilter =
+      rawStatus === "pending" ||
+      rawStatus === "verified" ||
+      rawStatus === "rejected"
+        ? rawStatus
+        : "all";
+
+    const admin = createSupabaseAdmin();
+    const [{ data: techRows, error: techErr }, { data: profileRows }, authMetaMap] =
+      await Promise.all([
+        admin.from("technicians").select("*"),
+        admin.from("profiles").select("id, full_name, email, phone"),
+        loadAuthMetadataMap(admin),
+      ]);
+
+    if (techErr) {
+      return apiError(
+        "Failed to load technicians for admin queue.",
+        "ADMIN_TECHS_QUERY_FAILED",
+        500
+      );
+    }
+
+    const profileMap = new Map<string, ProfileMetaRow>();
+    for (const p of (profileRows ?? []) as ProfileMetaRow[]) {
+      profileMap.set(String(p.id), p);
+    }
+
+    const items: AdminTechnicianItem[] = (
+      (techRows ?? []) as Array<Record<string, unknown>>
+    ).map((row) => {
+      const id = String(row.id);
+      const userId = String(row.user_id);
+      const profile = profileMap.get(userId);
+      const meta = authMetaMap.get(userId) ?? {};
+      const rawVp = (row.verification_profile ?? null) as
+        | (Partial<VerificationProfile> & {
+            service_radius_km?: number;
+            avatar_url?: string;
+            verification_status?: string;
+            rejection_reason?: string | null;
+            private_base_address?: string;
+            ktp_photo_url?: string;
+            experience_years?: string;
+            certification?: string;
+            recommender_name?: string;
+            recommender_phone?: string;
+          })
+        | null;
+
+      const trust = resolveTechnicianVerification(
+        id,
+        typeof row.verification_tier === "number" ? row.verification_tier : null,
+        row.verification_profile,
+        typeof row.area === "string" ? row.area : null,
+        typeof row.jobs_count === "number" ? row.jobs_count : 0
+      );
+
+      const rawTrade =
+        typeof row.trade_category === "string" ? row.trade_category : "";
+      const tradeCategory: TradeCategory = isValidTradeCategory(rawTrade)
+        ? rawTrade
+        : "ac";
+
+      const isVerified = Boolean(row.is_verified);
+      const metaStatus =
+        typeof rawVp?.verification_status === "string"
+          ? rawVp.verification_status
+          : typeof meta.verification_status === "string"
+            ? meta.verification_status
+            : "";
+
+      let verificationStatus: "PENDING_REVIEW" | "APPROVED" | "REJECTED";
+      if (isVerified || metaStatus === "APPROVED" || metaStatus === "VERIFIED") {
+        verificationStatus = "APPROVED";
+      } else if (metaStatus === "REJECTED") {
+        verificationStatus = "REJECTED";
+      } else {
+        verificationStatus = "PENDING_REVIEW";
+      }
+
+      const rejectionReason =
+        typeof rawVp?.rejection_reason === "string" &&
+        rawVp.rejection_reason.trim()
+          ? rawVp.rejection_reason.trim()
+          : typeof meta.rejection_reason === "string" &&
+              meta.rejection_reason.trim()
+            ? meta.rejection_reason.trim()
+            : null;
+
+      const coords = parsePostgisPoint(row.location);
+      const certLabel =
+        (typeof meta.certification === "string" && meta.certification.trim()) ||
+        (typeof rawVp?.certification === "string" &&
+          rawVp.certification.trim()) ||
+        getTechnicianCertificationBadge(trust.verification_profile) ||
+        "None";
+
+      const ktpUrl =
+        (typeof meta.ktp_photo_url === "string" && meta.ktp_photo_url.trim()) ||
+        (typeof rawVp?.ktp_photo_url === "string" &&
+          rawVp.ktp_photo_url.trim()) ||
+        "/assets/demo-ktp/ktp-specimen-arman.jpg";
+
+      const privateAddress =
+        (typeof meta.private_base_address === "string" &&
+          meta.private_base_address.trim()) ||
+        (typeof rawVp?.private_base_address === "string" &&
+          rawVp.private_base_address.trim()) ||
+        `Private domicile on file (${String(row.area || "Depok")})`;
+
+      const recommenderName =
+        (typeof meta.recommender_name === "string" &&
+          meta.recommender_name.trim()) ||
+        (typeof rawVp?.recommender_name === "string" &&
+          rawVp.recommender_name.trim()) ||
+        trust.verification_profile.tier2_competency.local_vouch_source ||
+        "Community reference on file";
+
+      const recommenderPhone =
+        (typeof meta.recommender_phone === "string" &&
+          meta.recommender_phone.trim()) ||
+        (typeof rawVp?.recommender_phone === "string" &&
+          rawVp.recommender_phone.trim()) ||
+        "+62 812-0000-0000";
+
+      return {
+        id,
+        user_id: userId,
+        full_name: profile?.full_name || "Technician",
+        email: profile?.email || "",
+        phone: profile?.phone ?? (typeof meta.phone === "string" ? meta.phone : null),
+        avatar_url:
+          resolveTechnicianAvatarUrl(
+            id,
+            (typeof rawVp?.avatar_url === "string" && rawVp.avatar_url) ||
+              (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+              null
+          ) ?? null,
+        trade_category: tradeCategory,
+        specialty: String(row.specialty || "Specialist"),
+        experience_years:
+          (typeof meta.experience_years === "string" &&
+            meta.experience_years.trim()) ||
+          (typeof rawVp?.experience_years === "string" &&
+            rawVp.experience_years.trim()) ||
+          "3–5 years",
+        certification: certLabel,
+        ktp_photo_url: ktpUrl,
+        private_base_address: privateAddress,
+        area: String(row.area || "Depok"),
+        coords,
+        service_radius_km: normalizeServiceRadiusKm(
+          rawVp?.service_radius_km ?? meta.service_radius_km,
+          DEFAULT_PILOT_TECH_RADIUS_KM
+        ),
+        recommender_name: recommenderName,
+        recommender_phone: recommenderPhone,
+        is_verified: isVerified,
+        verification_status: verificationStatus,
+        rejection_reason: rejectionReason,
+        rating: Number(row.rating ?? 5),
+        jobs_count: Number(row.jobs_count ?? 0),
+      };
+    });
+
+    // Always include demo applicant sample when no pending DB applicants exist (or sample already acted on)
+    const demoStore = getAdminDemoStore();
+    const hasRealPending = items.some(
+      (t) => t.verification_status === "PENDING_REVIEW"
+    );
+    const allItems =
+      !hasRealPending || demoStore.sampleApplicant.verification_status !== "PENDING_REVIEW"
+        ? [demoStore.sampleApplicant, ...items]
+        : items;
+
+    const counts = {
+      pending: allItems.filter((t) => t.verification_status === "PENDING_REVIEW")
+        .length,
+      verified: allItems.filter((t) => t.verification_status === "APPROVED")
+        .length,
+      rejected: allItems.filter((t) => t.verification_status === "REJECTED")
+        .length,
+      all: allItems.length,
+    };
+
+    const filtered = allItems.filter((t) => {
+      if (filter === "pending") return t.verification_status === "PENDING_REVIEW";
+      if (filter === "verified") return t.verification_status === "APPROVED";
+      if (filter === "rejected") return t.verification_status === "REJECTED";
+      return true;
+    });
+
+    return apiOk(
+      {
+        technicians: filtered,
+        counts,
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to load technician queue.";
+    return apiError(message, "ADMIN_TECHS_FAILED", 500);
+  }
+}
+
+export async function PATCH(request: Request) {
+  const unauth = requireAdminAuth(request);
+  if (unauth) return unauth;
+
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    const techId =
+      typeof body.technician_id === "string" ? body.technician_id.trim() : "";
+    const action = typeof body.action === "string" ? body.action.trim() : "";
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+
+    if (!techId) {
+      return apiError("technician_id is required.", "MISSING_TECHNICIAN_ID", 400);
+    }
+    if (action !== "approve" && action !== "reject") {
+      return apiError(
+        "action must be 'approve' or 'reject'.",
+        "INVALID_ACTION",
+        400
+      );
+    }
+    if (action === "reject" && reason.length < 5) {
+      return apiError(
+        "Provide a clear rejection reason (at least 5 characters).",
+        "MISSING_REJECTION_REASON",
+        400
+      );
+    }
+
+    // Handle demo applicant sample cleanly
+    const demoStore = getAdminDemoStore();
+    if (techId === demoStore.sampleApplicant.id) {
+      demoStore.sampleApplicant = {
+        ...demoStore.sampleApplicant,
+        is_verified: action === "approve",
+        verification_status: action === "approve" ? "APPROVED" : "REJECTED",
+        rejection_reason: action === "reject" ? reason.slice(0, 300) : null,
+      };
+      return apiOk({ technician: demoStore.sampleApplicant }, 200);
+    }
+
+    const admin = createSupabaseAdmin();
+    const { data: existingTech, error: findErr } = await admin
+      .from("technicians")
+      .select("*")
+      .eq("id", techId)
+      .maybeSingle();
+
+    if (findErr) {
+      return apiError("Failed to find technician.", "DB_QUERY_FAILED", 500);
+    }
+    if (!existingTech) {
+      return apiError("Technician not found.", "TECHNICIAN_NOT_FOUND", 404);
+    }
+
+    const existingVp =
+      existingTech.verification_profile &&
+      typeof existingTech.verification_profile === "object" &&
+      !Array.isArray(existingTech.verification_profile)
+        ? (existingTech.verification_profile as Record<string, unknown>)
+        : {};
+
+    const nextStatus = action === "approve" ? "APPROVED" : "REJECTED";
+    const nextReason = action === "reject" ? reason.slice(0, 300) : null;
+
+    // Preserve all existing verification_profile JSONB fields non-destructively
+    const nextVerificationProfile: Record<string, unknown> = {
+      ...existingVp,
+      verification_status: nextStatus,
+      rejection_reason: nextReason,
+    };
+
+    const { data: updatedRow, error: updateErr } = await admin
+      .from("technicians")
+      .update({
+        is_verified: action === "approve",
+        verification_profile: nextVerificationProfile,
+      })
+      .eq("id", techId)
+      .select("*")
+      .single();
+
+    if (updateErr || !updatedRow) {
+      return apiError(
+        updateErr?.message || "Failed to update technician verification status.",
+        "TECH_UPDATE_FAILED",
+        500
+      );
+    }
+
+    // Sync Supabase Auth user_metadata when available
+    try {
+      const userId = String(existingTech.user_id);
+      const authAdmin = (
+        admin.auth as unknown as {
+          admin?: {
+            getUserById?: (id: string) => Promise<{
+              data?: { user?: { user_metadata?: Record<string, unknown> } };
+            }>;
+            updateUserById?: (
+              id: string,
+              attrs: { user_metadata: Record<string, unknown> }
+            ) => Promise<unknown>;
+          };
+        }
+      )?.admin;
+      if (authAdmin?.updateUserById) {
+        const userRes = authAdmin.getUserById
+          ? await authAdmin.getUserById(userId).catch(() => null)
+          : null;
+        const prevMeta = userRes?.data?.user?.user_metadata ?? {};
+        await authAdmin.updateUserById(userId, {
+          user_metadata: {
+            ...prevMeta,
+            verification_status: nextStatus,
+            rejection_reason: nextReason,
+          },
+        });
+      }
+    } catch {
+      // Non-fatal in mock/demo environment
+    }
+
+    return apiOk(
+      {
+        technician: {
+          id: String(updatedRow.id),
+          user_id: String(updatedRow.user_id),
+          is_verified: Boolean(updatedRow.is_verified),
+          verification_status: nextStatus,
+          rejection_reason: nextReason,
+          verification_profile: updatedRow.verification_profile,
+        },
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to update technician status.";
+    return apiError(message, "ADMIN_TECH_PATCH_FAILED", 500);
+  }
+}

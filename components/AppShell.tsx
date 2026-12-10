@@ -17,6 +17,8 @@ const HIDE_NAV_ROUTES = new Set([
   "/signup",
   "/auth/forgot-password",
   "/auth/reset-password",
+  "/auth/verify-email",
+  "/tech/pending-verification",
   "/checkout",
 ]);
 const HIDE_FAB_ROUTES = new Set([
@@ -25,17 +27,34 @@ const HIDE_FAB_ROUTES = new Set([
   "/signup",
   "/auth/forgot-password",
   "/auth/reset-password",
+  "/auth/verify-email",
+  "/tech/pending-verification",
 ]);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { preferences } = useDemoApp();
 
+  const isAdminRoute = pathname.startsWith("/admin");
+  const motionClass = !preferences.subtleAnimations ? "reduce-motion-mode" : "";
+
+  if (isAdminRoute) {
+    return (
+      <div
+        data-testid="admin-desktop-shell"
+        className={`min-h-dvh w-full overflow-x-clip bg-[var(--bg-canvas)] ${motionClass}`}
+      >
+        <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col min-w-0">
+          {children}
+        </div>
+      </div>
+    );
+  }
+
   const hideNav = HIDE_NAV_ROUTES.has(pathname);
   const showFab =
     !HIDE_FAB_ROUTES.has(pathname) && preferences.showFloatingHandy;
 
-  const motionClass = !preferences.subtleAnimations ? "reduce-motion-mode" : "";
   const contentPadding = !hideNav
     ? "pb-28"
     : pathname === "/checkout"

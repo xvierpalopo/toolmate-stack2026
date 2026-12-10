@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
-  BadgeCheck,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -16,9 +15,12 @@ import {
 import { DepokMap } from "@/components/DepokMap";
 import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
+import { UserAvatar } from "@/components/UserAvatar";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { isTechniciansBrowseMode } from "@/lib/bookingRoutes";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
 import { getTechnicianCertificationBadge } from "@/lib/technicianTrust";
 import {
   FALLBACK_TECHNICIANS,
@@ -58,6 +60,8 @@ function TechnicianPickerInner() {
     setSelectedSlotId,
     setSelectedSlotLabel,
     liveTechnicians,
+    dynamicReviews,
+    techBaseOverrides,
     loadingTechnicians,
     refreshTechnicians,
     liveGpsActive,
@@ -92,7 +96,7 @@ function TechnicianPickerInner() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const coordKey = `${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}`;
+  const coordKey = `${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}|${Object.keys(techBaseOverrides).length}|${Object.values(techBaseOverrides).map((o) => `${o.serviceRadiusKm}:${o.coords.lat}`).join(",")}`;
   const cacheKey = `${category}|${coordKey}`;
   const requestKey = `${cacheKey}|${reloadNonce}`;
   const isSyncing = loadingTechnicians || settledRequestKey !== requestKey;
@@ -101,22 +105,17 @@ function TechnicianPickerInner() {
     let active = true;
     const categoryFallback = getFallbackTechniciansForCoords(
       userLocation.coords,
-      category
+      category,
+      techBaseOverrides
     );
 
     refreshTechnicians(category, userLocation.coords)
       .then((list) => {
         if (!active) return;
-        const resolved = list.length > 0 ? list : categoryFallback;
+        const resolved = list;
         setCategoryCache((prev) => ({ ...prev, [cacheKey]: resolved }));
         setDisplayedCacheKey(cacheKey);
-        if (list.length > 0) {
-          setFetchError(null);
-        } else {
-          setFetchError(
-            "Unable to load live technicians from server. Showing saved directory."
-          );
-        }
+        setFetchError(null);
       })
       .catch(() => {
         if (!active) return;
@@ -138,6 +137,7 @@ function TechnicianPickerInner() {
     cacheKey,
     category,
     userLocation.coords,
+    techBaseOverrides,
     reloadNonce,
     requestKey,
     refreshTechnicians,
@@ -145,7 +145,7 @@ function TechnicianPickerInner() {
 
   const filteredTechs = useMemo<TechnicianDirectoryItem[]>(() => {
     const cachedTarget = categoryCache[cacheKey];
-    if (cachedTarget && cachedTarget.length > 0) {
+    if (cachedTarget !== undefined) {
       return cachedTarget;
     }
 
@@ -153,7 +153,7 @@ function TechnicianPickerInner() {
       displayedCacheKey && displayedCacheKey.endsWith(`|${coordKey}`)
         ? categoryCache[displayedCacheKey]
         : undefined;
-    if (cachedPrev && cachedPrev.length > 0) {
+    if (cachedPrev !== undefined) {
       return cachedPrev;
     }
 
@@ -169,9 +169,10 @@ function TechnicianPickerInner() {
 
     const fromFallback = getFallbackTechniciansForCoords(
       userLocation.coords,
-      category
+      category,
+      techBaseOverrides
     );
-    return fromFallback.length > 0 ? fromFallback : FALLBACK_TECHNICIANS;
+    return fromFallback;
   }, [
     cacheKey,
     category,
@@ -179,11 +180,15 @@ function TechnicianPickerInner() {
     coordKey,
     displayedCacheKey,
     liveTechnicians,
+    techBaseOverrides,
     userLocation.coords,
   ]);
 
   const activeTech =
-    filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0];
+    filteredTechs.find((t) => t.id === pickedId) ||
+    filteredTechs[0] ||
+    FALLBACK_TECHNICIANS[0];
+  const hasVisibleTechs = filteredTechs.length > 0;
 
   const isSlotUnavailable = (slot: TechnicianDirectoryItem["slots"][number]) =>
     slot.is_locked ||
@@ -371,6 +376,19 @@ function TechnicianPickerInner() {
           )}
 
           <div key={category} className="space-y-2.5">
+            {!hasVisibleTechs && !isSyncing && (
+              <div
+                data-testid="no-tech-in-radius"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+              >
+                <p className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
+                  No technicians cover this distance yet
+                </p>
+                <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                  Try switching to another category or picking a nearby area in your service hub.
+                </p>
+              </div>
+            )}
             {filteredTechs.map((tech, idx) => {
               const isSelected = tech.id === activeTech.id;
               const openCount = tech.slots.filter(
@@ -379,6 +397,27 @@ function TechnicianPickerInner() {
               const certBadge = getTechnicianCertificationBadge(
                 tech.verification_profile
               );
+              const techAvatarUrl = resolveTechnicianAvatarUrl(
+                tech.id,
+                tech.avatar_url
+              );
+              const submittedForTech = [
+                ...dynamicReviews.filter((r) => r.technician_id === tech.id),
+                ...(tech.recent_reviews ?? []),
+              ];
+              const reviewSummary = computeTechnicianReviewSummary({
+                techId: tech.id,
+                baselineRating: tech.rating,
+                baselineCount: tech.jobs_count,
+                submittedReviews: submittedForTech,
+                tradeCategory: tech.trade_category,
+              });
+              const displayRating =
+                submittedForTech.length > 0
+                  ? reviewSummary.averageRating
+                  : tech.rating;
+              const displayReviewCount = reviewSummary.totalReviews;
+
               return (
                 <div
                   key={tech.id}
@@ -401,9 +440,14 @@ function TechnicianPickerInner() {
                       aria-label={`View profile and verification for ${tech.name}`}
                       className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13.5px] font-bold text-white transition-transform group-active:scale-95">
-                        {tech.initials}
-                      </span>
+                      <UserAvatar
+                        src={techAvatarUrl}
+                        name={tech.name}
+                        initials={tech.initials}
+                        size="md"
+                        tone="dark"
+                        className="transition-transform group-active:scale-95"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
@@ -412,12 +456,8 @@ function TechnicianPickerInner() {
                           {certBadge && (
                             <span
                               data-testid="tech-cert-badge"
-                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-primary)]"
                             >
-                              <BadgeCheck
-                                strokeWidth={2}
-                                className="h-3 w-3 shrink-0"
-                              />
                               <span>{certBadge}</span>
                               <ChevronRight size={10} strokeWidth={2.2} />
                             </span>
@@ -457,7 +497,7 @@ function TechnicianPickerInner() {
                           strokeWidth={1.75}
                           className="fill-[#F59E0B] text-[#F59E0B]"
                         />
-                        {tech.rating.toFixed(1)} ({tech.jobs_count})
+                        {displayRating.toFixed(1)} ({displayReviewCount})
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span className="text-[var(--text-secondary)]">
@@ -584,16 +624,16 @@ function TechnicianPickerInner() {
             </div>
           )}
 
-          {browseMode && (
+          {browseMode && hasVisibleTechs && (
             <div
               data-testid="browse-mode-banner"
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left text-[12px]"
             >
               <p className="font-display text-[13px] font-bold text-[var(--text-primary)]">
-                Browse Mode · Privacy-Safe Area View
+                Browsing nearby pros
               </p>
               <p className="mt-0.5 text-[var(--text-secondary)]">
-                Scan your issue first so {activeTech.name} receives a clear
+                Run a quick Scan &amp; Consult so {activeTech.name} gets a clear
                 pre-visit brief and safety check before booking.
               </p>
             </div>
@@ -601,7 +641,12 @@ function TechnicianPickerInner() {
 
           <button
             type="button"
-            disabled={(!browseMode && !pickedSlotObj) || rebooking || isMutating}
+            disabled={
+              !hasVisibleTechs ||
+              (!browseMode && !pickedSlotObj) ||
+              rebooking ||
+              isMutating
+            }
             onClick={() => void handleContinue()}
             data-testid={
               browseMode ? "browse-mode-scan-cta" : "tech-continue-payment-cta"
@@ -609,7 +654,7 @@ function TechnicianPickerInner() {
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             {browseMode
-              ? `Scan Issue to Book ${activeTech.name}`
+              ? `Scan & Consult with ${activeTech.name}`
               : isRebookMode
                 ? rebooking
                   ? "Transferring Booking..."

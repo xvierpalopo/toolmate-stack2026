@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
   Award,
   BadgeCheck,
   CheckCircle2,
+  Compass,
   MapPin,
   ShieldCheck,
   Star,
@@ -12,10 +13,20 @@ import {
   Wrench,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { UserAvatar } from "@/components/UserAvatar";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import {
-  getTechnicianReviews,
+  getTechnicianCertificationBadge,
   resolveTechnicianVerification,
 } from "@/lib/technicianTrust";
+import {
+  computeTechnicianReviewSummary,
+  formatRelativeReviewDate,
+  sortTechnicianReviews,
+  type ReviewSortMode,
+} from "@/lib/technicianReviews";
+import { DEFAULT_PILOT_TECH_RADIUS_KM } from "@/lib/technicianLocation";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 
 interface TechnicianTrustSheetProps {
@@ -25,12 +36,22 @@ interface TechnicianTrustSheetProps {
   onClose: () => void;
 }
 
+const SORT_OPTIONS: { id: ReviewSortMode; label: string }[] = [
+  { id: "latest", label: "Latest" },
+  { id: "highest", label: "Highest" },
+  { id: "lowest", label: "Lowest" },
+];
+
 export function TechnicianTrustSheet({
   open,
   technician,
   onSelect,
   onClose,
 }: TechnicianTrustSheetProps) {
+  const { dynamicReviews } = useDemoApp();
+  const [sortBy, setSortBy] = useState<ReviewSortMode>("latest");
+  const [showAllReviews, setShowAllReviews] = useState(false);
+
   const trust = technician
     ? resolveTechnicianVerification(
         technician.id,
@@ -42,14 +63,45 @@ export function TechnicianTrustSheet({
     : null;
 
   const profile = trust?.verification_profile ?? null;
-  const reviews = technician
-    ? getTechnicianReviews(technician.id, technician.trade_category)
-    : [];
+  const certBadge = getTechnicianCertificationBadge(profile);
+  const avatarUrl = technician
+    ? resolveTechnicianAvatarUrl(technician.id, technician.avatar_url)
+    : undefined;
+  const serviceRadiusKm =
+    technician?.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM;
+
+  const reviewSummary = useMemo(() => {
+    if (!technician) return null;
+    const submitted = [
+      ...dynamicReviews.filter((r) => r.technician_id === technician.id),
+      ...(technician.recent_reviews ?? []),
+    ];
+    return computeTechnicianReviewSummary({
+      techId: technician.id,
+      baselineRating: technician.rating,
+      baselineCount: technician.jobs_count,
+      submittedReviews: submitted,
+      tradeCategory: technician.trade_category,
+    });
+  }, [dynamicReviews, technician]);
+
+  const sortedReviews = useMemo(() => {
+    if (!reviewSummary) return [];
+    return sortTechnicianReviews(reviewSummary.reviews, sortBy);
+  }, [reviewSummary, sortBy]);
+
+  const visibleReviews = showAllReviews
+    ? sortedReviews
+    : sortedReviews.slice(0, 3);
 
   return (
     <FloatingBottomSheet
       open={open && technician !== null}
-      onClose={onClose}
+      onClose={() => {
+        setShowAllReviews(false);
+        setSortBy("latest");
+        onClose();
+      }}
       title={technician ? technician.name : "Technician Profile"}
       subtitle={
         technician ? `${technician.specialty} · ${technician.area}` : undefined
@@ -84,9 +136,57 @@ export function TechnicianTrustSheet({
         )
       }
     >
-      {profile && technician && (
+      {profile && technician && reviewSummary && (
         <div className="space-y-3 text-left">
-          {/* Identity Verified */}
+          {/* Technician Avatar & Quick Summary */}
+          <section className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+            <UserAvatar
+              src={avatarUrl}
+              name={technician.name}
+              initials={technician.initials}
+              size="xl"
+              tone="dark"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate font-display text-[15.5px] font-extrabold text-[var(--text-primary)]">
+                  {technician.name}
+                </span>
+                {certBadge && (
+                  <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--text-primary)]">
+                    {certBadge}
+                  </span>
+                )}
+              </div>
+              <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                {technician.specialty} · {technician.area}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
+                <span className="inline-flex items-center gap-1 text-[var(--text-primary)]">
+                  <Star
+                    size={12}
+                    strokeWidth={1.75}
+                    className="fill-[#F59E0B] text-[#F59E0B]"
+                  />
+                  <span>
+                    {reviewSummary.averageRating.toFixed(1)} (
+                    {reviewSummary.totalReviews} reviews)
+                  </span>
+                </span>
+                <span className="text-[var(--text-subtle)]">·</span>
+                <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                  <Compass
+                    size={12}
+                    strokeWidth={1.85}
+                    className="text-[var(--accent-primary)]"
+                  />
+                  <span>Covers up to {serviceRadiusKm} km</span>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Tier 1: Identity Verified */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -95,11 +195,11 @@ export function TechnicianTrustSheet({
                 </span>
                 <div>
                   <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                    Identity Verified
+                    Tier 1 · Identity Verified
                   </div>
                   <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                     {profile.tier1_identity.ktp_verified
-                      ? "KTP & Selfie Checked"
+                      ? "KTP Identity & Selfie Verified"
                       : "Identity Pending"}
                   </div>
                 </div>
@@ -107,25 +207,42 @@ export function TechnicianTrustSheet({
               {profile.tier1_identity.ktp_verified && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
                   <BadgeCheck size={11} strokeWidth={2} />
-                  <span>Passed</span>
+                  <span>Verified</span>
                 </span>
               )}
             </div>
 
-            <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] text-[var(--text-primary)]">
-              <MapPin
-                size={13}
-                strokeWidth={1.75}
-                className="shrink-0 text-[var(--accent-primary)]"
-              />
-              <span className="text-[var(--text-secondary)]">Local Domicile:</span>
-              <span className="font-bold">
-                {profile.tier1_identity.domicile_area}
-              </span>
+            <div className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] text-[var(--text-primary)]">
+              <div className="flex items-center gap-1.5">
+                <MapPin
+                  size={13}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[var(--accent-primary)]"
+                />
+                <span className="text-[var(--text-secondary)]">
+                  Base Area:
+                </span>
+                <span className="font-bold">
+                  {profile.tier1_identity.domicile_area}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11.5px]">
+                <Compass
+                  size={12}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-[var(--text-secondary)]"
+                />
+                <span className="text-[var(--text-secondary)]">
+                  Service Coverage:
+                </span>
+                <span className="font-semibold">
+                  Covers up to {serviceRadiusKm} km from base
+                </span>
+              </div>
             </div>
           </section>
 
-          {/* Skills & Tool-Kit */}
+          {/* Tier 2: Skills, Certification & Community Vouching */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -134,7 +251,7 @@ export function TechnicianTrustSheet({
                 </span>
                 <div>
                   <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                    Skills &amp; Tool-Kit
+                    Tier 2 · Skills &amp; Community Vouching
                   </div>
                   <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                     Trade Screening &amp; Equipment
@@ -154,12 +271,15 @@ export function TechnicianTrustSheet({
                   {profile.tier2_competency.trade_screening_score}/100
                 </span>
               </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E1DE]">
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
                 <div
                   style={{
                     width: `${Math.max(
                       0,
-                      Math.min(100, profile.tier2_competency.trade_screening_score)
+                      Math.min(
+                        100,
+                        profile.tier2_competency.trade_screening_score
+                      )
                     )}%`,
                   }}
                   className="h-full rounded-full bg-[#15803D]"
@@ -189,18 +309,18 @@ export function TechnicianTrustSheet({
               </div>
             </div>
 
-            {/* Local Vouching */}
+            {/* Community Vouched / Recommender */}
             <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-[11.5px] leading-snug text-[var(--text-primary)]">
-              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--success-fg)]">
                 <Users size={11} strokeWidth={1.85} />
-                <span>Local Vouching</span>
+                <span>Community Vouched</span>
               </div>
               <p className="mt-0.5 font-semibold">
                 {profile.tier2_competency.local_vouch_source}
               </p>
             </div>
 
-            {/* Optional BNSP / BLK Certificate Badge */}
+            {/* Optional BNSP / BLK / AKLI Certificate */}
             {profile.tier2_competency.bnsp_certified ? (
               <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] font-bold text-[var(--success-fg)]">
                 <Award size={14} strokeWidth={2} className="shrink-0" />
@@ -222,7 +342,7 @@ export function TechnicianTrustSheet({
                 />
                 <div className="min-w-0">
                   <div className="text-[10.5px] font-bold text-[var(--text-secondary)]">
-                    BLK Training Certificate
+                    {certBadge || "Trade Certificate"}
                   </div>
                   <div className="text-[11.5px] font-semibold text-[var(--text-primary)]">
                     {profile.tier2_competency.certificate_label}
@@ -232,7 +352,7 @@ export function TechnicianTrustSheet({
             ) : null}
           </section>
 
-          {/* Track Record */}
+          {/* Tier 3: Track Record */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--success-bg)] text-[var(--success-fg)]">
@@ -240,7 +360,7 @@ export function TechnicianTrustSheet({
               </span>
               <div>
                 <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                  Track Record
+                  Tier 3 · Track Record
                 </div>
                 <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                   Verified Jobs
@@ -251,7 +371,10 @@ export function TechnicianTrustSheet({
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-center">
                 <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  {profile.tier3_track_record.completed_jobs}
+                  {Math.max(
+                    profile.tier3_track_record.completed_jobs,
+                    reviewSummary.totalReviews
+                  )}
                 </div>
                 <div className="mt-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]">
                   Jobs Done
@@ -276,45 +399,128 @@ export function TechnicianTrustSheet({
             </div>
           </section>
 
-          {/* Customer Reviews */}
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                  Verified Homeowners
-                </div>
-                <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                  Customer Reviews
-                </div>
+          {/* Dynamic Ratings, Star Distribution & Reviews */}
+          <section
+            data-testid="trust-sheet-reviews-section"
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
+          >
+            <div>
+              <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+                Verified Homeowners
               </div>
-              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[11.5px] font-extrabold text-[var(--text-primary)]">
-                <Star
-                  size={12}
-                  strokeWidth={1.75}
-                  className="fill-[#F59E0B] text-[#F59E0B]"
-                />
-                <span>{technician.rating.toFixed(1)}</span>
-              </span>
+              <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+                Ratings &amp; Reviews
+              </div>
             </div>
 
+            {/* Big Score + 5-to-1 Star Distribution Bar */}
+            <div className="mt-2.5 flex items-center gap-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
+              <div className="shrink-0 text-center">
+                <div
+                  data-testid="trust-sheet-avg-rating"
+                  className="font-display text-[28px] font-extrabold leading-none text-[var(--text-primary)]"
+                >
+                  {reviewSummary.averageRating.toFixed(1)}
+                </div>
+                <div className="mt-1 flex items-center justify-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      size={11}
+                      strokeWidth={1.75}
+                      className={
+                        n <= Math.round(reviewSummary.averageRating)
+                          ? "fill-[#F59E0B] text-[#F59E0B]"
+                          : "text-[var(--border-strong)]"
+                      }
+                    />
+                  ))}
+                </div>
+                <div
+                  data-testid="trust-sheet-total-reviews"
+                  className="mt-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                >
+                  {reviewSummary.totalReviews} reviews
+                </div>
+              </div>
+
+              <div
+                data-testid="trust-sheet-star-distribution"
+                className="min-w-0 flex-1 space-y-1"
+              >
+                {([5, 4, 3, 2, 1] as const).map((star) => {
+                  const pct = reviewSummary.percentages[star];
+                  const count = reviewSummary.distribution[star];
+                  return (
+                    <div
+                      key={star}
+                      className="flex items-center gap-1.5 text-[10.5px]"
+                    >
+                      <span className="inline-flex w-6 shrink-0 items-center justify-end gap-0.5 font-bold tabular-nums text-[var(--text-secondary)]">
+                        <span className="w-2.5 text-right">{star}</span>
+                        <span aria-hidden="true" className="w-3 text-center leading-none">
+                          ★
+                        </span>
+                      </span>
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-muted)]">
+                        <div
+                          style={{ width: `${pct}%` }}
+                          className="h-full rounded-full bg-[#F59E0B] transition-all duration-300"
+                        />
+                      </div>
+                      <span className="w-7 shrink-0 text-right font-semibold tabular-nums text-[var(--text-secondary)]">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sort Pills: Latest / Highest / Lowest */}
+            <div className="mt-3 flex items-center gap-1.5">
+              {SORT_OPTIONS.map((opt) => {
+                const active = sortBy === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`review-sort-${opt.id}`}
+                    onClick={() => setSortBy(opt.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-bold transition-colors ${
+                      active
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Reviews List (Top 3 default + Show More / Show Less) */}
             <div className="mt-2.5 space-y-2">
-              {reviews.map((rev) => (
+              {visibleReviews.map((rev) => (
                 <article
                   key={rev.id}
+                  data-testid="trust-sheet-review-card"
                   className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                        {rev.reviewerName}
+                        {rev.author_name}
                       </span>
-                      <span className="text-[11px] text-[var(--text-secondary)]">
-                        {" "}
-                        · {rev.area}
-                      </span>
+                      {rev.area && (
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          {" "}
+                          · {rev.area}
+                        </span>
+                      )}
                     </div>
                     <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                      {rev.dateLabel}
+                      {formatRelativeReviewDate(rev.created_at, rev.dateLabel)}
                     </span>
                   </div>
 
@@ -327,17 +533,19 @@ export function TechnicianTrustSheet({
                         className={
                           n <= rev.rating
                             ? "fill-[#F59E0B] text-[#F59E0B]"
-                            : "text-[#E6E1DE]"
+                            : "text-[var(--border-strong)]"
                         }
                       />
                     ))}
                   </div>
 
-                  <p className="mt-1.5 text-[12px] leading-snug text-[var(--text-primary)]">
-                    &ldquo;{rev.comment}&rdquo;
-                  </p>
+                  {rev.comment && (
+                    <p className="mt-1.5 text-[12px] leading-snug text-[var(--text-primary)]">
+                      &ldquo;{rev.comment}&rdquo;
+                    </p>
+                  )}
 
-                  {rev.tags.length > 0 && (
+                  {rev.tags && rev.tags.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {rev.tags.map((tag) => (
                         <span
@@ -352,6 +560,19 @@ export function TechnicianTrustSheet({
                 </article>
               ))}
             </div>
+
+            {sortedReviews.length > 3 && (
+              <button
+                type="button"
+                data-testid="reviews-show-more-btn"
+                onClick={() => setShowAllReviews((v) => !v)}
+                className="tm-tactile mt-2.5 flex h-9 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                {showAllReviews
+                  ? "Show Less"
+                  : `Show More Reviews (${sortedReviews.length - 3} more)`}
+              </button>
+            )}
           </section>
         </div>
       )}

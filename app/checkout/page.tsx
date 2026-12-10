@@ -13,6 +13,8 @@ import {
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
+import { UserAvatar } from "@/components/UserAvatar";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
@@ -33,6 +35,7 @@ function CheckoutPageInner() {
     selectedTechId,
     selectedTechName,
     selectedTechInitials,
+    selectedTechAvatarUrl,
     selectedTechSpecialty,
     selectedSlotId,
     selectedSlotLabel,
@@ -431,9 +434,16 @@ function CheckoutPageInner() {
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-header)] text-center font-display text-[11.5px] font-bold text-white">
-                  {selectedTechInitials}
-                </span>
+                <UserAvatar
+                  src={resolveTechnicianAvatarUrl(
+                    selectedTechId,
+                    selectedTechAvatarUrl
+                  )}
+                  name={selectedTechName}
+                  initials={selectedTechInitials}
+                  size="sm"
+                  tone="dark"
+                />
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
                     Technician

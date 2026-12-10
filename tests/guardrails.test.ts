@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockSupabase, type MockSupabaseStore } from "./mockSupabase";
@@ -24,16 +26,72 @@ import { PATCH as patchSchedule } from "@/app/api/schedule/route";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
 import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
 import { GET as getChat, POST as postChat } from "@/app/api/chat/route";
+import {
+  GET as getOrderChat,
+  POST as postOrderChat,
+} from "@/app/api/bookings/chat/route";
+import { POST as postUploadAvatar } from "@/app/api/auth/upload-avatar/route";
 import { GET as getTechnicians } from "@/app/api/technicians/route";
+import {
+  DELETE as deleteAdminAuth,
+  GET as getAdminAuth,
+  POST as postAdminAuth,
+} from "@/app/api/admin/auth/route";
+import {
+  GET as getAdminTechnicians,
+  PATCH as patchAdminTechnicians,
+} from "@/app/api/admin/technicians/route";
+import {
+  GET as getAdminDisputes,
+  POST as postAdminDisputes,
+} from "@/app/api/admin/disputes/route";
+import { GET as getAdminTransactions } from "@/app/api/admin/transactions/route";
+import { SANDBOX_FALLBACK_ADMIN_PIN } from "@/lib/adminAuth";
+import { TECH_AVATAR_BY_ID, validateAvatarUploadFile } from "@/lib/avatars";
+import {
+  computeTechnicianReviewSummary,
+  sortTechnicianReviews,
+} from "@/lib/technicianReviews";
+import { isWithinTechnicianRadius } from "@/lib/technicianLocation";
 import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
 import {
+  clearPendingVerification,
+  isEmailNotConfirmedError,
+  isTechnicianPendingVerification,
+  mapAuthErrorMessage,
+  normalizeOtpInput,
+  readPendingVerification,
+  savePendingVerification,
   validateForgotPasswordInput,
+  validateKtpUploadFile,
+  validateOtpCode,
   validateSignInInput,
   validateSignUpInput,
+  validateTechnicianSignupFields,
 } from "@/lib/auth";
+import {
+  getConsentSummaryCopy,
+  getPrivacyEthicsContent,
+} from "@/components/PrivacyEthicsModal";
+import {
+  DEPOK_PILOT_CENTER,
+  DEPOK_PILOT_LOCATION,
+  SERVICE_HUB_PRESETS,
+} from "@/lib/geo";
+import {
+  clearHomeLocationFromStorage,
+  createSavedHomeLocation,
+  loadSavedHomeLocation,
+  resolveInitialUserLocation,
+  saveHomeLocationToStorage,
+} from "@/lib/homeLocation";
+import {
+  DEPOK_SERVICE_AREAS,
+  SERVICE_CITY_PRESETS,
+} from "@/components/depokAreaGuard";
 import {
   DEFAULT_MASKED_AREA,
   maskBookingAddressForRole,
@@ -3680,5 +3738,1213 @@ describe("Batch 10E Stress Test & Edge-Case Hardening Guardrails (G36-G39)", () 
     expect(validStarRes.status).toBe(200);
     expect(validStarJson.data.review.rating).toBe(4);
     expect(validStarJson.data.review.quick_checkin).toBeNull();
+  });
+
+  it("G41: 6-digit OTP normalization/validation, pending sessionStorage helpers, and human-friendly auth error mapping (zero raw enums)", () => {
+    expect(normalizeOtpInput("12a-34 56789")).toBe("123456");
+    expect(normalizeOtpInput("  09 87 65  ")).toBe("098765");
+
+    const shortOtp = validateOtpCode("12345");
+    expect(shortOtp.ok).toBe(false);
+    expect(shortOtp.error).toContain("6 digits");
+
+    const okOtp = validateOtpCode("482-910");
+    expect(okOtp.ok).toBe(true);
+    expect(okOtp.data).toBe("482910");
+
+    expect(isEmailNotConfirmedError("Email not confirmed")).toBe(true);
+    expect(isEmailNotConfirmedError("email_not_confirmed")).toBe(true);
+    expect(isEmailNotConfirmedError("Invalid login credentials")).toBe(false);
+
+    const mappedExpired = mapAuthErrorMessage("otp_expired", "verify_otp");
+    expect(mappedExpired.toLowerCase()).toContain("expired");
+    expect(mappedExpired).not.toMatch(/otp_expired|INVALID_|AUTH_/);
+
+    const mappedRate = mapAuthErrorMessage(
+      "For security purposes, you can only request this after 60 seconds (over_email_send_rate_limit)",
+      "resend_otp"
+    );
+    expect(mappedRate.toLowerCase()).toContain("too many");
+    expect(mappedRate).not.toContain("over_email_send_rate_limit");
+
+    const mappedWrong = mapAuthErrorMessage("Token has expired or is invalid", "verify_otp");
+    expect(mappedWrong.toLowerCase()).toContain("expired");
+
+    const mappedInvalid = mapAuthErrorMessage("Invalid token", "verify_otp");
+    expect(mappedInvalid.toLowerCase()).toContain("incorrect");
+
+    // In-memory Storage mock for pending verification helpers
+    const bag = new Map<string, string>();
+    const memStorage = {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        bag.set(k, v);
+      },
+      removeItem: (k: string) => {
+        bag.delete(k);
+      },
+    };
+
+    savePendingVerification(
+      { email: "  Rani@Example.COM ", role: "homeowner", fullName: "Rani" },
+      memStorage
+    );
+    const loaded = readPendingVerification(memStorage);
+    expect(loaded?.email).toBe("rani@example.com");
+    expect(loaded?.role).toBe("homeowner");
+    expect(loaded?.fullName).toBe("Rani");
+
+    clearPendingVerification(memStorage);
+    expect(readPendingVerification(memStorage)).toBeNull();
+  });
+
+  it("G42: Saved Home Location persists cleanly without being overwritten by temporary order locations, and all presets follow Area, City format", () => {
+    const bag = new Map<string, string>();
+    const memStorage = {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        bag.set(k, v);
+      },
+      removeItem: (k: string) => {
+        bag.delete(k);
+      },
+    };
+
+    expect(loadSavedHomeLocation(memStorage)).toBeNull();
+
+    const home = createSavedHomeLocation(
+      {
+        area: "Dago, Bandung",
+        address: "Jl. Ganesa No. 10, Coblong, Bandung",
+        coords: { lat: -6.8915123, lng: 107.6107456 },
+      },
+      DEPOK_PILOT_CENTER
+    );
+    saveHomeLocationToStorage(home, memStorage);
+
+    const hydrated = loadSavedHomeLocation(memStorage);
+    expect(hydrated?.area).toBe("Dago, Bandung");
+    expect(hydrated?.coords).toEqual({ lat: -6.89151, lng: 107.61075 });
+
+    // Initial app load without active order location uses Saved Home Location
+    const initialFromHome = resolveInitialUserLocation({
+      persistedOrderLocation: null,
+      savedHomeLocation: hydrated,
+      fallbackLocation: DEPOK_PILOT_LOCATION,
+    });
+    expect(initialFromHome.area).toBe("Dago, Bandung");
+
+    // Temporary order location overrides active session without mutating Saved Home Location
+    const temporaryOrderLoc = {
+      area: "Kemang, Jakarta Selatan",
+      address: "Jl. Kemang Raya No. 45, Jakarta Selatan",
+      coords: { lat: -6.2615, lng: 106.8106 },
+    };
+    const resolvedOrder = resolveInitialUserLocation({
+      persistedOrderLocation: temporaryOrderLoc,
+      savedHomeLocation: hydrated,
+      fallbackLocation: DEPOK_PILOT_LOCATION,
+    });
+    expect(resolvedOrder.area).toBe("Kemang, Jakarta Selatan");
+    expect(loadSavedHomeLocation(memStorage)?.area).toBe("Dago, Bandung");
+
+    clearHomeLocationFromStorage(memStorage);
+    expect(loadSavedHomeLocation(memStorage)).toBeNull();
+
+    // Preset standardization: zero parenthetical campus labels like "Bandung (ITB/Dago)" or "Depok (UI/Kukusan)"
+    const allLabels = [
+      ...SERVICE_HUB_PRESETS.map((p) => p.label),
+      ...SERVICE_CITY_PRESETS.map((p) => p.label),
+      ...DEPOK_SERVICE_AREAS.map((p) => p.label),
+    ];
+    for (const label of allLabels) {
+      expect(label).not.toMatch(/\(|ITB|UI\//i);
+      expect(label).toMatch(/^[^,]+,\s*[^,]+$/);
+    }
+    expect(SERVICE_HUB_PRESETS.map((p) => p.label)).toContain("Dago, Bandung");
+    expect(SERVICE_HUB_PRESETS.map((p) => p.label)).toContain("Kukusan, Depok");
+  });
+
+  it("G43: /demo 1-tap Instant Demo stays independent of email OTP and Home CTA reads Scan & Consult Issue", () => {
+    const demoSource = readFileSync(
+      resolve(process.cwd(), "app/demo/page.tsx"),
+      "utf8"
+    );
+    expect(demoSource).toContain('setActiveRole("homeowner")');
+    expect(demoSource).toContain('router.push("/home")');
+    expect(demoSource).toContain('setActiveRole("technician")');
+    expect(demoSource).toContain('router.push("/tech/jobs")');
+    expect(demoSource).not.toContain("/auth/verify-email");
+    expect(demoSource).not.toContain("verifyOtp");
+
+    const homeSource = readFileSync(
+      resolve(process.cwd(), "app/home/page.tsx"),
+      "utf8"
+    );
+    expect(homeSource).toContain("Scan &amp; Consult Issue");
+    expect(homeSource).not.toContain("Scan Issue Photo");
+  });
+
+  it("G44: Technician registration fields validation (phone, experience, KTP, recommender) and sync-profile creates is_verified:false technician", async () => {
+    // KTP file validation: MIME & 5 MB cap
+    expect(
+      validateKtpUploadFile({ type: "image/jpeg", size: 512 * 1024 }).ok
+    ).toBe(true);
+    expect(
+      validateKtpUploadFile({ type: "image/svg+xml", size: 1024 }).ok
+    ).toBe(false);
+    expect(
+      validateKtpUploadFile({ type: "image/png", size: 6 * 1024 * 1024 }).ok
+    ).toBe(false);
+
+    // Missing required fields fail cleanly
+    const missingKtp = validateTechnicianSignupFields({
+      phone: "+62 812 1000 2222",
+      experienceYears: "3–5 years",
+      ktpPhotoUrl: "",
+      recommenderName: "Pak Hendra",
+      recommenderPhone: "+62 813 9999 1111",
+    });
+    expect(missingKtp.ok).toBe(false);
+    expect(missingKtp.error?.toLowerCase()).toContain("ktp");
+
+    const missingRec = validateTechnicianSignupFields({
+      phone: "+62 812 1000 2222",
+      experienceYears: "3–5 years",
+      ktpPhotoUrl: "https://example.com/ktp.jpg",
+      recommenderName: "",
+      recommenderPhone: "+62 813 9999 1111",
+    });
+    expect(missingRec.ok).toBe(false);
+
+    const validTech = validateTechnicianSignupFields({
+      phone: "+62 812 1000 2222",
+      experienceYears: "3–5 years",
+      certification: "BNSP",
+      ktpPhotoUrl: "https://example.com/ktp-verification/test.jpg",
+      recommenderName: "Pak Hendra, RT 04",
+      recommenderPhone: "+62 813 9999 1111",
+    });
+    expect(validTech.ok).toBe(true);
+    expect(validTech.data?.certification).toBe("BNSP");
+
+    // sync-profile writes profiles.phone and inserts technicians row with is_verified: false
+    const newTechUserId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    seedDb({});
+    mockDb.setMockAuthUser({
+      id: newTechUserId,
+      email: "newtech@example.com",
+      user_metadata: {
+        role: "technician",
+        full_name: "Pak Arman",
+        phone: "+6281210002222",
+        trade_category: "ac",
+        service_area: "Dago, Bandung",
+        verification_status: "PENDING_REVIEW",
+      },
+    });
+
+    const syncRes = await postSyncProfile(
+      new Request("http://localhost/api/auth/sync-profile", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tech-new-token",
+        },
+        body: JSON.stringify({
+          role: "technician",
+          full_name: "Pak Arman",
+          phone: "+6281210002222",
+          trade_category: "ac",
+          service_area: "Dago, Bandung",
+        }),
+      })
+    );
+    const syncJson = await syncRes.json();
+    expect(syncRes.status).toBe(200);
+    expect(syncJson.data.phone).toBe("+6281210002222");
+    expect(syncJson.data.technician.is_verified).toBe(false);
+    expect(syncJson.data.technician.area).toBe("Dago, Bandung");
+  });
+
+  it("G45: Pending Verification Gate blocks unverified technicians (client + 403 API accept), while Demo Technician stays unblocked", async () => {
+    // Client gate helper
+    expect(isTechnicianPendingVerification(null)).toBe(false); // Demo Mode
+    expect(
+      isTechnicianPendingVerification({
+        id: "u-ho",
+        email: "rani@example.com",
+        fullName: "Rani",
+        role: "homeowner",
+        consentAt: null,
+      })
+    ).toBe(false);
+    expect(
+      isTechnicianPendingVerification({
+        id: "u-tech-pending",
+        email: "newtech@example.com",
+        fullName: "Pak Arman",
+        role: "technician",
+        consentAt: null,
+        isVerified: false,
+        verificationStatus: "PENDING_REVIEW",
+      })
+    ).toBe(true);
+    expect(
+      isTechnicianPendingVerification({
+        id: "u-tech-ok",
+        email: "budi@example.com",
+        fullName: "Pak Budi",
+        role: "technician",
+        consentAt: null,
+        isVerified: true,
+        verificationStatus: "VERIFIED",
+      })
+    ).toBe(false);
+
+    // Server PATCH /api/bookings accept blocks unverified real technician with 403 TECHNICIAN_NOT_VERIFIED
+    const pendingTechUserId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const pendingTechId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const pendingSlotId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const pendingBookingId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+    seedDb({
+      technicians: [
+        {
+          id: pendingTechId,
+          user_id: pendingTechUserId,
+          trade_category: "ac",
+          is_verified: false,
+          rating: 5.0,
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Dago, Bandung",
+        },
+      ],
+      availability_slots: [
+        {
+          id: pendingSlotId,
+          technician_id: pendingTechId,
+          slot_start: new Date(Date.now() + 3600_000).toISOString(),
+          slot_end: new Date(Date.now() + 3 * 3600_000).toISOString(),
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: pendingBookingId,
+          request_id: IDS.request1,
+          technician_id: pendingTechId,
+          slot_id: pendingSlotId,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g45-pending",
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        },
+      ],
+    });
+    mockDb.setMockAuthUser({
+      id: pendingTechUserId,
+      email: "pending@example.com",
+      user_metadata: { role: "technician" },
+    });
+
+    const blockedRes = await patchBooking(
+      new Request("http://localhost/api/bookings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer pending-tech-token",
+        },
+        body: JSON.stringify({
+          booking_id: pendingBookingId,
+          action: "accept",
+        }),
+      })
+    );
+    const blockedJson = await blockedRes.json();
+    expect(blockedRes.status).toBe(403);
+    expect(blockedJson.code).toBe("TECHNICIAN_NOT_VERIFIED");
+
+    // Demo Technician (no Authorization header) on verified demo tech can accept normally
+    const demoBookingId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: new Date(Date.now() + 3600_000).toISOString(),
+          slot_end: new Date(Date.now() + 3 * 3600_000).toISOString(),
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: demoBookingId,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g45-demo",
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        },
+      ],
+    });
+    const demoAcceptRes = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: demoBookingId,
+        action: "accept",
+      })
+    );
+    expect(demoAcceptRes.status).toBe(200);
+  });
+
+  it("G46: Consent summary copy and PrivacyEthicsModal clauses adapt cleanly for Homeowner vs Technician", () => {
+    const hoConsent = getConsentSummaryCopy("homeowner");
+    const techConsent = getConsentSummaryCopy("technician");
+    expect(hoConsent).toContain("exact address stays hidden");
+    expect(techConsent).toContain("KTP photo and recommender contact");
+    expect(hoConsent).not.toBe(techConsent);
+
+    const hoContent = getPrivacyEthicsContent("homeowner");
+    const techContent = getPrivacyEthicsContent("technician");
+    expect(
+      hoContent.termsClauses.some((c) => c.title.includes("Flat Inspection Fee"))
+    ).toBe(true);
+    expect(
+      techContent.termsClauses.some((c) =>
+        c.title.includes("KTP, Certification & Community Reference Review")
+      )
+    ).toBe(true);
+    expect(
+      techContent.privacyPillars.some((p) =>
+        p.title.includes("KTP & Recommender Contact Protection")
+      )
+    ).toBe(true);
+    expect(
+      techContent.privacyPillars.some((p) =>
+        p.title.includes("Customer Address Confidentiality")
+      )
+    ).toBe(true);
+  });
+
+  it("G47: Zero campus parenthetical presets, zero legacy signup banner, zero hero micro-accents, and valid <100KB email PNG assets", () => {
+    const signupSource = readFileSync(
+      resolve(process.cwd(), "app/signup/page.tsx"),
+      "utf8"
+    );
+    expect(signupSource).not.toContain("Bandung (ITB");
+    expect(signupSource).not.toContain("confirmEmailNotice");
+    expect(signupSource).toContain("/auth/verify-email?email=");
+
+    const heroSource = readFileSync(
+      resolve(process.cwd(), "components/HandyOrbitHero.tsx"),
+      "utf8"
+    );
+    expect(heroSource).not.toContain("MICRO_ACCENTS");
+    expect(heroSource).not.toContain('kind: "plus"');
+    expect(heroSource).not.toContain('kind: "spark"');
+    expect(heroSource).toContain("FOREGROUND_TOOLS");
+    expect(heroSource).toContain("MIDFAR_TOOLS");
+
+    const handyEmailPath = resolve(
+      process.cwd(),
+      "public/assets/email/handy-email.png"
+    );
+    const logoEmailPath = resolve(
+      process.cwd(),
+      "public/assets/email/toolmate-logo.png"
+    );
+    expect(existsSync(handyEmailPath)).toBe(true);
+    expect(existsSync(logoEmailPath)).toBe(true);
+    expect(statSync(handyEmailPath).size).toBeGreaterThan(1000);
+    expect(statSync(handyEmailPath).size).toBeLessThan(100 * 1024);
+    expect(statSync(logoEmailPath).size).toBeGreaterThan(1000);
+    expect(statSync(logoEmailPath).size).toBeLessThan(100 * 1024);
+  });
+});
+
+describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes (G48-G52)", () => {
+  it("G48: /technicians cards drop redundant KTP/Community pills, use Scan & Consult copy, and all avatar/KTP/demo assets meet size budgets with zero same-city duplicate faces", () => {
+    const techsPageSource = readFileSync(
+      resolve(process.cwd(), "app/technicians/page.tsx"),
+      "utf8"
+    );
+    expect(techsPageSource).not.toContain("KTP Verified");
+    expect(techsPageSource).not.toContain("Community Vouched");
+    expect(techsPageSource).toContain("Scan & Consult with");
+    expect(techsPageSource).toContain("Browsing nearby pros");
+
+    // Verify all 13 avatar webp files exist and are < 50 KB
+    const requiredAvatars = [
+      "tech-pak-budi.webp",
+      "tech-mas-andi.webp",
+      "tech-agus-santoso.webp",
+      "tech-dedi-kurniawan.webp",
+      "tech-rizal-hidayat.webp",
+      "tech-yusuf-rahman.webp",
+      "tech-pool-1.webp",
+      "tech-pool-2.webp",
+      "tech-pool-3.webp",
+      "tech-pool-4.webp",
+      "tech-pool-5.webp",
+      "tech-pool-6.webp",
+      "user-rani.webp",
+    ];
+    for (const file of requiredAvatars) {
+      const p = resolve(process.cwd(), "public/assets/avatars", file);
+      expect(existsSync(p)).toBe(true);
+      expect(statSync(p).size).toBeGreaterThan(1000);
+      expect(statSync(p).size).toBeLessThan(50 * 1024);
+    }
+
+    // Verify KTP specimen and 3 compressed demo AC images (< 300 KB)
+    const ktpPath = resolve(
+      process.cwd(),
+      "public/assets/demo-ktp/ktp-specimen-arman.jpg"
+    );
+    expect(existsSync(ktpPath)).toBe(true);
+    expect(statSync(ktpPath).size).toBeLessThan(300 * 1024);
+
+    for (const demoImg of ["ac-leaking.jpg", "ac-component.jpg", "ac-fixed.jpg"]) {
+      const p = resolve(process.cwd(), "public/demo", demoImg);
+      expect(existsSync(p)).toBe(true);
+      expect(statSync(p).size).toBeLessThan(300 * 1024);
+    }
+
+    // Bandung's 6 pros must have 6 distinct avatar URLs
+    const bandungIds = [
+      "22222222-2222-4222-8222-222222222207",
+      "22222222-2222-4222-8222-222222222208",
+      "22222222-2222-4222-8222-222222222209",
+      "22222222-2222-4222-8222-222222222210",
+      "22222222-2222-4222-8222-222222222211",
+      "22222222-2222-4222-8222-222222222212",
+    ];
+    const bandungFaces = new Set(bandungIds.map((id) => TECH_AVATAR_BY_ID[id]));
+    expect(bandungFaces.size).toBe(6);
+  });
+
+  it("G49: Dynamic rating & 5-to-1 star distribution aggregation, Latest/Highest/Lowest sorting, and JSONB customer_review persistence without overwriting handover report", async () => {
+    const techId = "22222222-2222-4222-8222-222222222201";
+    const before = computeTechnicianReviewSummary({
+      techId,
+      baselineRating: 4.9,
+      baselineCount: 42,
+      submittedReviews: [],
+      tradeCategory: "ac",
+    });
+    expect(before.totalReviews).toBe(42);
+    expect(
+      before.distribution[5] +
+        before.distribution[4] +
+        before.distribution[3] +
+        before.distribution[2] +
+        before.distribution[1]
+    ).toBe(42);
+
+    const freshReview = {
+      id: "rev-live-g49",
+      booking_id: IDS.booking1,
+      technician_id: techId,
+      author_name: "Rani",
+      area: "Kukusan, Depok",
+      rating: 2,
+      comment: "Testing live star distribution shift.",
+      tags: ["On time"],
+      service_category: "ac",
+      created_at: "2026-12-10T15:00:00.000Z",
+    };
+
+    const after = computeTechnicianReviewSummary({
+      techId,
+      baselineRating: 4.9,
+      baselineCount: 42,
+      submittedReviews: [freshReview],
+      tradeCategory: "ac",
+    });
+    expect(after.totalReviews).toBe(43);
+    expect(after.distribution[2]).toBe(before.distribution[2] + 1);
+    expect(after.averageRating).toBeLessThanOrEqual(before.averageRating);
+
+    const byLatest = sortTechnicianReviews(after.reviews, "latest");
+    expect(byLatest[0].id).toBe("rev-live-g49");
+
+    const byHighest = sortTechnicianReviews(after.reviews, "highest");
+    expect(byHighest[0].rating).toBe(5);
+
+    const byLowest = sortTechnicianReviews(after.reviews, "lowest");
+    expect(byLowest[0].rating).toBe(2);
+
+    // Server submit_review merges customer_review into diagnostic_handover_report JSONB without clobbering existing fields
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "COMPLETED",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g49-rev",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking1,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PAID_OUT",
+          diagnostic_handover_report: {
+            photo_url: "/demo/ac-component.jpg",
+            root_cause: "Clogged drain pipe",
+            recommended_parts: "Drain hose elbow",
+            submitted_at: "2026-12-10T10:00:00.000Z",
+          },
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const revRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "submit_review",
+        rating: 4,
+        tags: ["Clean work"],
+        comment: "Solid repair and neat cleanup.",
+        author_name: "Rani",
+        service_category: "ac",
+      })
+    );
+    expect(revRes.status).toBe(200);
+    const savedTx = mockDb.store.escrow_transactions[0] as {
+      diagnostic_handover_report?: {
+        root_cause?: string;
+        customer_review?: { author_name?: string; rating?: number };
+      };
+    };
+    expect(savedTx.diagnostic_handover_report?.root_cause).toBe(
+      "Clogged drain pipe"
+    );
+    expect(savedTx.diagnostic_handover_report?.customer_review?.author_name).toBe(
+      "Rani"
+    );
+    expect(savedTx.diagnostic_handover_report?.customer_review?.rating).toBe(4);
+  });
+
+  it("G50: /api/bookings/chat and /api/auth/upload-avatar enforce strict input validation and cross-role JSONB persistence", async () => {
+    // Avatar validator & endpoint
+    expect(validateAvatarUploadFile({ type: "image/webp", size: 24_000 }).ok).toBe(
+      true
+    );
+    expect(validateAvatarUploadFile({ type: "image/svg+xml", size: 2048 }).ok).toBe(
+      false
+    );
+    expect(
+      validateAvatarUploadFile({ type: "image/jpeg", size: 6 * 1024 * 1024 }).ok
+    ).toBe(false);
+
+    const badAvatarForm = new FormData();
+    badAvatarForm.append(
+      "photo",
+      new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" })
+    );
+    const badAvatarRes = await postUploadAvatar(
+      new Request("http://localhost/api/auth/upload-avatar", {
+        method: "POST",
+        body: badAvatarForm,
+      })
+    );
+    expect(badAvatarRes.status).toBe(400);
+
+    const goodAvatarForm = new FormData();
+    goodAvatarForm.append(
+      "photo",
+      new File([new Uint8Array([1, 2, 3, 4])], "avatar.webp", {
+        type: "image/webp",
+      })
+    );
+    const goodAvatarRes = await postUploadAvatar(
+      new Request("http://localhost/api/auth/upload-avatar", {
+        method: "POST",
+        body: goodAvatarForm,
+      })
+    );
+    const goodAvatarJson = await goodAvatarRes.json();
+    expect(goodAvatarRes.status).toBe(201);
+    expect(goodAvatarJson.data.url).toBeTruthy();
+
+    // Order chat endpoint validation & cross-role exchange
+    const invalidGet = await getOrderChat(
+      new Request("http://localhost/api/bookings/chat?bookingId=not-a-uuid")
+    );
+    expect(invalidGet.status).toBe(400);
+
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g50-chat",
+        },
+      ],
+    });
+
+    const badRolePost = await postOrderChat(
+      jsonReq("http://localhost/api/bookings/chat", "POST", {
+        booking_id: IDS.booking1,
+        sender_role: "stranger",
+        message: "Hello",
+      })
+    );
+    expect(badRolePost.status).toBe(400);
+
+    const hoPost = await postOrderChat(
+      jsonReq("http://localhost/api/bookings/chat", "POST", {
+        booking_id: IDS.booking1,
+        sender_role: "homeowner",
+        sender_name: "Rani",
+        message: "Green gate beside the corner minimarket.",
+      })
+    );
+    expect(hoPost.status).toBe(201);
+
+    const techPost = await postOrderChat(
+      jsonReq("http://localhost/api/bookings/chat", "POST", {
+        booking_id: IDS.booking1,
+        sender_role: "technician",
+        sender_name: "Pak Budi",
+        message: "On my way, arriving in 10 minutes.",
+      })
+    );
+    expect(techPost.status).toBe(201);
+
+    const fetched = await getOrderChat(
+      new Request(
+        `http://localhost/api/bookings/chat?bookingId=${IDS.booking1}`
+      )
+    );
+    const fetchedJson = await fetched.json();
+    expect(fetched.status).toBe(200);
+    expect(fetchedJson.data.messages.length).toBeGreaterThanOrEqual(2);
+    expect(
+      fetchedJson.data.messages.some(
+        (m: { sender_role: string; message: string }) =>
+          m.sender_role === "homeowner" && m.message.includes("Green gate")
+      )
+    ).toBe(true);
+    expect(
+      fetchedJson.data.messages.some(
+        (m: { sender_role: string; message: string }) =>
+          m.sender_role === "technician" && m.message.includes("arriving in 10")
+      )
+    ).toBe(true);
+  });
+
+  it("G51: Technician signup uses dynamic GPS/pin base + private address + radius (no rigid dropdown) and GET /api/technicians enforces per-technician service_radius_km", async () => {
+    const signupSource = readFileSync(
+      resolve(process.cwd(), "app/signup/page.tsx"),
+      "utf8"
+    );
+    expect(signupSource).toContain("TechnicianBasePicker");
+    expect(signupSource).not.toContain("TECH_SERVICE_AREAS");
+
+    expect(isWithinTechnicianRadius(4.2, 5)).toBe(true);
+    expect(isWithinTechnicianRadius(8.0, 5)).toBe(false);
+    expect(isWithinTechnicianRadius(8.0, 10)).toBe(true);
+
+    // Seed two technicians near Depok: Tech A at ~8 km with 5 km radius (EXCLUDED), Tech B at ~1 km with 15 km radius (INCLUDED)
+    const techSmallRadius = "22222222-2222-4222-8222-222222222291";
+    const techWideRadius = "22222222-2222-4222-8222-222222222292";
+    seedDb({
+      profiles: [
+        {
+          id: "11111111-1111-4111-8111-111111111191",
+          role: "technician",
+          full_name: "Tech Short Radius",
+          email: "short@toolmate.demo",
+          phone: "+628120000091",
+        },
+        {
+          id: "11111111-1111-4111-8111-111111111192",
+          role: "technician",
+          full_name: "Tech Wide Radius",
+          email: "wide@toolmate.demo",
+          phone: "+628120000092",
+        },
+      ],
+      technicians: [
+        {
+          id: techSmallRadius,
+          user_id: "11111111-1111-4111-8111-111111111191",
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          location: "POINT(106.8900 -6.3658)", // ~8 km east of Kukusan Depok
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Cimanggis, Depok",
+          jobs_count: 20,
+          verification_profile: { service_radius_km: 5 },
+        },
+        {
+          id: techWideRadius,
+          user_id: "11111111-1111-4111-8111-111111111192",
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.8,
+          location: "POINT(106.8250 -6.3658)", // ~0.8 km from Kukusan Depok
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Kukusan, Depok",
+          jobs_count: 25,
+          verification_profile: { service_radius_km: 15 },
+        },
+      ],
+      availability_slots: [],
+    });
+
+    const res = await getTechnicians(
+      new Request(
+        `http://localhost/api/technicians?lat=${DEPOK_PILOT_CENTER.lat}&lng=${DEPOK_PILOT_CENTER.lng}`
+      )
+    );
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    const returnedIds = (json.data as Array<{ id: string }>).map((t) => t.id);
+    expect(returnedIds).toContain(techWideRadius);
+    expect(returnedIds).not.toContain(techSmallRadius);
+  });
+
+  it("G52: Schedule Today toggle syncs state immediately, inspection-report header reserves Demo pill clearance, and /tech/active-job includes Chat Homeowner + Dispute Clarification", async () => {
+    const scheduleSource = readFileSync(
+      resolve(process.cwd(), "app/tech/schedule/page.tsx"),
+      "utf8"
+    );
+    expect(scheduleSource).toContain("optimisticSlotLocks");
+    expect(scheduleSource).toContain("setOptimisticSlotLocks");
+
+    const reportSource = readFileSync(
+      resolve(process.cwd(), "app/tech/inspection-report/page.tsx"),
+      "utf8"
+    );
+    expect(reportSource).toContain("pr-[88px]");
+
+    const activeJobSource = readFileSync(
+      resolve(process.cwd(), "app/tech/active-job/page.tsx"),
+      "utf8"
+    );
+    expect(activeJobSource).toContain("Chat Homeowner");
+    expect(activeJobSource).toContain("Dispute Under Review");
+    expect(activeJobSource).toContain("Send Clarification");
+
+    // Server submit_dispute_clarification saves clarification into bookings.issue_report JSONB
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g52-clar",
+          issue_report: {
+            category: "Repair issue not fixed",
+            reason: "Unit still dripping slightly",
+            reported_at: "2026-12-10T12:00:00.000Z",
+          },
+        },
+      ],
+    });
+
+    const clarRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: IDS.booking1,
+        action: "submit_dispute_clarification",
+        clarification: "Drain tray was flushed and tested dry for 20 minutes before leaving.",
+      })
+    );
+    const clarJson = await clarRes.json();
+    expect(clarRes.status).toBe(200);
+    expect(
+      clarJson.data.booking.issue_report.technician_clarification
+    ).toContain("flushed and tested dry");
+  });
+
+  it("G53: /api/admin/** enforces server-side HttpOnly cookie auth (401 without session, wrong PIN rejected, valid PIN sets HttpOnly cookie)", async () => {
+    // Unauthenticated calls to all protected admin routes MUST return 401
+    expect(
+      (await getAdminTechnicians(new Request("http://localhost/api/admin/technicians"))).status
+    ).toBe(401);
+    expect(
+      (
+        await patchAdminTechnicians(
+          jsonReq("http://localhost/api/admin/technicians", "PATCH", {
+            technician_id: IDS.techA,
+            action: "approve",
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (await getAdminDisputes(new Request("http://localhost/api/admin/disputes"))).status
+    ).toBe(401);
+    expect(
+      (
+        await postAdminDisputes(
+          jsonReq("http://localhost/api/admin/disputes", "POST", {
+            booking_id: IDS.booking1,
+            action: "send_note",
+            note: "Testing unauthorized note",
+          })
+        )
+      ).status
+    ).toBe(401);
+    expect(
+      (await getAdminTransactions(new Request("http://localhost/api/admin/transactions"))).status
+    ).toBe(401);
+
+    // Unauthenticated session probe reports authenticated: false
+    const unauthCheck = await getAdminAuth(
+      new Request("http://localhost/api/admin/auth")
+    );
+    const unauthCheckJson = await unauthCheck.json();
+    expect(unauthCheck.status).toBe(200);
+    expect(unauthCheckJson.data.authenticated).toBe(false);
+
+    // Wrong PIN is rejected with 401
+    const wrongPinRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", { pin: "000000" })
+    );
+    expect(wrongPinRes.status).toBe(401);
+
+    // Valid PIN returns 200 with HttpOnly, SameSite=Lax cookie
+    const validPin = process.env.ADMIN_ACCESS_PIN?.trim() || SANDBOX_FALLBACK_ADMIN_PIN;
+    const loginRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", { pin: validPin })
+    );
+    expect(loginRes.status).toBe(200);
+    const setCookie = loginRes.headers.get("set-cookie") || "";
+    expect(setCookie).toContain("toolmate_admin_session=");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Path=/");
+
+    const cookiePair = setCookie.split(";")[0];
+
+    // Authenticated requests with that cookie succeed
+    const authedCheck = await getAdminAuth(
+      new Request("http://localhost/api/admin/auth", {
+        headers: { Cookie: cookiePair },
+      })
+    );
+    const authedCheckJson = await authedCheck.json();
+    expect(authedCheckJson.data.authenticated).toBe(true);
+
+    const authedTechs = await getAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        headers: { Cookie: cookiePair },
+      })
+    );
+    expect(authedTechs.status).toBe(200);
+
+    const authedTx = await getAdminTransactions(
+      new Request("http://localhost/api/admin/transactions", {
+        headers: { Cookie: cookiePair },
+      })
+    );
+    expect(authedTx.status).toBe(200);
+
+    // Sign out clears cookie
+    const logoutRes = await deleteAdminAuth();
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get("set-cookie") || "").toContain("Max-Age=0");
+  });
+
+  it("G54: Admin technician verification and dispute mediation preserve existing JSONB fields (verification_profile, order_chat, handover report, customer_review)", async () => {
+    const validPin = process.env.ADMIN_ACCESS_PIN?.trim() || SANDBOX_FALLBACK_ADMIN_PIN;
+    const loginRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", { pin: validPin })
+    );
+    const cookiePair = (loginRes.headers.get("set-cookie") || "").split(";")[0];
+
+    const pendingTechId = "22222222-2222-4222-8222-222222222295";
+    const pendingUserId = "11111111-1111-4111-8111-111111111195";
+
+    seedDb({
+      profiles: [
+        {
+          id: IDS.homeowner,
+          role: "homeowner",
+          full_name: "Rani",
+          email: "rani@toolmate.demo",
+          phone: "+6281210000001",
+        },
+        {
+          id: pendingUserId,
+          role: "technician",
+          full_name: "Pending Tech",
+          email: "pending@toolmate.demo",
+          phone: "+6281210000095",
+        },
+      ],
+      technicians: [
+        {
+          id: pendingTechId,
+          user_id: pendingUserId,
+          trade_category: "ac",
+          is_verified: false,
+          rating: 5.0,
+          location: "POINT(106.8240 -6.3645)",
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Kukusan, Depok",
+          jobs_count: 0,
+          verification_profile: {
+            service_radius_km: 15,
+            avatar_url: "/assets/avatars/tech-pool-1.webp",
+            verification_status: "PENDING_REVIEW",
+          },
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: pendingTechId,
+          slot_start: "2026-12-10T04:00:00.000Z",
+          slot_end: "2026-12-10T06:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: pendingTechId,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g54-disp",
+          issue_report: {
+            category: "Repair issue not fixed",
+            reason: "Indoor unit still drips slowly",
+            reported_at: "2026-12-10T10:00:00.000Z",
+            technician_clarification: "Cleaned tray and tested for 15 min.",
+            order_chat: [
+              {
+                id: "chat-seed-1",
+                booking_id: IDS.booking1,
+                sender_role: "homeowner",
+                sender_name: "Rani",
+                message: "Still seeing drops on the wall.",
+                created_at: "2026-12-10T10:05:00.000Z",
+              },
+            ],
+          },
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "44444444-4444-4444-8444-444444444495",
+          booking_id: IDS.booking1,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "DISPUTED",
+          diagnostic_handover_report: {
+            root_cause: "Blocked drain line",
+            customer_review: {
+              id: "rev-seed-1",
+              rating: 4,
+              comment: "Kept intact",
+            },
+          },
+        },
+      ],
+    });
+
+    // Reject requires a reason (>=5 chars)
+    const badReject = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookiePair },
+        body: JSON.stringify({
+          technician_id: pendingTechId,
+          action: "reject",
+          reason: "no",
+        }),
+      })
+    );
+    expect(badReject.status).toBe(400);
+
+    // Reject preserves existing verification_profile fields (service_radius_km, avatar_url)
+    const rejectRes = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookiePair },
+        body: JSON.stringify({
+          technician_id: pendingTechId,
+          action: "reject",
+          reason: "KTP image is blurry around NIK number.",
+        }),
+      })
+    );
+    expect(rejectRes.status).toBe(200);
+    const rejectedTech = mockDb.store.technicians[0] as {
+      is_verified: boolean;
+      verification_profile: Record<string, unknown>;
+    };
+    expect(rejectedTech.is_verified).toBe(false);
+    expect(rejectedTech.verification_profile.service_radius_km).toBe(15);
+    expect(rejectedTech.verification_profile.avatar_url).toBe(
+      "/assets/avatars/tech-pool-1.webp"
+    );
+    expect(rejectedTech.verification_profile.verification_status).toBe("REJECTED");
+    expect(rejectedTech.verification_profile.rejection_reason).toContain("blurry");
+
+    // Approve flips is_verified to true and clears rejection_reason while keeping radius/avatar
+    const approveRes = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookiePair },
+        body: JSON.stringify({
+          technician_id: pendingTechId,
+          action: "approve",
+        }),
+      })
+    );
+    expect(approveRes.status).toBe(200);
+    const approvedTech = mockDb.store.technicians[0] as {
+      is_verified: boolean;
+      verification_profile: Record<string, unknown>;
+    };
+    expect(approvedTech.is_verified).toBe(true);
+    expect(approvedTech.verification_profile.service_radius_km).toBe(15);
+    expect(approvedTech.verification_profile.rejection_reason).toBeNull();
+
+    // Admin Send Mediation Note appends admin message & preserves existing issue_report fields
+    const noteRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookiePair },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          note: "Admin reviewed both photos. Reviewing drain hose slope.",
+        }),
+      })
+    );
+    expect(noteRes.status).toBe(200);
+
+    // Resolve -> Release to Technician updates statuses, unlocks slot, and preserves order_chat + handover JSONB
+    const resolveRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookiePair },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "release_to_technician",
+          reason: "Completion proof confirmed dry test.",
+        }),
+      })
+    );
+    expect(resolveRes.status).toBe(200);
+
+    const updatedBooking = mockDb.store.bookings[0] as {
+      status: string;
+      issue_report: {
+        reason: string;
+        technician_clarification: string;
+        order_chat: Array<{ sender_role: string; message: string }>;
+        admin_mediation: {
+          decision: string;
+          notes: Array<{ message: string }>;
+        };
+      };
+    };
+    expect(updatedBooking.status).toBe("COMPLETED");
+    expect(updatedBooking.issue_report.reason).toBe(
+      "Indoor unit still drips slowly"
+    );
+    expect(updatedBooking.issue_report.technician_clarification).toContain(
+      "Cleaned tray"
+    );
+    expect(
+      updatedBooking.issue_report.order_chat.some(
+        (m) => m.sender_role === "homeowner" && m.message.includes("drops")
+      )
+    ).toBe(true);
+    expect(
+      updatedBooking.issue_report.order_chat.some(
+        (m) => m.sender_role === "admin" && m.message.includes("drain hose slope")
+      )
+    ).toBe(true);
+    expect(updatedBooking.issue_report.admin_mediation.decision).toBe(
+      "RELEASED_TO_TECHNICIAN"
+    );
+    expect(updatedBooking.issue_report.admin_mediation.notes.length).toBeGreaterThanOrEqual(
+      1
+    );
+
+    const updatedTx = mockDb.store.escrow_transactions[0] as {
+      status: string;
+      diagnostic_handover_report: {
+        root_cause: string;
+        customer_review: { rating: number };
+      };
+    };
+    expect(updatedTx.status).toBe("PAID_OUT");
+    expect(updatedTx.diagnostic_handover_report.root_cause).toBe(
+      "Blocked drain line"
+    );
+    expect(updatedTx.diagnostic_handover_report.customer_review.rating).toBe(4);
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
+  });
+
+  it("G55: Admin route breaks out to desktop shell without BottomNav links, and Homeowner/Tech UIs surface Admin Mediation & rejection feedback", () => {
+    const appShellSource = readFileSync(
+      resolve(process.cwd(), "components/AppShell.tsx"),
+      "utf8"
+    );
+    expect(appShellSource).toContain('pathname.startsWith("/admin")');
+    expect(appShellSource).toContain("max-w-6xl");
+
+    const bottomNavSource = readFileSync(
+      resolve(process.cwd(), "components/BottomNav.tsx"),
+      "utf8"
+    );
+    expect(bottomNavSource).not.toContain("/admin");
+
+    const gateSource = readFileSync(
+      resolve(process.cwd(), "components/TechPendingVerificationGate.tsx"),
+      "utf8"
+    );
+    expect(gateSource).toContain("Admin Rejection Reason");
+    expect(gateSource).toContain("rejectionReason");
+
+    const mediationSource = readFileSync(
+      resolve(process.cwd(), "components/AdminMediationBanner.tsx"),
+      "utf8"
+    );
+    expect(mediationSource).toContain("Admin Mediation Update");
+
+    const bookingsSource = readFileSync(
+      resolve(process.cwd(), "app/bookings/page.tsx"),
+      "utf8"
+    );
+    const activeJobSource = readFileSync(
+      resolve(process.cwd(), "app/tech/active-job/page.tsx"),
+      "utf8"
+    );
+    expect(bookingsSource).toContain("AdminMediationBanner");
+    expect(activeJobSource).toContain("AdminMediationBanner");
   });
 });

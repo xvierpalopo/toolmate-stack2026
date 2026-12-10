@@ -1,8 +1,20 @@
 import type {
+  DynamicCustomerReview,
   HandyTriageResult,
+  RatingDistributionCounts,
   TradeCategory,
   VerificationProfile,
 } from "@/types/database";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  DEMO_TECHNICIAN_AVATAR,
+  TECH_AVATAR_BY_ID,
+} from "@/lib/avatars";
+import {
+  DEFAULT_PILOT_TECH_RADIUS_KM,
+  isWithinTechnicianRadius,
+  type TechnicianBaseLocation,
+} from "@/lib/technicianLocation";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
 import { MULTI_REGION_TECHNICIANS } from "@/lib/multiRegionPros";
 import {
@@ -29,6 +41,7 @@ export const DEMO_USERS = {
     role: "homeowner" as const,
     name: "Rani",
     initials: "R",
+    avatarUrl: DEMO_HOMEOWNER_AVATAR,
     subtitle: "Renter • Kukusan, Depok",
     locationLabel: "Kukusan, Depok",
     fullAddress: "Jl. Kukusan Raya No. 18, Beji, Depok",
@@ -39,6 +52,7 @@ export const DEMO_USERS = {
     role: "technician" as const,
     name: "Pak Budi",
     initials: "PB",
+    avatarUrl: DEMO_TECHNICIAN_AVATAR,
     subtitle: "AC Specialist • KTP Verified",
     locationLabel: "Kukusan, Depok",
     email: "budi@toolmate.demo",
@@ -63,6 +77,7 @@ export interface TechnicianDirectoryItem {
   name: string;
   full_name?: string;
   initials: string;
+  avatar_url?: string | null;
   email?: string;
   phone?: string | null;
   trade_category: TradeCategory;
@@ -71,8 +86,12 @@ export interface TechnicianDirectoryItem {
   verification_tier?: number;
   verification_profile?: VerificationProfile;
   rating: number;
+  review_count?: number;
+  rating_distribution?: RatingDistributionCounts;
+  recent_reviews?: DynamicCustomerReview[];
   jobs_count: number;
   distance_km: number;
+  service_radius_km?: number;
   area: string;
   base_inspection_fee: number;
   inspection_fee: number;
@@ -82,7 +101,7 @@ export interface TechnicianDirectoryItem {
   slots: TechnicianSlotView[];
 }
 
-export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
+const RAW_FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
   {
     id: "22222222-2222-4222-8222-222222222201",
     user_id: "11111111-1111-4111-8111-111111111102",
@@ -467,6 +486,8 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
     weekly_hours: t.weekly_hours,
     map_pin: { x: t.map_pin_x, y: t.map_pin_y },
     location: { lat: t.lat, lng: t.lng },
+    avatar_url: t.avatar_url ?? TECH_AVATAR_BY_ID[t.id],
+    service_radius_km: t.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM,
     slots: [
       {
         id: t.slot_ids[0],
@@ -492,9 +513,17 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] = [
   })),
 ];
 
+export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] =
+  RAW_FALLBACK_TECHNICIANS.map((t) => ({
+    ...t,
+    avatar_url: t.avatar_url ?? TECH_AVATAR_BY_ID[t.id],
+    service_radius_km: t.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM,
+  }));
+
 export function getFallbackTechniciansForCoords(
   coords?: GeoCoords | null,
-  category?: TradeCategory | "all"
+  category?: TradeCategory | "all",
+  baseOverrides?: Record<string, TechnicianBaseLocation>
 ): TechnicianDirectoryItem[] {
   const origin = coords ?? DEPOK_PILOT_CENTER;
   const pool =
@@ -504,18 +533,39 @@ export function getFallbackTechniciansForCoords(
 
   const scored = pool
     .map((tech) => {
-      const dist = tech.location
+      const override = baseOverrides?.[tech.id];
+      const effectiveLocation = override?.coords ?? tech.location;
+      const effectiveRadius =
+        override?.serviceRadiusKm ??
+        tech.service_radius_km ??
+        DEFAULT_PILOT_TECH_RADIUS_KM;
+      const effectiveArea = override?.areaLabel || tech.area;
+      const dist = effectiveLocation
         ? Math.round(
-            haversineKm(origin.lat, origin.lng, tech.location.lat, tech.location.lng) *
-              100
+            haversineKm(
+              origin.lat,
+              origin.lng,
+              effectiveLocation.lat,
+              effectiveLocation.lng
+            ) * 100
           ) / 100
         : tech.distance_km;
-      return { ...tech, distance_km: dist };
+      return {
+        ...tech,
+        area: effectiveArea,
+        location: effectiveLocation,
+        service_radius_km: effectiveRadius,
+        distance_km: dist,
+      };
     })
     .sort((a, b) => a.distance_km - b.distance_km || b.rating - a.rating);
 
-  const local = scored.filter((t) => t.distance_km <= SERVICE_RADIUS_KM);
-  if (local.length > 0) return local;
+  const withinHub = scored.filter((t) => t.distance_km <= SERVICE_RADIUS_KM);
+  if (withinHub.length > 0) {
+    return withinHub.filter((t) =>
+      isWithinTechnicianRadius(t.distance_km, t.service_radius_km)
+    );
+  }
 
   const closest = scored[0];
   if (!closest?.location) return scored;
@@ -524,7 +574,8 @@ export function getFallbackTechniciansForCoords(
   return scored.filter(
     (t) =>
       t.location &&
-      haversineKm(hubLat, hubLng, t.location.lat, t.location.lng) <= SERVICE_RADIUS_KM
+      haversineKm(hubLat, hubLng, t.location.lat, t.location.lng) <=
+        SERVICE_RADIUS_KM
   );
 }
 

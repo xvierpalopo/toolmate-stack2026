@@ -17,23 +17,67 @@ import {
   type TechnicianDirectoryItem,
 } from "@/lib/demoFallback";
 import {
+  DEPOK_PILOT_CENTER,
   DEPOK_PILOT_LOCATION,
+  SERVICE_RADIUS_KM,
   findNearestServiceHub,
+  haversineKm,
   haversineMeters,
   reverseGeocodeNominatim,
   type ServiceHubPreset,
 } from "@/lib/geo";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  DEMO_TECHNICIAN_AVATAR,
+  resolveTechnicianAvatarUrl,
+} from "@/lib/avatars";
+import {
+  computeTechnicianReviewSummary,
+  loadLocalDynamicReviews,
+  saveLocalDynamicReview,
+} from "@/lib/technicianReviews";
+import {
+  DEFAULT_PILOT_TECH_RADIUS_KM,
+  DEFAULT_TECH_RADIUS_KM,
+  isWithinTechnicianRadius,
+  loadTechBaseOverrides,
+  normalizeServiceRadiusKm,
+  parseTechnicianBaseLocation,
+  saveTechBaseOverride,
+  type TechnicianBaseLocation,
+} from "@/lib/technicianLocation";
+import {
+  clearHomeLocationFromStorage,
+  createSavedHomeLocation,
+  loadSavedHomeLocation,
+  parseSavedHomeLocation,
+  resolveInitialUserLocation,
+  saveHomeLocationToStorage,
+  type SavedHomeLocation,
+} from "@/lib/homeLocation";
 import { supabase } from "@/lib/supabase";
 import {
+  clearPendingVerification,
+  isEmailNotConfirmedError,
+  isTechnicianPendingVerification,
+  isValidEmail,
   isValidUserRole,
+  mapAuthErrorMessage,
+  normalizeEmail,
+  readPendingVerification,
+  savePendingVerification,
+  validateOtpCode,
   validateSignInInput,
   validateSignUpInput,
+  validateTechnicianSignupFields,
   type AuthUserView,
+  type PendingVerificationPayload,
 } from "@/lib/auth";
 import type {
   AvailabilitySlot,
   Booking,
   BookingStatus,
+  DynamicCustomerReview,
   EscrowStage,
   EscrowTransaction,
   HandyTriageResult,
@@ -136,6 +180,7 @@ export interface HomeownerProfileState {
   fullName: string;
   email: string;
   phone: string;
+  avatarUrl?: string;
 }
 
 export interface TechnicianProfileState {
@@ -145,6 +190,7 @@ export interface TechnicianProfileState {
   specialty: string;
   baseInspectionFee: number;
   bio: string;
+  avatarUrl?: string;
 }
 
 export interface PayoutAccount {
@@ -211,6 +257,7 @@ interface PersistedDemoState {
   selectedTechId: string;
   selectedTechName: string;
   selectedTechInitials: string;
+  selectedTechAvatarUrl?: string | null;
   selectedTechRating: number;
   selectedTechJobs: number;
   selectedTechDistance: number;
@@ -286,6 +333,7 @@ const DEFAULT_STATE: PersistedDemoState = {
     fullName: DEMO_USERS.homeowner.name,
     email: DEMO_USERS.homeowner.email,
     phone: "+6281210000001",
+    avatarUrl: DEMO_HOMEOWNER_AVATAR,
   },
   technicianProfile: {
     fullName: DEMO_USERS.technician.name,
@@ -294,6 +342,7 @@ const DEFAULT_STATE: PersistedDemoState = {
     specialty: "AC Specialist",
     baseInspectionFee: 35000,
     bio: "Certified AC & cooling specialist serving Kukusan, Margonda & Beji with upfront pricing.",
+    avatarUrl: DEMO_TECHNICIAN_AVATAR,
   },
   privacyHideAddress: true,
   paymentMethod: "qris",
@@ -343,6 +392,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   selectedTechId: FALLBACK_TECHNICIANS[0].id,
   selectedTechName: "Pak Budi",
   selectedTechInitials: "PB",
+  selectedTechAvatarUrl: DEMO_TECHNICIAN_AVATAR,
   selectedTechRating: 4.9,
   selectedTechJobs: 42,
   selectedTechDistance: 0.8,
@@ -405,9 +455,18 @@ interface DemoAppContextValue extends PersistedDemoState {
     email: string;
     password: string;
     role: UserRole;
+    phone?: string;
     specialty?: string;
     tradeCategory?: TradeCategory;
     serviceArea?: string;
+    privateBaseAddress?: string;
+    baseCoords?: { lat: number; lng: number };
+    serviceRadiusKm?: number;
+    experienceYears?: string;
+    certification?: string;
+    ktpPhotoUrl?: string;
+    recommenderName?: string;
+    recommenderPhone?: string;
     agreedTerms: boolean;
     consentAt?: string;
   }) => Promise<
@@ -416,6 +475,12 @@ interface DemoAppContextValue extends PersistedDemoState {
       needsEmailConfirmation?: boolean;
     }>
   >;
+  verifySignupOtp: (params: {
+    email: string;
+    token: string;
+  }) => Promise<ActionResult<AuthUserView>>;
+  resendSignupOtp: (email: string) => Promise<ActionResult>;
+  refreshVerificationStatus: () => Promise<ActionResult<AuthUserView>>;
   signOut: () => Promise<void>;
   authFetch: (input: string, init?: RequestInit) => Promise<Response>;
   startNewRepair: () => void;
@@ -424,7 +489,23 @@ interface DemoAppContextValue extends PersistedDemoState {
   quickChatOpen: boolean;
   setQuickChatOpen: (open: boolean) => void;
   locationModalOpen: boolean;
+  locationModalMode: "order" | "home";
   setLocationModalOpen: (open: boolean) => void;
+  openLocationModal: (mode?: "order" | "home") => void;
+  savedHomeLocation: SavedHomeLocation | null;
+  saveHomeLocation: (
+    loc: UserLocationState,
+    options?: { applyToCurrentOrder?: boolean }
+  ) => Promise<SavedHomeLocation>;
+  clearSavedHomeLocation: () => Promise<void>;
+  dynamicReviews: DynamicCustomerReview[];
+  techBaseOverrides: Record<string, TechnicianBaseLocation>;
+  technicianBaseLocation: TechnicianBaseLocation;
+  updateTechnicianBaseLocation: (
+    base: TechnicianBaseLocation
+  ) => Promise<ActionResult>;
+  updateProfileAvatar: (avatarUrl: string) => Promise<ActionResult>;
+  submitDisputeClarification: (clarification: string) => Promise<ActionResult>;
   liveTechnicians: TechnicianDirectoryRecord[];
   liveBookings: EnrichedBooking[];
   liveBookingsRole: UserRole | null;
@@ -814,11 +895,12 @@ function applyBookingToState(
             ? { description: booking.service_request.description }
             : {}),
         },
-    inspectionReport: handoverTx?.diagnostic_handover_report
+    inspectionReport: handoverTx?.diagnostic_handover_report?.root_cause
       ? {
-          photoUrl: handoverTx.diagnostic_handover_report.photo_url,
-          rootCause: handoverTx.diagnostic_handover_report.root_cause,
-          partsSummary: handoverTx.diagnostic_handover_report.recommended_parts,
+          photoUrl: handoverTx.diagnostic_handover_report.photo_url || "",
+          rootCause: handoverTx.diagnostic_handover_report.root_cause || "",
+          partsSummary:
+            handoverTx.diagnostic_handover_report.recommended_parts || "",
           checkedComponents:
             handoverTx.diagnostic_handover_report.checked_components ?? [],
           safetyNotes: handoverTx.diagnostic_handover_report.safety_notes ?? "",
@@ -830,7 +912,7 @@ function applyBookingToState(
             booking.status === "HANDOVER_REVIEW" ||
             booking.status === "HANDOVER_COMPLETED",
         },
-    issueReport: booking.issue_report
+    issueReport: booking.issue_report?.reason
       ? {
           category: booking.issue_report.category || "Issue",
           description: booking.issue_report.reason,
@@ -864,8 +946,25 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(false);
   const authUserRef = useRef<AuthUserView | null>(null);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
-  const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [locationModalOpen, setLocationModalOpenState] = useState(false);
+  const [locationModalMode, setLocationModalMode] = useState<"order" | "home">(
+    "order"
+  );
+  const [savedHomeLocation, setSavedHomeLocation] =
+    useState<SavedHomeLocation | null>(null);
   const [isMutating, setIsMutating] = useState(false);
+
+  const setLocationModalOpen = useCallback((open: boolean) => {
+    if (open) {
+      setLocationModalMode("order");
+    }
+    setLocationModalOpenState(open);
+  }, []);
+
+  const openLocationModal = useCallback((mode: "order" | "home" = "order") => {
+    setLocationModalMode(mode);
+    setLocationModalOpenState(true);
+  }, []);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const mutationLockRef = useRef(false);
   const syncTimerRef = useRef<number | null>(null);
@@ -895,7 +994,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     Promise.resolve().then(() => {
       if (cancelled) return;
       setQuickChatOpen(false);
-      setLocationModalOpen(false);
+      setLocationModalOpenState(false);
+      setLocationModalMode("order");
     });
     return () => {
       cancelled = true;
@@ -921,6 +1021,24 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [liveTechnicians, setLiveTechnicians] = useState<
     TechnicianDirectoryRecord[]
   >([]);
+  const [dynamicReviews, setDynamicReviews] = useState<DynamicCustomerReview[]>(
+    []
+  );
+  const dynamicReviewsRef = useRef<DynamicCustomerReview[]>([]);
+  useEffect(() => {
+    dynamicReviewsRef.current = dynamicReviews;
+  }, [dynamicReviews]);
+
+  const [techBaseOverrides, setTechBaseOverrides] = useState<
+    Record<string, TechnicianBaseLocation>
+  >({});
+  const techBaseOverridesRef = useRef<Record<string, TechnicianBaseLocation>>(
+    {}
+  );
+  useEffect(() => {
+    techBaseOverridesRef.current = techBaseOverrides;
+  }, [techBaseOverrides]);
+
   const [liveBookings, setLiveBookings] = useState<EnrichedBooking[]>([]);
   const [liveBookingsRole, setLiveBookingsRole] = useState<UserRole | null>(null);
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
@@ -956,6 +1074,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...prev.technicianProfile,
               fullName: user.fullName,
               email: user.email,
+              ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             },
           }
         : {
@@ -963,39 +1082,229 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...prev.homeownerProfile,
               fullName: user.fullName,
               email: user.email,
+              ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             },
           }),
     }));
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const toAuthView = (sessionUser: {
-      id: string;
-      email?: string;
-      user_metadata?: Record<string, unknown>;
-    }): AuthUserView => {
+  const buildAuthUserView = useCallback(
+    (
+      sessionUser: {
+        id: string;
+        email?: string;
+        user_metadata?: Record<string, unknown>;
+      },
+      options?: {
+        syncedTech?: {
+          is_verified?: boolean;
+          trade_category?: TradeCategory;
+          specialty?: string;
+          area?: string;
+          verification_status?: string;
+          rejection_reason?: string | null;
+        } | null;
+        pending?: PendingVerificationPayload | null;
+      }
+    ): AuthUserView => {
       const meta = sessionUser.user_metadata ?? {};
-      const role: UserRole = isValidUserRole(meta.role)
-        ? meta.role
+      const pending = options?.pending ?? null;
+      const syncedTech = options?.syncedTech ?? null;
+      const syncedHome = parseSavedHomeLocation(meta.saved_home_location);
+      if (syncedHome) {
+        saveHomeLocationToStorage(syncedHome);
+        setSavedHomeLocation(syncedHome);
+      }
+
+      const roleCandidate = meta.role ?? pending?.role;
+      const role: UserRole = isValidUserRole(roleCandidate)
+        ? roleCandidate
         : "homeowner";
-      const email = (sessionUser.email || "").trim().toLowerCase();
+      const email = (sessionUser.email || pending?.email || "")
+        .trim()
+        .toLowerCase();
       const fullName =
         typeof meta.full_name === "string" && meta.full_name.trim()
           ? meta.full_name.trim()
-          : email.split("@")[0] || "ToolMate User";
+          : pending?.fullName || email.split("@")[0] || "ToolMate User";
       const consentAt =
         typeof meta.consent_at === "string" && meta.consent_at.trim()
           ? meta.consent_at.trim()
+          : pending?.consentAt || null;
+      const phone =
+        typeof meta.phone === "string" && meta.phone.trim()
+          ? meta.phone.trim()
+          : pending?.phone || null;
+      const avatarUrl =
+        typeof meta.avatar_url === "string" && meta.avatar_url.trim()
+          ? meta.avatar_url.trim()
           : null;
-      return { id: sessionUser.id, email, fullName, role, consentAt };
-    };
+
+      if (role !== "technician") {
+        return {
+          id: sessionUser.id,
+          email,
+          fullName,
+          role,
+          consentAt,
+          avatarUrl,
+          phone,
+        };
+      }
+
+      const rawTrade =
+        syncedTech?.trade_category ??
+        meta.trade_category ??
+        pending?.tradeCategory;
+      const tradeCategory: TradeCategory =
+        rawTrade === "ac" || rawTrade === "plumbing" || rawTrade === "electrical"
+          ? rawTrade
+          : "ac";
+      const specialty =
+        syncedTech?.specialty ||
+        (typeof meta.specialty === "string" && meta.specialty.trim()
+          ? meta.specialty.trim()
+          : pending?.specialty || "AC Specialist");
+      const serviceArea =
+        syncedTech?.area ||
+        (typeof meta.area_label === "string" && meta.area_label.trim()
+          ? meta.area_label.trim()
+          : typeof meta.service_area === "string" && meta.service_area.trim()
+            ? meta.service_area.trim()
+            : pending?.serviceArea || "Kukusan, Depok");
+      const privateBaseAddress =
+        typeof meta.private_base_address === "string" &&
+        meta.private_base_address.trim()
+          ? meta.private_base_address.trim()
+          : pending?.privateBaseAddress || null;
+      const metaBaseCoords = parseTechnicianBaseLocation({
+        areaLabel: serviceArea,
+        privateBaseAddress: privateBaseAddress || "",
+        coords: meta.base_coords ?? pending?.baseCoords,
+        serviceRadiusKm: meta.service_radius_km ?? pending?.serviceRadiusKm,
+      });
+      const baseCoords = metaBaseCoords?.coords ?? pending?.baseCoords ?? null;
+      const serviceRadiusKm = normalizeServiceRadiusKm(
+        meta.service_radius_km ?? pending?.serviceRadiusKm,
+        DEFAULT_TECH_RADIUS_KM
+      );
+      const experienceYears =
+        typeof meta.experience_years === "string" && meta.experience_years.trim()
+          ? meta.experience_years.trim()
+          : pending?.experienceYears || null;
+      const certification =
+        typeof meta.certification === "string" && meta.certification.trim()
+          ? meta.certification.trim()
+          : pending?.certification || null;
+      const ktpPhotoUrl =
+        typeof meta.ktp_photo_url === "string" && meta.ktp_photo_url.trim()
+          ? meta.ktp_photo_url.trim()
+          : pending?.ktpPhotoUrl || null;
+      const recommenderName =
+        typeof meta.recommender_name === "string" && meta.recommender_name.trim()
+          ? meta.recommender_name.trim()
+          : pending?.recommenderName || null;
+      const recommenderPhone =
+        typeof meta.recommender_phone === "string" &&
+        meta.recommender_phone.trim()
+          ? meta.recommender_phone.trim()
+          : pending?.recommenderPhone || null;
+
+      const isVerified =
+        typeof syncedTech?.is_verified === "boolean"
+          ? syncedTech.is_verified
+          : meta.verification_status === "VERIFIED" ||
+              meta.verification_status === "APPROVED"
+            ? true
+            : false;
+
+      const rawVerificationStatus =
+        syncedTech?.verification_status ||
+        (typeof meta.verification_status === "string"
+          ? meta.verification_status
+          : null);
+      const verificationStatus: AuthUserView["verificationStatus"] = isVerified
+        ? "APPROVED"
+        : rawVerificationStatus === "REJECTED"
+          ? "REJECTED"
+          : "PENDING_REVIEW";
+      const rejectionReason =
+        typeof syncedTech?.rejection_reason === "string" &&
+        syncedTech.rejection_reason.trim()
+          ? syncedTech.rejection_reason.trim()
+          : typeof meta.rejection_reason === "string" &&
+              meta.rejection_reason.trim()
+            ? meta.rejection_reason.trim()
+            : null;
+
+      return {
+        id: sessionUser.id,
+        email,
+        fullName,
+        role,
+        consentAt,
+        avatarUrl,
+        phone,
+        tradeCategory,
+        specialty,
+        serviceArea,
+        privateBaseAddress,
+        baseCoords,
+        serviceRadiusKm,
+        experienceYears,
+        certification,
+        ktpPhotoUrl,
+        recommenderName,
+        recommenderPhone,
+        isVerified,
+        verificationStatus,
+        rejectionReason,
+      };
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
 
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(async ({ data }) => {
         if (!active || !data.session?.user) return;
-        applyAuthenticatedUser(toAuthView(data.session.user));
+        const baseUser = buildAuthUserView(data.session.user);
+        applyAuthenticatedUser(baseUser);
+        if (baseUser.role === "technician" && data.session.access_token) {
+          const syncRes = await fetch("/api/auth/sync-profile", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${data.session.access_token}`,
+            },
+            body: JSON.stringify({ role: "technician" }),
+          }).catch(() => null);
+          const syncJson = syncRes
+            ? ((await syncRes.json().catch(() => null)) as {
+                ok?: boolean;
+                data?: {
+                  technician?: {
+                    is_verified?: boolean;
+                    trade_category?: TradeCategory;
+                    specialty?: string;
+                    area?: string;
+                    verification_status?: string;
+                    rejection_reason?: string | null;
+                  };
+                };
+              } | null)
+            : null;
+          if (active && syncJson?.ok && syncJson.data?.technician) {
+            applyAuthenticatedUser(
+              buildAuthUserView(data.session.user, {
+                syncedTech: syncJson.data.technician,
+              })
+            );
+          }
+        }
       })
       .catch(() => {
         // Ignore offline/unconfigured auth session check
@@ -1005,7 +1314,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       (_event, session) => {
         if (!active) return;
         if (session?.user) {
-          applyAuthenticatedUser(toAuthView(session.user));
+          applyAuthenticatedUser(buildAuthUserView(session.user));
         } else {
           authUserRef.current = null;
           setAuthUser(null);
@@ -1017,7 +1326,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [applyAuthenticatedUser]);
+  }, [applyAuthenticatedUser, buildAuthUserView]);
 
   useEffect(() => {
     return () => {
@@ -1047,6 +1356,20 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     Promise.resolve().then(() => {
       if (cancelled) return;
       try {
+        const storedHome = loadSavedHomeLocation();
+        if (storedHome) {
+          setSavedHomeLocation(storedHome);
+        }
+        const storedReviews = loadLocalDynamicReviews();
+        if (storedReviews.length > 0) {
+          dynamicReviewsRef.current = storedReviews;
+          setDynamicReviews(storedReviews);
+        }
+        const storedTechBases = loadTechBaseOverrides();
+        if (Object.keys(storedTechBases).length > 0) {
+          techBaseOverridesRef.current = storedTechBases;
+          setTechBaseOverrides(storedTechBases);
+        }
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PersistedDemoState>;
@@ -1070,10 +1393,17 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               ...prev.preferences,
               ...(parsed.preferences || {}),
             },
-            userLocation: {
-              ...prev.userLocation,
-              ...(parsed.userLocation || {}),
-            },
+            userLocation: resolveInitialUserLocation({
+              persistedOrderLocation:
+                parsed.userLocation?.area && parsed.userLocation?.address
+                  ? {
+                      ...prev.userLocation,
+                      ...parsed.userLocation,
+                    }
+                  : null,
+              savedHomeLocation: storedHome,
+              fallbackLocation: prev.userLocation,
+            }),
             triageInput: (() => {
               const merged = {
                 ...prev.triageInput,
@@ -1149,6 +1479,17 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             ),
             qrisSeconds: Math.max(0, parsed.qrisSeconds ?? prev.qrisSeconds),
           }));
+        } else if (storedHome) {
+          const initialLoc: UserLocationState = {
+            area: storedHome.area,
+            address: storedHome.address,
+            coords: { ...storedHome.coords },
+          };
+          stateRef.current = { ...stateRef.current, userLocation: initialLoc };
+          setState((prev) => ({
+            ...prev,
+            userLocation: initialLoc,
+          }));
         }
       } catch {
         // Ignore storage errors
@@ -1223,11 +1564,78 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         });
         const json = await parseApiJson<TechnicianDirectoryRecord[]>(res);
         if (json.ok) {
-          const list = Array.isArray(json.data)
+          const rawList = Array.isArray(json.data)
             ? json.data
             : Array.isArray(json.technicians)
               ? json.technicians
               : [];
+
+          const origin = coords ?? DEPOK_PILOT_CENTER;
+          const overrides = techBaseOverridesRef.current;
+          const localReviews = dynamicReviewsRef.current;
+
+          const enriched = rawList.map((tech) => {
+            const override = overrides[tech.id];
+            const effectiveLocation = override?.coords ?? tech.location;
+            const effectiveRadius =
+              override?.serviceRadiusKm ??
+              tech.service_radius_km ??
+              DEFAULT_PILOT_TECH_RADIUS_KM;
+            const effectiveArea = override?.areaLabel || tech.area;
+            const effectiveDist =
+              override?.coords && origin
+                ? Math.round(
+                    haversineKm(
+                      origin.lat,
+                      origin.lng,
+                      override.coords.lat,
+                      override.coords.lng
+                    ) * 100
+                  ) / 100
+                : tech.distance_km;
+
+            const combinedSubmitted = [
+              ...localReviews.filter((r) => r.technician_id === tech.id),
+              ...(tech.recent_reviews ?? []),
+            ];
+            const reviewSummary = computeTechnicianReviewSummary({
+              techId: tech.id,
+              baselineRating: tech.rating,
+              baselineCount: tech.jobs_count,
+              submittedReviews: combinedSubmitted,
+              tradeCategory: tech.trade_category,
+            });
+
+            return {
+              ...tech,
+              avatar_url:
+                resolveTechnicianAvatarUrl(tech.id, tech.avatar_url) ?? null,
+              area: effectiveArea,
+              location: effectiveLocation,
+              distance_km: effectiveDist,
+              service_radius_km: effectiveRadius,
+              rating:
+                combinedSubmitted.length > 0
+                  ? reviewSummary.averageRating
+                  : tech.rating,
+              review_count: reviewSummary.totalReviews,
+              rating_distribution: reviewSummary.distribution,
+              recent_reviews: combinedSubmitted,
+            };
+          });
+
+          const list =
+            options?.scope === "all"
+              ? enriched
+              : enriched.filter((t) => {
+                  const isWithinHub = t.distance_km <= SERVICE_RADIUS_KM;
+                  if (!isWithinHub) return true;
+                  return isWithinTechnicianRadius(
+                    t.distance_km,
+                    t.service_radius_km
+                  );
+                });
+
           if (!category || category === "all") {
             setLiveTechnicians(list);
           }
@@ -1454,6 +1862,55 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     [clearGpsWatcher, refreshTechnicians]
   );
 
+  const saveHomeLocation = useCallback(
+    async (
+      loc: UserLocationState,
+      options?: { applyToCurrentOrder?: boolean }
+    ): Promise<SavedHomeLocation> => {
+      const saved = createSavedHomeLocation(
+        {
+          area: loc.area || DEPOK_PILOT_LOCATION.area,
+          address: loc.address || DEPOK_PILOT_LOCATION.address,
+          coords: loc.coords ?? DEPOK_PILOT_CENTER,
+        },
+        DEPOK_PILOT_CENTER
+      );
+      saveHomeLocationToStorage(saved);
+      setSavedHomeLocation(saved);
+
+      if (options?.applyToCurrentOrder !== false) {
+        setUserLocation({
+          area: saved.area,
+          address: saved.address,
+          coords: { ...saved.coords },
+        });
+      }
+
+      if (authUserRef.current) {
+        void supabase.auth
+          .updateUser({
+            data: { saved_home_location: saved },
+          })
+          .catch(() => null);
+      }
+
+      return saved;
+    },
+    [setUserLocation]
+  );
+
+  const clearSavedHomeLocation = useCallback(async (): Promise<void> => {
+    clearHomeLocationFromStorage();
+    setSavedHomeLocation(null);
+    if (authUserRef.current) {
+      void supabase.auth
+        .updateUser({
+          data: { saved_home_location: null },
+        })
+        .catch(() => null);
+    }
+  }, []);
+
   const stopLiveGps = useCallback(
     (switchToDepokPilot = false) => {
       clearGpsWatcher();
@@ -1580,6 +2037,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       selectedTechId: tech.id,
       selectedTechName: tech.full_name || tech.name,
       selectedTechInitials: tech.initials || getInitials(tech.name),
+      selectedTechAvatarUrl:
+        resolveTechnicianAvatarUrl(tech.id, tech.avatar_url) ?? null,
       selectedTechRating: tech.rating,
       selectedTechJobs: tech.jobs_count,
       selectedTechDistance: tech.distance_km,
@@ -2109,6 +2568,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const acceptIncomingJob = useCallback(async (): Promise<ActionResult> => {
+    if (isTechnicianPendingVerification(authUserRef.current)) {
+      return {
+        ok: false,
+        error:
+          "Your technician account is still under verification review and cannot accept bookings yet.",
+        code: "TECHNICIAN_NOT_VERIFIED",
+      };
+    }
     return runSingleFlight(async () => {
       const bookingId = stateRef.current.activeBookingId;
       if (!bookingId) {
@@ -2813,6 +3280,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           typeof quickCheckIn === "string" && quickCheckIn.trim()
             ? quickCheckIn.trim()
             : null;
+        const authorName =
+          authUserRef.current?.fullName ||
+          stateRef.current.homeownerProfile.fullName ||
+          "Verified Homeowner";
+        const techId = stateRef.current.selectedTechId;
+        const serviceCategory = stateRef.current.triageResult.trade_category;
+        const reviewArea = stateRef.current.userLocation.area;
+
         const res = await authFetch("/api/escrow", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2822,6 +3297,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             rating,
             tags,
             comment: comment.trim(),
+            author_name: authorName,
+            area: reviewArea,
+            service_category: serviceCategory,
             ...(cleanedCheckIn ? { quick_checkin: cleanedCheckIn } : {}),
           }),
         });
@@ -2829,6 +3307,23 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         if (!json.ok) {
           return handleMutationFailure(res, json, "homeowner");
         }
+
+        const newReview: DynamicCustomerReview = {
+          id: `rev-${bookingId}`,
+          booking_id: bookingId,
+          technician_id: techId,
+          author_name: authorName,
+          area: reviewArea,
+          rating,
+          comment: comment.trim() || "Completed repair via ToolMate.",
+          tags,
+          service_category: serviceCategory,
+          created_at: new Date().toISOString(),
+        };
+        const updatedReviews = saveLocalDynamicReview(newReview);
+        dynamicReviewsRef.current = updatedReviews;
+        setDynamicReviews(updatedReviews);
+
         setState((prev) => ({
           ...prev,
           reviewSubmitted: true,
@@ -2837,7 +3332,55 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           reviewTags: tags,
           reviewComment: comment.trim(),
         }));
-        await refreshBookings("homeowner");
+        await Promise.all([
+          refreshBookings("homeowner"),
+          refreshTechnicians("all"),
+        ]);
+        return { ok: true, data: json.data };
+      });
+    },
+    [
+      authFetch,
+      handleMutationFailure,
+      refreshBookings,
+      refreshTechnicians,
+      runSingleFlight,
+    ]
+  );
+
+  const submitDisputeClarification = useCallback(
+    async (clarification: string): Promise<ActionResult> => {
+      return runSingleFlight(async () => {
+        const bookingId = stateRef.current.activeBookingId;
+        if (!bookingId) {
+          return {
+            ok: false,
+            error: "No active disputed booking found.",
+            code: "NO_BOOKING",
+          };
+        }
+        const cleaned = clarification.trim();
+        if (cleaned.length < 5) {
+          return {
+            ok: false,
+            error: "Enter a brief clarification (at least 5 characters).",
+            code: "MISSING_CLARIFICATION",
+          };
+        }
+        const res = await authFetch("/api/escrow", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            action: "submit_dispute_clarification",
+            clarification: cleaned,
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          return handleMutationFailure(res, json, "technician");
+        }
+        await refreshBookings("technician");
         return { ok: true, data: json.data };
       });
     },
@@ -2919,14 +3462,52 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ...(technicianId ? { technician_id: technicianId } : {}),
         }),
       });
-      const json = await parseApiJson(res);
+      const json = await parseApiJson<{ slot?: AvailabilitySlot | null }>(res);
       if (!json.ok) {
         return { ok: false, error: json.error, code: json.code };
       }
-      await refreshTechnicians("all");
+
+      const resolvedLocked =
+        typeof json.data?.slot?.is_locked === "boolean"
+          ? json.data.slot.is_locked
+          : nextIsLocked;
+
+      // Immediately sync local technician slots + schedule blocks so Today toggle flips without reload
+      setLiveTechnicians((prev) =>
+        prev.map((tech) => {
+          const hasSlot = tech.slots.some((s) => s.id === slotId);
+          if (!hasSlot) return tech;
+          return {
+            ...tech,
+            slots: tech.slots.map((s) =>
+              s.id === slotId
+                ? {
+                    ...s,
+                    is_locked: resolvedLocked,
+                    is_available: !resolvedLocked && !s.has_active_booking,
+                  }
+                : s
+            ),
+          };
+        })
+      );
+
+      setState((prev) => ({
+        ...prev,
+        techSchedule: prev.techSchedule.map((b) => {
+          if (b.id !== slotId || b.status === "booked") return b;
+          return {
+            ...b,
+            status: resolvedLocked ? "blocked" : "available",
+            bookingLabel: resolvedLocked ? "Blocked (Offline Job)" : undefined,
+          };
+        }),
+      }));
+
+      await refreshTechnicians("all", undefined, { scope: "all" });
       return { ok: true, data: json.data };
     },
-    [refreshTechnicians]
+    [authFetch, refreshTechnicians]
   );
 
   const toggleScheduleBlock = useCallback((blockId: string) => {
@@ -2961,10 +3542,154 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: json.error, code: json.code };
       }
       setState((prev) => ({ ...prev, weeklyHours: hours.trim() }));
-      await refreshTechnicians("all");
+      await refreshTechnicians("all", undefined, { scope: "all" });
       return { ok: true, data: json.data };
     },
-    [refreshTechnicians]
+    [authFetch, refreshTechnicians]
+  );
+
+  const technicianBaseLocation = useMemo<TechnicianBaseLocation>(() => {
+    const activeTechId =
+      state.selectedTechId || FALLBACK_TECHNICIANS[0].id;
+    const override = techBaseOverrides[activeTechId];
+    if (override) return override;
+
+    if (authUser?.role === "technician") {
+      return {
+        areaLabel: authUser.serviceArea || "Kukusan, Depok",
+        privateBaseAddress:
+          authUser.privateBaseAddress ||
+          "Private base address on file for admin verification",
+        coords: authUser.baseCoords || { lat: -6.3688, lng: 106.8337 },
+        serviceRadiusKm: normalizeServiceRadiusKm(
+          authUser.serviceRadiusKm,
+          DEFAULT_TECH_RADIUS_KM
+        ),
+      };
+    }
+
+    const fallbackTech =
+      FALLBACK_TECHNICIANS.find((t) => t.id === activeTechId) ??
+      FALLBACK_TECHNICIANS[0];
+    return {
+      areaLabel: fallbackTech.area || "Kukusan, Depok",
+      privateBaseAddress: "Jl. Kukusan Raya No. 42, Beji, Depok",
+      coords: fallbackTech.location || { lat: -6.3688, lng: 106.8337 },
+      serviceRadiusKm:
+        fallbackTech.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM,
+    };
+  }, [authUser, state.selectedTechId, techBaseOverrides]);
+
+  const updateTechnicianBaseLocation = useCallback(
+    async (base: TechnicianBaseLocation): Promise<ActionResult> => {
+      const targetTechId =
+        stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
+      const cleaned: TechnicianBaseLocation = {
+        areaLabel: base.areaLabel.trim() || "Kukusan, Depok",
+        privateBaseAddress: base.privateBaseAddress.trim(),
+        coords: {
+          lat: Number(base.coords.lat.toFixed(5)),
+          lng: Number(base.coords.lng.toFixed(5)),
+        },
+        serviceRadiusKm: normalizeServiceRadiusKm(
+          base.serviceRadiusKm,
+          DEFAULT_TECH_RADIUS_KM
+        ),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextOverrides = saveTechBaseOverride(targetTechId, cleaned);
+      techBaseOverridesRef.current = nextOverrides;
+      setTechBaseOverrides(nextOverrides);
+
+      if (authUserRef.current?.role === "technician") {
+        try {
+          await supabase.auth.updateUser({
+            data: {
+              area_label: cleaned.areaLabel,
+              service_area: cleaned.areaLabel,
+              private_base_address: cleaned.privateBaseAddress,
+              base_coords: cleaned.coords,
+              service_radius_km: cleaned.serviceRadiusKm,
+            },
+          });
+          await authFetch("/api/auth/sync-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              role: "technician",
+              area_label: cleaned.areaLabel,
+              service_area: cleaned.areaLabel,
+              lat: cleaned.coords.lat,
+              lng: cleaned.coords.lng,
+              service_radius_km: cleaned.serviceRadiusKm,
+            }),
+          });
+        } catch {
+          // Non-fatal in offline mode; local override already persisted
+        }
+      }
+
+      await refreshTechnicians("all");
+      return { ok: true, data: cleaned };
+    },
+    [authFetch, refreshTechnicians]
+  );
+
+  const updateProfileAvatar = useCallback(
+    async (avatarUrl: string): Promise<ActionResult> => {
+      const cleaned = avatarUrl.trim();
+      if (!cleaned) {
+        return { ok: false, error: "Invalid profile photo URL." };
+      }
+      const role = stateRef.current.activeRole;
+      setState((prev) => ({
+        ...prev,
+        ...(role === "technician"
+          ? {
+              technicianProfile: {
+                ...prev.technicianProfile,
+                avatarUrl: cleaned,
+              },
+              selectedTechAvatarUrl: cleaned,
+            }
+          : {
+              homeownerProfile: {
+                ...prev.homeownerProfile,
+                avatarUrl: cleaned,
+              },
+            }),
+      }));
+
+      if (authUserRef.current) {
+        const nextUser: AuthUserView = {
+          ...authUserRef.current,
+          avatarUrl: cleaned,
+        };
+        authUserRef.current = nextUser;
+        setAuthUser(nextUser);
+        try {
+          await supabase.auth.updateUser({
+            data: { avatar_url: cleaned },
+          });
+          if (nextUser.role === "technician") {
+            await authFetch("/api/auth/sync-profile", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                role: "technician",
+                avatar_url: cleaned,
+              }),
+            });
+          }
+        } catch {
+          // Non-fatal in offline/demo mode
+        }
+      }
+
+      return { ok: true, data: { avatarUrl: cleaned } };
+    },
+    [authFetch]
   );
 
   const markNotificationRead = useCallback((id: string) => {
@@ -3123,10 +3848,11 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (error || !data.session?.user) {
+          const unconfirmed = isEmailNotConfirmedError(error?.message);
           return {
             ok: false,
-            error: error?.message || "Invalid email or password.",
-            code: "AUTH_SIGNIN_FAILED",
+            error: mapAuthErrorMessage(error?.message, "signin"),
+            code: unconfirmed ? "EMAIL_NOT_CONFIRMED" : "AUTH_SIGNIN_FAILED",
           };
         }
 
@@ -3135,6 +3861,11 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           string,
           unknown
         >;
+        const syncedHome = parseSavedHomeLocation(meta.saved_home_location);
+        if (syncedHome) {
+          saveHomeLocationToStorage(syncedHome);
+          setSavedHomeLocation(syncedHome);
+        }
         const role: UserRole = isValidUserRole(meta.role)
           ? meta.role
           : "homeowner";
@@ -3148,7 +3879,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             : new Date().toISOString();
 
         // Sync authenticated account to public.profiles safely
-        await fetch("/api/auth/sync-profile", {
+        const syncRes = await fetch("/api/auth/sync-profile", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -3160,14 +3891,23 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             consent_at: consentAt,
           }),
         }).catch(() => null);
+        const syncJson = syncRes
+          ? ((await syncRes.json().catch(() => null)) as {
+              ok?: boolean;
+              data?: {
+                technician?: {
+                  is_verified?: boolean;
+                  trade_category?: TradeCategory;
+                  specialty?: string;
+                  area?: string;
+                };
+              };
+            } | null)
+          : null;
 
-        const nextUser: AuthUserView = {
-          id: session.user.id,
-          email: (session.user.email || validation.data.email).toLowerCase(),
-          fullName,
-          role,
-          consentAt,
-        };
+        const nextUser = buildAuthUserView(session.user, {
+          syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+        });
         applyAuthenticatedUser(nextUser);
         await refreshBookings(role);
         return { ok: true, data: nextUser };
@@ -3181,7 +3921,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedUser, refreshBookings]
+    [applyAuthenticatedUser, buildAuthUserView, refreshBookings]
   );
 
   const signUpWithPassword = useCallback(
@@ -3190,9 +3930,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       email,
       password,
       role,
+      phone,
       specialty,
       tradeCategory,
       serviceArea,
+      privateBaseAddress,
+      baseCoords,
+      serviceRadiusKm,
+      experienceYears,
+      certification,
+      ktpPhotoUrl,
+      recommenderName,
+      recommenderPhone,
       agreedTerms,
       consentAt,
     }: {
@@ -3200,9 +3949,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       email: string;
       password: string;
       role: UserRole;
+      phone?: string;
       specialty?: string;
       tradeCategory?: TradeCategory;
       serviceArea?: string;
+      privateBaseAddress?: string;
+      baseCoords?: { lat: number; lng: number };
+      serviceRadiusKm?: number;
+      experienceYears?: string;
+      certification?: string;
+      ktpPhotoUrl?: string;
+      recommenderName?: string;
+      recommenderPhone?: string;
       agreedTerms: boolean;
       consentAt?: string;
     }): Promise<
@@ -3226,6 +3984,29 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      let techFields: ReturnType<typeof validateTechnicianSignupFields>["data"] =
+        undefined;
+      if (validation.data.role === "technician") {
+        const techCheck = validateTechnicianSignupFields({
+          phone,
+          experienceYears,
+          certification,
+          ktpPhotoUrl,
+          recommenderName,
+          recommenderPhone,
+        });
+        if (!techCheck.ok || !techCheck.data) {
+          return {
+            ok: false,
+            error:
+              techCheck.error ||
+              "Complete all required technician verification fields.",
+            code: "INVALID_TECHNICIAN_SIGNUP",
+          };
+        }
+        techFields = techCheck.data;
+      }
+
       const recordedConsent = consentAt || new Date().toISOString();
       setAuthLoading(true);
       try {
@@ -3236,9 +4017,39 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             data: {
               full_name: validation.data.fullName,
               role: validation.data.role,
+              ...(techFields
+                ? {
+                    phone: techFields.phone,
+                    experience_years: techFields.experienceYears,
+                    ...(techFields.certification
+                      ? { certification: techFields.certification }
+                      : {}),
+                    ktp_photo_url: techFields.ktpPhotoUrl,
+                    recommender_name: techFields.recommenderName,
+                    recommender_phone: techFields.recommenderPhone,
+                    verification_status: "PENDING_REVIEW",
+                  }
+                : {}),
               ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
               ...(tradeCategory ? { trade_category: tradeCategory } : {}),
-              ...(serviceArea?.trim() ? { service_area: serviceArea.trim() } : {}),
+              ...(serviceArea?.trim()
+                ? {
+                    service_area: serviceArea.trim(),
+                    area_label: serviceArea.trim(),
+                  }
+                : {}),
+              ...(privateBaseAddress?.trim()
+                ? { private_base_address: privateBaseAddress.trim() }
+                : {}),
+              ...(baseCoords ? { base_coords: baseCoords } : {}),
+              ...(typeof serviceRadiusKm === "number"
+                ? {
+                    service_radius_km: normalizeServiceRadiusKm(
+                      serviceRadiusKm,
+                      DEFAULT_TECH_RADIUS_KM
+                    ),
+                  }
+                : {}),
               consent_at: recordedConsent,
             },
           },
@@ -3247,13 +4058,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         if (error) {
           return {
             ok: false,
-            error: error.message || "Unable to create account.",
+            error: mapAuthErrorMessage(error.message, "signup"),
             code: "AUTH_SIGNUP_FAILED",
           };
         }
 
         if (data.session?.user) {
-          await fetch("/api/auth/sync-profile", {
+          clearPendingVerification();
+          const syncRes = await fetch("/api/auth/sync-profile", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -3262,19 +4074,48 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({
               role: validation.data.role,
               full_name: validation.data.fullName,
+              ...(techFields ? { phone: techFields.phone } : {}),
+              ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
               ...(tradeCategory ? { trade_category: tradeCategory } : {}),
-              ...(serviceArea?.trim() ? { service_area: serviceArea.trim() } : {}),
+              ...(serviceArea?.trim()
+                ? {
+                    service_area: serviceArea.trim(),
+                    area_label: serviceArea.trim(),
+                  }
+                : {}),
+              ...(baseCoords
+                ? { lat: baseCoords.lat, lng: baseCoords.lng }
+                : {}),
+              ...(typeof serviceRadiusKm === "number"
+                ? {
+                    service_radius_km: normalizeServiceRadiusKm(
+                      serviceRadiusKm,
+                      DEFAULT_TECH_RADIUS_KM
+                    ),
+                  }
+                : {}),
               consent_at: recordedConsent,
             }),
           }).catch(() => null);
+          const syncJson = syncRes
+            ? ((await syncRes.json().catch(() => null)) as {
+                ok?: boolean;
+                data?: {
+                  technician?: {
+                    is_verified?: boolean;
+                    trade_category?: TradeCategory;
+                    specialty?: string;
+                    area?: string;
+                    verification_status?: string;
+                    rejection_reason?: string | null;
+                  };
+                };
+              } | null)
+            : null;
 
-          const nextUser: AuthUserView = {
-            id: data.session.user.id,
-            email: validation.data.email,
-            fullName: validation.data.fullName,
-            role: validation.data.role,
-            consentAt: recordedConsent,
-          };
+          const nextUser = buildAuthUserView(data.session.user, {
+            syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+          });
           applyAuthenticatedUser(nextUser);
           if (validation.data.role === "technician") {
             setState((prev) => ({
@@ -3285,6 +4126,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                 ...prev.technicianProfile,
                 fullName: validation.data!.fullName,
                 email: validation.data!.email,
+                ...(techFields?.phone ? { phone: techFields.phone } : {}),
                 ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
               },
             }));
@@ -3292,18 +4134,282 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           return { ok: true, data: { user: nextUser } };
         }
 
+        savePendingVerification({
+          email: validation.data.email,
+          role: validation.data.role,
+          fullName: validation.data.fullName,
+          phone: techFields?.phone,
+          specialty: specialty?.trim() || undefined,
+          tradeCategory,
+          serviceArea: serviceArea?.trim() || undefined,
+          privateBaseAddress: privateBaseAddress?.trim() || undefined,
+          baseCoords,
+          serviceRadiusKm,
+          experienceYears: techFields?.experienceYears,
+          certification: techFields?.certification || undefined,
+          ktpPhotoUrl: techFields?.ktpPhotoUrl,
+          recommenderName: techFields?.recommenderName,
+          recommenderPhone: techFields?.recommenderPhone,
+          consentAt: recordedConsent,
+        });
+
         return { ok: true, data: { needsEmailConfirmation: true } };
       } catch {
         return {
           ok: false,
-          error: "Unable to create account right now. Please try again.",
+          error: mapAuthErrorMessage("network", "signup"),
           code: "AUTH_NETWORK_ERROR",
         };
       } finally {
         setAuthLoading(false);
       }
     },
-    [applyAuthenticatedUser]
+    [applyAuthenticatedUser, buildAuthUserView]
+  );
+
+  const verifySignupOtp = useCallback(
+    async ({
+      email,
+      token,
+    }: {
+      email: string;
+      token: string;
+    }): Promise<ActionResult<AuthUserView>> => {
+      const normalizedEmail = normalizeEmail(email);
+      if (!isValidEmail(normalizedEmail)) {
+        return {
+          ok: false,
+          error: "Enter a valid email address.",
+          code: "INVALID_EMAIL",
+        };
+      }
+      const codeCheck = validateOtpCode(token);
+      if (!codeCheck.ok || !codeCheck.data) {
+        return {
+          ok: false,
+          error: codeCheck.error || "Enter all 6 digits from your email.",
+          code: "INVALID_OTP",
+        };
+      }
+
+      setAuthLoading(true);
+      try {
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: normalizedEmail,
+          token: codeCheck.data,
+          type: "signup",
+        });
+
+        if (error || !data.session?.user) {
+          return {
+            ok: false,
+            error: mapAuthErrorMessage(error?.message, "verify_otp"),
+            code: "AUTH_OTP_FAILED",
+          };
+        }
+
+        const session = data.session;
+        const pending = readPendingVerification();
+        const meta = (session.user.user_metadata ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const syncedHome = parseSavedHomeLocation(meta.saved_home_location);
+        if (syncedHome) {
+          saveHomeLocationToStorage(syncedHome);
+          setSavedHomeLocation(syncedHome);
+        }
+
+        const roleCandidate = meta.role ?? pending?.role;
+        const role: UserRole = isValidUserRole(roleCandidate)
+          ? roleCandidate
+          : "homeowner";
+        const fullName =
+          typeof meta.full_name === "string" && meta.full_name.trim()
+            ? meta.full_name.trim()
+            : pending?.fullName ||
+              normalizedEmail.split("@")[0] ||
+              "ToolMate User";
+        const consentAt =
+          typeof meta.consent_at === "string" && meta.consent_at.trim()
+            ? meta.consent_at.trim()
+            : pending?.consentAt || new Date().toISOString();
+        const specialty =
+          typeof meta.specialty === "string" && meta.specialty.trim()
+            ? meta.specialty.trim()
+            : pending?.specialty;
+
+        const syncRes = await fetch("/api/auth/sync-profile", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            role,
+            full_name: fullName,
+            ...(pending?.phone ? { phone: pending.phone } : {}),
+            ...(specialty ? { specialty } : {}),
+            ...(pending?.tradeCategory
+              ? { trade_category: pending.tradeCategory }
+              : {}),
+            ...(pending?.serviceArea
+              ? {
+                  service_area: pending.serviceArea,
+                  area_label: pending.serviceArea,
+                }
+              : {}),
+            ...(pending?.baseCoords
+              ? { lat: pending.baseCoords.lat, lng: pending.baseCoords.lng }
+              : {}),
+            ...(typeof pending?.serviceRadiusKm === "number"
+              ? { service_radius_km: pending.serviceRadiusKm }
+              : {}),
+            consent_at: consentAt,
+          }),
+        }).catch(() => null);
+        const syncJson = syncRes
+          ? ((await syncRes.json().catch(() => null)) as {
+              ok?: boolean;
+              data?: {
+                technician?: {
+                  is_verified?: boolean;
+                  trade_category?: TradeCategory;
+                  specialty?: string;
+                  area?: string;
+                };
+              };
+            } | null)
+          : null;
+
+        clearPendingVerification();
+
+        const nextUser = buildAuthUserView(session.user, {
+          syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+          pending,
+        });
+        applyAuthenticatedUser(nextUser);
+
+        if (role === "technician") {
+          setState((prev) => ({
+            ...prev,
+            activeRole: "technician",
+            selectedTechName: fullName,
+            technicianProfile: {
+              ...prev.technicianProfile,
+              fullName,
+              email: nextUser.email,
+              ...(nextUser.phone ? { phone: nextUser.phone } : {}),
+              ...(specialty ? { specialty } : {}),
+            },
+          }));
+        }
+
+        await refreshBookings(role);
+        return { ok: true, data: nextUser };
+      } catch {
+        return {
+          ok: false,
+          error: mapAuthErrorMessage("network", "verify_otp"),
+          code: "AUTH_NETWORK_ERROR",
+        };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [applyAuthenticatedUser, buildAuthUserView, refreshBookings]
+  );
+
+  const refreshVerificationStatus = useCallback(async (): Promise<
+    ActionResult<AuthUserView>
+  > => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const session = data?.session;
+      if (!session?.user || !session.access_token) {
+        return {
+          ok: false,
+          error: "No active session found. Sign in to check verification status.",
+          code: "UNAUTHORIZED",
+        };
+      }
+      const res = await fetch("/api/auth/sync-profile", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ role: "technician" }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          technician?: {
+            is_verified?: boolean;
+            trade_category?: TradeCategory;
+            specialty?: string;
+            area?: string;
+            verification_status?: string;
+            rejection_reason?: string | null;
+          };
+        };
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        return {
+          ok: false,
+          error: json?.error || "Unable to refresh verification status right now.",
+          code: "VERIFICATION_CHECK_FAILED",
+        };
+      }
+
+      const refreshedUser = buildAuthUserView(session.user, {
+        syncedTech: json.data?.technician ?? null,
+      });
+      applyAuthenticatedUser(refreshedUser);
+      return { ok: true, data: refreshedUser };
+    } catch {
+      return {
+        ok: false,
+        error: "Unable to check verification status right now.",
+        code: "AUTH_NETWORK_ERROR",
+      };
+    }
+  }, [applyAuthenticatedUser, buildAuthUserView]);
+
+  const resendSignupOtp = useCallback(
+    async (email: string): Promise<ActionResult> => {
+      const normalizedEmail = normalizeEmail(email);
+      if (!isValidEmail(normalizedEmail)) {
+        return {
+          ok: false,
+          error: "Enter a valid email address.",
+          code: "INVALID_EMAIL",
+        };
+      }
+      try {
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+        });
+        if (error) {
+          return {
+            ok: false,
+            error: mapAuthErrorMessage(error.message, "resend_otp"),
+            code: "AUTH_RESEND_FAILED",
+          };
+        }
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: mapAuthErrorMessage("network", "resend_otp"),
+          code: "AUTH_NETWORK_ERROR",
+        };
+      }
+    },
+    []
   );
 
   const signOut = useCallback(async () => {
@@ -3585,6 +4691,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       signInWithPassword,
       signUpWithPassword,
+      verifySignupOtp,
+      resendSignupOtp,
+      refreshVerificationStatus,
       signOut,
       authFetch,
       startNewRepair,
@@ -3593,7 +4702,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       quickChatOpen,
       setQuickChatOpen,
       locationModalOpen,
+      locationModalMode,
       setLocationModalOpen,
+      openLocationModal,
+      savedHomeLocation,
+      saveHomeLocation,
+      clearSavedHomeLocation,
+      dynamicReviews,
+      techBaseOverrides,
+      technicianBaseLocation,
+      updateTechnicianBaseLocation,
+      updateProfileAvatar,
+      submitDisputeClarification,
       liveTechnicians,
       liveBookings,
       liveBookingsRole,
@@ -3671,6 +4791,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       signInWithPassword,
       signUpWithPassword,
+      verifySignupOtp,
+      resendSignupOtp,
+      refreshVerificationStatus,
       signOut,
       authFetch,
       startNewRepair,
@@ -3678,6 +4801,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       advanceDemoBookingToCompletion,
       quickChatOpen,
       locationModalOpen,
+      locationModalMode,
+      setLocationModalOpen,
+      openLocationModal,
+      savedHomeLocation,
+      saveHomeLocation,
+      clearSavedHomeLocation,
+      dynamicReviews,
+      techBaseOverrides,
+      technicianBaseLocation,
+      updateTechnicianBaseLocation,
+      updateProfileAvatar,
+      submitDisputeClarification,
       liveTechnicians,
       liveBookings,
       liveBookingsRole,

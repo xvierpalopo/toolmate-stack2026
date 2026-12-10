@@ -17,8 +17,11 @@ import {
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
 import { ProChatSheet } from "@/components/ProChatSheet";
+import { ReportIssueModal } from "@/components/ReportIssueModal";
+import { UserAvatar } from "@/components/UserAvatar";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
@@ -27,8 +30,10 @@ export default function QuoteApprovalPage() {
   const {
     activeBookingId,
     liveBooking,
+    selectedTechId,
     selectedTechName,
     selectedTechInitials,
+    selectedTechAvatarUrl,
     quoteItems,
     serverTotalQuote,
     serverRemainingAmount,
@@ -45,6 +50,7 @@ export default function QuoteApprovalPage() {
     confirmInstantEscrowBackup,
     approveQuote,
     declineQuote,
+    submitIssueReport,
     refreshBookings,
   } = useDemoApp();
 
@@ -59,6 +65,7 @@ export default function QuoteApprovalPage() {
   const [backupSubmitting, setBackupSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -419,24 +426,36 @@ export default function QuoteApprovalPage() {
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Banner + Quote Breakdown */}
         <div className="space-y-3">
-          <section className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--bg-header)] p-3.5 text-left">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] text-center font-display text-[13px] font-extrabold text-[var(--accent-primary)]">
-                {selectedTechInitials}
-              </span>
-              <p className="text-[13.5px] font-bold leading-snug text-white">
-                {selectedTechName} sent an itemized quote
-              </p>
+          <section className="rounded-2xl bg-[var(--bg-header)] p-3.5 text-left">
+            <div className="flex items-center gap-3">
+              <UserAvatar
+                src={resolveTechnicianAvatarUrl(
+                  selectedTechId,
+                  selectedTechAvatarUrl
+                )}
+                name={selectedTechName}
+                initials={selectedTechInitials}
+                size="md"
+                tone="light"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-bold leading-snug text-white">
+                  {selectedTechName} sent an itemized quote
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-white/75">
+                  Review parts &amp; labor before approving
+                </p>
+              </div>
             </div>
             {activeBookingId && (
               <button
                 type="button"
                 data-testid="quote-tech-chat-btn"
                 onClick={() => setChatOpen(true)}
-                className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-white transition-colors hover:bg-white/20"
+                className="tm-tactile mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-white transition-colors hover:bg-white/20"
               >
                 <MessageSquare size={14} strokeWidth={1.85} />
-                <span>Chat</span>
+                <span>Chat Technician</span>
               </button>
             )}
           </section>
@@ -640,6 +659,16 @@ export default function QuoteApprovalPage() {
                 >
                   Decline Quote
                 </button>
+                <button
+                  type="button"
+                  data-testid="quote-report-issue-btn"
+                  disabled={submitting || !isQuoteSent}
+                  onClick={() => setIssueOpen(true)}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-center text-[12.5px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                >
+                  <AlertTriangle size={13} strokeWidth={1.9} />
+                  <span>Report Issue / Contact Admin</span>
+                </button>
               </div>
 
               {!isQuoteSent && (
@@ -707,6 +736,18 @@ export default function QuoteApprovalPage() {
             triageResult.is_hazard ??
             triageResult.safety_alert
         )}
+      />
+
+      <ReportIssueModal
+        open={issueOpen}
+        onClose={() => setIssueOpen(false)}
+        onSubmit={async (payload) => {
+          const res = await submitIssueReport(payload);
+          if (res.ok) {
+            router.push("/bookings/complete");
+          }
+          return res;
+        }}
       />
     </div>
   );

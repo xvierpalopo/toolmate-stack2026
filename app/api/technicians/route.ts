@@ -12,9 +12,18 @@ import {
   parsePostgisPoint,
 } from "@/lib/supabase";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
+import {
+  DEFAULT_PILOT_TECH_RADIUS_KM,
+  isWithinTechnicianRadius,
+  normalizeServiceRadiusKm,
+} from "@/lib/technicianLocation";
 import { SERVICE_RADIUS_KM, inferHubNameFromArea } from "@/lib/geo";
 import type {
   AvailabilitySlot,
+  DynamicCustomerReview,
+  EscrowTransaction,
   TechnicianDirectoryRecord,
   TechnicianSlotView,
   TradeCategory,
@@ -35,6 +44,8 @@ interface RawTechnicianRow {
   base_inspection_fee: number;
   specialty?: string | null;
   area?: string | null;
+  avatar_url?: string | null;
+  service_radius_km?: number | null;
   jobs_count?: number | null;
   weekly_hours?: string | null;
   map_pin_x?: number | null;
@@ -159,6 +170,12 @@ async function fetchTechniciansWithFallback(
       base_inspection_fee: Number(record.base_inspection_fee ?? 35000),
       specialty: (record.specialty as string | null) ?? null,
       area: (record.area as string | null) ?? null,
+      avatar_url:
+        typeof record.avatar_url === "string" ? record.avatar_url : null,
+      service_radius_km:
+        typeof record.service_radius_km === "number"
+          ? record.service_radius_km
+          : null,
       jobs_count:
         typeof record.jobs_count === "number" ? record.jobs_count : null,
       weekly_hours: (record.weekly_hours as string | null) ?? null,
@@ -283,9 +300,90 @@ export async function GET(request: Request) {
       }
     }
 
+    // Load dynamic customer reviews from existing JSONB columns (0 SQL migrations)
+    const submittedReviewsByTech = new Map<string, DynamicCustomerReview[]>();
+    try {
+      const { data: techBookings } = await admin
+        .from("bookings")
+        .select("id, technician_id, masked_area")
+        .in("technician_id", techIds);
+
+      const bookingRows = (techBookings ?? []) as Array<{
+        id: string;
+        technician_id: string;
+        masked_area?: string | null;
+      }>;
+      const bookingToTech = new Map<string, { techId: string; area?: string }>();
+      for (const b of bookingRows) {
+        bookingToTech.set(String(b.id), {
+          techId: String(b.technician_id),
+          area: b.masked_area || undefined,
+        });
+      }
+
+      if (bookingRows.length > 0) {
+        const { data: reviewTxs } = await admin
+          .from("escrow_transactions")
+          .select("booking_id, diagnostic_handover_report, webhook_event_log, updated_at")
+          .in(
+            "booking_id",
+            bookingRows.map((b) => b.id)
+          );
+
+        for (const tx of (reviewTxs ?? []) as Array<Partial<EscrowTransaction>>) {
+          const bookingId = String(tx.booking_id ?? "");
+          const mapping = bookingToTech.get(bookingId);
+          if (!mapping) continue;
+
+          const handoverObj = tx.diagnostic_handover_report as
+            | ({ customer_review?: DynamicCustomerReview | null } | null)
+            | undefined;
+          const storedReview = handoverObj?.customer_review;
+
+          let parsedReview: DynamicCustomerReview | null = null;
+          if (storedReview && typeof storedReview.rating === "number") {
+            parsedReview = {
+              ...storedReview,
+              booking_id: storedReview.booking_id || bookingId,
+              technician_id: storedReview.technician_id || mapping.techId,
+            };
+          } else if (Array.isArray(tx.webhook_event_log)) {
+            const ev = tx.webhook_event_log.find(
+              (entry) =>
+                entry &&
+                entry.event === "submit_review" &&
+                typeof entry.review_rating === "number"
+            );
+            if (ev && typeof ev.review_rating === "number") {
+              parsedReview = {
+                id: `rev-booking-${bookingId}`,
+                booking_id: bookingId,
+                technician_id: mapping.techId,
+                author_name: "Verified Homeowner",
+                area: mapping.area,
+                rating: ev.review_rating,
+                comment: ev.review_comment || "Completed repair via ToolMate.",
+                tags: Array.isArray(ev.review_tags) ? ev.review_tags : [],
+                created_at: ev.timestamp || tx.updated_at || new Date().toISOString(),
+              };
+            }
+          }
+
+          if (parsedReview) {
+            const list = submittedReviewsByTech.get(mapping.techId) ?? [];
+            list.push(parsedReview);
+            submittedReviewsByTech.set(mapping.techId, list);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: continue with baseline reviews if DB mock omits review query
+    }
+
     const technicians: TechnicianDirectoryRecord[] = rows
       .map((row) => {
-        const rating = Number(row.rating ?? 5);
+        const baselineRating = Number(row.rating ?? 5);
+        const baselineCount = Number(row.jobs_count ?? 0);
         const distanceKm =
           typeof row.distance_km === "number" && Number.isFinite(row.distance_km)
             ? Math.round(row.distance_km * 100) / 100
@@ -309,12 +407,39 @@ export async function GET(request: Request) {
           row.jobs_count
         );
 
+        const rawProfileMeta = (row.verification_profile ?? null) as
+          | (VerificationProfile & {
+              service_radius_km?: number;
+              avatar_url?: string;
+            })
+          | null;
+
+        const serviceRadiusKm = normalizeServiceRadiusKm(
+          row.service_radius_km ?? rawProfileMeta?.service_radius_km,
+          DEFAULT_PILOT_TECH_RADIUS_KM
+        );
+
+        const avatarUrl = resolveTechnicianAvatarUrl(
+          row.id,
+          row.avatar_url ?? rawProfileMeta?.avatar_url
+        );
+
+        const liveReviews = submittedReviewsByTech.get(row.id) ?? [];
+        const reviewSummary = computeTechnicianReviewSummary({
+          techId: row.id,
+          baselineRating,
+          baselineCount,
+          submittedReviews: liveReviews,
+          tradeCategory: row.trade_category,
+        });
+
         return {
           id: row.id,
           user_id: row.user_id,
           name: row.full_name,
           full_name: row.full_name,
           initials: getInitials(row.full_name),
+          avatar_url: avatarUrl ?? null,
           email: row.email,
           phone: row.phone ?? null,
           trade_category: row.trade_category,
@@ -323,9 +448,13 @@ export async function GET(request: Request) {
           is_verified: Boolean(row.is_verified),
           verification_tier: trust.verification_tier,
           verification_profile: trust.verification_profile,
-          rating,
-          jobs_count: Number(row.jobs_count ?? 0),
+          rating: liveReviews.length > 0 ? reviewSummary.averageRating : baselineRating,
+          review_count: reviewSummary.totalReviews,
+          rating_distribution: reviewSummary.distribution,
+          recent_reviews: liveReviews,
+          jobs_count: baselineCount,
           distance_km: distanceKm,
+          service_radius_km: serviceRadiusKm,
           area: row.area || "Depok",
           base_inspection_fee: Number(row.base_inspection_fee ?? 35000),
           inspection_fee: Number(row.base_inspection_fee ?? 35000),
@@ -360,19 +489,22 @@ export async function GET(request: Request) {
       });
     }
 
-    const localTechs = technicians.filter(
+    const withinHub = technicians.filter(
       (t) => t.distance_km <= SERVICE_RADIUS_KM
     );
 
-    if (localTechs.length > 0) {
+    if (withinHub.length > 0) {
+      const localTechs = withinHub.filter((t) =>
+        isWithinTechnicianRadius(t.distance_km, t.service_radius_km)
+      );
       return apiOk(localTechs, 200, {
         technicians: localTechs,
         meta: {
           service_radius_km: SERVICE_RADIUS_KM,
           out_of_service_area: false,
           nearest_hub: inferHubNameFromArea(
-            localTechs[0].area,
-            localTechs[0].location
+            (localTechs[0] ?? withinHub[0]).area,
+            (localTechs[0] ?? withinHub[0]).location
           ),
           total_all_regions: technicians.length,
         },

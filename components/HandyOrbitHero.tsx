@@ -208,15 +208,6 @@ const MIDFAR_TOOLS: readonly CloudToolSpec[] = [
   },
 ];
 
-const MICRO_ACCENTS = [
-  { id: "acc-1", kind: "dot", x: -116, y: -96, size: 6, opacity: 0.55 },
-  { id: "acc-2", kind: "plus", x: 124, y: -82, size: 10, opacity: 0.45 },
-  { id: "acc-3", kind: "spark", x: 132, y: 42, size: 8, opacity: 0.5 },
-  { id: "acc-4", kind: "dot", x: -124, y: 58, size: 5, opacity: 0.45 },
-  { id: "acc-5", kind: "plus", x: -58, y: -124, size: 9, opacity: 0.4 },
-  { id: "acc-6", kind: "spark", x: 64, y: 114, size: 7, opacity: 0.45 },
-] as const;
-
 interface HandyOrbitHeroProps {
   variant?: "onboarding" | "login";
   pose?: "happy" | "idle";
@@ -233,7 +224,6 @@ export function HandyOrbitHero({
   const baseRadius = isLogin ? 104 : 134;
   const handySize = isLogin ? 142 : 184;
   const toolScale = isLogin ? 0.78 : 1;
-  const accentScale = isLogin ? 0.78 : 1;
 
   function renderToolLayer(
     tools: readonly CloudToolSpec[],
@@ -340,52 +330,6 @@ export function HandyOrbitHero({
             : "border-[var(--border-strong)]/45"
         }`}
       />
-
-      {/* Subtle micro accents (dots, sparks, thin plus marks) */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[1]">
-        {MICRO_ACCENTS.map((acc) => {
-          const ax = Math.round(acc.x * accentScale);
-          const ay = Math.round(acc.y * accentScale);
-          const colorCls = isLogin
-            ? "text-white/55 bg-white/45"
-            : "text-[var(--accent-primary)]/60 bg-[var(--accent-primary)]/45";
-          return (
-            <span
-              key={acc.id}
-              style={{
-                left: "50%",
-                top: "50%",
-                opacity: acc.opacity,
-                transform: `translate(-50%, -50%) translate3d(${ax}px, ${ay}px, 0)`,
-              }}
-              className="absolute flex items-center justify-center"
-            >
-              {acc.kind === "dot" ? (
-                <span
-                  style={{ width: acc.size, height: acc.size }}
-                  className={`block rounded-full ${colorCls}`}
-                />
-              ) : acc.kind === "plus" ? (
-                <span
-                  style={{ fontSize: acc.size + 2, lineHeight: 1 }}
-                  className={`font-display font-bold ${
-                    isLogin ? "text-white/45" : "text-[var(--accent-primary)]/45"
-                  }`}
-                >
-                  +
-                </span>
-              ) : (
-                <span
-                  style={{ width: acc.size, height: acc.size }}
-                  className={`block rotate-45 rounded-[2px] ${
-                    isLogin ? "bg-[#F59E0B]/55" : "bg-[#F59E0B]/60"
-                  }`}
-                />
-              )}
-            </span>
-          );
-        })}
-      </div>
 
       {/* Mid / Far counter-orbiting 3D tool cloud (depth of field) */}
       {renderToolLayer(

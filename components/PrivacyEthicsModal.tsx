@@ -9,14 +9,17 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Wallet,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import type { UserRole } from "@/types/database";
 
 export type PrivacyEthicsTab = "privacy" | "terms";
 
 interface PrivacyEthicsModalProps {
   open: boolean;
+  role?: UserRole;
   defaultTab?: PrivacyEthicsTab;
   onClose: () => void;
   showAcceptAction?: boolean;
@@ -26,7 +29,14 @@ interface PrivacyEthicsModalProps {
   locationArea?: string;
 }
 
-const ETHICS_PILLARS = [
+export function getConsentSummaryCopy(role: UserRole): string {
+  if (role === "technician") {
+    return "Your KTP photo and recommender contact are used strictly for identity verification and never displayed publicly.";
+  }
+  return "Your exact address stays hidden until a verified technician accepts your order.";
+}
+
+const HOMEOWNER_ETHICS_PILLARS = [
   {
     icon: Lock,
     title: "Location Privacy & Address Masking",
@@ -35,7 +45,7 @@ const ETHICS_PILLARS = [
   {
     icon: Camera,
     title: "Media Minimization & Retention",
-    body: "Issue photos and inspection reports are used strictly for issue triage, safety warnings, and order dispute verification—accessible only to active order participants and never sold for advertising.",
+    body: "Issue photos and inspection reports are used strictly for issue triage, safety warnings, and order dispute verification, accessible only to active order participants and never sold for advertising.",
   },
   {
     icon: Sparkles,
@@ -49,7 +59,7 @@ const ETHICS_PILLARS = [
   },
 ];
 
-const TERMS_CLAUSES = [
+const HOMEOWNER_TERMS_CLAUSES = [
   {
     title: "1. Flat Inspection Fee & Repair Credit",
     body: "Bookings hold a flat Rp 35,000 inspection fee safely. If you approve the technician's itemized repair quote, the full Rp 35,000 is deducted from your final repair balance.",
@@ -68,17 +78,74 @@ const TERMS_CLAUSES = [
   },
 ];
 
+const TECHNICIAN_ETHICS_PILLARS = [
+  {
+    icon: UserCheck,
+    title: "KTP & Recommender Contact Protection",
+    body: "Your KTP identity photo and community recommender contact are used strictly for onboarding identity verification and are never sold, shared with advertisers, or displayed publicly on your profile.",
+  },
+  {
+    icon: Lock,
+    title: "Customer Address Confidentiality",
+    body: "Homeowner street addresses are revealed only after you accept an order and must be used solely for job navigation and on-site service delivery.",
+  },
+  {
+    icon: Camera,
+    title: "Job Photos & Chat Scope",
+    body: "Order chat messages, diagnostic handover photos, and completion proof photos are restricted to active order triage, repair verification, and dispute resolution.",
+  },
+  {
+    icon: Wallet,
+    title: "Protected Payout Rails",
+    body: "Inspection fees and approved repair balances settle through licensed QRIS and Virtual Account rails with a transparent payout ledger for every completed booking.",
+  },
+];
+
+const TECHNICIAN_TERMS_CLAUSES = [
+  {
+    title: "1. KTP, Certification & Community Reference Review",
+    body: "Every new technician account stays in Pending Verification until ToolMate reviews your KTP photo, optional trade certification, and community recommender contact before activation.",
+  },
+  {
+    title: "2. 15-Minute Acceptance SLA & 30-Minute Travel Buffer",
+    body: "Incoming bookings carry a 15-minute response window. Accepting a job locks your 2-hour arrival slot plus a mandatory 30-minute travel buffer to prevent double-booking.",
+  },
+  {
+    title: "3. Transparent Itemized On-Site Quotes",
+    body: "After on-site inspection, you must submit clear parts and labor line items. When the homeowner approves the quote, the Rp 35,000 inspection fee is automatically credited toward the final repair total.",
+  },
+  {
+    title: "4. Verified Inspection Report & 48-Hour Completion Window",
+    body: "If a homeowner declines a quote, you must upload a photo-backed Verified Inspection Report to release the Rp 35,000 inspection payout. Completed repairs enter a 48-hour homeowner confirmation window.",
+  },
+];
+
+export function getPrivacyEthicsContent(role: UserRole) {
+  const isTech = role === "technician";
+  return {
+    role,
+    subtitle: isTech
+      ? "Technician verification, customer privacy, and payout rules"
+      : "How ToolMate protects your address, photos, and payments",
+    privacyPillars: isTech
+      ? TECHNICIAN_ETHICS_PILLARS
+      : HOMEOWNER_ETHICS_PILLARS,
+    termsClauses: isTech ? TECHNICIAN_TERMS_CLAUSES : HOMEOWNER_TERMS_CLAUSES,
+  };
+}
+
 export function PrivacyEthicsModal(props: PrivacyEthicsModalProps) {
   if (!props.open) return null;
   return (
     <PrivacyEthicsModalInner
-      key={props.defaultTab ?? "privacy"}
+      key={`${props.role ?? "homeowner"}-${props.defaultTab ?? "privacy"}`}
       {...props}
     />
   );
 }
 
 function PrivacyEthicsModalInner({
+  role = "homeowner",
   defaultTab = "privacy",
   onClose,
   showAcceptAction = false,
@@ -88,6 +155,7 @@ function PrivacyEthicsModalInner({
   locationArea,
 }: PrivacyEthicsModalProps) {
   const [tab, setTab] = useState<PrivacyEthicsTab>(defaultTab);
+  const content = getPrivacyEthicsContent(role);
 
   const formattedConsent = consentAt
     ? new Date(consentAt).toLocaleString("en-GB", {
@@ -103,8 +171,8 @@ function PrivacyEthicsModalInner({
     <FloatingBottomSheet
       open
       onClose={onClose}
-      title="Privacy & Terms"
-      subtitle="How ToolMate protects your address, photos, and payments"
+      title={role === "technician" ? "Technician Privacy & Terms" : "Privacy & Terms"}
+      subtitle={content.subtitle}
       ariaLabel="Privacy, Data Ethics & Terms"
       footer={
         showAcceptAction ? (
@@ -199,7 +267,7 @@ function PrivacyEthicsModalInner({
         )}
 
         {tab === "privacy"
-          ? ETHICS_PILLARS.map((item) => {
+          ? content.privacyPillars.map((item) => {
               const Icon = item.icon;
               return (
                 <div
@@ -218,7 +286,7 @@ function PrivacyEthicsModalInner({
                 </div>
               );
             })
-          : TERMS_CLAUSES.map((clause) => (
+          : content.termsClauses.map((clause) => (
               <div
                 key={clause.title}
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"

@@ -13,6 +13,8 @@ import {
 import { HandyMascot } from "@/components/HandyMascot";
 import { SonarRebookButton } from "@/components/SonarRebookButton";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { UserAvatar } from "@/components/UserAvatar";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import {
@@ -184,9 +186,16 @@ export default function BookingFallbackPage() {
               <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[14px] font-bold text-white">
-                  {primaryCandidate.tech.initials}
-                </span>
+                <UserAvatar
+                  src={resolveTechnicianAvatarUrl(
+                    primaryCandidate.tech.id,
+                    primaryCandidate.tech.avatar_url
+                  )}
+                  name={primaryCandidate.tech.name}
+                  initials={primaryCandidate.tech.initials}
+                  size="lg"
+                  tone="dark"
+                />
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
@@ -240,9 +249,16 @@ export default function BookingFallbackPage() {
           {secondaryCandidate && (
             <section className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13px] font-bold text-white">
-                  {secondaryCandidate.tech.initials}
-                </span>
+                <UserAvatar
+                  src={resolveTechnicianAvatarUrl(
+                    secondaryCandidate.tech.id,
+                    secondaryCandidate.tech.avatar_url
+                  )}
+                  name={secondaryCandidate.tech.name}
+                  initials={secondaryCandidate.tech.initials}
+                  size="md"
+                  tone="dark"
+                />
                 <div className="min-w-0">
                   <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                     {secondaryCandidate.tech.name}

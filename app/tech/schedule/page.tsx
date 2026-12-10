@@ -10,7 +10,9 @@ import {
   X,
 } from "lucide-react";
 import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
+import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 
@@ -52,6 +54,7 @@ const HOUR_PRESETS = [
 
 export default function TechSchedulePage() {
   const {
+    authUser,
     selectedTechId,
     liveTechnicians,
     techSchedule,
@@ -66,35 +69,59 @@ export default function TechSchedulePage() {
   const [hoursModalOpen, setHoursModalOpen] = useState(false);
   const [draftHours, setDraftHours] = useState(weeklyHours);
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
+  const [optimisticSlotLocks, setOptimisticSlotLocks] = useState<
+    Record<string, boolean>
+  >({});
   const [savingHours, setSavingHours] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useBodyScrollLock(hoursModalOpen);
 
+  const isPendingVerification = isTechnicianPendingVerification(authUser);
+
   useEffect(() => {
+    if (isPendingVerification) return;
     void refreshTechnicians("all", undefined, { scope: "all" });
-  }, [refreshTechnicians]);
+  }, [isPendingVerification, refreshTechnicians]);
+
+  if (isPendingVerification) {
+    return <TechPendingVerificationGate />;
+  }
 
   const activeTechRecord =
     liveTechnicians.find((t) => t.id === selectedTechId) ||
     liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id);
 
   const liveTodayBlocks: ScheduleBlock[] = activeTechRecord
-    ? activeTechRecord.slots.map((s) => ({
-        id: s.id,
-        timeRange: s.label,
-        status: s.has_active_booking
-          ? "booked"
-          : s.is_locked
-            ? "blocked"
-            : "available",
-        bookingLabel: s.has_active_booking
-          ? "Booked • Active Order"
-          : s.is_locked
-            ? "Blocked (Offline Job)"
-            : undefined,
-      }))
-    : techSchedule;
+    ? activeTechRecord.slots.map((s) => {
+        const effectiveLocked =
+          typeof optimisticSlotLocks[s.id] === "boolean"
+            ? optimisticSlotLocks[s.id]
+            : s.is_locked;
+        return {
+          id: s.id,
+          timeRange: s.label,
+          status: s.has_active_booking
+            ? "booked"
+            : effectiveLocked
+              ? "blocked"
+              : "available",
+          bookingLabel: s.has_active_booking
+            ? "Booked • Active Order"
+            : effectiveLocked
+              ? "Blocked (Offline Job)"
+              : undefined,
+        };
+      })
+    : techSchedule.map((b) => {
+        const override = optimisticSlotLocks[b.id];
+        if (typeof override !== "boolean" || b.status === "booked") return b;
+        return {
+          ...b,
+          status: override ? "blocked" : "available",
+          bookingLabel: override ? "Blocked (Offline Job)" : undefined,
+        };
+      });
 
   const visibleBlocks = day === "today" ? liveTodayBlocks : otherDays[day];
 
@@ -112,7 +139,19 @@ export default function TechSchedulePage() {
       setSavingSlotId(null);
       if (!res.ok) {
         setErrorMsg(res.error || "Unable to modify this schedule slot.");
+        return;
       }
+      const returnedSlot = (
+        res.data as { slot?: { is_locked?: boolean } | null } | undefined
+      )?.slot;
+      const confirmedLocked =
+        typeof returnedSlot?.is_locked === "boolean"
+          ? returnedSlot.is_locked
+          : nextLocked;
+      setOptimisticSlotLocks((prev) => ({
+        ...prev,
+        [block.id]: confirmedLocked,
+      }));
       return;
     }
 
@@ -247,6 +286,7 @@ export default function TechSchedulePage() {
                 ) : (
                   <button
                     type="button"
+                    data-testid={`schedule-slot-toggle-${block.id}`}
                     disabled={busy}
                     onClick={() => handleBlockToggle(block)}
                     className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors disabled:opacity-60 ${

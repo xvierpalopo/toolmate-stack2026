@@ -1,4 +1,6 @@
 import type { TradeCategory, VerificationProfile } from "@/types/database";
+import { TECH_AVATAR_BY_ID } from "@/lib/avatars";
+import { DEFAULT_PILOT_TECH_RADIUS_KM } from "@/lib/technicianLocation";
 
 export interface MultiRegionProfileSeed {
   id: string;
@@ -13,6 +15,8 @@ export interface MultiRegionTechnicianSeed {
   user_id: string;
   name: string;
   initials: string;
+  avatar_url?: string;
+  service_radius_km?: number;
   trade_category: TradeCategory;
   is_verified: true;
   rating: number;
@@ -80,7 +84,7 @@ function makeProfile(
 }
 
 export const MULTI_REGION_PROFILES: readonly MultiRegionProfileSeed[] = [
-  // Bandung (ITB / Dago / Coblong / Cihampelas / Dipatiukur / Cisitu / Tamansari)
+  // Bandung (Dago / Coblong / Cihampelas / Dipatiukur / Cisitu / Tamansari)
   {
     id: "11111111-1111-4111-8111-111111111111",
     role: "technician",
@@ -211,7 +215,7 @@ export const MULTI_REGION_PROFILES: readonly MultiRegionProfileSeed[] = [
   },
 ];
 
-export const MULTI_REGION_TECHNICIANS: readonly MultiRegionTechnicianSeed[] = [
+const RAW_MULTI_REGION_TECHNICIANS: readonly MultiRegionTechnicianSeed[] = [
   // Bandung (6 pros)
   {
     id: "22222222-2222-4222-8222-222222222207",
@@ -954,6 +958,13 @@ export const MULTI_REGION_TECHNICIANS: readonly MultiRegionTechnicianSeed[] = [
     ),
   },
 ];
+
+export const MULTI_REGION_TECHNICIANS: readonly MultiRegionTechnicianSeed[] =
+  RAW_MULTI_REGION_TECHNICIANS.map((t) => ({
+    ...t,
+    avatar_url: t.avatar_url ?? TECH_AVATAR_BY_ID[t.id],
+    service_radius_km: t.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM,
+  }));
 
 export const MULTI_REGION_SLOT_IDS: readonly string[] =
   MULTI_REGION_TECHNICIANS.flatMap((t) => [...t.slot_ids]);

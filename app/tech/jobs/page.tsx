@@ -12,6 +12,7 @@ import {
   FileText,
   Lock,
   MapPin,
+  MessageSquare,
   ShieldCheck,
   Star,
   Wrench,
@@ -20,18 +21,29 @@ import { NotificationBell } from "@/components/NotificationCenter";
 import { HandyMascot } from "@/components/HandyMascot";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { TechGuidedTourModal } from "@/components/TechGuidedTourModal";
+import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { ProChatSheet } from "@/components/ProChatSheet";
+import { UserAvatar } from "@/components/UserAvatar";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  DEMO_TECHNICIAN_AVATAR,
+  resolveTechnicianAvatarUrl,
+} from "@/lib/avatars";
+import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import {
   formatCountdown,
   formatRupiah,
   getInitials,
   useDemoApp,
 } from "@/components/DemoAppProvider";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getBookingStatusMeta, getTechBookingRoute } from "@/lib/bookingRoutes";
 
 export default function TechJobsPage() {
   const router = useRouter();
   const {
+    authUser,
     activeBookingId,
     liveBooking,
     liveBookingsRole,
@@ -63,6 +75,7 @@ export default function TechJobsPage() {
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [manualTourOpen, setManualTourOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const currentTechRecord =
     liveTechnicians.find((t) => t.id === selectedTechId) ?? null;
@@ -101,11 +114,34 @@ export default function TechJobsPage() {
     if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
   }
 
+  const isPendingVerification = isTechnicianPendingVerification(authUser);
+
   useEffect(() => {
+    if (isPendingVerification) return;
     void refreshBookings("technician");
-  }, [refreshBookings]);
+  }, [isPendingVerification, refreshBookings]);
+
+  if (isPendingVerification) {
+    return <TechPendingVerificationGate />;
+  }
 
   const initials = getInitials(selectedTechName || technicianProfile.fullName);
+  const techAvatarUrl =
+    authUser?.role === "technician" && authUser.avatarUrl
+      ? authUser.avatarUrl
+      : technicianProfile.avatarUrl ||
+        resolveTechnicianAvatarUrl(selectedTechId, currentTechRecord?.avatar_url) ||
+        DEMO_TECHNICIAN_AVATAR;
+  const homeownerAvatarUrl =
+    homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
+  const canOpenOrderChat =
+    dbStatus === "ACCEPTED" ||
+    dbStatus === "QUOTE_SENT" ||
+    dbStatus === "IN_PROGRESS" ||
+    dbStatus === "DECLINED_PENDING_REPORT" ||
+    dbStatus === "HANDOVER_REVIEW" ||
+    dbStatus === "PENDING_CONFIRMATION" ||
+    dbStatus === "DISPUTED";
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
@@ -172,9 +208,14 @@ export default function TechJobsPage() {
           </div>
 
           <div className="mt-4 flex items-center gap-3 text-left">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-center font-display text-[15px] font-extrabold text-white">
-              {initials}
-            </span>
+            <UserAvatar
+              src={techAvatarUrl}
+              name={selectedTechName || technicianProfile.fullName}
+              initials={initials}
+              size="lg"
+              tone="dark"
+              className="border-white/25"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <h1 className="truncate font-display text-[19px] font-extrabold text-white">
@@ -287,8 +328,16 @@ export default function TechJobsPage() {
 
                 {/* Customer Summary */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-                  <div className="font-bold text-[var(--text-primary)]">
-                    {homeownerName} · {displayMaskedArea} (#{shortOrderId})
+                  <div className="flex min-w-0 items-center gap-2">
+                    <UserAvatar
+                      src={homeownerAvatarUrl}
+                      name={homeownerName}
+                      size="xs"
+                      tone="accent"
+                    />
+                    <div className="truncate font-bold text-[var(--text-primary)]">
+                      {homeownerName} · {displayMaskedArea} (#{shortOrderId})
+                    </div>
                   </div>
                   <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                     Rp 35,000 Paid · Protected
@@ -433,14 +482,27 @@ export default function TechJobsPage() {
                     </button>
                   </div>
                 ) : (
-                  <Link
-                    href={activeJobHref}
-                    className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
-                  >
-                    {dbStatus === "DECLINED_PENDING_REPORT"
-                      ? "Submit Diagnostic Handover Report →"
-                      : "Open Active Job Workspace →"}
-                  </Link>
+                  <div className="mt-4 space-y-2">
+                    {canOpenOrderChat && activeBookingId && (
+                      <button
+                        type="button"
+                        data-testid="tech-jobs-chat-homeowner-btn"
+                        onClick={() => setChatOpen(true)}
+                        className="tm-tactile flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
+                      >
+                        <MessageSquare size={14} strokeWidth={2} />
+                        <span>Chat Homeowner</span>
+                      </button>
+                    )}
+                    <Link
+                      href={activeJobHref}
+                      className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
+                    >
+                      {dbStatus === "DECLINED_PENDING_REPORT"
+                        ? "Submit Diagnostic Handover Report →"
+                        : "Open Active Job Workspace →"}
+                    </Link>
+                  </div>
                 )}
               </section>
             )}
@@ -540,6 +602,20 @@ export default function TechJobsPage() {
       <TechGuidedTourModal
         forceOpen={manualTourOpen}
         onManualClose={() => setManualTourOpen(false)}
+      />
+
+      <ProChatSheet
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={homeownerName}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
+        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
       />
     </div>
   );
