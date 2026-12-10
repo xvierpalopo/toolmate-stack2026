@@ -143,10 +143,10 @@ export default function HomeownerHomePage() {
             <Link
               href="/scan"
               data-tour="scan-cta"
-              className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
+              className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-primary)] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
-              <span>Scan Issue Photo</span>
+              <span>Scan &amp; Consult Issue</span>
             </Link>
           </div>
         </div>

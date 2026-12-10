@@ -23,7 +23,83 @@ import type {
   BookingChatMessage,
   ChatMode,
   HandyTriageResult,
+  OrderChatMessage,
 } from "@/types/database";
+
+const ORDER_CHAT_LOCAL_PREFIX = "toolmate_order_chat_v1_";
+
+function readLocalOrderChat(bookingId: string): BookingChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(
+      `${ORDER_CHAT_LOCAL_PREFIX}${bookingId}`
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BookingChatMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalOrderChat(
+  bookingId: string,
+  messages: BookingChatMessage[]
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${ORDER_CHAT_LOCAL_PREFIX}${bookingId}`,
+      JSON.stringify(messages.slice(-80))
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function normalizeOrderChatPayload(
+  raw: OrderChatMessage[] | BookingChatMessage[] | undefined,
+  bookingId: string
+): BookingChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const asOrder = item as Partial<OrderChatMessage> & Partial<BookingChatMessage>;
+    return {
+      id: asOrder.id || `msg-${Date.now()}`,
+      booking_id: asOrder.booking_id ?? bookingId,
+      session_key: asOrder.session_key || `booking:${bookingId}`,
+      mode: "pre_arrival",
+      sender_role: asOrder.sender_role || "homeowner",
+      sender_name: asOrder.sender_name || "Participant",
+      content:
+        typeof asOrder.message === "string"
+          ? asOrder.message
+          : typeof asOrder.content === "string"
+            ? asOrder.content
+            : "",
+      is_quick_chip: Boolean(asOrder.is_quick_chip),
+      created_at: asOrder.created_at || new Date().toISOString(),
+    };
+  });
+}
+
+function mergeChatLists(
+  a: BookingChatMessage[],
+  b: BookingChatMessage[]
+): BookingChatMessage[] {
+  const seen = new Set<string>();
+  const out: BookingChatMessage[] = [];
+  for (const m of [...a, ...b]) {
+    const key = `${m.sender_role}|${m.content}|${m.created_at.slice(0, 19)}`;
+    if (seen.has(m.id) || seen.has(key)) continue;
+    seen.add(m.id);
+    seen.add(key);
+    out.push(m);
+  }
+  return out.sort(
+    (x, y) => Date.parse(x.created_at) - Date.parse(y.created_at)
+  );
+}
 
 interface ProChatSheetProps {
   open: boolean;
@@ -127,10 +203,43 @@ export function ProChatSheet({
     if (!open) return;
     if (mode === "pre_arrival" && !bookingId) return;
 
-    const query =
-      mode === "pre_arrival"
-        ? `mode=pre_arrival&bookingId=${encodeURIComponent(bookingId || "")}`
-        : `mode=online_consult&sessionId=${encodeURIComponent(effectiveSessionId)}`;
+    if (mode === "pre_arrival" && bookingId) {
+      const localCached = readLocalOrderChat(bookingId);
+      if (localCached.length > 0) {
+        setMessages((prev) => mergeChatLists(prev, localCached));
+      }
+      try {
+        const res = await authFetch(
+          `/api/bookings/chat?bookingId=${encodeURIComponent(bookingId)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          ok?: boolean;
+          data?: {
+            messages?: OrderChatMessage[];
+            read_only?: boolean;
+          };
+        };
+        if (json.ok && json.data) {
+          const serverMsgs = normalizeOrderChatPayload(
+            json.data.messages,
+            bookingId
+          );
+          const merged = mergeChatLists(localCached, serverMsgs);
+          setMessages(merged);
+          saveLocalOrderChat(bookingId, merged);
+          if (typeof json.data.read_only === "boolean") {
+            setServerReadOnly(json.data.read_only);
+          }
+        }
+      } catch {
+        // Keep local cached order chat messages on transient network errors
+      }
+      return;
+    }
+
+    const query = `mode=online_consult&sessionId=${encodeURIComponent(effectiveSessionId)}`;
 
     try {
       const res = await authFetch(`/api/chat?${query}`, { cache: "no-store" });
@@ -195,23 +304,50 @@ export function ProChatSheet({
     if (!isQuickChip) setInput("");
 
     try {
+      if (mode === "pre_arrival" && bookingId) {
+        const res = await authFetch("/api/bookings/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: bookingId,
+            sender_role: senderRole,
+            sender_name: senderName,
+            message: trimmed,
+            is_quick_chip: isQuickChip,
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          data?: {
+            messages?: OrderChatMessage[];
+          };
+        } | null;
+
+        if (!res.ok || !json?.ok) {
+          setErrorMsg(json?.error || "Could not send message right now.");
+          return;
+        }
+
+        const serverMsgs = normalizeOrderChatPayload(
+          json.data?.messages,
+          bookingId
+        );
+        const merged = mergeChatLists(readLocalOrderChat(bookingId), serverMsgs);
+        setMessages(merged);
+        saveLocalOrderChat(bookingId, merged);
+        return;
+      }
+
       const res = await authFetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode,
-          ...(mode === "pre_arrival"
-            ? {
-                booking_id: bookingId,
-                sender_role: senderRole,
-                sender_name: senderName,
-              }
-            : {
-                session_id: effectiveSessionId,
-                sender_role: "homeowner",
-                sender_name: homeownerProfile.fullName,
-                triage_context: triageContext,
-              }),
+          session_id: effectiveSessionId,
+          sender_role: "homeowner",
+          sender_name: homeownerProfile.fullName,
+          triage_context: triageContext,
           content: trimmed,
           is_quick_chip: isQuickChip,
         }),
@@ -270,22 +406,35 @@ export function ProChatSheet({
         formData.append("sender_name", homeownerProfile.fullName);
       }
 
-      const res = await authFetch("/api/chat", {
+      const endpoint =
+        mode === "pre_arrival" ? "/api/bookings/chat" : "/api/chat";
+      if (mode === "pre_arrival" && caption) {
+        formData.append("message", caption);
+      }
+      const res = await authFetch(endpoint, {
         method: "POST",
         body: formData,
       });
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
-        data?: { messages?: BookingChatMessage[] };
+        data?: { messages?: OrderChatMessage[] | BookingChatMessage[] };
       } | null;
 
       if (!res.ok || !json?.ok) {
         setErrorMsg(json?.error || "Could not upload photo right now.");
         return;
       }
-      if (Array.isArray(json.data?.messages)) {
-        setMessages(json.data.messages);
+      if (mode === "pre_arrival" && bookingId) {
+        const normalized = normalizeOrderChatPayload(
+          json.data?.messages as OrderChatMessage[] | undefined,
+          bookingId
+        );
+        const merged = mergeChatLists(readLocalOrderChat(bookingId), normalized);
+        setMessages(merged);
+        saveLocalOrderChat(bookingId, merged);
+      } else if (Array.isArray(json.data?.messages)) {
+        setMessages(json.data.messages as BookingChatMessage[]);
       }
     } catch {
       setErrorMsg("Connection issue. Please try uploading again.");
@@ -479,10 +628,12 @@ export function ProChatSheet({
           </div>
 
           {messages.map((msg) => {
+            const isAdmin = msg.sender_role === "admin";
             const isMine =
-              mode === "online_consult"
+              !isAdmin &&
+              (mode === "online_consult"
                 ? msg.sender_role === "homeowner"
-                : msg.sender_role === senderRole;
+                : msg.sender_role === senderRole);
             const photoMatch = msg.content.match(
               /^\[photo:([^\]]+)\](?:\n([\s\S]*))?$/
             );
@@ -497,18 +648,27 @@ export function ProChatSheet({
                 className={`flex ${isMine ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed ${
-                    isMine
-                      ? "bg-[var(--accent-primary)] text-white"
-                      : "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                  className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed ${
+                    isAdmin
+                      ? "border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]"
+                      : isMine
+                        ? "bg-[var(--accent-primary)] text-white"
+                        : "border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                   }`}
                 >
                   <div
                     className={`mb-1 flex items-center justify-between gap-2 text-[10px] font-bold ${
-                      isMine ? "text-white/80" : "text-[var(--text-secondary)]"
+                      isAdmin
+                        ? "text-[var(--accent-primary)]"
+                        : isMine
+                          ? "text-white/80"
+                          : "text-[var(--text-secondary)]"
                     }`}
                   >
-                    <span>{msg.sender_name}</span>
+                    <span className="inline-flex items-center gap-1">
+                      {isAdmin && <ShieldCheck size={11} strokeWidth={2.2} />}
+                      <span>{msg.sender_name}</span>
+                    </span>
                     <span>{formatMessageTime(msg.created_at)}</span>
                   </div>
                   {msgPhotoUrl && (

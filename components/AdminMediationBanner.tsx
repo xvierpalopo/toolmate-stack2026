@@ -1,0 +1,144 @@
+"use client";
+
+import React from "react";
+import { CheckCircle2, MessageSquare, ShieldCheck } from "lucide-react";
+import type { AdminMediationRecord, BookingStatus } from "@/types/database";
+
+interface AdminMediationBannerProps {
+  mediation?: AdminMediationRecord | null;
+  dbStatus?: BookingStatus | null;
+  role: "homeowner" | "technician";
+  onOpenChat?: () => void;
+}
+
+function formatShortTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+export function AdminMediationBanner({
+  mediation,
+  dbStatus,
+  role,
+  onOpenChat,
+}: AdminMediationBannerProps) {
+  const notes = Array.isArray(mediation?.notes) ? mediation.notes : [];
+  const decision = mediation?.decision ?? null;
+  const hasContent =
+    Boolean(decision) || notes.length > 0 || dbStatus === "UNDER_CS_REVIEW";
+
+  if (!hasContent) return null;
+
+  const isReleased = decision === "RELEASED_TO_TECHNICIAN";
+  const isRefunded = decision === "REFUNDED_TO_HOMEOWNER";
+  const isResolved = isReleased || isRefunded;
+
+  const statusBadgeLabel = isReleased
+    ? "Resolved · Released to Technician"
+    : isRefunded
+      ? "Resolved · Refunded to Homeowner"
+      : "Mediation Active";
+
+  const statusBadgeClass = isResolved
+    ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+    : "border-[var(--warning-border)] bg-[var(--warning-bg-soft)] text-[var(--warning-fg)]";
+
+  const outcomeSummary = isReleased
+    ? role === "technician"
+      ? "ToolMate Admin resolved this dispute and released the held payout to your account."
+      : "ToolMate Admin reviewed both sides and released the held repair payment to the technician."
+    : isRefunded
+      ? role === "homeowner"
+        ? "ToolMate Admin resolved this dispute and refunded your held payment."
+        : "ToolMate Admin reviewed both sides and issued a refund to the homeowner."
+      : "ToolMate Admin is reviewing this dispute. Funds remain safely held in escrow.";
+
+  const recentNotes = notes.slice(-3);
+
+  return (
+    <section
+      data-testid="admin-mediation-update-panel"
+      className="space-y-2.5 rounded-xl border border-[var(--accent-border)] bg-[var(--bg-card)] p-3.5 text-left"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+            {isResolved ? (
+              <CheckCircle2 size={15} strokeWidth={2} />
+            ) : (
+              <ShieldCheck size={15} strokeWidth={2} />
+            )}
+          </span>
+          <h3 className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+            Admin Mediation Update
+          </h3>
+        </div>
+        <span
+          className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10.5px] font-bold ${statusBadgeClass}`}
+        >
+          {statusBadgeLabel}
+        </span>
+      </div>
+
+      <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+        {outcomeSummary}
+      </p>
+
+      {mediation?.decision_note && (
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
+          <span className="font-bold">Official Decision Note:</span>{" "}
+          <span>{mediation.decision_note}</span>
+          {mediation.decided_at && (
+            <div className="mt-0.5 text-[10.5px] text-[var(--text-subtle)]">
+              Updated {formatShortTime(mediation.decided_at)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {recentNotes.length > 0 && (
+        <div className="space-y-1.5">
+          {recentNotes.map((entry) => (
+            <div
+              key={entry.id}
+              className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-[12px] text-[var(--text-primary)]"
+            >
+              <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--accent-primary)]">
+                <span>{entry.sender_name || "ToolMate Admin"}</span>
+                <span className="text-[var(--text-subtle)]">
+                  {formatShortTime(entry.created_at)}
+                </span>
+              </div>
+              <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug">
+                {entry.message}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {onOpenChat && (
+        <button
+          type="button"
+          data-testid="mediation-open-order-chat-btn"
+          onClick={onOpenChat}
+          className="tm-tactile flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+        >
+          <MessageSquare
+            size={13}
+            strokeWidth={2}
+            className="text-[var(--accent-primary)]"
+          />
+          <span>Open Order Chat Thread</span>
+        </button>
+      )}
+    </section>
+  );
+}

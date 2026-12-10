@@ -160,8 +160,8 @@ export default function TechInspectionReportPage() {
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
-      {/* Top Row */}
-      <div className="flex items-center gap-3">
+      {/* Top Row (safe right clearance for floating Demo pill at 390px) */}
+      <div className="flex items-start gap-3 pr-[88px]">
         <Link
           href="/tech/jobs"
           aria-label="Back to jobs"
@@ -169,12 +169,12 @@ export default function TechInspectionReportPage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <div className="text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[var(--text-primary)]">
+        <div className="min-w-0 text-left">
+          <h1 className="font-display text-[19px] font-extrabold leading-tight text-[var(--text-primary)]">
             Diagnostic Handover Report
           </h1>
-          <p className="text-[12px] text-[var(--text-secondary)]">
-            Inspection Protection &amp; Carry-Forward Report · #{shortOrderId}
+          <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+            Inspection Protection &amp; Carry-Forward · #{shortOrderId}
           </p>
         </div>
       </div>

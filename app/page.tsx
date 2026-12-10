@@ -7,6 +7,7 @@ import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyOrbitHero } from "@/components/HandyOrbitHero";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { savePendingVerification } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,14 +16,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     if (authLoading) return;
     setErrorMsg(null);
+    setUnconfirmedEmail(null);
     const res = await signInWithPassword({ email, password });
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error || "Invalid email or password.");
+      setErrorMsg(res.error || "Incorrect email or password. Please try again.");
+      if (res.code === "EMAIL_NOT_CONFIRMED") {
+        setUnconfirmedEmail(email.trim().toLowerCase());
+      }
       return;
     }
     router.push(res.data.role === "technician" ? "/tech/jobs" : "/home");
@@ -77,6 +83,7 @@ export default function LoginPage() {
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (errorMsg) setErrorMsg(null);
+                  if (unconfirmedEmail) setUnconfirmedEmail(null);
                 }}
                 className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
@@ -135,14 +142,30 @@ export default function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-start gap-1.5 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-fg)]"
+              className="space-y-2 rounded-xl border border-[#B91C1C]/30 bg-[var(--danger-bg)] px-3 py-2.5 text-[12px] font-semibold text-[var(--danger-fg)]"
             >
-              <AlertCircle
-                size={14}
-                strokeWidth={1.75}
-                className="mt-0.5 shrink-0"
-              />
-              <span>{errorMsg}</span>
+              <div className="flex items-start gap-1.5">
+                <AlertCircle
+                  size={14}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0"
+                />
+                <span>{errorMsg}</span>
+              </div>
+              {unconfirmedEmail && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    savePendingVerification({ email: unconfirmedEmail });
+                    router.push(
+                      `/auth/verify-email?email=${encodeURIComponent(unconfirmedEmail)}&resend=1`
+                    );
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  Verify email now
+                </button>
+              )}
             </div>
           )}
 

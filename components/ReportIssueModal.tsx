@@ -6,9 +6,9 @@ import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 
 const ISSUE_CATEGORIES = [
-  "Issue not fixed",
-  "Still leaking / noisy",
-  "Unexpected extra charge",
+  "Inspection findings mismatch",
+  "Repair issue not fixed",
+  "Price discrepancy / extra charge",
   "Damaged property",
   "Other",
 ];
@@ -117,10 +117,10 @@ export function ReportIssueModal({
             </span>
             <div>
               <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
-                Report an Issue
+                Report Issue / Contact Admin
               </h2>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Payout pauses automatically during review
+                Funds pause automatically while ToolMate Admin mediates
               </p>
             </div>
           </div>

@@ -28,7 +28,7 @@ export const DEPOK_PILOT_LOCATION = {
 export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   {
     id: "depok-ui",
-    label: "Depok (UI/Kukusan)",
+    label: "Kukusan, Depok",
     hubName: "Depok",
     area: "Kukusan, Depok",
     address: "Jl. Kukusan Raya No. 18, Beji, Depok",
@@ -36,7 +36,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "bandung-itb",
-    label: "Bandung (ITB/Dago)",
+    label: "Dago, Bandung",
     hubName: "Bandung",
     area: "Dago, Bandung",
     address: "Jl. Ganesa No. 10, Coblong, Bandung",
@@ -44,7 +44,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "jaksel",
-    label: "Jakarta Selatan",
+    label: "Kemang, Jakarta Selatan",
     hubName: "Jakarta Selatan",
     area: "Kemang, Jakarta Selatan",
     address: "Jl. Kemang Raya No. 45, Mampang, Jakarta Selatan",
@@ -52,7 +52,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "bogor",
-    label: "Bogor",
+    label: "Pajajaran, Bogor",
     hubName: "Bogor",
     area: "Pajajaran, Bogor",
     address: "Jl. Raya Pajajaran No. 32, Bogor Tengah, Bogor",
@@ -60,7 +60,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "tangerang",
-    label: "Tangerang",
+    label: "Bintaro, Tangerang",
     hubName: "Tangerang",
     area: "Bintaro, Tangerang",
     address: "Jl. Boulevard Bintaro Jaya, Pondok Aren, Tangerang",
@@ -68,7 +68,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "bekasi",
-    label: "Bekasi",
+    label: "Galaxy, Bekasi",
     hubName: "Bekasi",
     area: "Galaxy, Bekasi",
     address: "Jl. Boulevard Raya Barat, Bekasi Selatan, Bekasi",
@@ -76,7 +76,7 @@ export const SERVICE_HUB_PRESETS: ServiceHubPreset[] = [
   },
   {
     id: "cianjur",
-    label: "Cianjur",
+    label: "Solokpandan, Cianjur",
     hubName: "Cianjur",
     area: "Solokpandan, Cianjur",
     address: "Jl. Siliwangi No. 24, Solokpandan, Cianjur",

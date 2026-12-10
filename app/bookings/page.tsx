@@ -11,11 +11,15 @@ import {
   Lock,
   MessageSquare,
   ShieldCheck,
+  Star,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { ProChatSheet } from "@/components/ProChatSheet";
+import { UserAvatar } from "@/components/UserAvatar";
+import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import {
   formatCountdown,
@@ -36,6 +40,10 @@ export default function BookingsTrackingPage() {
     liveBooking,
     selectedTechId,
     selectedTechName,
+    selectedTechInitials,
+    selectedTechAvatarUrl,
+    selectedTechSpecialty,
+    selectedTechRating,
     homeownerProfile,
     triageResult,
     userLocation,
@@ -206,22 +214,32 @@ export default function BookingsTrackingPage() {
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
-      {/* Header */}
+      {/* Header (Demo pill sits at right-[4.25rem] left of NotificationBell when !authUser) */}
       <header className="flex items-center gap-3">
         <Link
           href="/home"
           aria-label="Back to home"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <div className="min-w-0 flex-1 text-left">
-          <h1 className="font-display text-[20px] font-extrabold leading-tight text-[var(--text-primary)]">
+        <div
+          className={`min-w-0 flex-1 text-left ${
+            !authUser ? "pr-[88px]" : ""
+          }`}
+        >
+          <h1
+            className={`font-display font-extrabold leading-tight text-[var(--text-primary)] ${
+              !authUser ? "text-[17px]" : "text-[20px]"
+            }`}
+          >
             Live Order Tracking
           </h1>
-          <p className="text-[12px] text-[var(--text-secondary)]">#{shortOrderId}</p>
+          <p className="truncate text-[12px] text-[var(--text-secondary)]">
+            #{shortOrderId}
+          </p>
         </div>
-        <div>
+        <div className="shrink-0">
           <NotificationBell />
         </div>
       </header>
@@ -253,6 +271,13 @@ export default function BookingsTrackingPage() {
         </section>
       ) : (
         <div className="mt-3.5 grid grid-cols-1 gap-4">
+          <AdminMediationBanner
+            mediation={liveBooking?.issue_report?.admin_mediation}
+            dbStatus={dbStatus}
+            role="homeowner"
+            onOpenChat={activeBookingId ? () => setSafetyChatOpen(true) : undefined}
+          />
+
           {/* Real Depok Map + Privacy Notice + Solid Timer Card */}
           <div className="space-y-3">
             <DepokMap
@@ -310,34 +335,57 @@ export default function BookingsTrackingPage() {
               </div>
             </section>
 
-            {(dbStatus === "ACCEPTED" ||
-              dbStatus === "QUOTE_SENT" ||
-              dbStatus === "IN_PROGRESS" ||
-              dbStatus === "DECLINED_PENDING_REPORT" ||
-              dbStatus === "HANDOVER_REVIEW" ||
-              dbStatus === "PENDING_CONFIRMATION" ||
-              dbStatus === "DISPUTED") && (
-              <button
-                type="button"
-                data-testid="homeowner-pre-arrival-chat-btn"
-                onClick={() => setSafetyChatOpen(true)}
-                className="tm-tactile flex w-full items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
-                    <MessageSquare size={15} strokeWidth={1.85} />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-bold text-[var(--text-primary)]">
-                      Chat with {selectedTechName}
-                    </div>
-                    <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
-                      Share house landmark, access, or prep notes
-                    </p>
+            {/* Assigned Technician Profile Card + Order Chat (strictly separate from Handy AI FAB) */}
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left">
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  src={resolveTechnicianAvatarUrl(
+                    selectedTechId,
+                    selectedTechAvatarUrl
+                  )}
+                  name={selectedTechName}
+                  initials={selectedTechInitials}
+                  size="md"
+                  tone="dark"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                    {selectedTechName}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
+                    <span className="truncate">{selectedTechSpecialty}</span>
+                    <span>·</span>
+                    <Star
+                      size={11}
+                      strokeWidth={1.75}
+                      className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
+                    />
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {selectedTechRating.toFixed(1)}
+                    </span>
                   </div>
                 </div>
-              </button>
-            )}
+              </div>
+
+              {(dbStatus === "ACCEPTED" ||
+                dbStatus === "QUOTE_SENT" ||
+                dbStatus === "IN_PROGRESS" ||
+                dbStatus === "DECLINED_PENDING_REPORT" ||
+                dbStatus === "HANDOVER_REVIEW" ||
+                dbStatus === "PENDING_CONFIRMATION" ||
+                dbStatus === "DISPUTED" ||
+                dbStatus === "UNDER_CS_REVIEW") && (
+                <button
+                  type="button"
+                  data-testid="homeowner-pre-arrival-chat-btn"
+                  onClick={() => setSafetyChatOpen(true)}
+                  className="tm-tactile mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
+                >
+                  <MessageSquare size={14} strokeWidth={2} />
+                  <span>Chat Technician</span>
+                </button>
+              )}
+            </section>
 
             <section className="rounded-xl bg-[var(--bg-header)] p-4 text-left">
               <div className="flex items-center justify-between gap-3">

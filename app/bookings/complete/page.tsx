@@ -14,6 +14,7 @@ import {
 import { HandyMascot } from "@/components/HandyMascot";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { ProChatSheet } from "@/components/ProChatSheet";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
@@ -296,7 +297,12 @@ export default function BookingCompletePage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        {activeBookingId && (isInProgress || isReadyToConfirm || isDisputed) && (
+        {activeBookingId &&
+          (isInProgress ||
+            isReadyToConfirm ||
+            isDisputed ||
+            isUnderCs ||
+            Boolean(liveBooking?.issue_report?.admin_mediation)) && (
           <button
             type="button"
             data-testid="complete-tech-chat-btn"
@@ -308,7 +314,7 @@ export default function BookingCompletePage() {
               strokeWidth={1.85}
               className="text-[var(--accent-primary)]"
             />
-            <span>Chat</span>
+            <span>Chat Technician</span>
           </button>
         )}
       </div>
@@ -325,6 +331,13 @@ export default function BookingCompletePage() {
       <div className="mt-4 grid grid-cols-1 gap-4">
         {/* Completion Proof & Payment Release */}
         <div className="space-y-3.5">
+          <AdminMediationBanner
+            mediation={liveBooking?.issue_report?.admin_mediation}
+            dbStatus={dbStatus}
+            role="homeowner"
+            onOpenChat={activeBookingId ? () => setChatOpen(true) : undefined}
+          />
+
           <CompletionProofCard
             category={category}
             isInProgress={isInProgress}
@@ -590,11 +603,13 @@ export default function BookingCompletePage() {
                 />
                 <button
                   type="button"
+                  data-testid="complete-report-issue-btn"
                   disabled={confirming || isMutating}
                   onClick={() => setIssueOpen(true)}
-                  className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                  className="tm-tactile flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  Report an Issue
+                  <AlertTriangle size={14} strokeWidth={1.9} />
+                  <span>Report Issue / Contact Admin</span>
                 </button>
               </div>
             </section>

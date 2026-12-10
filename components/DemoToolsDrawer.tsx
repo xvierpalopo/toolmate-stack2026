@@ -29,6 +29,8 @@ const HIDE_DRAWER_ROUTES = new Set([
   "/signup",
   "/auth/forgot-password",
   "/auth/reset-password",
+  "/auth/verify-email",
+  "/tech/pending-verification",
 ]);
 
 const HAS_RIGHT_HEADER_ICON = new Set([
@@ -157,7 +159,12 @@ export function DemoToolsDrawer() {
 
   const onboardingActive =
     !onboardingDone && (pathname === "/" || pathname === "/home");
-  if (authUser || HIDE_DRAWER_ROUTES.has(pathname) || onboardingActive) {
+  if (
+    authUser ||
+    pathname.startsWith("/admin") ||
+    HIDE_DRAWER_ROUTES.has(pathname) ||
+    onboardingActive
+  ) {
     return null;
   }
 

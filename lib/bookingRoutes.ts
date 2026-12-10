@@ -1,7 +1,11 @@
 import type { BookingStatus } from "@/types/database";
 
 export interface BookingRouteContext {
-  issuePreviousStatus?: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION" | null;
+  issuePreviousStatus?:
+    | "HANDOVER_REVIEW"
+    | "PENDING_CONFIRMATION"
+    | "QUOTE_SENT"
+    | null;
   hasHandoverReport?: boolean;
 }
 

@@ -39,8 +39,42 @@ export type ChatMode = "pre_arrival" | "online_consult";
 export type ChatSenderRole =
   | "homeowner"
   | "technician"
+  | "admin"
   | "senior_pro"
   | "system";
+
+export interface OrderChatMessage {
+  id: string;
+  booking_id: string;
+  sender_role: "homeowner" | "technician" | "admin";
+  sender_name: string;
+  message: string;
+  photo_url?: string | null;
+  is_quick_chip?: boolean;
+  created_at: string;
+}
+
+export interface DynamicCustomerReview {
+  id: string;
+  booking_id?: string | null;
+  technician_id: string;
+  author_name: string;
+  area?: string;
+  rating: number;
+  comment: string;
+  tags?: string[];
+  service_category?: TradeCategory | string;
+  created_at: string;
+  dateLabel?: string;
+}
+
+export interface RatingDistributionCounts {
+  5: number;
+  4: number;
+  3: number;
+  2: number;
+  1: number;
+}
 
 export interface BookingChatMessage {
   id: string;
@@ -80,6 +114,7 @@ export interface Profile {
   full_name: string;
   email: string;
   phone: string | null;
+  avatar_url?: string | null;
   consent_at: string | null;
   created_at: string;
 }
@@ -126,6 +161,8 @@ export interface Technician {
   base_inspection_fee: number;
   specialty?: string;
   area?: string;
+  avatar_url?: string | null;
+  service_radius_km?: number;
   jobs_count?: number;
   weekly_hours?: string;
   map_pin_x?: number;
@@ -158,12 +195,32 @@ export interface QuoteLineItem {
 }
 
 export interface DiagnosticHandoverReport {
-  photo_url: string;
-  root_cause: string;
-  recommended_parts: string;
+  photo_url?: string;
+  root_cause?: string;
+  recommended_parts?: string;
   checked_components?: string[];
   safety_notes?: string;
-  submitted_at: string;
+  submitted_at?: string;
+  customer_review?: DynamicCustomerReview | null;
+}
+
+export interface AdminMediationNote {
+  id: string;
+  sender_name: string;
+  message: string;
+  created_at: string;
+}
+
+export type AdminMediationDecision =
+  | "RELEASED_TO_TECHNICIAN"
+  | "REFUNDED_TO_HOMEOWNER";
+
+export interface AdminMediationRecord {
+  notes: AdminMediationNote[];
+  decision?: AdminMediationDecision | null;
+  decision_note?: string | null;
+  decided_at?: string | null;
+  updated_at: string;
 }
 
 export interface IssueReportRecord {
@@ -172,7 +229,11 @@ export interface IssueReportRecord {
   photo_url?: string | null;
   reported_by?: string | null;
   reported_at: string;
-  previous_status?: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION";
+  previous_status?: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION" | "QUOTE_SENT";
+  technician_clarification?: string | null;
+  technician_clarification_at?: string | null;
+  order_chat?: OrderChatMessage[];
+  admin_mediation?: AdminMediationRecord | null;
 }
 
 export interface Booking {
@@ -248,6 +309,7 @@ export interface TechnicianDirectoryRecord {
   name: string;
   full_name: string;
   initials: string;
+  avatar_url?: string | null;
   email: string;
   phone: string | null;
   trade_category: TradeCategory;
@@ -256,8 +318,12 @@ export interface TechnicianDirectoryRecord {
   verification_tier?: number;
   verification_profile?: VerificationProfile;
   rating: number;
+  review_count?: number;
+  rating_distribution?: RatingDistributionCounts;
+  recent_reviews?: DynamicCustomerReview[];
   jobs_count: number;
   distance_km: number;
+  service_radius_km?: number;
   area: string;
   base_inspection_fee: number;
   inspection_fee: number;

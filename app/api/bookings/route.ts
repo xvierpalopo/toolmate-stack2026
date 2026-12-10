@@ -706,6 +706,21 @@ export async function PATCH(request: Request) {
     const nowIso = now.toISOString();
 
     if (typedAction === "accept") {
+      if (authUser) {
+        const { data: techVerifyRow } = await admin
+          .from("technicians")
+          .select("id, is_verified")
+          .eq("id", booking.technician_id)
+          .maybeSingle();
+        if (techVerifyRow && techVerifyRow.is_verified === false) {
+          return apiError(
+            "Your technician account is still under verification review and cannot accept orders yet.",
+            "TECHNICIAN_NOT_VERIFIED",
+            403
+          );
+        }
+      }
+
       if (booking.status !== "WAITING_TECH") {
         return apiError(
           `Cannot accept booking from status '${booking.status}'. Expected 'WAITING_TECH'.`,

@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
+  Camera,
   CheckCircle2,
   ChevronRight,
   Compass,
   HelpCircle,
+  Loader2,
   Lock,
   LogOut,
   MapPin,
@@ -19,6 +21,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { getInitials, useDemoApp } from "@/components/DemoAppProvider";
+import { UserAvatar } from "@/components/UserAvatar";
+import { TechnicianBasePicker } from "@/components/TechnicianBasePicker";
 import {
   ProfileModals,
   type ProfileModalKey,
@@ -28,22 +32,34 @@ import {
   resetOnboardingAndTour,
   resetTechTour,
 } from "@/components/onboardingStorage";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  DEMO_TECHNICIAN_AVATAR,
+  validateAvatarUploadFile,
+} from "@/lib/avatars";
+import type { TechnicianBaseLocation } from "@/lib/technicianLocation";
 
 export default function ProfilePage() {
   const router = useRouter();
   const {
+    authUser,
     activeRole,
     setActiveRole,
     isOnline,
     setIsOnline,
     homeownerProfile,
     technicianProfile,
+    technicianBaseLocation,
+    updateTechnicianBaseLocation,
+    updateProfileAvatar,
+    authFetch,
     payoutAccounts,
     userLocation,
+    savedHomeLocation,
     liveGpsActive,
     consentAt,
     recordConsent,
-    setLocationModalOpen,
+    openLocationModal,
     resetDemo,
     signOut,
   } = useDemoApp();
@@ -51,6 +67,14 @@ export default function ProfilePage() {
   const [modalKey, setModalKey] = useState<ProfileModalKey>(null);
   const [ethicsOpen, setEthicsOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [baseEditorOpen, setBaseEditorOpen] = useState(false);
+  const [draftBase, setDraftBase] = useState<TechnicianBaseLocation>(
+    technicianBaseLocation
+  );
+  const [savingBase, setSavingBase] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const isTech = activeRole === "technician";
   const activeName = isTech
@@ -58,6 +82,69 @@ export default function ProfilePage() {
     : homeownerProfile.fullName;
   const activeEmail = isTech ? technicianProfile.email : homeownerProfile.email;
   const activeInitials = getInitials(activeName);
+  const activeAvatarUrl = isTech
+    ? authUser?.role === "technician" && authUser.avatarUrl
+      ? authUser.avatarUrl
+      : technicianProfile.avatarUrl || DEMO_TECHNICIAN_AVATAR
+    : authUser?.role === "homeowner" && authUser.avatarUrl
+      ? authUser.avatarUrl
+      : homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
+
+  async function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || avatarUploading) return;
+
+    setAvatarError(null);
+    const check = validateAvatarUploadFile({
+      type: file.type,
+      size: file.size,
+    });
+    if (!check.ok) {
+      setAvatarError(check.error || "Upload a JPG, PNG, or WebP photo under 5 MB.");
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+      const res = await authFetch("/api/auth/upload-avatar", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { url?: string };
+      } | null;
+
+      if (!res.ok || !json?.ok || !json.data?.url) {
+        setAvatarError(json?.error || "Unable to upload profile photo right now.");
+        return;
+      }
+
+      await updateProfileAvatar(json.data.url);
+      showBanner("Profile photo updated.");
+    } catch {
+      setAvatarError("Connection issue while uploading photo. Please try again.");
+    } finally {
+      setAvatarUploading(false);
+    }
+  }
+
+  async function handleSaveTechBase() {
+    if (savingBase) return;
+    setSavingBase(true);
+    const res = await updateTechnicianBaseLocation(draftBase);
+    setSavingBase(false);
+    if (res.ok) {
+      setBaseEditorOpen(false);
+      showBanner(
+        `Work base saved: ${draftBase.areaLabel} (${draftBase.serviceRadiusKm} km radius).`
+      );
+    }
+  }
 
   const primaryPayout =
     payoutAccounts.find((a) => a.isPrimary) || payoutAccounts[0];
@@ -108,14 +195,38 @@ export default function ProfilePage() {
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
           <section className="p-4">
             <div className="flex items-start gap-3">
-              <div
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-center font-display text-[17px] font-extrabold ${
-                  isTech
-                    ? "bg-[var(--bg-header)] text-white"
-                    : "bg-[var(--bg-canvas)] text-[var(--accent-primary)]"
-                }`}
-              >
-                {activeInitials}
+              <div className="relative shrink-0">
+                <UserAvatar
+                  src={activeAvatarUrl}
+                  name={activeName}
+                  initials={activeInitials}
+                  size="xl"
+                  tone={isTech ? "dark" : "accent"}
+                />
+                <input
+                  ref={avatarInputRef}
+                  id="profile-avatar-upload"
+                  data-testid="profile-avatar-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => void handleAvatarSelect(e)}
+                  className="sr-only"
+                />
+                <button
+                  type="button"
+                  data-testid="profile-change-avatar-btn"
+                  disabled={avatarUploading}
+                  onClick={() => avatarInputRef.current?.click()}
+                  aria-label="Change profile photo"
+                  title="Change profile photo"
+                  className="tm-tactile absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--bg-card)] bg-[var(--accent-primary)] text-white shadow-xs disabled:opacity-60"
+                >
+                  {avatarUploading ? (
+                    <Loader2 size={11} className="animate-spin" />
+                  ) : (
+                    <Camera size={11} strokeWidth={2.2} />
+                  )}
+                </button>
               </div>
 
               <div className="min-w-0 flex-1 text-left">
@@ -171,6 +282,12 @@ export default function ProfilePage() {
                 <Pencil size={15} strokeWidth={1.75} />
               </button>
             </div>
+
+            {avatarError && (
+              <p className="mt-2 text-left text-[11.5px] font-semibold text-[var(--danger-fg)]">
+                {avatarError}
+              </p>
+            )}
 
             {isTech && (
               <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
@@ -230,6 +347,66 @@ export default function ProfilePage() {
             </button>
           </section>
         </div>
+
+        {/* Technician Work Base & Service Radius Card */}
+        {isTech && (
+          <section
+            data-testid="tech-work-base-card"
+            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+          >
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+                  <Compass size={17} strokeWidth={1.85} />
+                </span>
+                <div>
+                  <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                    Work Base &amp; Service Radius
+                  </h2>
+                  <p className="text-[11.5px] text-[var(--text-secondary)]">
+                    {technicianBaseLocation.areaLabel} · Covers up to{" "}
+                    <span
+                      data-testid="tech-profile-radius-summary"
+                      className="font-bold text-[var(--text-primary)]"
+                    >
+                      {technicianBaseLocation.serviceRadiusKm} km
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="tech-edit-base-btn"
+                onClick={() => {
+                  setDraftBase(technicianBaseLocation);
+                  setBaseEditorOpen((v) => !v);
+                }}
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                {baseEditorOpen ? "Cancel" : "Edit"}
+              </button>
+            </div>
+
+            {baseEditorOpen && (
+              <div className="mt-3.5 space-y-3 border-t border-[var(--border-divider)] pt-3.5">
+                <TechnicianBasePicker
+                  value={draftBase}
+                  onChange={setDraftBase}
+                  compact
+                />
+                <button
+                  type="button"
+                  data-testid="tech-save-base-btn"
+                  disabled={savingBase}
+                  onClick={() => void handleSaveTechBase()}
+                  className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white disabled:opacity-60"
+                >
+                  {savingBase ? "Saving Work Base..." : "Save Work Base & Radius"}
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Verified Standards Card */}
         <button
@@ -304,7 +481,7 @@ export default function ProfilePage() {
 
           <button
             type="button"
-            onClick={() => setLocationModalOpen(true)}
+            onClick={() => openLocationModal("home")}
             className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -312,15 +489,17 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--text-primary)]">
-                <span>Saved Addresses</span>
-                {liveGpsActive && (
+                <span>Saved Home Location</span>
+                {savedHomeLocation && (
                   <span className="rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
-                    Live GPS
+                    Saved
                   </span>
                 )}
               </div>
               <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
-                Home · {userLocation.area}
+                {savedHomeLocation
+                  ? `${savedHomeLocation.area} · ${savedHomeLocation.address}`
+                  : "Not set yet — tap to pin your home"}
               </div>
             </div>
             <ChevronRight
@@ -486,6 +665,7 @@ export default function ProfilePage() {
 
       <PrivacyEthicsModal
         open={ethicsOpen}
+        role={activeRole}
         onClose={() => setEthicsOpen(false)}
         showAcceptAction={!consentAt}
         onAccept={() => {

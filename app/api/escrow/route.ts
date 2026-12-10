@@ -25,9 +25,11 @@ import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
+import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
 import type {
   Booking,
   DiagnosticHandoverReport,
+  DynamicCustomerReview,
   EscrowAuditEvent,
   EscrowTransaction,
   IssueReportRecord,
@@ -48,7 +50,8 @@ type EscrowAction =
   | "withdraw_dispute"
   | "accept_refund"
   | "escalate_cs"
-  | "cancel_refund";
+  | "cancel_refund"
+  | "submit_dispute_clarification";
 
 const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "pay_inspection",
@@ -64,6 +67,7 @@ const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "accept_refund",
   "escalate_cs",
   "cancel_refund",
+  "submit_dispute_clarification",
 ];
 
 function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
@@ -176,7 +180,8 @@ export async function POST(request: Request) {
         typedAction === "submit_quote" ||
         typedAction === "submit_handover_report" ||
         typedAction === "accept_refund" ||
-        typedAction === "escalate_cs"
+        typedAction === "escalate_cs" ||
+        typedAction === "submit_dispute_clarification"
           ? "technician"
           : "homeowner";
       const forbidden = await assertBookingParticipant(
@@ -1099,6 +1104,32 @@ export async function POST(request: Request) {
           );
         }
 
+        const authorName =
+          typeof body.author_name === "string" && body.author_name.trim()
+            ? body.author_name.trim().slice(0, 60)
+            : "Verified Homeowner";
+        const serviceCategory =
+          typeof body.service_category === "string" && body.service_category.trim()
+            ? body.service_category.trim().slice(0, 32)
+            : undefined;
+        const reviewArea =
+          typeof body.area === "string" && body.area.trim()
+            ? body.area.trim().slice(0, 60)
+            : booking.masked_area || undefined;
+
+        const customerReviewObj: DynamicCustomerReview = {
+          id: `rev-${booking.id}`,
+          booking_id: booking.id,
+          technician_id: booking.technician_id,
+          author_name: authorName,
+          area: reviewArea,
+          rating: reviewCheck.rating,
+          comment: reviewCheck.comment,
+          tags: reviewCheck.tags,
+          service_category: serviceCategory,
+          created_at: nowIso,
+        };
+
         const noteSummary = quickCheckIn
           ? `rating:${reviewCheck.rating} | checkin:${quickCheckIn}`
           : `rating:${reviewCheck.rating}`;
@@ -1114,27 +1145,80 @@ export async function POST(request: Request) {
           review_tags: reviewCheck.tags,
           review_comment: reviewCheck.comment,
         });
+
+        // Merge customer_review into existing JSONB without overwriting handover report fields
+        const mergedHandoverJson = {
+          ...(targetTx.diagnostic_handover_report ?? {}),
+          customer_review: customerReviewObj,
+        };
+
         const updateRes = await admin
           .from("escrow_transactions")
           .update({
             actor_role: "homeowner",
             webhook_event_log: nextLog,
+            diagnostic_handover_report: mergedHandoverJson,
             updated_at: nowIso,
           })
           .eq("id", targetTx.id);
         if (updateRes.error && !isMissingColumnError(updateRes.error)) {
           // Non-fatal audit log error; review still accepted
         }
+
+        // Recalculate and persist updated technicians.rating in DB
+        try {
+          const { data: techRow } = await admin
+            .from("technicians")
+            .select("id, rating, jobs_count, trade_category")
+            .eq("id", booking.technician_id)
+            .maybeSingle();
+
+          if (techRow) {
+            const summary = computeTechnicianReviewSummary({
+              techId: booking.technician_id,
+              baselineRating: Number(techRow.rating ?? 4.9),
+              baselineCount: Number(techRow.jobs_count ?? 1),
+              submittedReviews: [customerReviewObj],
+              tradeCategory: techRow.trade_category,
+            });
+            await admin
+              .from("technicians")
+              .update({ rating: summary.averageRating })
+              .eq("id", booking.technician_id);
+          }
+        } catch {
+          // Non-fatal rating cache update
+        }
+
+        return apiOk(
+          {
+            booking_id: booking.id,
+            review: {
+              ...customerReviewObj,
+              quick_checkin: quickCheckIn,
+              submitted_at: nowIso,
+            },
+          },
+          200
+        );
       }
 
       return apiOk(
         {
           booking_id: booking.id,
           review: {
+            id: `rev-${booking.id}`,
+            booking_id: booking.id,
+            technician_id: booking.technician_id,
+            author_name:
+              typeof body.author_name === "string" && body.author_name.trim()
+                ? body.author_name.trim().slice(0, 60)
+                : "Verified Homeowner",
             rating: reviewCheck.rating,
             quick_checkin: quickCheckIn,
             tags: reviewCheck.tags,
             comment: reviewCheck.comment,
+            created_at: nowIso,
             submitted_at: nowIso,
           },
         },
@@ -1223,13 +1307,18 @@ export async function POST(request: Request) {
           tx.stage === "REPAIR_BALANCE" &&
           (tx.status === "DISPUTED" || tx.status === "HELD_IN_ESCROW")
       );
-      const restoreStatus: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION" =
-        booking.issue_report?.previous_status === "HANDOVER_REVIEW" ||
-        (booking.issue_report?.previous_status !== "PENDING_CONFIRMATION" &&
-          hasHandoverReport &&
-          !hasRepairBalance)
-          ? "HANDOVER_REVIEW"
-          : "PENDING_CONFIRMATION";
+      const restoreStatus:
+        | "HANDOVER_REVIEW"
+        | "PENDING_CONFIRMATION"
+        | "QUOTE_SENT" =
+        booking.issue_report?.previous_status === "QUOTE_SENT"
+          ? "QUOTE_SENT"
+          : booking.issue_report?.previous_status === "HANDOVER_REVIEW" ||
+              (booking.issue_report?.previous_status !== "PENDING_CONFIRMATION" &&
+                hasHandoverReport &&
+                !hasRepairBalance)
+            ? "HANDOVER_REVIEW"
+            : "PENDING_CONFIRMATION";
 
       const { data: restoredBooking, error: withdrawErr } = await admin
         .from("bookings")
@@ -1554,6 +1643,67 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typedAction === "submit_dispute_clarification") {
+      if (booking.status !== "DISPUTED" && booking.status !== "UNDER_CS_REVIEW") {
+        return apiError(
+          `Cannot submit clarification from booking status '${booking.status}'. Expected 'DISPUTED' or 'UNDER_CS_REVIEW'.`,
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const clarification =
+        typeof body.clarification === "string"
+          ? body.clarification.trim().slice(0, 600)
+          : typeof body.note === "string"
+            ? body.note.trim().slice(0, 600)
+            : "";
+
+      if (clarification.length < 5) {
+        return apiError(
+          "Please enter at least 5 characters for your clarification note.",
+          "MISSING_CLARIFICATION",
+          400
+        );
+      }
+
+      const updatedIssueReport: IssueReportRecord = {
+        ...(booking.issue_report ?? {
+          reason: "Homeowner issue report",
+          reported_at: nowIso,
+        }),
+        technician_clarification: clarification,
+        technician_clarification_at: nowIso,
+      };
+
+      const { data: updatedBooking, error: clarErr } = await admin
+        .from("bookings")
+        .update({
+          issue_report: updatedIssueReport,
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .select("*")
+        .single();
+
+      if (clarErr || !updatedBooking) {
+        return apiError(
+          "Failed to save technician clarification.",
+          "CLARIFICATION_SAVE_FAILED",
+          500
+        );
+      }
+
+      return apiOk(
+        {
+          booking: updatedBooking as Booking,
+          clarification,
+          submitted_at: nowIso,
+        },
+        200
+      );
+    }
+
     // action === "report_issue"
     const hasPaidOutOrRefunded = transactions.some(
       (tx) => tx.status === "PAID_OUT" || tx.status === "REFUNDED"
@@ -1573,17 +1723,20 @@ export async function POST(request: Request) {
 
     if (
       booking.status !== "PENDING_CONFIRMATION" &&
-      booking.status !== "HANDOVER_REVIEW"
+      booking.status !== "HANDOVER_REVIEW" &&
+      booking.status !== "QUOTE_SENT"
     ) {
       return apiError(
-        `Cannot report an issue from booking status '${booking.status}'. Expected 'PENDING_CONFIRMATION' or 'HANDOVER_REVIEW'.`,
+        `Cannot report an issue from booking status '${booking.status}'. Expected 'QUOTE_SENT', 'PENDING_CONFIRMATION', or 'HANDOVER_REVIEW'.`,
         "INVALID_STATE_TRANSITION",
         409
       );
     }
 
-    const previousStatus: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION" =
-      booking.status;
+    const previousStatus:
+      | "HANDOVER_REVIEW"
+      | "PENDING_CONFIRMATION"
+      | "QUOTE_SENT" = booking.status;
 
     const reasonRaw =
       typeof body.reason === "string"
