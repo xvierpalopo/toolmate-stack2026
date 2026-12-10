@@ -95,6 +95,7 @@ export function MidtransPaymentSheet({
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
+  const [redirectSeconds, setRedirectSeconds] = useState(3);
   const navigatedRef = useRef(false);
   const hasSettledRef = useRef(false);
 
@@ -124,11 +125,31 @@ export function MidtransPaymentSheet({
       navigatedRef.current = false;
       return;
     }
+    if (stage === "REPAIR_BALANCE") {
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) setRedirectSeconds(3);
+      });
+      const intervalId = window.setInterval(() => {
+        setRedirectSeconds((prev) => {
+          if (prev <= 1) {
+            window.clearInterval(intervalId);
+            handleNavigateOnce();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => {
+        cancelled = true;
+        window.clearInterval(intervalId);
+      };
+    }
     const timer = window.setTimeout(() => {
       handleNavigateOnce();
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [open, confirmed, handleNavigateOnce]);
+  }, [open, confirmed, stage, handleNavigateOnce]);
 
   const isSandbox = charge?.mode === "midtrans_sandbox";
   const isQris = payment?.method === "QRIS";
@@ -209,13 +230,24 @@ export function MidtransPaymentSheet({
       ariaLabel={sheetTitle}
       footer={
         confirmed ? (
-          <button
-            type="button"
-            onClick={handleNavigateOnce}
-            className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
-          >
-            {confirmedCtaLabel}
-          </button>
+          <div className="space-y-2">
+            {stage === "REPAIR_BALANCE" && (
+              <p
+                data-testid="stage2-countdown-note"
+                className="text-center text-[12px] font-semibold text-[var(--text-secondary)]"
+              >
+                Continuing to repair tracker in {Math.max(1, redirectSeconds)}s...
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={handleNavigateOnce}
+              data-testid="payment-confirmed-continue-btn"
+              className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
+            >
+              {stage === "REPAIR_BALANCE" ? "Continue Now" : confirmedCtaLabel}
+            </button>
+          </div>
         ) : !charge ? null : (
           <button
             type="button"

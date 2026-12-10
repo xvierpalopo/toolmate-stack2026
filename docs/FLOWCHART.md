@@ -1,6 +1,6 @@
-# ToolMate Flowchart, State Machine, and Button Matrix (Batch 10E)
+# ToolMate Flowchart, State Machine, and Button Matrix (Batch 10F)
 
-Reference for ToolMate booking states, 2-stage payment protection, Anti-Asal handover review, dispute resolution, safety-gated chats, route guards, and every interactive trigger across Homeowner and Technician screens.
+Reference for ToolMate booking states, Browse Mode technician discovery, 2-stage payment protection, Anti-Asal handover review, dispute resolution, persistent order chat with photo attachments, route guards, and every interactive trigger across Homeowner and Technician screens.
 
 ## 1. End-to-End Homeowner and Technician Journey
 
@@ -11,13 +11,15 @@ flowchart TD
     role_split -->|"Technician"| tech_jobs["Tech Jobs /tech/jobs<br/>3-Step Tech Tour<br/>Online Toggle and Queue"]
 
     home_screen -->|"Scan CTA or Service Row"| scan_page["Scan Issue /scan<br/>Photo, Sample, STT, Category"]
+    home_screen -->|"Techs Tab without Active Scan"| browse_techs["Technicians Browse Mode<br/>Privacy-Safe Area Pins<br/>Scan Issue to Book Tech"]
+    browse_techs -->|"Select Preferred Tech<br/>/scan?preferredTech=id"| scan_page
     scan_page -->|"POST /api/triage"| diag_page["Diagnosis /diagnosis<br/>Safety Score and Rule Override"]
 
     diag_page -->|"Low Risk Only:<br/>Online Pro Consult Rp 15k"| consult_sheet["ProChatSheet<br/>mode: online_consult"]
     consult_sheet -->|"Solved DIY"| diy_complete["DIY Done<br/>1-5 Star Rating"]
     consult_sheet -->|"Need Tech:<br/>-Rp 15k Credit"| tech_picker
 
-    diag_page -->|"On-Site Booking<br/>Rp 35k Inspection"| tech_picker["Technicians /technicians<br/>25 km Smart Hub + 7 City Presets<br/>3-Tier Trust + 2h Slot"]
+    diag_page -->|"On-Site Booking<br/>Rp 35k Inspection"| tech_picker["Technicians /technicians<br/>25 km Smart Hub + 7 City Presets<br/>BNSP/BLK Badges + 2h Slot"]
     tech_picker -->|"Select Tech and Slot"| checkout_page["Checkout /checkout<br/>Stage 1: Rp 35k or Rp 20k<br/>QRIS or VA Bank"]
 
     checkout_page -->|"POST /api/bookings +<br/>Midtrans Stage 1"| wait_tech["WAITING_TECH<br/>/bookings<br/>15m SLA, Address Masked"]
@@ -26,20 +28,20 @@ flowchart TD
     fallback_page -->|"1-Tap Rebook Rp 0 Extra"| wait_tech
     fallback_page -->|"Cancel and Instant Refund"| refunded_state["REFUNDED<br/>Rp 35k Returned, Slot Unlocked"]
 
-    wait_tech -->|"Tech Accepts + 30m Buffer"| accepted_state["ACCEPTED<br/>/bookings + /tech/active-job<br/>Address Unlocked + Pre-Arrival Chat"]
-    accepted_state -->|"Tech Sends Itemized Quote"| quote_page["QUOTE_SENT<br/>/bookings/quote<br/>Parts + Labor, -Rp 35k Credit"]
+    wait_tech -->|"Tech Accepts + 30m Buffer"| accepted_state["ACCEPTED<br/>/bookings + /tech/active-job<br/>Roadside OSRM OTW + Persistent Chat"]
+    accepted_state -->|"0.0 km Auto-Advance Demo 2s<br/>or Tech Submits Quote"| quote_page["QUOTE_SENT<br/>/bookings/quote<br/>Parts + Labor, -Rp 35k Credit + Chat"]
 
     quote_page -->|"Homeowner Declines Quote"| dpr_state["DECLINED_PENDING_REPORT<br/>/tech/inspection-report<br/>Rp 35k Stays Held"]
-    dpr_state -->|"Tech Uploads Fault Photo + Notes"| hr_state["HANDOVER_REVIEW<br/>/bookings/handover<br/>Anti-Asal Homeowner Review"]
-    hr_state -->|"Homeowner Swipes Release Rp 35k"| hc_state["HANDOVER_COMPLETED<br/>Rp 35k Paid Out, Slot Unlocked"]
+    dpr_state -->|"Tech Uploads Fault Photo + Notes"| hr_state["HANDOVER_REVIEW<br/>/bookings/handover<br/>Anti-Asal Review + Chat"]
+    hr_state -->|"Homeowner Swipes Release Rp 35k"| hc_state["HANDOVER_COMPLETED<br/>Rp 35k Paid Out, Stale Scan Cleared"]
     hc_state -->|"Carry-Forward Report"| tech_picker
     hr_state -->|"Homeowner Reports Issue"| disputed_state["DISPUTED<br/>Escrow Frozen"]
 
-    quote_page -->|"Homeowner Pays Stage 2<br/>QRIS or VA Settlement"| in_prog_state["IN_PROGRESS<br/>/bookings/complete + /tech/active-job<br/>Original Issue Photo Shown"]
-    in_prog_state -->|"Tech Uploads Completion Proof"| pend_conf["PENDING_CONFIRMATION<br/>/bookings/complete<br/>48h Auto-Release Window"]
+    quote_page -->|"Homeowner Pays Stage 2<br/>3s Countdown + Continue Now"| in_prog_state["IN_PROGRESS<br/>/bookings/complete + /tech/active-job<br/>Clean Issue Photo + Chat"]
+    in_prog_state -->|"Tech Uploads Completion Proof"| pend_conf["PENDING_CONFIRMATION<br/>/bookings/complete<br/>48h Auto-Release + Chat"]
     pend_conf -->|"Homeowner Reports Issue"| disputed_state
-    pend_conf -->|"Homeowner Swipes Release"| comp_state["COMPLETED<br/>Full Escrow Paid Out, Slot Unlocked"]
-    comp_state -->|"Single Unified Review Card"| review_done["Review Submitted<br/>Rating + Quick Check-in + Tags<br/>Persisted Across Reload"]
+    pend_conf -->|"Homeowner Swipes Release"| comp_state["COMPLETED<br/>Escrow Paid Out, Stale Scan Cleared"]
+    comp_state -->|"Single Review 0-5 Stars >=1 Req"| review_done["Review Submitted<br/>Rating + Optional Highlights & Comment<br/>Persisted Across Reload"]
 
     disputed_state -->|"Homeowner Withdraws Issue"| hr_state
     disputed_state -->|"Homeowner Withdraws Issue"| pend_conf
@@ -163,7 +165,7 @@ flowchart TD
 | `/technicians` (`app/technicians/page.tsx`) | Homeowner | Location pill, Category filter pills, Map pins & Recenter | Always visible | Filters verified pros within 25 km hub (`GET /api/technicians`) |
 | `/technicians` (`app/technicians/page.tsx`) | Homeowner | Tech profile tap zone | On every technician card | Opens `TechnicianTrustSheet` (3-tier checks + reviews) |
 | `/technicians` (`app/technicians/page.tsx`) | Homeowner | 2-hour slot pills | Locked/disabled if slot is booked or blocked | Selects technician + slot |
-| `/technicians` (`app/technicians/page.tsx`) | Homeowner | `Continue to Checkout` / `Transfer Booking (Rp 0)` | Disabled when no free slot selected | Routes to `/checkout` (with `?carryReport=1` or `?consultCredit=15000`) or executes `?rebook=1` via `PATCH /api/bookings` |
+| `/technicians` (`app/technicians/page.tsx`) | Homeowner | `Scan Issue to Book [Tech]` / `Continue to Payment` / `Confirm 1-Tap Rebook` | Browse Mode (no active scan) routes to `/scan?preferredTech=<id>` with privacy-masked area pins; after scan routes to `/checkout` | Routes to `/scan?preferredTech=...`, `/checkout`, or `PATCH /api/bookings` (`rebook`) |
 | `/checkout` (`app/checkout/page.tsx`) | Homeowner | `PaymentMethodSelector` (`QRIS`, `Virtual Account`, `BCA/Mandiri/BNI/BRI`) | Locked (`disabled`) while Stage 1 invoice is active; `Switch` clears active invoice | Sets payment method and VA bank |
 | `/checkout` (`app/checkout/page.tsx`) | Homeowner | `Pay Rp 35,000` / `Pay Rp 20,000` / `Resume Payment` | Always visible; resumes existing invoice if active | Calls `POST /api/bookings` + `POST /api/payments/midtrans/charge` (`INSPECTION_FEE`) and opens `MidtransPaymentSheet` |
 
@@ -172,7 +174,7 @@ flowchart TD
 | Screen / Component | Role | Button / Trigger | Kapan Muncul & Kondisi Lock | Tujuan Route / API / Efek State |
 | :--- | :--- | :--- | :--- | :--- |
 | `/bookings` (`app/bookings/page.tsx`) | Homeowner | `Switch City` | Shown when user is outside active service hubs | Opens `LocationPickerModal` |
-| `/bookings` (`app/bookings/page.tsx`) | Homeowner | `Message [Tech] (Pre-Arrival Safety)` | Visible in `ACCEPTED` (editable) and `QUOTE_SENT`/`IN_PROGRESS` (read-only) | Opens `ProChatSheet` (`mode: "pre_arrival"`, `GET/POST /api/chat`) |
+| `/bookings` (`app/bookings/page.tsx`) | Homeowner | `Chat with [Tech]` | Visible in all active post-accept statuses (`ACCEPTED` through `DISPUTED`); read-only only after terminal close | Opens `ProChatSheet` (`mode: "pre_arrival"`, TLS notice, photo upload, voice mic) |
 | `/bookings` (`app/bookings/page.tsx`) | Homeowner | Dynamic primary status CTA (`Review & Pay Quote`, `Review Handover Report`, `Confirm Repair & Release`, etc.) | Visible when `dbStatus` has a detail step | Routes to `getHomeownerBookingRoute(dbStatus)` |
 | `/bookings` (`app/bookings/page.tsx`) | Homeowner | `Book a New Repair` | Shown in terminal states (`COMPLETED`, `REFUNDED`, `UNDER_CS_REVIEW`) | Calls `startNewRepair()` and navigates to `/scan` |
 | `/bookings/fallback` | Homeowner | `1-Tap Rebook [Tech]` / `Select` | Visible only in `REBOOK_REQUIRED`; hidden behind `RouteStateGuard` otherwise | Calls `PATCH /api/bookings` (`rebook`, Rp 0 extra) -> `/bookings` |
@@ -191,7 +193,8 @@ flowchart TD
 | `/bookings/complete` | Homeowner | `Report an Issue` | Visible only in `PENDING_CONFIRMATION` (never after `COMPLETED`) | Opens `ReportIssueModal` -> `POST /api/escrow` (`report_issue`) |
 | `/bookings/complete` | Homeowner | `Withdraw Issue Report` | Visible only in `DISPUTED` | Calls `POST /api/escrow` (`withdraw_dispute`) -> restores `PENDING_CONFIRMATION` |
 | `/bookings/complete` | Homeowner | `Book a New Repair` / `Back to Home` / `Need Help? Ask Handy` | Visible in `COMPLETED` / `UNDER_CS_REVIEW` | Starts new repair, navigates to `/home`, or opens `HandyQuickChatSheet` |
-| `/bookings/complete` | Homeowner | Quick Check-in pills (`Has Issue`, `Minor Note`, `Smooth Fix`), 1-5 Star buttons, 2x2 Highlights, `Submit Review` | Review card hidden during `IN_PROGRESS` and `PENDING_CONFIRMATION`; shown only in `COMPLETED`, locked after submission | Calls `POST /api/escrow` (`submit_review`, idempotent) and locks into persisted `Review Submitted` view |
+| `/bookings/quote`, `/bookings/handover`, `/bookings/complete` | Homeowner | `Chat` pill button | Shown in tech/order header across active order states (`QUOTE_SENT`, `IN_PROGRESS`, `HANDOVER_REVIEW`, `PENDING_CONFIRMATION`, `DISPUTED`) | Opens persistent `ProChatSheet` with text, photo upload, and voice input |
+| `/bookings/complete` | Homeowner | 1-5 Star buttons (default `0 / 5`, required `>= 1`), 2x2 Optional Highlights, Comment + Voice Mic, `Submit Review` | Review card hidden during `IN_PROGRESS` and `PENDING_CONFIRMATION`; shown only in `COMPLETED`, disabled while `rating < 1`, locked after submission | Calls `POST /api/escrow` (`submit_review`, idempotent) and locks into persisted `Review Submitted` view |
 
 ### Technician Screens
 
@@ -203,7 +206,7 @@ flowchart TD
 | `/tech/jobs` | Technician | `Open Active Job Workspace` / `Submit Diagnostic Handover Report` | Shown for non-`WAITING_TECH` active jobs | Routes to `getTechBookingRoute(dbStatus)` |
 | `/tech/jobs` | Technician | `Quick Tour`, Technician Tools links, `LightSwitchToggle` | Always visible | Opens `TechGuidedTourModal`, navigates to `/tech/active-job`, `/tech/inspection-report`, `/tech/schedule`, or toggles theme |
 | `/tech/active-job` | Technician | `Open Maps` | Always visible | Opens Google Maps for masked area (before accept) or full address (after accept) |
-| `/tech/active-job` | Technician | `Message Homeowner (Safety Prep)` | Visible in `ACCEPTED` (editable with 4 safety chips) and `QUOTE_SENT`/`IN_PROGRESS` (read-only) | Opens `ProChatSheet` (`mode: "pre_arrival"`) |
+| `/tech/active-job` | Technician | `Chat with [Homeowner]` | Visible across all active post-accept states (`ACCEPTED`, `QUOTE_SENT`, `IN_PROGRESS`, `HANDOVER_REVIEW`, `PENDING_CONFIRMATION`, `DISPUTED`); read-only after terminal close | Opens `ProChatSheet` (`mode: "pre_arrival"`, TLS notice, photo upload, voice mic) |
 | `/tech/active-job` | Technician | Quote Builder (`Parts | Labor` pill, `Add Item`, trash remove, `Send Itemized Quote`) | Strictly locked to `ACCEPTED` status | Calls `POST /api/escrow` (`submit_quote`) -> `QUOTE_SENT` |
 | `/tech/active-job` | Technician | `Replace Proof Photo`, `Mark Repair Complete` | Visible only in `IN_PROGRESS` | Calls `PATCH /api/bookings` (`mark_complete`) -> `PENDING_CONFIRMATION` |
 | `/tech/active-job` | Technician | `Accept Refund` / `Escalate to Support` | Visible only in `DISPUTED` | Calls `POST /api/escrow` (`accept_refund` / `escalate_cs`) |
@@ -221,7 +224,7 @@ flowchart TD
 | `MidtransPaymentSheet` | Homeowner | `Check Payment Status` | Disabled while checking or settled | Calls `GET /api/payments/midtrans/status?orderId=...&stage=...&bookingId=...` |
 | `MidtransPaymentSheet` | Homeowner | `Generate New QRIS / Try Again` | Visible only when invoice expired or failed | Re-runs `POST /api/payments/midtrans/charge` with unique `gateway_order_id` |
 | `MidtransPaymentSheet` | Homeowner | Close (`X`) -> Top-Most Cancel Overlay (`z-[120]`) | Opens overlay when payment is still pending; choices: `Switch payment method`, `Change technician or time slot`, `Cancel and return to bookings`, `Continue paying` | Clears active invoice and unlocks method selector, routes away, or resumes payment |
-| `ProChatSheet` | Both | Safety/consult chips, `Send`, `Problem Solved (DIY)` + rating, `Book On-Site Tech (-Rp 15k Credit)` | Input hidden when `readOnly`; DIY/escalate buttons shown only in `online_consult` | Calls `POST /api/chat`, logs DIY rating, or navigates to `/technicians?consultCredit=15000` |
+| `ProChatSheet` | Both | Photo attachment (`Camera`), Voice Mic (`VoiceMicButton`), Safety chips (High-Risk only), `Send`, `Problem Solved (DIY)` + rating, `Book On-Site Tech (-Rp 15k Credit)` | Input hidden when `readOnly`; DIY/escalate buttons shown only in `online_consult` | Uploads photo via `POST /api/chat` (`issue-photos`), sends text, logs DIY rating, or navigates to `/technicians?consultCredit=15000` |
 | `FloatingHandyFAB` + `HandyQuickChatSheet` | Both | Floating Handy button -> Quick prompts, Send, suggested CTA button | Hidden on auth/splash routes; locks body scroll when open | Calls `POST /api/handy-chat` with live page context |
 | `LocationPickerModal` | Homeowner | `Refresh GPS`, 7 City Preset chips, `Save Location` | Opened from `/home`, `/technicians`, `/bookings`, `/profile` | Updates coordinates + area and refreshes nearest technicians |
 | `/profile` + `ProfileModals` | Both | `Switch Role`, `Edit Profile`, `Preferences`, `Verified Standards`, `Saved Address`, `Payment / Payout`, `Privacy & Data Ethics`, `Replay Tour`, `Reset Demo`, `Sign Out` | Always visible on `/profile`; payout shown for Technician | Opens `FloatingBottomSheet` editors with unsaved-changes guard, switches role, resets demo, or signs out |

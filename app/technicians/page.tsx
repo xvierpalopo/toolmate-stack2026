@@ -17,7 +17,9 @@ import { DepokMap } from "@/components/DepokMap";
 import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { isTechniciansBrowseMode } from "@/lib/bookingRoutes";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
+import { getTechnicianCertificationBadge } from "@/lib/technicianTrust";
 import {
   FALLBACK_TECHNICIANS,
   getFallbackTechniciansForCoords,
@@ -38,12 +40,16 @@ function TechnicianPickerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryCategory = searchParams.get("category") as TradeCategory | null;
+  const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
   const isRebookMode = searchParams.get("rebook") === "1";
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
 
   const {
     triageResult,
+    hasActiveScan,
+    preferredTechId,
+    setPreferredTechId,
     userLocation,
     setLocationModalOpen,
     selectedTechId,
@@ -75,7 +81,10 @@ function TechnicianPickerInner() {
   >({});
   const [displayedCacheKey, setDisplayedCacheKey] = useState<string>("");
   const [settledRequestKey, setSettledRequestKey] = useState<string>("");
-  const [pickedId, setPickedId] = useState<string>(selectedTechId);
+  const resolvedPreferredTech = queryPreferredTech || preferredTechId;
+  const [pickedId, setPickedId] = useState<string>(
+    resolvedPreferredTech || selectedTechId
+  );
   const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
   const [trustTech, setTrustTech] = useState<TechnicianDirectoryItem | null>(
     null
@@ -201,7 +210,22 @@ function TechnicianPickerInner() {
     rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
     canUseOnlineConsult(triageResult).allowed;
 
+  const browseMode = isTechniciansBrowseMode({
+    hasActiveScan,
+    isRebookMode,
+    carryReportMode,
+    hasConsultCredit,
+  });
+
   async function handleContinue() {
+    if (browseMode) {
+      setPreferredTechId(activeTech.id);
+      selectTechnician(activeTech);
+      router.push(
+        `/scan?preferredTech=${encodeURIComponent(activeTech.id)}&category=${encodeURIComponent(activeTech.trade_category)}`
+      );
+      return;
+    }
     if (!pickedSlotObj || rebooking || isMutating) return;
     if (isRebookMode) {
       setRebookError(null);
@@ -327,6 +351,7 @@ function TechnicianPickerInner() {
             userLat={userLocation.coords?.lat}
             userLng={userLocation.coords?.lng}
             userAreaLabel={userLocation.area}
+            approximatePins={browseMode}
             isLoading={isSyncing}
           />
 
@@ -351,9 +376,9 @@ function TechnicianPickerInner() {
               const openCount = tech.slots.filter(
                 (s) => !isSlotUnavailable(s)
               ).length;
-              const tier = tech.verification_tier ?? 3;
-              const badgeLabel =
-                tier === 3 ? "Verified Pro" : `Tier ${tier} Verified`;
+              const certBadge = getTechnicianCertificationBadge(
+                tech.verification_profile
+              );
               return (
                 <div
                   key={tech.id}
@@ -384,14 +409,19 @@ function TechnicianPickerInner() {
                           <span className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
                             {tech.name}
                           </span>
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
-                            <BadgeCheck
-                              strokeWidth={2}
-                              className="h-3 w-3 shrink-0"
-                            />
-                            <span>{badgeLabel}</span>
-                            <ChevronRight size={10} strokeWidth={2.2} />
-                          </span>
+                          {certBadge && (
+                            <span
+                              data-testid="tech-cert-badge"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]"
+                            >
+                              <BadgeCheck
+                                strokeWidth={2}
+                                className="h-3 w-3 shrink-0"
+                              />
+                              <span>{certBadge}</span>
+                              <ChevronRight size={10} strokeWidth={2.2} />
+                            </span>
+                          )}
                         </div>
                         <div className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
                           {tech.specialty} · {tech.area}
@@ -431,7 +461,9 @@ function TechnicianPickerInner() {
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span className="text-[var(--text-secondary)]">
-                        {tech.distance_km.toFixed(1)} km
+                        {browseMode
+                          ? `~${tech.distance_km.toFixed(1)} km area`
+                          : `${tech.distance_km.toFixed(1)} km`}
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span
@@ -552,17 +584,37 @@ function TechnicianPickerInner() {
             </div>
           )}
 
+          {browseMode && (
+            <div
+              data-testid="browse-mode-banner"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left text-[12px]"
+            >
+              <p className="font-display text-[13px] font-bold text-[var(--text-primary)]">
+                Browse Mode · Privacy-Safe Area View
+              </p>
+              <p className="mt-0.5 text-[var(--text-secondary)]">
+                Scan your issue first so {activeTech.name} receives a clear
+                pre-visit brief and safety check before booking.
+              </p>
+            </div>
+          )}
+
           <button
             type="button"
-            disabled={!pickedSlotObj || rebooking || isMutating}
+            disabled={(!browseMode && !pickedSlotObj) || rebooking || isMutating}
             onClick={() => void handleContinue()}
+            data-testid={
+              browseMode ? "browse-mode-scan-cta" : "tech-continue-payment-cta"
+            }
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
-            {isRebookMode
-              ? rebooking
-                ? "Transferring Booking..."
-                : "Confirm 1-Tap Rebook (Rp 0 Extra)"
-              : "Continue to Payment"}
+            {browseMode
+              ? `Scan Issue to Book ${activeTech.name}`
+              : isRebookMode
+                ? rebooking
+                  ? "Transferring Booking..."
+                  : "Confirm 1-Tap Rebook (Rp 0 Extra)"
+                : "Continue to Payment"}
           </button>
         </div>
       </div>

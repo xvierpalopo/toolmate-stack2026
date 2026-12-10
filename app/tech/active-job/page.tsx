@@ -270,7 +270,10 @@ export default function TechActiveJobPage() {
 
             {(dbStatus === "ACCEPTED" ||
               dbStatus === "QUOTE_SENT" ||
-              dbStatus === "IN_PROGRESS") && (
+              dbStatus === "IN_PROGRESS" ||
+              dbStatus === "HANDOVER_REVIEW" ||
+              dbStatus === "PENDING_CONFIRMATION" ||
+              dbStatus === "DISPUTED") && (
               <button
                 type="button"
                 data-testid="tech-pre-arrival-chat-btn"
@@ -278,11 +281,7 @@ export default function TechActiveJobPage() {
                 className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
               >
                 <MessageSquare size={15} strokeWidth={2} />
-                <span>
-                  {dbStatus === "ACCEPTED"
-                    ? "Message Homeowner (Safety Prep)"
-                    : "View Pre-Arrival Safety Chat"}
-                </span>
+                <span>Chat with {homeownerName}</span>
               </button>
             )}
           </section>
@@ -701,7 +700,12 @@ export default function TechActiveJobPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={homeownerName}
-        readOnly={dbStatus !== "ACCEPTED"}
+        readOnly={
+          dbStatus === "COMPLETED" ||
+          dbStatus === "HANDOVER_COMPLETED" ||
+          dbStatus === "REFUNDED" ||
+          dbStatus === "CANCELLED"
+        }
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??
             triageResult.is_hazard ??

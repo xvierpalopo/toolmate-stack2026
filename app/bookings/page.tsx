@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -30,6 +30,8 @@ import {
 export default function BookingsTrackingPage() {
   const router = useRouter();
   const {
+    authUser,
+    activeRole,
     activeBookingId,
     liveBooking,
     selectedTechId,
@@ -45,13 +47,16 @@ export default function BookingsTrackingPage() {
     liveTechnicians,
     isOutsideDepokPilot,
     nearestServiceHub,
-    liveGpsActive,
     setLocationModalOpen,
     startNewRepair,
+    prepareDemoStage,
     refreshBookings,
     refreshTechnicians,
   } = useDemoApp();
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
+  const [arrivedPreparingQuote, setArrivedPreparingQuote] = useState(false);
+  const autoAdvanceRef = useRef(false);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -72,6 +77,39 @@ export default function BookingsTrackingPage() {
     : "TM-PILOT";
 
   const dbStatus = liveBooking?.status ?? null;
+
+  useEffect(() => {
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleTechArrived = useCallback(() => {
+    if (
+      authUser ||
+      activeRole !== "homeowner" ||
+      dbStatus !== "ACCEPTED" ||
+      autoAdvanceRef.current
+    ) {
+      return;
+    }
+    autoAdvanceRef.current = true;
+    setArrivedPreparingQuote(true);
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      void (async () => {
+        const res = await prepareDemoStage("quote_sent");
+        if (res.ok) {
+          router.push("/bookings/quote");
+        } else {
+          setArrivedPreparingQuote(false);
+          autoAdvanceRef.current = false;
+        }
+      })();
+    }, 2000);
+  }, [activeRole, authUser, dbStatus, prepareDemoStage, router]);
   const hasHandoverReport = Boolean(
     liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
   );
@@ -220,9 +258,8 @@ export default function BookingsTrackingPage() {
             <DepokMap
               compact
               hideOtherPins
-              animateTechnicianAlongRoute={
-                bookingStage === "accepted" || bookingStage === "in_progress"
-              }
+              animateTechnicianAlongRoute={dbStatus === "ACCEPTED"}
+              onArrived={handleTechArrived}
               technicians={mapTechs}
               selectedTechId={selectedTechId}
               userLat={userLocation.coords?.lat}
@@ -275,7 +312,11 @@ export default function BookingsTrackingPage() {
 
             {(dbStatus === "ACCEPTED" ||
               dbStatus === "QUOTE_SENT" ||
-              dbStatus === "IN_PROGRESS") && (
+              dbStatus === "IN_PROGRESS" ||
+              dbStatus === "DECLINED_PENDING_REPORT" ||
+              dbStatus === "HANDOVER_REVIEW" ||
+              dbStatus === "PENDING_CONFIRMATION" ||
+              dbStatus === "DISPUTED") && (
               <button
                 type="button"
                 data-testid="homeowner-pre-arrival-chat-btn"
@@ -287,29 +328,11 @@ export default function BookingsTrackingPage() {
                     <MessageSquare size={15} strokeWidth={1.85} />
                   </span>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-[12.5px] font-bold text-[var(--text-primary)]">
-                        {dbStatus === "ACCEPTED"
-                          ? `Message ${selectedTechName} (Pre-Arrival Safety)`
-                          : `View Pre-Arrival Safety Chat`}
-                      </span>
-                      {(liveBooking?.service_request?.ai_triage_json?.is_hazard ??
-                        triageResult.is_hazard ??
-                        Boolean(triageResult.safety_alert)) && (
-                        <span className="rounded bg-[var(--accent-primary)] px-1.5 py-0.5 text-[9.5px] font-extrabold text-white">
-                          High Risk
-                        </span>
-                      )}
-                      {dbStatus !== "ACCEPTED" && (
-                        <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--text-secondary)]">
-                          Read-only
-                        </span>
-                      )}
+                    <div className="truncate text-[13px] font-bold text-[var(--text-primary)]">
+                      Chat with {selectedTechName}
                     </div>
-                    <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                      {dbStatus === "ACCEPTED"
-                        ? "Share breaker or arrival prep before technician arrives"
-                        : "Saved pre-arrival safety notes"}
+                    <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
+                      Share house landmark, access, or prep notes
                     </p>
                   </div>
                 </div>
@@ -320,14 +343,18 @@ export default function BookingsTrackingPage() {
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-display text-[15px] font-bold text-white">
-                    {dbStatus === "WAITING_TECH"
-                      ? `Waiting for ${selectedTechName}`
-                      : dbStatus === "ACCEPTED"
-                        ? `${selectedTechName} Confirmed Arrival`
-                        : statusMeta.label}
+                    {arrivedPreparingQuote
+                      ? "Arrived · Preparing on-site quote..."
+                      : dbStatus === "WAITING_TECH"
+                        ? `Waiting for ${selectedTechName}`
+                        : dbStatus === "ACCEPTED"
+                          ? `${selectedTechName} Confirmed Arrival`
+                          : statusMeta.label}
                   </p>
                   <p className="mt-0.5 text-[12px] text-[#D6CFCB]">
-                    {statusCardSubtitle}
+                    {arrivedPreparingQuote
+                      ? `${selectedTechName} reached your address. Opening itemized quote...`
+                      : statusCardSubtitle}
                   </p>
                 </div>
                 {showSlaCountdown && (
@@ -590,7 +617,12 @@ export default function BookingsTrackingPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={selectedTechName}
-        readOnly={dbStatus !== "ACCEPTED"}
+        readOnly={
+          dbStatus === "COMPLETED" ||
+          dbStatus === "HANDOVER_COMPLETED" ||
+          dbStatus === "REFUNDED" ||
+          dbStatus === "CANCELLED"
+        }
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??
             triageResult.is_hazard ??

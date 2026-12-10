@@ -203,6 +203,8 @@ interface PersistedDemoState {
   userLocation: UserLocationState;
   triageInput: TriageInputState;
   triageResult: HandyTriageResult;
+  hasActiveScan: boolean;
+  preferredTechId: string | null;
   serviceRequestId: string | null;
   activeBookingId: string | null;
   dismissedBookingId: string | null;
@@ -320,7 +322,7 @@ const DEFAULT_STATE: PersistedDemoState = {
   userLocation: {
     area: DEMO_USERS.homeowner.locationLabel,
     address: DEMO_USERS.homeowner.fullAddress,
-    coords: { lat: -6.3645, lng: 106.824 },
+    coords: { lat: -6.3658, lng: 106.8178 },
   },
   triageInput: {
     photoUrl: "",
@@ -333,6 +335,8 @@ const DEFAULT_STATE: PersistedDemoState = {
     category: "ac",
   },
   triageResult: DEFAULT_TRIAGE_RESULT,
+  hasActiveScan: false,
+  preferredTechId: null,
   serviceRequestId: null,
   activeBookingId: null,
   dismissedBookingId: null,
@@ -449,6 +453,7 @@ interface DemoAppContextValue extends PersistedDemoState {
   setUserLocation: (loc: UserLocationState) => void;
   setTriageInput: (updater: (prev: TriageInputState) => TriageInputState) => void;
   setTriageResult: (result: HandyTriageResult) => void;
+  setPreferredTechId: (techId: string | null) => void;
   setServiceRequestId: (id: string | null) => void;
   selectTechnician: (tech: TechnicianDirectoryItem) => void;
   setSelectedSlotId: (slotId: string) => void;
@@ -756,16 +761,23 @@ function applyBookingToState(
     }
   } else if (isDifferentBooking || booking.status !== "COMPLETED") {
     nextReviewSubmitted = false;
-    nextReviewRating = 5;
+    nextReviewRating = 0;
     nextReviewQuickCheckIn = null;
     nextReviewTags = [];
     nextReviewComment = "";
   }
 
+  const isFinishedBooking =
+    booking.status === "COMPLETED" || booking.status === "HANDOVER_COMPLETED";
+
   return {
     ...prev,
     activeBookingId: booking.id,
-    serviceRequestId: booking.request_id || prev.serviceRequestId,
+    serviceRequestId: isFinishedBooking
+      ? null
+      : booking.request_id || prev.serviceRequestId,
+    hasActiveScan: isFinishedBooking ? false : prev.hasActiveScan,
+    preferredTechId: isFinishedBooking ? null : prev.preferredTechId,
     selectedTechId: booking.technician_id,
     selectedTechName: booking.technician?.full_name || prev.selectedTechName,
     selectedTechInitials: booking.technician?.full_name
@@ -788,13 +800,20 @@ function applyBookingToState(
         : null,
     countdownSeconds: remainingSecs,
     triageResult: triageFromReq || prev.triageResult,
-    triageInput: {
-      ...prev.triageInput,
-      ...(reqPhoto ? { photoUrl: reqPhoto } : {}),
-      ...(booking.service_request?.description
-        ? { description: booking.service_request.description }
-        : {}),
-    },
+    triageInput: isFinishedBooking
+      ? {
+          ...prev.triageInput,
+          photoUrl: "",
+          photoFileName: "",
+          description: "",
+        }
+      : {
+          ...prev.triageInput,
+          ...(reqPhoto ? { photoUrl: reqPhoto } : {}),
+          ...(booking.service_request?.description
+            ? { description: booking.service_request.description }
+            : {}),
+        },
     inspectionReport: handoverTx?.diagnostic_handover_report
       ? {
           photoUrl: handoverTx.diagnostic_handover_report.photo_url,
@@ -1540,7 +1559,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setTriageResult = useCallback((result: HandyTriageResult) => {
-    setState((prev) => ({ ...prev, triageResult: result }));
+    setState((prev) => ({
+      ...prev,
+      triageResult: result,
+      hasActiveScan: true,
+    }));
+  }, []);
+
+  const setPreferredTechId = useCallback((techId: string | null) => {
+    setState((prev) => ({ ...prev, preferredTechId: techId }));
   }, []);
 
   const setServiceRequestId = useCallback((id: string | null) => {
@@ -3506,6 +3533,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       dismissedBookingId: prev.activeBookingId ?? prev.dismissedBookingId,
       activeBookingId: null,
       serviceRequestId: null,
+      hasActiveScan: false,
+      preferredTechId: null,
+      triageInput: {
+        ...prev.triageInput,
+        photoUrl: "",
+        photoFileName: "",
+        description: "",
+      },
       bookingStage: "idle",
       completionStatus: "pending_confirm",
       serverTotalQuote: null,
@@ -3513,7 +3548,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       issueReport: null,
       escrowReleased: false,
       reviewSubmitted: false,
-      reviewRating: 5,
+      reviewRating: 0,
+      reviewQuickCheckIn: null,
+      reviewTags: [],
       reviewComment: "",
     }));
   }, []);
@@ -3581,6 +3618,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      setPreferredTechId,
       setServiceRequestId,
       selectTechnician,
       setSelectedSlotId,
@@ -3664,6 +3702,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      setPreferredTechId,
       setServiceRequestId,
       selectTechnician,
       setSelectedSlotId,

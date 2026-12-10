@@ -19,6 +19,7 @@ import {
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
+import { ProChatSheet } from "@/components/ProChatSheet";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
@@ -26,8 +27,10 @@ import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 export default function HomeownerHandoverPage() {
   const router = useRouter();
   const {
+    activeBookingId,
     selectedTechName,
     selectedSlotLabel,
+    triageResult,
     inspectionReport,
     issueReport,
     liveBooking,
@@ -42,6 +45,7 @@ export default function HomeownerHandoverPage() {
   } = useDemoApp();
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -131,6 +135,17 @@ export default function HomeownerHandoverPage() {
             {selectedTechName} · {selectedSlotLabel}
           </p>
         </div>
+        {activeBookingId && (isWaitingReport || isReviewReady || isDisputed) && (
+          <button
+            type="button"
+            data-testid="handover-tech-chat-btn"
+            onClick={() => setChatOpen(true)}
+            className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <MessageSquare size={14} strokeWidth={1.85} className="text-[var(--accent-primary)]" />
+            <span>Chat</span>
+          </button>
+        )}
       </header>
 
       <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col gap-4 px-5 pt-5">
@@ -446,6 +461,20 @@ export default function HomeownerHandoverPage() {
           setReportModalOpen(false);
           return { ok: true };
         }}
+      />
+
+      <ProChatSheet
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={selectedTechName}
+        readOnly={isApproved || isRefunded || isUnderCs}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
       />
     </div>
   );

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 
 const ISSUE_CATEGORIES = [
   "Issue not fixed",
@@ -159,11 +160,25 @@ export function ReportIssueModal({
             </div>
           </div>
 
-          <label className="block text-left">
-            <span className="block text-[12px] font-bold text-[var(--text-primary)]">
-              Describe what went wrong *
-            </span>
+          <div className="block text-left">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="report-issue-description"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
+              >
+                Describe what went wrong *
+              </label>
+              <VoiceMicButton
+                value={description}
+                onChange={(nextVal) => {
+                  setDescription(nextVal);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                ariaLabel="Speak issue description"
+              />
+            </div>
             <textarea
+              id="report-issue-description"
               rows={3}
               value={description}
               onChange={(e) => {
@@ -178,7 +193,7 @@ export function ReportIssueModal({
                 {errorMsg}
               </p>
             )}
-          </label>
+          </div>
 
           <div>
             <span className="block text-left text-[12px] font-bold text-[var(--text-primary)]">

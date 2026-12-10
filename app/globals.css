@@ -390,6 +390,114 @@ body {
   will-change: transform;
 }
 
+/* Batch 10F Multi-Layer 3D Floating Cloud Hero (GPU-only) */
+.tm-handy-backdrop-glow {
+  background: radial-gradient(
+    circle,
+    rgba(230, 62, 50, 0.16) 0%,
+    rgba(230, 62, 50, 0.05) 48%,
+    transparent 72%
+  );
+}
+
+html[data-theme="dark"] .tm-handy-backdrop-glow {
+  background: radial-gradient(
+    circle,
+    rgba(242, 84, 72, 0.22) 0%,
+    rgba(242, 84, 72, 0.06) 48%,
+    transparent 72%
+  );
+}
+
+@keyframes tm-handy-hover {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(0, -11px, 0) rotate(1deg);
+  }
+}
+
+.tm-handy-hover {
+  animation: tm-handy-hover 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes tm-handy-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(0.84);
+    opacity: 0.52;
+  }
+}
+
+.tm-handy-shadow {
+  animation: tm-handy-shadow 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes tm-handy-tap-bounce {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.92, 1.06) translate3d(0, 4px, 0);
+  }
+  65% {
+    transform: scale(1.06, 0.96) translate3d(0, -6px, 0);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tm-handy-tap-bounce {
+  animation: tm-handy-tap-bounce 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.tm-orbit-fg-ring {
+  animation: tm-orbit-cw 35s linear infinite;
+  will-change: transform;
+}
+
+.tm-orbit-fg-item {
+  animation: tm-orbit-ccw 35s linear infinite;
+  will-change: transform;
+}
+
+.tm-orbit-bg-ring {
+  animation: tm-orbit-ccw 48s linear infinite;
+  will-change: transform;
+}
+
+.tm-orbit-bg-item {
+  animation: tm-orbit-cw 48s linear infinite;
+  will-change: transform;
+}
+
+@keyframes tm-cloud-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--base-rot, 0deg));
+  }
+  50% {
+    transform: translate3d(0, calc(var(--bob-y, 10px) * -1), 0)
+      rotate(calc(var(--base-rot, 0deg) + var(--bob-rot, 6deg)));
+  }
+}
+
+.tm-cloud-bob {
+  animation: tm-cloud-bob var(--bob-dur, 5s) ease-in-out var(--bob-delay, 0s)
+    infinite;
+  will-change: transform;
+}
+
 /* 3D Tool Parade Conveyor (/scan & payment loading) */
 @keyframes tm-tool-parade {
   0% {
@@ -1001,10 +1109,18 @@ html.tm-theme-snap .tm-mcb-lever {
   .animate-screen-enter,
   .animate-map-loading,
   .tm-handy-float,
+  .tm-handy-hover,
+  .tm-handy-shadow,
+  .tm-handy-tap-bounce,
   .tm-handy-startle,
   .tm-tool-drift,
   .tm-onboarding-orbit-ring,
   .tm-onboarding-orbit-item,
+  .tm-orbit-fg-ring,
+  .tm-orbit-fg-item,
+  .tm-orbit-bg-ring,
+  .tm-orbit-bg-item,
+  .tm-cloud-bob,
   .tm-mic-pulse,
   .tm-spotlight-pulse,
   .tm-orbit-ring,
@@ -1068,10 +1184,18 @@ html.tm-theme-snap .tm-mcb-lever {
 .reduce-motion-mode .animate-screen-enter,
 .reduce-motion-mode .animate-map-loading,
 .reduce-motion-mode .tm-handy-float,
+.reduce-motion-mode .tm-handy-hover,
+.reduce-motion-mode .tm-handy-shadow,
+.reduce-motion-mode .tm-handy-tap-bounce,
 .reduce-motion-mode .tm-handy-startle,
 .reduce-motion-mode .tm-tool-drift,
 .reduce-motion-mode .tm-onboarding-orbit-ring,
 .reduce-motion-mode .tm-onboarding-orbit-item,
+.reduce-motion-mode .tm-orbit-fg-ring,
+.reduce-motion-mode .tm-orbit-fg-item,
+.reduce-motion-mode .tm-orbit-bg-ring,
+.reduce-motion-mode .tm-orbit-bg-item,
+.reduce-motion-mode .tm-cloud-bob,
 .reduce-motion-mode .tm-mic-pulse,
 .reduce-motion-mode .tm-spotlight-pulse,
 .reduce-motion-mode .tm-orbit-ring,

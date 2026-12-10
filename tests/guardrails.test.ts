@@ -62,11 +62,15 @@ import {
   evaluateDeterministicSafety,
   resolveFinalHazardDecision,
 } from "@/lib/safetyRules";
-import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import {
+  getTechnicianCertificationBadge,
+  resolveTechnicianVerification,
+} from "@/lib/technicianTrust";
 import {
   getHomeownerBookingRoute,
   getRouteMismatchRedirect,
   getTechBookingRoute,
+  isTechniciansBrowseMode,
 } from "@/lib/bookingRoutes";
 import type { BookingStatus } from "@/types/database";
 
@@ -2819,7 +2823,7 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
           request_id: IDS.request1,
           technician_id: IDS.techA,
           slot_id: IDS.slotFar,
-          status: "QUOTE_SENT",
+          status: "COMPLETED",
           idempotency_key: "idem-g32-b",
         },
       ],
@@ -2901,7 +2905,7 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
     expect(getB2.data.messages).toHaveLength(0);
     expect(getB2.data.read_only).toBe(true);
 
-    // 5. Sending in QUOTE_SENT -> 409 CHAT_READ_ONLY
+    // 5. Sending in COMPLETED -> 409 CHAT_READ_ONLY
     const readOnlyRes = await postChat(
       jsonReq("http://localhost/api/chat", "POST", {
         mode: "pre_arrival",
@@ -3584,5 +3588,97 @@ describe("Batch 10E Stress Test & Edge-Case Hardening Guardrails (G36-G39)", () 
     expect(mock.store.bookings.find((b) => b.id === bWait)?.status).toBe("WAITING_TECH");
     expect(mock.store.bookings.find((b) => b.id === bInProg)?.status).toBe("IN_PROGRESS");
     expect(mock.store.bookings.find((b) => b.id === bDone)?.status).toBe("COMPLETED");
+  });
+
+  it("G40: Browse Mode guard, realistic certification badges, and required >= 1 star review without Quick Check-in", async () => {
+    // 1. Browse Mode helper
+    expect(isTechniciansBrowseMode({ hasActiveScan: false })).toBe(true);
+    expect(isTechniciansBrowseMode({ hasActiveScan: true })).toBe(false);
+    expect(
+      isTechniciansBrowseMode({ hasActiveScan: false, isRebookMode: true })
+    ).toBe(false);
+    expect(
+      isTechniciansBrowseMode({ hasActiveScan: false, carryReportMode: true })
+    ).toBe(false);
+    expect(
+      isTechniciansBrowseMode({ hasActiveScan: false, hasConsultCredit: true })
+    ).toBe(false);
+
+    // 2. Certification badges: BNSP / BLK / null
+    const budiTrust = resolveTechnicianVerification(
+      "22222222-2222-4222-8222-222222222201"
+    );
+    const andiTrust = resolveTechnicianVerification(
+      "22222222-2222-4222-8222-222222222202"
+    );
+    expect(getTechnicianCertificationBadge(budiTrust.verification_profile)).toBe(
+      "BNSP Certified"
+    );
+    expect(getTechnicianCertificationBadge(andiTrust.verification_profile)).toBe(
+      "BLK Certified"
+    );
+    expect(
+      getTechnicianCertificationBadge({
+        ...andiTrust.verification_profile,
+        tier2_competency: {
+          ...andiTrust.verification_profile.tier2_competency,
+          bnsp_certified: false,
+          certificate_label: null,
+        },
+      })
+    ).toBeNull();
+
+    // 3. Review validation requires rating >= 1; optional highlights & comment work without quick_checkin
+    const bookingId = "55555555-5555-4555-8555-555555555540";
+    seedDb({
+      bookings: [
+        {
+          id: bookingId,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "COMPLETED",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g40",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666642",
+          booking_id: bookingId,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "PAID_OUT",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const zeroStarRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingId,
+        action: "submit_review",
+        rating: 0,
+        tags: [],
+        comment: "",
+      })
+    );
+    expect(zeroStarRes.status).toBe(400);
+    expect((await zeroStarRes.json()).code).toBe("INVALID_REVIEW");
+
+    const validStarRes = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingId,
+        action: "submit_review",
+        rating: 4,
+        tags: [],
+        comment: "",
+      })
+    );
+    const validStarJson = await validStarRes.json();
+    expect(validStarRes.status).toBe(200);
+    expect(validStarJson.data.review.rating).toBe(4);
+    expect(validStarJson.data.review.quick_checkin).toBeNull();
   });
 });

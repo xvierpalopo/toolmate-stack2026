@@ -14,7 +14,8 @@ import {
 import { HandyMascot } from "@/components/HandyMascot";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
-import { QuickStatusMorphPills } from "@/components/QuickStatusMorphPills";
+import { ProChatSheet } from "@/components/ProChatSheet";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
@@ -101,7 +102,6 @@ export default function BookingCompletePage() {
     withdrawIssueReport,
     reviewSubmitted,
     reviewRating,
-    reviewQuickCheckIn,
     reviewComment,
     reviewTags,
     submitVerifiedReview,
@@ -112,6 +112,7 @@ export default function BookingCompletePage() {
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -128,12 +129,11 @@ export default function BookingCompletePage() {
     };
   }, [activeRole]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [rating, setRating] = useState<number>(reviewRating || 5);
-  const [selectedQuickCheckIn, setSelectedQuickCheckIn] = useState<
-    string | null
-  >(reviewQuickCheckIn || null);
+  const [rating, setRating] = useState<number>(
+    reviewSubmitted ? reviewRating : 0
+  );
   const [selectedTags, setSelectedTags] = useState<string[]>(
-    reviewTags.length > 0 ? reviewTags : ["On time", "Clean work"]
+    reviewSubmitted ? reviewTags : []
   );
   const [note, setNote] = useState<string>(reviewComment || "");
   const reviewTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -254,7 +254,7 @@ export default function BookingCompletePage() {
       check.rating,
       check.tags,
       check.comment,
-      selectedQuickCheckIn
+      null
     );
     setSubmittingReview(false);
     if (!res.ok) {
@@ -286,9 +286,9 @@ export default function BookingCompletePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-36">
+      {/* Top Bar (leaves right clearance for Demo pill) */}
+      <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/bookings"
           aria-label="Back to order tracking"
@@ -296,6 +296,21 @@ export default function BookingCompletePage() {
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
+        {activeBookingId && (isInProgress || isReadyToConfirm || isDisputed) && (
+          <button
+            type="button"
+            data-testid="complete-tech-chat-btn"
+            onClick={() => setChatOpen(true)}
+            className="tm-tactile inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            <MessageSquare
+              size={14}
+              strokeWidth={1.85}
+              className="text-[var(--accent-primary)]"
+            />
+            <span>Chat</span>
+          </button>
+        )}
       </div>
 
       <div className="mt-3 text-left">
@@ -670,35 +685,10 @@ export default function BookingCompletePage() {
                 </div>
               ) : (
                 <div className="mt-4 space-y-5">
-                  {/* Quick Check-in Pills (default neutral, left-to-right: Has Issue -> Minor Note -> Smooth Fix) */}
-                  {!reviewSubmitted && (
-                    <QuickStatusMorphPills
-                      category={category}
-                      selectedLabel={selectedQuickCheckIn}
-                      onSelectCheckIn={(label) =>
-                        setSelectedQuickCheckIn(label)
-                      }
-                      onApplyFeedback={({
-                        rating: nextRating,
-                        tag,
-                        note: nextNote,
-                        checkInLabel,
-                      }) => {
-                        setSelectedQuickCheckIn(checkInLabel);
-                        setRating(nextRating);
-                        setSelectedTags((prev) =>
-                          prev.includes(tag) ? prev : [...prev, tag]
-                        );
-                        setNote(nextNote);
-                      }}
-                      onOpenReportIssue={() => setIssueOpen(true)}
-                    />
-                  )}
-
-                  {/* Interactive 1-5 Star Rating */}
+                  {/* Interactive 1-5 Star Rating (default 0/5, required >= 1 star) */}
                   <div>
                     <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Overall Rating
+                      Overall Rating *
                     </div>
                     <div
                       role="radiogroup"
@@ -721,6 +711,7 @@ export default function BookingCompletePage() {
                             onClick={() => {
                               if (!reviewSubmitted) {
                                 setRating(star);
+                                if (errorMsg) setErrorMsg(null);
                               }
                             }}
                             className="tm-tactile flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:border-[#F59E0B] hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-default"
@@ -737,16 +728,19 @@ export default function BookingCompletePage() {
                           </button>
                         );
                       })}
-                      <span className="ml-1 text-[12.5px] font-bold text-[var(--text-primary)]">
-                        {reviewSubmitted ? reviewRating : rating}.0 / 5.0
+                      <span
+                        data-testid="review-rating-display"
+                        className="ml-1 text-[12.5px] font-bold text-[var(--text-primary)]"
+                      >
+                        {reviewSubmitted ? reviewRating : rating} / 5
                       </span>
                     </div>
                   </div>
 
-                  {/* Balanced 2x2 Quick Tags */}
+                  {/* Balanced 2x2 Optional Highlights */}
                   <div>
                     <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Highlights
+                      Highlights (Optional)
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2.5">
                       {PRAISE_CHIPS.map((tag) => {
@@ -778,16 +772,9 @@ export default function BookingCompletePage() {
                       data-testid="review-submitted-banner"
                       className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
-                          <CheckCircle2 size={15} strokeWidth={1.75} />
-                          <span>Review Submitted</span>
-                        </div>
-                        {reviewQuickCheckIn && (
-                          <span className="rounded-md border border-[var(--success-border)] bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
-                            {reviewQuickCheckIn}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
+                        <CheckCircle2 size={15} strokeWidth={1.75} />
+                        <span>Review Submitted</span>
                       </div>
                       {reviewComment ? (
                         <p className="mt-1 text-[12.5px] text-[var(--text-primary)]">
@@ -805,22 +792,41 @@ export default function BookingCompletePage() {
                       onSubmit={handleReviewSubmit}
                       className="relative z-10 flex flex-col gap-3"
                     >
-                      <textarea
-                        ref={reviewTextareaRef}
-                        rows={2}
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        placeholder="Share how the repair went (optional)..."
-                        className="min-h-[72px] max-h-[140px] w-full resize-none overflow-y-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
-                      />
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="review-comment-input"
+                            className="text-[11.5px] font-bold text-[var(--text-secondary)]"
+                          >
+                            Comment (Optional)
+                          </label>
+                          <VoiceMicButton
+                            value={note}
+                            onChange={setNote}
+                            ariaLabel="Speak review comment"
+                          />
+                        </div>
+                        <textarea
+                          id="review-comment-input"
+                          ref={reviewTextareaRef}
+                          rows={2}
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          placeholder="Share how the repair went (optional)..."
+                          className="min-h-[72px] max-h-[140px] w-full resize-none overflow-y-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+                        />
+                      </div>
                       <button
                         type="submit"
-                        disabled={submittingReview}
-                        className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                        data-testid="submit-review-btn"
+                        disabled={submittingReview || rating < 1}
+                        className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         {submittingReview
                           ? "Submitting Review..."
-                          : "Submit Review"}
+                          : rating < 1
+                            ? "Select a Star Rating to Submit"
+                            : "Submit Review"}
                       </button>
                     </form>
                   )}
@@ -830,6 +836,21 @@ export default function BookingCompletePage() {
           </div>
         )}
       </div>
+
+      {/* Persistent Technician Chat */}
+      <ProChatSheet
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={selectedTechName}
+        readOnly={isCompleted || isRefunded || isUnderCs}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
+      />
 
       {/* Report Issue Modal */}
       <ReportIssueModal
