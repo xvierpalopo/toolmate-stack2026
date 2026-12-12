@@ -5,201 +5,439 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
+  Check,
   ChevronLeft,
   Clock,
-  X,
+  Lock,
+  Plus,
 } from "lucide-react";
-import { useDemoApp, type ScheduleBlock } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
-import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import {
+  STANDARD_WIB_BLOCKS,
+  WEEKDAY_KEYS,
+  WEEKDAY_LABELS,
+  buildDefaultWorkingHoursForTechnician,
+  formatBlockLabel,
+  isRealAuthenticatedUser,
+  sortBlocksChronologically,
+  type ScheduleSlotView,
+  type WeekdayKey,
+  type WorkingHoursConfig,
+  type WorkingHoursMode,
+} from "@/lib/scheduleConfig";
 
-type DayKey = "today" | "tomorrow" | "sat" | "sun";
+interface ScheduleDayPayload {
+  date_key: string;
+  label: string;
+  short_label: string;
+  weekday: WeekdayKey;
+  is_today: boolean;
+  is_tomorrow: boolean;
+  day_off: boolean;
+  slots: ScheduleSlotView[];
+}
 
-const DAY_TABS: { key: DayKey; label: string }[] = [
-  { key: "today", label: "Today" },
-  { key: "tomorrow", label: "Tomorrow" },
-  { key: "sat", label: "Sat" },
-  { key: "sun", label: "Sun" },
+interface ScheduleApiResponse {
+  ok: boolean;
+  error?: string;
+  data?: {
+    technician_id: string;
+    real_mode: boolean;
+    working_hours: WorkingHoursConfig;
+    weekly_hours_summary: string;
+    days: ScheduleDayPayload[];
+  };
+}
+
+const MODE_OPTIONS: Array<{ id: WorkingHoursMode; label: string }> = [
+  { id: "same_every_day", label: "Same every day" },
+  { id: "weekdays_weekend", label: "Weekdays & Weekends" },
+  { id: "custom", label: "Custom per day" },
 ];
 
-const UPCOMING_DEFAULT: Record<Exclude<DayKey, "today">, ScheduleBlock[]> = {
-  tomorrow: [
-    { id: "tm-09", timeRange: "09:00 – 11:00", status: "available" },
-    { id: "tm-11", timeRange: "11:00 – 13:00", status: "available" },
-    { id: "tm-13", timeRange: "13:30 – 15:30", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
-    { id: "tm-15", timeRange: "15:30 – 17:30", status: "available" },
-  ],
-  sat: [
-    { id: "sat-09", timeRange: "09:00 – 11:00", status: "available" },
-    { id: "sat-11", timeRange: "11:00 – 13:00", status: "available" },
-    { id: "sat-13", timeRange: "13:30 – 15:30", status: "available" },
-    { id: "sat-15", timeRange: "15:30 – 17:30", status: "available" },
-  ],
-  sun: [
-    { id: "sun-09", timeRange: "09:00 – 11:00", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
-    { id: "sun-11", timeRange: "11:00 – 13:00", status: "available" },
-    { id: "sun-13", timeRange: "13:30 – 15:30", status: "available" },
-    { id: "sun-15", timeRange: "15:30 – 17:30", status: "blocked", bookingLabel: "Blocked (Offline Job)" },
-  ],
-};
-
-const HOUR_PRESETS = [
-  "Mon–Sat · 08:00 – 18:00",
-  "Daily · 08:00 – 18:00",
-  "Mon–Fri · 09:00 – 17:00",
-];
+const WEEKDAYS: readonly WeekdayKey[] = ["mon", "tue", "wed", "thu", "fri"];
+const WEEKENDS: readonly WeekdayKey[] = ["sat", "sun"];
 
 export default function TechSchedulePage() {
-  const {
-    authUser,
-    selectedTechId,
-    liveTechnicians,
-    techSchedule,
-    weeklyHours,
-    refreshTechnicians,
-    toggleScheduleSlot,
-    setWeeklyHours,
-  } = useDemoApp();
-
-  const [day, setDay] = useState<DayKey>("today");
-  const [otherDays, setOtherDays] = useState(UPCOMING_DEFAULT);
-  const [hoursModalOpen, setHoursModalOpen] = useState(false);
-  const [draftHours, setDraftHours] = useState(weeklyHours);
-  const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
-  const [optimisticSlotLocks, setOptimisticSlotLocks] = useState<
-    Record<string, boolean>
-  >({});
-  const [savingHours, setSavingHours] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useBodyScrollLock(hoursModalOpen);
+  const { authUser, authFetch, selectedTechId } = useDemoApp();
 
   const isPendingVerification = isTechnicianPendingVerification(authUser);
-
-  useEffect(() => {
-    if (isPendingVerification) return;
-    void refreshTechnicians("all", undefined, { scope: "all" });
-  }, [isPendingVerification, refreshTechnicians]);
-
-  if (isPendingVerification) {
-    return <TechPendingVerificationGate />;
-  }
-
   const isRealTechnician = authUser?.role === "technician";
   const ownTechId = isRealTechnician
     ? authUser.technicianId || null
     : selectedTechId || FALLBACK_TECHNICIANS[0].id;
 
-  const activeTechRecord = isRealTechnician
-    ? liveTechnicians.find(
-        (t) =>
-          (ownTechId && t.id === ownTechId) ||
-          (authUser?.id && t.user_id === authUser.id)
-      ) || null
-    : liveTechnicians.find((t) => t.id === selectedTechId) ||
-      liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id) ||
-      null;
+  const [loading, setLoading] = useState(
+    () => !isPendingVerification && Boolean(ownTechId)
+  );
+  const [serverRealMode, setServerRealMode] = useState<boolean | null>(null);
+  const realMode = serverRealMode ?? isRealAuthenticatedUser(authUser);
+  const [workingHours, setWorkingHours] = useState<WorkingHoursConfig>(() =>
+    buildDefaultWorkingHoursForTechnician(
+      ownTechId || FALLBACK_TECHNICIANS[0].id
+    )
+  );
+  const [days, setDays] = useState<ScheduleDayPayload[]>([]);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>("");
+  const [customDay, setCustomDay] = useState<WeekdayKey>("mon");
+  const [savingWeekly, setSavingWeekly] = useState(false);
+  const [weeklySavedToast, setWeeklySavedToast] = useState(false);
+  const [savingDay, setSavingDay] = useState(false);
+  const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
+  const [addSlotOpen, setAddSlotOpen] = useState(false);
+  const [optimisticSlotLocks, setOptimisticSlotLocks] = useState<
+    Record<string, boolean>
+  >({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const liveTodayBlocks: ScheduleBlock[] = activeTechRecord
-    ? activeTechRecord.slots.map((s) => {
-        const effectiveLocked =
-          typeof optimisticSlotLocks[s.id] === "boolean"
-            ? optimisticSlotLocks[s.id]
-            : s.is_locked;
-        return {
-          id: s.id,
-          timeRange: s.label,
-          status: s.has_active_booking
-            ? "booked"
-            : effectiveLocked
-              ? "blocked"
-              : "available",
-          bookingLabel: s.has_active_booking
-            ? "Booked • Active Order"
-            : effectiveLocked
-              ? "Blocked (Offline Job)"
-              : undefined,
-        };
+  useEffect(() => {
+    if (isPendingVerification || !ownTechId) return;
+    let active = true;
+    authFetch(
+      `/api/schedule?technicianId=${encodeURIComponent(ownTechId)}`,
+      { cache: "no-store" }
+    )
+      .then((res) =>
+        res
+          .json()
+          .catch(() => null)
+          .then((json: ScheduleApiResponse | null) => ({ ok: res.ok, json }))
+      )
+      .then(({ ok, json }) => {
+        if (!active) return;
+        if (!ok || !json?.ok || !json.data) {
+          setErrorMsg(json?.error || "Could not load your schedule right now.");
+          return;
+        }
+        setServerRealMode(Boolean(json.data.real_mode));
+        setWorkingHours(json.data.working_hours);
+        setDays(json.data.days);
+        setOptimisticSlotLocks({});
+        setErrorMsg(null);
+        setSelectedDateKey((prev) =>
+          json.data?.days.some((d) => d.date_key === prev)
+            ? prev
+            : json.data?.days[0]?.date_key || prev
+        );
       })
-    : isRealTechnician
-      ? []
-      : techSchedule.map((b) => {
-          const override = optimisticSlotLocks[b.id];
-          if (typeof override !== "boolean" || b.status === "booked") return b;
-          return {
-            ...b,
-            status: override ? "blocked" : "available",
-            bookingLabel: override ? "Blocked (Offline Job)" : undefined,
+      .catch(() => {
+        if (active) {
+          setErrorMsg("Could not load your schedule right now.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authFetch, isPendingVerification, ownTechId]);
+
+  if (isPendingVerification) {
+    return <TechPendingVerificationGate />;
+  }
+
+  const activeDay =
+    days.find((d) => d.date_key === selectedDateKey) || days[0] || null;
+
+  function applyModeChange(nextMode: WorkingHoursMode) {
+    setWeeklySavedToast(false);
+    setWorkingHours((prev) => {
+      if (nextMode === "same_every_day") {
+        const refBlocks =
+          prev.days.mon.blocks.length > 0
+            ? prev.days.mon.blocks
+            : ["08:00-10:00", "10:00-12:00", "13:00-15:00", "15:00-17:00"];
+        const nextDays = { ...prev.days };
+        for (const k of WEEKDAY_KEYS) {
+          nextDays[k] = {
+            enabled: prev.days[k].enabled,
+            blocks: prev.days[k].enabled ? [...refBlocks] : [],
           };
-        });
+        }
+        return { ...prev, mode: nextMode, days: nextDays };
+      }
+      if (nextMode === "weekdays_weekend") {
+        const wdBlocks =
+          prev.days.mon.blocks.length > 0
+            ? prev.days.mon.blocks
+            : ["08:00-10:00", "10:00-12:00", "13:00-15:00", "15:00-17:00"];
+        const weBlocks =
+          prev.days.sat.blocks.length > 0
+            ? prev.days.sat.blocks
+            : ["08:00-10:00", "10:00-12:00"];
+        const nextDays = { ...prev.days };
+        for (const k of WEEKDAYS) {
+          nextDays[k] = {
+            enabled: prev.days[k].enabled,
+            blocks: prev.days[k].enabled ? [...wdBlocks] : [],
+          };
+        }
+        for (const k of WEEKENDS) {
+          nextDays[k] = {
+            enabled: prev.days[k].enabled,
+            blocks: prev.days[k].enabled ? [...weBlocks] : [],
+          };
+        }
+        return { ...prev, mode: nextMode, days: nextDays };
+      }
+      return { ...prev, mode: nextMode };
+    });
+  }
 
-  const visibleBlocks = day === "today" ? liveTodayBlocks : otherDays[day];
+  function toggleWeekdayEnabled(dayKey: WeekdayKey) {
+    setWeeklySavedToast(false);
+    setWorkingHours((prev) => {
+      const current = prev.days[dayKey];
+      const nextEnabled = !current.enabled;
+      const fallbackBlocks =
+        prev.days.mon.blocks.length > 0
+          ? prev.days.mon.blocks
+          : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [dayKey]: {
+            enabled: nextEnabled,
+            blocks: nextEnabled
+              ? current.blocks.length > 0
+                ? current.blocks
+                : [...fallbackBlocks]
+              : [],
+          },
+        },
+      };
+    });
+  }
 
-  async function handleBlockToggle(block: ScheduleBlock) {
+  function toggleTemplateBlock(targetKeys: readonly WeekdayKey[], block: string) {
+    setWeeklySavedToast(false);
+    setWorkingHours((prev) => {
+      const refKey =
+        targetKeys.find((k) => prev.days[k].enabled) || targetKeys[0];
+      const hasBlock = prev.days[refKey].blocks.includes(block);
+      const baseBlocks = prev.days[refKey].blocks;
+      const nextBlocks = hasBlock
+        ? baseBlocks.filter((b) => b !== block)
+        : sortBlocksChronologically([...baseBlocks, block]);
+
+      const nextDays = { ...prev.days };
+      for (const k of targetKeys) {
+        if (!prev.days[k].enabled && targetKeys.length > 1) continue;
+        nextDays[k] = {
+          enabled: nextBlocks.length > 0,
+          blocks: [...nextBlocks],
+        };
+      }
+      return { ...prev, days: nextDays };
+    });
+  }
+
+  async function handleSaveWeeklyHours() {
+    if (!ownTechId || savingWeekly) return;
+    setSavingWeekly(true);
     setErrorMsg(null);
-    if (day === "today") {
-      if (savingSlotId) return;
-      setSavingSlotId(block.id);
-      const nextLocked = block.status !== "blocked";
-      const res = await toggleScheduleSlot(
-        block.id,
-        nextLocked,
-        activeTechRecord?.id
-      );
-      setSavingSlotId(null);
-      if (!res.ok) {
-        setErrorMsg(res.error || "Unable to modify this schedule slot.");
+    setWeeklySavedToast(false);
+    try {
+      const res = await authFetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_weekly_template",
+          technician_id: ownTechId,
+          working_hours: workingHours,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | ScheduleApiResponse
+        | null;
+      if (!res.ok || !json?.ok || !json.data) {
+        setErrorMsg(json?.error || "Could not save weekly hours.");
         return;
       }
-      const returnedSlot = (
-        res.data as { slot?: { is_locked?: boolean } | null } | undefined
-      )?.slot;
+      setWorkingHours(json.data.working_hours);
+      setDays(json.data.days);
+      setOptimisticSlotLocks({});
+      setWeeklySavedToast(true);
+    } catch {
+      setErrorMsg("Could not save weekly hours.");
+    } finally {
+      setSavingWeekly(false);
+    }
+  }
+
+  async function handleSaveDayOverride(
+    dateKey: string,
+    dayOff: boolean,
+    blocks: string[]
+  ) {
+    if (!ownTechId || savingDay) return;
+    setSavingDay(true);
+    setErrorMsg(null);
+    try {
+      const res = await authFetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_day_override",
+          technician_id: ownTechId,
+          date: dateKey,
+          day_off: dayOff,
+          blocks,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | ScheduleApiResponse
+        | null;
+      if (!res.ok || !json?.ok || !json.data) {
+        setErrorMsg(json?.error || "Could not update this day's schedule.");
+        return;
+      }
+      setDays(json.data.days);
+      setOptimisticSlotLocks({});
+      setAddSlotOpen(false);
+    } catch {
+      setErrorMsg("Could not update this day's schedule.");
+    } finally {
+      setSavingDay(false);
+    }
+  }
+
+  async function handleToggleSlotLock(slot: ScheduleSlotView) {
+    if (!ownTechId || savingSlotId) return;
+    if (slot.has_active_booking) {
+      setErrorMsg("A booked slot cannot be removed.");
+      return;
+    }
+    if (realMode && slot.is_passed) return;
+
+    const currentLocked =
+      typeof optimisticSlotLocks[slot.id] === "boolean"
+        ? optimisticSlotLocks[slot.id]
+        : slot.is_locked;
+    const nextLocked = !currentLocked;
+
+    setErrorMsg(null);
+    setSavingSlotId(slot.id);
+    setOptimisticSlotLocks((prev) => ({ ...prev, [slot.id]: nextLocked }));
+
+    try {
+      const res = await authFetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slot_id: slot.id,
+          technician_id: ownTechId,
+          is_locked: nextLocked,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { slot?: { is_locked?: boolean } | null };
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        setOptimisticSlotLocks((prev) => ({
+          ...prev,
+          [slot.id]: currentLocked,
+        }));
+        setErrorMsg(json?.error || "Could not update this time slot.");
+        return;
+      }
+
       const confirmedLocked =
-        typeof returnedSlot?.is_locked === "boolean"
-          ? returnedSlot.is_locked
+        typeof json.data?.slot?.is_locked === "boolean"
+          ? json.data.slot.is_locked
           : nextLocked;
       setOptimisticSlotLocks((prev) => ({
         ...prev,
-        [block.id]: confirmedLocked,
+        [slot.id]: confirmedLocked,
       }));
-      return;
+      setDays((prev) =>
+        prev.map((d) => ({
+          ...d,
+          slots: d.slots.map((s) =>
+            s.id === slot.id
+              ? {
+                  ...s,
+                  is_locked: confirmedLocked,
+                  is_available:
+                    !confirmedLocked &&
+                    !s.has_active_booking &&
+                    (!realMode || !s.is_passed),
+                }
+              : s
+          ),
+        }))
+      );
+    } catch {
+      setOptimisticSlotLocks((prev) => ({
+        ...prev,
+        [slot.id]: currentLocked,
+      }));
+      setErrorMsg("Could not update this time slot.");
+    } finally {
+      setSavingSlotId(null);
     }
-
-    setOtherDays((prev) => ({
-      ...prev,
-      [day]: prev[day].map((blk) => {
-        if (blk.id !== block.id || blk.status === "booked") return blk;
-        const nextStatus = blk.status === "available" ? "blocked" : "available";
-        return {
-          ...blk,
-          status: nextStatus,
-          bookingLabel:
-            nextStatus === "blocked" ? "Blocked (Offline Job)" : undefined,
-        };
-      }),
-    }));
   }
 
-  async function handleSaveHours(e: React.FormEvent) {
-    e.preventDefault();
-    if (!draftHours.trim() || savingHours) return;
-    setSavingHours(true);
-    setErrorMsg(null);
-    const res = await setWeeklyHours(draftHours.trim(), activeTechRecord?.id);
-    setSavingHours(false);
-    if (!res.ok) {
-      setErrorMsg(res.error || "Unable to save working hours.");
-      return;
-    }
-    setHoursModalOpen(false);
+  function renderBlockChips(
+    targetKeys: readonly WeekdayKey[],
+    activeBlocks: string[]
+  ) {
+    const allBlocks = sortBlocksChronologically([
+      ...STANDARD_WIB_BLOCKS,
+      ...activeBlocks,
+    ]);
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {allBlocks.map((block) => {
+          const selected = activeBlocks.includes(block);
+          return (
+            <button
+              key={block}
+              type="button"
+              onClick={() => toggleTemplateBlock(targetKeys, block)}
+              className={`inline-flex h-9 items-center rounded-xl border px-3 text-[12px] font-bold transition-colors ${
+                selected
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              {formatBlockLabel(block)}
+            </button>
+          );
+        })}
+      </div>
+    );
   }
+
+  const sameDayRefBlocks =
+    WEEKDAY_KEYS.map((k) => workingHours.days[k]).find((d) => d.enabled)
+      ?.blocks ?? [];
+  const weekdayRefBlocks =
+    WEEKDAYS.map((k) => workingHours.days[k]).find((d) => d.enabled)?.blocks ??
+    [];
+  const weekendRefBlocks =
+    WEEKENDS.map((k) => workingHours.days[k]).find((d) => d.enabled)?.blocks ??
+    [];
+
+  const activeDayBlockKeys = new Set(
+    (activeDay?.slots ?? []).map((s) => s.block_key)
+  );
+  const addableStandardBlocks = STANDARD_WIB_BLOCKS.filter(
+    (b) => !activeDayBlockKeys.has(b)
+  );
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
-      {/* Top Row (leaves right clearance for Demo pill) */}
+      {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/tech/jobs"
@@ -210,37 +448,16 @@ export default function TechSchedulePage() {
         </Link>
         <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
           <CalendarDays size={13} strokeWidth={1.65} />
-          <span>30-min travel buffer active</span>
+          <span>30-min travel buffer</span>
         </span>
       </div>
 
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-        Schedule &amp; Offline Blocks
+        My Schedule
       </h1>
-
-      {/* Centered Day Tabs */}
-      <div className="mt-3 grid grid-cols-4 gap-2">
-        {DAY_TABS.map((t) => {
-          const active = day === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => {
-                setDay(t.key);
-                setErrorMsg(null);
-              }}
-              className={`flex h-10 items-center justify-center rounded-xl border text-center text-[12.5px] font-bold transition-colors ${
-                active
-                  ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              }`}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <p className="mt-0.5 text-left text-[12px] text-[var(--text-secondary)]">
+        Set your weekly hours and fine-tune availability for the next 7 days.
+      </p>
 
       {errorMsg && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
@@ -253,204 +470,377 @@ export default function TechSchedulePage() {
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4">
-        {/* Time Blocks List */}
-        <section className="space-y-2.5">
-          {visibleBlocks.length === 0 && day === "today" ? (
-            <div
-              data-testid="tech-schedule-empty"
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left"
-            >
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
-                  <CalendarDays size={18} strokeWidth={1.85} />
+      {loading ? (
+        <div className="mt-6">
+          <ToolParadeLoader size="sm" label="Loading your schedule..." />
+        </div>
+      ) : (
+        <div className="mt-4 space-y-5">
+          {/* Section 1: Weekly Hours */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                Weekly Hours
+              </h2>
+              {weeklySavedToast && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
+                  <Check size={12} strokeWidth={2.2} />
+                  <span>Saved</span>
                 </span>
-                <div>
-                  <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                    No live slots published for today yet
-                  </h2>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                    Your account is verified. Once your daily booking slots are generated,
-                    you can block or open individual 2-hour windows here.
-                  </p>
-                </div>
-              </div>
+              )}
             </div>
-          ) : (
-            visibleBlocks.map((block) => {
-            const isBooked = block.status === "booked";
-            const isBlocked = block.status === "blocked";
-            const busy = savingSlotId === block.id;
-            return (
-              <div
-                key={block.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Clock size={14} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
-                    <span className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                      {block.timeRange}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                    {isBooked
-                      ? block.bookingLabel || "Booked via ToolMate"
-                      : isBlocked
-                        ? block.bookingLabel || "Blocked (Offline Job)"
-                        : "Open for homeowner bookings"}
-                  </div>
-                </div>
 
-                {isBooked ? (
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-[var(--success-border)] bg-[var(--success-bg)] px-3 text-[12px] font-bold text-[var(--success-fg)]">
-                      Booked
+            {/* 3 Preset Pills */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {MODE_OPTIONS.map((opt) => {
+                const active = workingHours.mode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyModeChange(opt.id)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors ${
+                      active
+                        ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Mon-Sun Day Toggles */}
+            <div className="mt-3 grid grid-cols-7 gap-1">
+              {WEEKDAY_KEYS.map((dayKey) => {
+                const cfg = workingHours.days[dayKey];
+                const isCustomFocus =
+                  workingHours.mode === "custom" && customDay === dayKey;
+                return (
+                  <button
+                    key={dayKey}
+                    type="button"
+                    onClick={() => {
+                      if (workingHours.mode === "custom") {
+                        setCustomDay(dayKey);
+                      } else {
+                        toggleWeekdayEnabled(dayKey);
+                      }
+                    }}
+                    className={`flex h-10 flex-col items-center justify-center rounded-xl border text-[11px] font-bold transition-colors ${
+                      isCustomFocus
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : cfg.enabled
+                          ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <span>{WEEKDAY_LABELS[dayKey]}</span>
+                    <span className="text-[9px] font-semibold opacity-80">
+                      {cfg.enabled ? `${cfg.blocks.length}` : "Off"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 2-Hour Block Chips by Mode */}
+            <div className="mt-3.5 space-y-3">
+              {workingHours.mode === "same_every_day" && (
+                <div>
+                  <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                    Active 2-hour windows for open days
+                  </p>
+                  {renderBlockChips(WEEKDAY_KEYS, sameDayRefBlocks)}
+                </div>
+              )}
+
+              {workingHours.mode === "weekdays_weekend" && (
+                <>
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                      Mon – Fri windows
+                    </p>
+                    {renderBlockChips(WEEKDAYS, weekdayRefBlocks)}
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                      Sat – Sun windows
+                    </p>
+                    {renderBlockChips(WEEKENDS, weekendRefBlocks)}
+                  </div>
+                </>
+              )}
+
+              {workingHours.mode === "custom" && (
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[12px] font-bold text-[var(--text-primary)]">
+                      {WEEKDAY_LABELS[customDay]} availability
                     </span>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => handleBlockToggle(block)}
-                      title="Active booking guard prevents locking this slot"
-                      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                      onClick={() => toggleWeekdayEnabled(customDay)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        workingHours.days[customDay].enabled
+                          ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                      }`}
                     >
-                      {busy ? "..." : "Block"}
+                      {workingHours.days[customDay].enabled ? "Open" : "Day off"}
                     </button>
                   </div>
-                ) : (
+                  {workingHours.days[customDay].enabled ? (
+                    renderBlockChips(
+                      [customDay],
+                      workingHours.days[customDay].blocks
+                    )
+                  ) : (
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      Marked off. Tap above to open {WEEKDAY_LABELS[customDay]}.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={savingWeekly}
+              onClick={() => void handleSaveWeeklyHours()}
+              className="mt-4 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white transition-opacity disabled:opacity-60"
+            >
+              {savingWeekly ? "Saving Weekly Hours..." : "Save Weekly Hours"}
+            </button>
+          </section>
+
+          {/* Section 2: Upcoming 7 Days */}
+          <section className="space-y-3 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                Upcoming 7 Days
+              </h2>
+              {activeDay && (
+                <button
+                  type="button"
+                  disabled={savingDay}
+                  onClick={() => {
+                    const nextOff = !activeDay.day_off;
+                    const templateBlocks =
+                      workingHours.days[activeDay.weekday]?.blocks ?? [];
+                    const restoreBlocks =
+                      templateBlocks.length > 0
+                        ? templateBlocks
+                        : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
+                    void handleSaveDayOverride(
+                      activeDay.date_key,
+                      nextOff,
+                      nextOff ? [] : restoreBlocks
+                    );
+                  }}
+                  className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${
+                    activeDay.day_off
+                      ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  {activeDay.day_off ? "Day off · On" : "Day off"}
+                </button>
+              )}
+            </div>
+
+            {/* 7-Day Horizontal Date Strip */}
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {days.map((d) => {
+                const selected = activeDay?.date_key === d.date_key;
+                const openCount = d.slots.filter((s) => {
+                  const locked =
+                    typeof optimisticSlotLocks[s.id] === "boolean"
+                      ? optimisticSlotLocks[s.id]
+                      : s.is_locked;
+                  return (
+                    !locked &&
+                    !s.has_active_booking &&
+                    (!realMode || !s.is_passed)
+                  );
+                }).length;
+                return (
                   <button
+                    key={d.date_key}
                     type="button"
-                    data-testid={`schedule-slot-toggle-${block.id}`}
-                    disabled={busy}
-                    onClick={() => handleBlockToggle(block)}
-                    className={`inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border px-3 text-[12px] font-bold transition-colors disabled:opacity-60 ${
-                      isBlocked
+                    onClick={() => {
+                      setSelectedDateKey(d.date_key);
+                      setAddSlotOpen(false);
+                      setErrorMsg(null);
+                    }}
+                    className={`flex min-w-[78px] shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition-colors ${
+                      selected
                         ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
                         : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    {busy
-                      ? "Saving..."
-                      : isBlocked
-                        ? "Unblock"
-                        : "1-Tap Block"}
+                    <span className="text-[12px] font-bold">{d.label}</span>
+                    <span
+                      className={`mt-0.5 text-[10px] font-semibold ${
+                        selected
+                          ? "text-white/80"
+                          : d.day_off
+                            ? "text-[var(--text-secondary)]"
+                            : "text-[var(--success-fg)]"
+                      }`}
+                    >
+                      {d.day_off
+                        ? "Off"
+                        : openCount > 0
+                          ? `${openCount} open`
+                          : "0 open"}
+                    </span>
                   </button>
+                );
+              })}
+            </div>
+
+            {!realMode && (
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                Demo preview — all time slots stay open.
+              </p>
+            )}
+
+            {/* Selected Day Slots */}
+            {activeDay && (
+              <div className="space-y-2">
+                {activeDay.slots.length === 0 ? (
+                  <div
+                    data-testid="tech-schedule-empty"
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+                  >
+                    <p className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+                      {activeDay.day_off
+                        ? `${activeDay.label} is marked as a day off`
+                        : `No slots open for ${activeDay.label}`}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                      Use Add slot below to open a 2-hour window for this day.
+                    </p>
+                  </div>
+                ) : (
+                  activeDay.slots.map((slot) => {
+                    const effectiveLocked =
+                      typeof optimisticSlotLocks[slot.id] === "boolean"
+                        ? optimisticSlotLocks[slot.id]
+                        : slot.is_locked;
+                    const isBooked = slot.has_active_booking;
+                    const isPassedReadOnly = realMode && slot.is_passed;
+                    const busy = savingSlotId === slot.id;
+
+                    return (
+                      <div
+                        key={slot.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 ${
+                          isPassedReadOnly ? "opacity-55" : ""
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <Clock
+                              size={14}
+                              strokeWidth={1.75}
+                              className="text-[var(--accent-primary)]"
+                            />
+                            <span className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
+                              {slot.label}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
+                            {isBooked
+                              ? "Reserved by an active booking"
+                              : isPassedReadOnly
+                                ? "Time window has passed"
+                                : effectiveLocked
+                                  ? "Blocked for offline work"
+                                  : "Open for homeowner bookings"}
+                          </div>
+                        </div>
+
+                        {isBooked ? (
+                          <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]">
+                            <Lock size={12} strokeWidth={2} />
+                            <span>Booked</span>
+                          </span>
+                        ) : isPassedReadOnly ? (
+                          <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
+                            Passed
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`schedule-slot-toggle-${slot.id}`}
+                            disabled={busy}
+                            onClick={() => void handleToggleSlotLock(slot)}
+                            className={`inline-flex h-8 shrink-0 items-center justify-center rounded-lg border px-3 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${
+                              effectiveLocked
+                                ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                            }`}
+                          >
+                            {busy
+                              ? "Saving..."
+                              : effectiveLocked
+                                ? "Blocked"
+                                : "Open"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+
+                {/* + Add slot */}
+                {addableStandardBlocks.length > 0 && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      disabled={savingDay}
+                      onClick={() => setAddSlotOpen((v) => !v)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                    >
+                      <Plus size={14} strokeWidth={2} />
+                      <span>Add slot</span>
+                    </button>
+
+                    {addSlotOpen && (
+                      <div className="mt-2 flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
+                        {addableStandardBlocks.map((block) => (
+                          <button
+                            key={block}
+                            type="button"
+                            disabled={savingDay}
+                            onClick={() => {
+                              const currentBlocks = activeDay.slots.map(
+                                (s) => s.block_key
+                              );
+                              void handleSaveDayOverride(
+                                activeDay.date_key,
+                                false,
+                                sortBlocksChronologically([
+                                  ...currentBlocks,
+                                  block,
+                                ])
+                              );
+                            }}
+                            className="inline-flex h-8 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                          >
+                            + {formatBlockLabel(block)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
-            );
-          })
-          )}
-        </section>
-
-        {/* Weekly Working Hours */}
-        <section className="h-fit rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Weekly Working Hours
-              </h2>
-              <p className="mt-1 text-[13px] font-semibold text-[var(--text-primary)]">
-                {activeTechRecord?.weekly_hours || weeklyHours}
-              </p>
-              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                ToolMate automatically leaves a 30-minute travel buffer between
-                confirmed jobs.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDraftHours(activeTechRecord?.weekly_hours || weeklyHours);
-                setHoursModalOpen(true);
-              }}
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-            >
-              Edit
-            </button>
-          </div>
-        </section>
-      </div>
-
-      {/* Edit Weekly Hours Modal — Locked Vertical Flex Scroll */}
-      {hoursModalOpen && (
-        <div
-          className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] touch-none overscroll-contain items-end justify-center bg-[#302421]/60"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setHoursModalOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handleSaveHours}
-            className="animate-sheet-up relative z-[70] flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)]"
-          >
-            <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
-            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-divider)] px-5 pt-4 pb-3">
-              <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
-                Edit Working Hours
-              </div>
-              <button
-                type="button"
-                aria-label="Close working hours modal"
-                onClick={() => setHoursModalOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-              >
-                <X size={16} strokeWidth={1.75} />
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4 text-left">
-              <div>
-                <label
-                  htmlFor="weekly-hours-input"
-                  className="block text-[12px] font-bold text-[var(--text-primary)]"
-                >
-                  Regular Schedule Label
-                </label>
-                <input
-                  id="weekly-hours-input"
-                  type="text"
-                  required
-                  value={draftHours}
-                  onChange={(e) => setDraftHours(e.target.value)}
-                  className="mt-1 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[13px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
-                  Quick Presets
-                </div>
-                {HOUR_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setDraftHours(preset)}
-                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left text-[12.5px] font-semibold transition-colors ${
-                      draftHours === preset
-                        ? "border-[var(--accent-primary)] bg-[var(--danger-bg)] text-[var(--accent-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
-                  >
-                    <span>{preset}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="shrink-0 border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              {savingHours ? (
-                <ToolParadeLoader size="sm" label="Saving working hours..." />
-              ) : (
-                <button
-                  type="submit"
-                  disabled={savingHours}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
-                >
-                  Save Hours
-                </button>
-              )}
-            </div>
-          </form>
+            )}
+          </section>
         </div>
       )}
     </div>

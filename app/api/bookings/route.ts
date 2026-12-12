@@ -26,6 +26,10 @@ import {
   ONLINE_CONSULT_FEE_IDR,
   canUseOnlineConsult,
 } from "@/lib/consultSafety";
+import {
+  isRealAuthenticatedUser,
+  isSlotPassedWib,
+} from "@/lib/scheduleConfig";
 import type {
   AvailabilitySlot,
   Booking,
@@ -317,6 +321,7 @@ export async function POST(request: Request) {
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
     const authUser = auth.user;
+    const realMode = isRealAuthenticatedUser(authUser);
 
     // 1. Idempotency check: return existing order if same idempotency_key was already processed
     const { data: existingIdempotent, error: idempErr } = await admin
@@ -453,6 +458,20 @@ export async function POST(request: Request) {
           403
         );
       }
+      if (realMode && isSlotPassedWib(slot.slot_start, new Date(), 30)) {
+        return Response.json(
+          {
+            ok: false,
+            code: "SLOT_PASSED",
+            error: {
+              code: "SLOT_PASSED",
+              message:
+                "This time slot has already passed. Please choose an upcoming time.",
+            },
+          },
+          { status: 409 }
+        );
+      }
       const reqTriage = (reqRow.ai_triage_json ?? null) as
         | ServiceRequest["ai_triage_json"]
         | null;
@@ -494,6 +513,20 @@ export async function POST(request: Request) {
           "homeowner_id must match the authenticated user.",
           "FORBIDDEN",
           403
+        );
+      }
+      if (realMode && isSlotPassedWib(slot.slot_start, new Date(), 30)) {
+        return Response.json(
+          {
+            ok: false,
+            code: "SLOT_PASSED",
+            error: {
+              code: "SLOT_PASSED",
+              message:
+                "This time slot has already passed. Please choose an upcoming time.",
+            },
+          },
+          { status: 409 }
         );
       }
 
