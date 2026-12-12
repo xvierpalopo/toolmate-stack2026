@@ -52,7 +52,7 @@ export async function GET(request: Request) {
         .select("*")
         .order("updated_at", { ascending: false }),
       admin.from("bookings").select("*"),
-      admin.from("service_requests").select("id, homeowner_id"),
+      admin.from("service_requests").select("id, homeowner_id, ai_triage_json, created_at"),
       admin.from("technicians").select("id, user_id, is_verified, verification_profile"),
       admin.from("profiles").select("id, full_name"),
     ]);
@@ -69,9 +69,12 @@ export async function GET(request: Request) {
     for (const b of (bookingRows ?? []) as Booking[]) {
       bookingMap.set(String(b.id), b);
     }
-    const reqMap = new Map<string, Pick<ServiceRequest, "id" | "homeowner_id">>();
+    const reqMap = new Map<
+      string,
+      Pick<ServiceRequest, "id" | "homeowner_id" | "ai_triage_json" | "created_at">
+    >();
     for (const r of (reqRows ?? []) as Array<
-      Pick<ServiceRequest, "id" | "homeowner_id">
+      Pick<ServiceRequest, "id" | "homeowner_id" | "ai_triage_json" | "created_at">
     >) {
       reqMap.set(String(r.id), r);
     }
@@ -88,7 +91,7 @@ export async function GET(request: Request) {
     }
 
     const typedTxs = (txRows ?? []) as EscrowTransaction[];
-    const allRows = typedTxs.map((tx) => {
+    const escrowRows = typedTxs.map((tx) => {
       const booking = bookingMap.get(tx.booking_id);
       const req = booking ? reqMap.get(booking.request_id) : undefined;
       const techUserId = booking ? techUserMap.get(booking.technician_id) : undefined;
@@ -105,7 +108,7 @@ export async function GET(request: Request) {
         created_at: tx.updated_at || tx.created_at || new Date().toISOString(),
         homeowner_name: homeownerName,
         technician_name: technicianName,
-        stage_key: tx.stage,
+        stage_key: String(tx.stage),
         stage_label: formatStageLabel(tx.stage),
         payment_method: formatMethodLabel(tx.payment_method),
         amount: Number(tx.amount ?? 0),
@@ -113,6 +116,77 @@ export async function GET(request: Request) {
         status_label: STATUS_LABELS[tx.status] || "Pending",
       };
     });
+
+    // Read-only PAID Online Tech Consult records from service_requests.ai_triage_json.online_consult
+    const consultRows: typeof escrowRows = [];
+    for (const req of reqMap.values()) {
+      const triage = req.ai_triage_json as Record<string, unknown> | null;
+      const oc =
+        triage &&
+        typeof triage.online_consult === "object" &&
+        triage.online_consult !== null &&
+        !Array.isArray(triage.online_consult)
+          ? (triage.online_consult as Record<string, unknown>)
+          : null;
+      if (!oc || oc.payment_status !== "PAID") continue;
+
+      const rawOrderId =
+        typeof oc.gateway_order_id === "string" && oc.gateway_order_id.trim()
+          ? oc.gateway_order_id.trim()
+          : "";
+      const orderCode = rawOrderId.startsWith("TM-CONS-")
+        ? rawOrderId
+        : `TM-CONS-${req.id.slice(0, 6).toUpperCase()}`;
+      const homeownerName =
+        (req.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+
+      const assignedTechId =
+        typeof oc.assigned_technician_id === "string"
+          ? oc.assigned_technician_id
+          : typeof oc.technician_id === "string"
+            ? oc.technician_id
+            : "";
+      const assignedTechUserId = assignedTechId
+        ? techUserMap.get(assignedTechId)
+        : undefined;
+      const technicianName =
+        (typeof oc.assigned_technician_name === "string" &&
+          oc.assigned_technician_name.trim()) ||
+        (typeof oc.technician_name === "string" && oc.technician_name.trim()) ||
+        (assignedTechUserId && profileMap.get(assignedTechUserId)) ||
+        "Online Consultant";
+
+      const rawAmount = Number(oc.fee_idr ?? oc.amount ?? 15000);
+      const amount =
+        Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount) : 15000;
+      const createdAt =
+        (typeof oc.paid_at === "string" && oc.paid_at) ||
+        (typeof oc.updated_at === "string" && oc.updated_at) ||
+        (typeof oc.created_at === "string" && oc.created_at) ||
+        req.created_at ||
+        new Date().toISOString();
+
+      consultRows.push({
+        id: `consult-${req.id}`,
+        booking_id: req.id,
+        order_code: orderCode,
+        created_at: createdAt,
+        homeowner_name: homeownerName,
+        technician_name: technicianName,
+        stage_key: "ONLINE_CONSULT",
+        stage_label: "Online Tech Consult",
+        payment_method: formatMethodLabel(
+          typeof oc.payment_method === "string" ? oc.payment_method : "QRIS"
+        ),
+        amount,
+        status_key: "PAID_OUT",
+        status_label: "Paid",
+      });
+    }
+
+    const allRows = [...escrowRows, ...consultRows].sort(
+      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+    );
 
     // Compute live KPI metrics across platform
     const demoStore = getAdminDemoStore();

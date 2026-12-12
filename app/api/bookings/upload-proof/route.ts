@@ -29,6 +29,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 export async function POST(request: Request) {
   try {
+    const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data")) {
       return apiError(
@@ -80,12 +84,8 @@ export async function POST(request: Request) {
     const bookingId =
       typeof rawBookingId === "string" ? rawBookingId.trim() : "";
 
-    const admin = createSupabaseAdmin();
-    const auth = await resolveOptionalAuth(request, admin);
-    if (auth.response) return auth.response;
-
-    if (auth.user && bookingId) {
-      if (!isValidUuid(bookingId)) {
+    if (auth.user) {
+      if (!bookingId || !isValidUuid(bookingId)) {
         return apiError(
           "Please select a valid booking before uploading.",
           "INVALID_BOOKING_ID",
@@ -109,11 +109,12 @@ export async function POST(request: Request) {
         return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
       }
 
+      const requiredRole = folder === "dispute" ? "participant" : "technician";
       const forbidden = await assertBookingParticipant(
         admin,
         bookingRow as Booking,
         auth.user.id,
-        "participant"
+        requiredRole
       );
       if (forbidden) return forbidden;
     }

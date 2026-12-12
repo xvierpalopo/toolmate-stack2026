@@ -4,16 +4,23 @@ import { apiError } from "@/lib/supabase";
 
 export const ADMIN_SESSION_COOKIE = "toolmate_admin_session";
 export const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
+export const DEFAULT_ADMIN_ROLE = "Operations Admin";
 
 export interface AdminSessionUser {
   sub: string;
   email: string;
   name: string;
   avatar_url: string | null;
+  role?: string;
 }
 
-interface AdminSessionPayload extends AdminSessionUser {
+interface AdminSessionPayload {
+  sub: string;
+  email: string;
+  name: string;
+  avatar_url: string | null;
   role: "admin";
+  display_role?: string;
   iat: number;
   exp: number;
 }
@@ -109,13 +116,38 @@ async function defaultVerifyWithSupabase(
     typeof meta.avatar_url === "string" && meta.avatar_url.trim()
       ? meta.avatar_url.trim()
       : null;
+  const displayRole =
+    typeof meta.admin_role === "string" && meta.admin_role.trim()
+      ? meta.admin_role.trim().slice(0, 48)
+      : typeof meta.role_label === "string" && meta.role_label.trim()
+        ? meta.role_label.trim().slice(0, 48)
+        : DEFAULT_ADMIN_ROLE;
 
   return {
     sub: data.user.id,
     email: normalizedEmail,
     name,
     avatar_url: avatarUrl,
+    role: displayRole,
   };
+}
+
+export async function verifyAdminPasswordStateless(
+  rawEmail: string,
+  rawPassword: string
+): Promise<boolean> {
+  const email = (rawEmail || "").trim().toLowerCase();
+  const password = rawPassword || "";
+  if (!email || !password) return false;
+  try {
+    const verifier = testCredentialVerifier ?? defaultVerifyWithSupabase;
+    const verified = await verifier(email, password);
+    return Boolean(
+      verified && verified.email.trim().toLowerCase() === email
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyAdminCredentials(
@@ -180,6 +212,10 @@ export async function verifyAdminCredentials(
         email: verifiedAdmin.email.trim().toLowerCase(),
         name: verifiedAdmin.name.trim() || email.split("@")[0] || "Admin",
         avatar_url: verifiedAdmin.avatar_url ?? null,
+        role:
+          typeof verifiedAdmin.role === "string" && verifiedAdmin.role.trim()
+            ? verifiedAdmin.role.trim()
+            : DEFAULT_ADMIN_ROLE,
       },
     };
   } catch (err) {
@@ -215,6 +251,10 @@ export function createAdminSessionToken(admin: AdminSessionUser): string {
     name: admin.name,
     avatar_url: admin.avatar_url ?? null,
     role: "admin",
+    display_role:
+      typeof admin.role === "string" && admin.role.trim()
+        ? admin.role.trim()
+        : DEFAULT_ADMIN_ROLE,
     iat: nowSec,
     exp: nowSec + ADMIN_SESSION_TTL_SECONDS,
   };
@@ -274,6 +314,10 @@ export function verifyAdminSessionToken(
         typeof parsed.avatar_url === "string" && parsed.avatar_url.trim()
           ? parsed.avatar_url.trim()
           : null,
+      role:
+        typeof parsed.display_role === "string" && parsed.display_role.trim()
+          ? parsed.display_role.trim()
+          : DEFAULT_ADMIN_ROLE,
     };
   } catch {
     return null;

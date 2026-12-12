@@ -1,6 +1,8 @@
 import {
+  TRAVEL_BUFFER_MINUTES,
   apiError,
   apiOk,
+  buildTomorrowWibSlotWindow,
   createSupabaseAdmin,
   isValidTradeCategory,
   parseJsonBody,
@@ -23,6 +25,84 @@ import {
 import type { TradeCategory, VerificationProfile } from "@/types/database";
 
 type StatusFilter = "pending" | "verified" | "rejected" | "all";
+
+interface AdminReviewerMeta {
+  name: string;
+  email: string;
+}
+
+interface DayWorkingHours {
+  enabled: boolean;
+  blocks: string[];
+}
+
+interface DefaultWorkingHours {
+  mode: "weekdays_weekend";
+  timezone: "Asia/Jakarta";
+  days: {
+    mon: DayWorkingHours;
+    tue: DayWorkingHours;
+    wed: DayWorkingHours;
+    thu: DayWorkingHours;
+    fri: DayWorkingHours;
+    sat: DayWorkingHours;
+    sun: DayWorkingHours;
+  };
+}
+
+const AUTO_SEED_SLOT_PRESETS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [
+    [9, 11],
+    [11, 13],
+    [15, 17],
+  ],
+  [
+    [9, 11],
+    [13, 15],
+  ],
+  [
+    [9, 11],
+    [13, 15],
+    [15, 17],
+  ],
+  [
+    [11, 13],
+    [15, 17],
+  ],
+];
+
+function pickDeterministicPreset(techId: string): ReadonlyArray<readonly [number, number]> {
+  let hash = 0;
+  for (let i = 0; i < techId.length; i += 1) {
+    hash = (hash * 31 + techId.charCodeAt(i)) >>> 0;
+  }
+  return AUTO_SEED_SLOT_PRESETS[hash % AUTO_SEED_SLOT_PRESETS.length];
+}
+
+function formatHourBlock(start: number, end: number): string {
+  const pad = (h: number) => String(h).padStart(2, "0");
+  return `${pad(start)}:00-${pad(end)}:00`;
+}
+
+function buildDefaultWorkingHours(
+  preset: ReadonlyArray<readonly [number, number]>
+): DefaultWorkingHours {
+  const weekdayBlocks = preset.map(([s, e]) => formatHourBlock(s, e));
+  const saturdayBlocks = weekdayBlocks.slice(0, 2);
+  return {
+    mode: "weekdays_weekend",
+    timezone: "Asia/Jakarta",
+    days: {
+      mon: { enabled: true, blocks: weekdayBlocks },
+      tue: { enabled: true, blocks: weekdayBlocks },
+      wed: { enabled: true, blocks: weekdayBlocks },
+      thu: { enabled: true, blocks: weekdayBlocks },
+      fri: { enabled: true, blocks: weekdayBlocks },
+      sat: { enabled: true, blocks: saturdayBlocks },
+      sun: { enabled: false, blocks: [] },
+    },
+  };
+}
 
 interface ProfileMetaRow {
   id: string;
@@ -113,6 +193,9 @@ export async function GET(request: Request) {
             avatar_url?: string;
             verification_status?: string;
             rejection_reason?: string | null;
+            revoked_reason?: string | null;
+            reviewed_by?: AdminReviewerMeta | null;
+            reviewed_at?: string | null;
             private_base_address?: string;
             ktp_photo_url?: string;
             experience_years?: string;
@@ -147,20 +230,26 @@ export async function GET(request: Request) {
       let verificationStatus: "PENDING_REVIEW" | "APPROVED" | "REJECTED";
       if (isVerified || metaStatus === "APPROVED" || metaStatus === "VERIFIED") {
         verificationStatus = "APPROVED";
-      } else if (metaStatus === "REJECTED") {
+      } else if (metaStatus === "REJECTED" || metaStatus === "REVOKED") {
         verificationStatus = "REJECTED";
       } else {
         verificationStatus = "PENDING_REVIEW";
       }
 
+      const revokedReason =
+        typeof rawVp?.revoked_reason === "string" && rawVp.revoked_reason.trim()
+          ? rawVp.revoked_reason.trim()
+          : null;
+
       const rejectionReason =
-        typeof rawVp?.rejection_reason === "string" &&
+        (typeof rawVp?.rejection_reason === "string" &&
         rawVp.rejection_reason.trim()
           ? rawVp.rejection_reason.trim()
-          : typeof meta.rejection_reason === "string" &&
-              meta.rejection_reason.trim()
-            ? meta.rejection_reason.trim()
-            : null;
+          : revokedReason) ||
+        (typeof meta.rejection_reason === "string" &&
+        meta.rejection_reason.trim()
+          ? meta.rejection_reason.trim()
+          : null);
 
       const coords = parsePostgisPoint(row.location);
       const certLabel =
@@ -235,6 +324,14 @@ export async function GET(request: Request) {
         rejection_reason: rejectionReason,
         rating: Number(row.rating ?? 5),
         jobs_count: Number(row.jobs_count ?? 0),
+        is_demo_sample:
+          ktpUrl.includes("/assets/demo-ktp/") ||
+          (profile?.email || "").toLowerCase().endsWith("@toolmate.demo"),
+        ...(revokedReason ? { revoked_reason: revokedReason } : {}),
+        ...(rawVp?.reviewed_by ? { reviewed_by: rawVp.reviewed_by } : {}),
+        ...(typeof rawVp?.reviewed_at === "string"
+          ? { reviewed_at: rawVp.reviewed_at }
+          : {}),
       };
     });
 
@@ -297,9 +394,9 @@ export async function PATCH(request: Request) {
     if (!techId) {
       return apiError("technician_id is required.", "MISSING_TECHNICIAN_ID", 400);
     }
-    if (action !== "approve" && action !== "reject") {
+    if (action !== "approve" && action !== "reject" && action !== "revoke") {
       return apiError(
-        "action must be 'approve' or 'reject'.",
+        "action must be 'approve', 'reject', or 'revoke'.",
         "INVALID_ACTION",
         400
       );
@@ -311,17 +408,42 @@ export async function PATCH(request: Request) {
         400
       );
     }
+    if (action === "revoke" && reason.length < 5) {
+      return apiError(
+        "Provide a clear revoke reason (at least 5 characters).",
+        "MISSING_REVOKE_REASON",
+        400
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const reviewedBy: AdminReviewerMeta = {
+      name: auth.session.name || "ToolMate Admin",
+      email: auth.session.email,
+    };
 
     // Handle demo applicant sample cleanly
     const demoStore = getAdminDemoStore();
     if (techId === demoStore.sampleApplicant.id) {
+      const cleanReason =
+        action === "reject" || action === "revoke" ? reason.slice(0, 300) : null;
       demoStore.sampleApplicant = {
         ...demoStore.sampleApplicant,
         is_verified: action === "approve",
         verification_status: action === "approve" ? "APPROVED" : "REJECTED",
-        rejection_reason: action === "reject" ? reason.slice(0, 300) : null,
+        rejection_reason: cleanReason,
       };
-      return apiOk({ technician: demoStore.sampleApplicant }, 200);
+      return apiOk(
+        {
+          technician: {
+            ...demoStore.sampleApplicant,
+            reviewed_by: reviewedBy,
+            reviewed_at: nowIso,
+            revoked_reason: action === "revoke" ? cleanReason : null,
+          },
+        },
+        200
+      );
     }
 
     const admin = createSupabaseAdmin();
@@ -346,13 +468,23 @@ export async function PATCH(request: Request) {
         : {};
 
     const nextStatus = action === "approve" ? "APPROVED" : "REJECTED";
-    const nextReason = action === "reject" ? reason.slice(0, 300) : null;
+    const cleanReason =
+      action === "reject" || action === "revoke" ? reason.slice(0, 300) : null;
+    const nextRejectionReason = cleanReason;
+    const nextRevokedReason = action === "revoke" ? cleanReason : null;
+    const preset = pickDeterministicPreset(techId);
 
     // Preserve all existing verification_profile JSONB fields non-destructively
     const nextVerificationProfile: Record<string, unknown> = {
       ...existingVp,
       verification_status: nextStatus,
-      rejection_reason: nextReason,
+      rejection_reason: nextRejectionReason,
+      revoked_reason: nextRevokedReason,
+      reviewed_by: reviewedBy,
+      reviewed_at: nowIso,
+      ...(action === "approve" && !existingVp.working_hours
+        ? { working_hours: buildDefaultWorkingHours(preset) }
+        : {}),
     };
 
     const { data: updatedRow, error: updateErr } = await admin
@@ -371,6 +503,41 @@ export async function PATCH(request: Request) {
         "TECH_UPDATE_FAILED",
         500
       );
+    }
+
+    // Auto-seed 2-3 varied 2-hour WIB slots on approve ONLY when technician has 0 slots
+    let autoSeededSlots = 0;
+    if (action === "approve") {
+      try {
+        const { data: existingSlots } = await admin
+          .from("availability_slots")
+          .select("id")
+          .eq("technician_id", techId);
+
+        if (!existingSlots || existingSlots.length === 0) {
+          const rowsToInsert = preset.map(([startHour, endHour]) => {
+            const { slot_start, slot_end } = buildTomorrowWibSlotWindow(
+              startHour,
+              endHour
+            );
+            return {
+              technician_id: techId,
+              slot_start,
+              slot_end,
+              is_locked: false,
+              travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+            };
+          });
+          const { error: seedErr } = await admin
+            .from("availability_slots")
+            .insert(rowsToInsert);
+          if (!seedErr) {
+            autoSeededSlots = rowsToInsert.length;
+          }
+        }
+      } catch {
+        // Non-fatal if slot seeding fails
+      }
     }
 
     // Sync Supabase Auth user_metadata when available
@@ -398,7 +565,10 @@ export async function PATCH(request: Request) {
           user_metadata: {
             ...prevMeta,
             verification_status: nextStatus,
-            rejection_reason: nextReason,
+            rejection_reason: nextRejectionReason,
+            revoked_reason: nextRevokedReason,
+            reviewed_by: reviewedBy,
+            reviewed_at: nowIso,
           },
         });
       }
@@ -413,7 +583,11 @@ export async function PATCH(request: Request) {
           user_id: String(updatedRow.user_id),
           is_verified: Boolean(updatedRow.is_verified),
           verification_status: nextStatus,
-          rejection_reason: nextReason,
+          rejection_reason: nextRejectionReason,
+          revoked_reason: nextRevokedReason,
+          reviewed_by: reviewedBy,
+          reviewed_at: nowIso,
+          auto_seeded_slots: autoSeededSlots,
           verification_profile: updatedRow.verification_profile,
         },
       },

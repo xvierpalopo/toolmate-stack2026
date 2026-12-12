@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   Award,
   CheckCircle2,
   Compass,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -21,7 +23,9 @@ import {
   Scale,
   Search,
   Send,
+  ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Sun,
   UserCheck,
   Wallet,
@@ -32,6 +36,11 @@ import {
 import { LogoLockup } from "@/components/LogoLockup";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  AdminProfileModal,
+  type AdminProfileSession,
+} from "@/components/AdminProfileModal";
+import { useLiveSync } from "@/lib/useLiveSync";
 import type {
   AdminDisputeItem,
   AdminTechnicianItem,
@@ -40,7 +49,53 @@ import type {
 type AdminTab = "technicians" | "disputes" | "transactions";
 type TechFilter = "pending" | "verified" | "rejected" | "all";
 type DisputeFilter = "active" | "resolved" | "all";
+type DisputeStageFilter = "all" | "quote" | "handover" | "completion";
+type DisputeChatTab = "order" | "support_homeowner" | "support_technician";
 type TxFilter = "all" | "held" | "paid_out" | "disputed" | "refunded";
+
+interface AdminTechnicianRow extends AdminTechnicianItem {
+  revoked_reason?: string | null;
+  reviewed_by?: { name: string; email: string } | null;
+  reviewed_at?: string | null;
+}
+
+interface DisputeChatItem {
+  id: string;
+  booking_id: string;
+  channel?: DisputeChatTab;
+  sender_role: "homeowner" | "technician" | "admin" | "system";
+  sender_name: string;
+  sender_email?: string | null;
+  message: string;
+  content?: string;
+  photo_url?: string | null;
+  image_url?: string | null;
+  created_at: string;
+}
+
+interface AdminDisputeRow extends Omit<AdminDisputeItem, "order_chat" | "homeowner"> {
+  dispute_origin?: "quote" | "handover" | "completion";
+  homeowner: AdminDisputeItem["homeowner"] & {
+    avatar_url?: string | null;
+  };
+  order_chat: DisputeChatItem[];
+}
+
+interface AdminHazardFlagItem {
+  id: string;
+  flag_type: "ai_false_negative" | "homeowner_override";
+  label: "AI False Negative Flag" | "Homeowner Safety Override";
+  source: "technician_booking" | "technician_consult" | "homeowner_override";
+  order_code: string;
+  booking_id?: string | null;
+  request_id?: string | null;
+  category: string;
+  note: string;
+  flagged_by_name: string;
+  flagged_at: string;
+  issue_summary: string;
+  homeowner_name: string;
+}
 
 interface AdminTxRow {
   id: string;
@@ -55,13 +110,6 @@ interface AdminTxRow {
   amount: number;
   status_key: string;
   status_label: string;
-}
-
-interface AdminSessionInfo {
-  sub: string;
-  email: string;
-  name: string;
-  avatar_url: string | null;
 }
 
 interface AdminKpis {
@@ -86,7 +134,9 @@ function formatShortDate(iso: string): string {
   });
 }
 
-function formatTechStatusLabel(status: AdminTechnicianItem["verification_status"]): string {
+function formatTechStatusLabel(
+  status: AdminTechnicianItem["verification_status"]
+): string {
   if (status === "APPROVED") return "Verified";
   if (status === "REJECTED") return "Rejected";
   return "Pending Review";
@@ -96,18 +146,73 @@ function formatDisputeStatusLabel(status: string): string {
   if (status === "DISPUTED") return "Disputed · Action Needed";
   if (status === "UNDER_CS_REVIEW") return "Under Support Review";
   if (status === "COMPLETED") return "Resolved · Paid to Technician";
+  if (status === "HANDOVER_COMPLETED") {
+    return "Resolved · Inspection Paid to Technician";
+  }
   if (status === "REFUNDED" || status === "CANCELLED") {
     return "Resolved · Refunded to Homeowner";
   }
   return "Under Review";
 }
 
+function formatOriginLabel(origin?: string): string {
+  if (origin === "quote") return "Quote";
+  if (origin === "handover") return "Inspection Handover";
+  return "Completion";
+}
+
+function buildWhatsAppUrl(rawPhone?: string | null): string | null {
+  if (!rawPhone) return null;
+  let digits = rawPhone.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  if (digits.startsWith("0")) {
+    digits = `62${digits.slice(1)}`;
+  } else if (digits.startsWith("8")) {
+    digits = `62${digits}`;
+  }
+  return `https://wa.me/${digits}`;
+}
+
+function extractCityFromArea(area: string): string {
+  const parts = area
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 1] : parts[0] || "Other";
+}
+
+function resolveHomeownerAvatar(
+  name: string,
+  explicitUrl?: string | null
+): string | null {
+  if (explicitUrl && explicitUrl.trim()) return explicitUrl.trim();
+  if (name.toLowerCase().includes("rani")) {
+    return "/assets/avatars/user-rani.webp";
+  }
+  return null;
+}
+
+function isTerminalDisputeStatus(status: string): boolean {
+  return (
+    status === "REFUNDED" ||
+    status === "COMPLETED" ||
+    status === "HANDOVER_COMPLETED" ||
+    status === "CANCELLED"
+  );
+}
+
+const ADMIN_LAYOUT_STYLE = `
+  html { scrollbar-gutter: stable; }
+  [data-testid="admin-desktop-shell"] > div { max-width: 100% !important; }
+`;
+
 export default function AdminDashboardPage() {
   const { theme, toggleTheme } = useTheme();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const [adminUser, setAdminUser] = useState<AdminSessionInfo | null>(null);
+  const [adminUser, setAdminUser] = useState<AdminProfileSession | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -115,7 +220,8 @@ export default function AdminDashboardPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTab>("technicians");
-  const [refreshing, setRefreshing] = useState(false);
+  const [initialLoaded, setInitialLoaded] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const [banner, setBanner] = useState<{
     type: "ok" | "err";
     text: string;
@@ -128,38 +234,41 @@ export default function AdminDashboardPage() {
     held_in_escrow_idr: 0,
   });
 
-  // Tab 1: Technicians
+  // Full datasets (filtered 0ms client-side)
+  const [allTechnicians, setAllTechnicians] = useState<AdminTechnicianRow[]>([]);
+  const [allDisputes, setAllDisputes] = useState<AdminDisputeRow[]>([]);
+  const [hazardFlags, setHazardFlags] = useState<AdminHazardFlagItem[]>([]);
+  const [allTransactions, setAllTransactions] = useState<AdminTxRow[]>([]);
+
+  // Tab 1: Technicians filters & actions
   const [techFilter, setTechFilter] = useState<TechFilter>("pending");
-  const [technicians, setTechnicians] = useState<AdminTechnicianItem[]>([]);
-  const [techCounts, setTechCounts] = useState({
-    pending: 0,
-    verified: 0,
-    rejected: 0,
-    all: 0,
-  });
+  const [techSearch, setTechSearch] = useState("");
+  const [techCategoryFilter, setTechCategoryFilter] = useState<string>("all");
+  const [techCityFilter, setTechCityFilter] = useState<string>("all");
   const [selectedTechId, setSelectedTechId] = useState<string | null>(null);
   const [rejectFormOpen, setRejectFormOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [revokeFormOpen, setRevokeFormOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState("");
   const [actingTech, setActingTech] = useState(false);
   const [ktpZoomUrl, setKtpZoomUrl] = useState<string | null>(null);
 
-  // Tab 2: Disputes
+  // Tab 2: Disputes filters & 3-channel chat
   const [disputeFilter, setDisputeFilter] = useState<DisputeFilter>("active");
-  const [disputes, setDisputes] = useState<AdminDisputeItem[]>([]);
-  const [disputeCounts, setDisputeCounts] = useState({
-    active: 0,
-    resolved: 0,
-    all: 0,
-  });
-  const [selectedDisputeId, setSelectedDisputeId] = useState<string | null>(null);
+  const [disputeSearch, setDisputeSearch] = useState("");
+  const [disputeStageFilter, setDisputeStageFilter] =
+    useState<DisputeStageFilter>("all");
+  const [selectedDisputeId, setSelectedDisputeId] = useState<string | null>(
+    null
+  );
+  const [activeChatTab, setActiveChatTab] = useState<DisputeChatTab>("order");
   const [mediationNote, setMediationNote] = useState("");
   const [resolutionReason, setResolutionReason] = useState("");
   const [actingDispute, setActingDispute] = useState<string | null>(null);
 
-  // Tab 3: Transactions
+  // Tab 3: Transactions filters
   const [txFilter, setTxFilter] = useState<TxFilter>("all");
   const [txSearch, setTxSearch] = useState("");
-  const [transactions, setTransactions] = useState<AdminTxRow[]>([]);
 
   const showNotice = useCallback((type: "ok" | "err", text: string) => {
     setBanner({ type, text });
@@ -169,32 +278,26 @@ export default function AdminDashboardPage() {
   }, []);
 
   const loadAllAdminData = useCallback(
-    async (opts?: {
-      techStatus?: TechFilter;
-      disputeStatus?: DisputeFilter;
-      txStatus?: TxFilter;
-      txQuery?: string;
-    }) => {
-      setRefreshing(true);
-      const tStatus = opts?.techStatus ?? techFilter;
-      const dStatus = opts?.disputeStatus ?? disputeFilter;
-      const eStatus = opts?.txStatus ?? txFilter;
-      const eQuery = opts?.txQuery ?? txSearch;
+    async (opts?: { manual?: boolean; silent?: boolean }) => {
+      if (opts?.silent && typeof document !== "undefined") {
+        const activeTag = document.activeElement?.tagName;
+        if (
+          activeTag === "INPUT" ||
+          activeTag === "TEXTAREA" ||
+          activeTag === "SELECT"
+        ) {
+          return;
+        }
+      }
+      if (opts?.manual) {
+        setIsManualRefreshing(true);
+      }
 
       try {
         const [techRes, dispRes, txRes] = await Promise.all([
-          fetch(`/api/admin/technicians?status=${encodeURIComponent(tStatus)}`, {
-            cache: "no-store",
-          }),
-          fetch(`/api/admin/disputes?filter=${encodeURIComponent(dStatus)}`, {
-            cache: "no-store",
-          }),
-          fetch(
-            `/api/admin/transactions?status=${encodeURIComponent(eStatus)}${
-              eQuery.trim() ? `&q=${encodeURIComponent(eQuery.trim())}` : ""
-            }`,
-            { cache: "no-store" }
-          ),
+          fetch("/api/admin/technicians?status=all", { cache: "no-store" }),
+          fetch("/api/admin/disputes?filter=all", { cache: "no-store" }),
+          fetch("/api/admin/transactions?status=all", { cache: "no-store" }),
         ]);
 
         if (
@@ -213,39 +316,33 @@ export default function AdminDashboardPage() {
         ]);
 
         if (techJson?.ok && techJson.data) {
-          const list = (techJson.data.technicians ?? []) as AdminTechnicianItem[];
-          setTechnicians(list);
-          if (techJson.data.counts) setTechCounts(techJson.data.counts);
-          setSelectedTechId((prev) =>
-            prev && list.some((item) => item.id === prev)
-              ? prev
-              : list[0]?.id ?? null
+          setAllTechnicians(
+            (techJson.data.technicians ?? []) as AdminTechnicianRow[]
           );
         }
 
         if (dispJson?.ok && dispJson.data) {
-          const list = (dispJson.data.disputes ?? []) as AdminDisputeItem[];
-          setDisputes(list);
-          if (dispJson.data.counts) setDisputeCounts(dispJson.data.counts);
-          setSelectedDisputeId((prev) =>
-            prev && list.some((item) => item.booking_id === prev)
-              ? prev
-              : list[0]?.booking_id ?? null
+          setAllDisputes((dispJson.data.disputes ?? []) as AdminDisputeRow[]);
+          setHazardFlags(
+            (dispJson.data.hazard_flags ?? []) as AdminHazardFlagItem[]
           );
         }
 
         if (txJson?.ok && txJson.data) {
-          setTransactions((txJson.data.transactions ?? []) as AdminTxRow[]);
+          setAllTransactions((txJson.data.transactions ?? []) as AdminTxRow[]);
           if (txJson.data.kpis) setKpis(txJson.data.kpis as AdminKpis);
         }
+        setInitialLoaded(true);
       } finally {
-        setRefreshing(false);
+        if (opts?.manual) {
+          setIsManualRefreshing(false);
+        }
       }
     },
-    [disputeFilter, techFilter, txFilter, txSearch]
+    []
   );
 
-  // Check server-side admin cookie session on mount
+  // Check server-side admin session on mount
   useEffect(() => {
     let active = true;
     fetch("/api/admin/auth", { cache: "no-store" })
@@ -255,7 +352,7 @@ export default function AdminDashboardPage() {
         const isAuthed = Boolean(json?.data?.authenticated);
         setAdminUser(
           isAuthed && json?.data?.admin
-            ? (json.data.admin as AdminSessionInfo)
+            ? (json.data.admin as AdminProfileSession)
             : null
         );
         setAuthenticated(isAuthed);
@@ -282,6 +379,163 @@ export default function AdminDashboardPage() {
     };
   }, [authenticated, loadAllAdminData]);
 
+  // Silent 9s live sync (pauses when modal/form open or action in progress)
+  const liveSyncEnabled =
+    authenticated &&
+    !profileModalOpen &&
+    !ktpZoomUrl &&
+    !rejectFormOpen &&
+    !revokeFormOpen &&
+    !actingTech &&
+    actingDispute === null;
+
+  useLiveSync({
+    onSync: () => loadAllAdminData({ silent: true }),
+    enabled: liveSyncEnabled,
+    intervalMs: 9000,
+  });
+
+  // Client-side 0ms counts & filtered lists
+  const techCounts = useMemo(
+    () => ({
+      pending: allTechnicians.filter(
+        (t) => t.verification_status === "PENDING_REVIEW"
+      ).length,
+      verified: allTechnicians.filter(
+        (t) => t.verification_status === "APPROVED"
+      ).length,
+      rejected: allTechnicians.filter(
+        (t) => t.verification_status === "REJECTED"
+      ).length,
+      all: allTechnicians.length,
+    }),
+    [allTechnicians]
+  );
+
+  const techCities = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of allTechnicians) {
+      set.add(extractCityFromArea(t.area));
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [allTechnicians]);
+
+  const filteredTechnicians = useMemo(() => {
+    const q = techSearch.trim().toLowerCase();
+    return allTechnicians.filter((t) => {
+      if (techFilter === "pending" && t.verification_status !== "PENDING_REVIEW")
+        return false;
+      if (techFilter === "verified" && t.verification_status !== "APPROVED")
+        return false;
+      if (techFilter === "rejected" && t.verification_status !== "REJECTED")
+        return false;
+      if (
+        techCategoryFilter !== "all" &&
+        t.trade_category !== techCategoryFilter
+      ) {
+        return false;
+      }
+      if (
+        techCityFilter !== "all" &&
+        extractCityFromArea(t.area) !== techCityFilter
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay =
+          `${t.full_name} ${t.phone || ""} ${t.email} ${t.area} ${t.specialty} ${t.certification}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    allTechnicians,
+    techFilter,
+    techCategoryFilter,
+    techCityFilter,
+    techSearch,
+  ]);
+
+  const disputeCounts = useMemo(() => {
+    const isActive = (d: AdminDisputeRow) =>
+      d.status === "DISPUTED" || d.status === "UNDER_CS_REVIEW";
+    return {
+      active: allDisputes.filter(isActive).length,
+      resolved: allDisputes.filter((d) => !isActive(d)).length,
+      all: allDisputes.length,
+    };
+  }, [allDisputes]);
+
+  const filteredDisputes = useMemo(() => {
+    const q = disputeSearch.trim().toLowerCase();
+    const isActive = (d: AdminDisputeRow) =>
+      d.status === "DISPUTED" || d.status === "UNDER_CS_REVIEW";
+    return allDisputes.filter((d) => {
+      if (disputeFilter === "active" && !isActive(d)) return false;
+      if (disputeFilter === "resolved" && isActive(d)) return false;
+      const origin = d.dispute_origin || d.admin_mediation?.origin || "completion";
+      if (disputeStageFilter !== "all" && origin !== disputeStageFilter) {
+        return false;
+      }
+      if (q) {
+        const hay =
+          `${d.order_code} ${d.homeowner.name} ${d.technician.name} ${d.homeowner.complaint_category} ${d.homeowner.issue_summary}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allDisputes, disputeFilter, disputeStageFilter, disputeSearch]);
+
+  const filteredTransactions = useMemo(() => {
+    const q = txSearch.trim().toLowerCase();
+    return allTransactions.filter((row) => {
+      if (txFilter === "held" && row.status_key !== "HELD_IN_ESCROW")
+        return false;
+      if (txFilter === "paid_out" && row.status_key !== "PAID_OUT")
+        return false;
+      if (txFilter === "disputed" && row.status_key !== "DISPUTED")
+        return false;
+      if (txFilter === "refunded" && row.status_key !== "REFUNDED")
+        return false;
+      if (q) {
+        const hay =
+          `${row.order_code} ${row.homeowner_name} ${row.technician_name} ${row.stage_label}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allTransactions, txFilter, txSearch]);
+
+  const selectedTech =
+    filteredTechnicians.find((t) => t.id === selectedTechId) ||
+    filteredTechnicians[0] ||
+    null;
+
+  const selectedDispute =
+    filteredDisputes.find((d) => d.booking_id === selectedDisputeId) ||
+    filteredDisputes[0] ||
+    null;
+
+  const disputeChannelMessages = useMemo(() => {
+    if (!selectedDispute) {
+      return {
+        order: [] as DisputeChatItem[],
+        support_homeowner: [] as DisputeChatItem[],
+        support_technician: [] as DisputeChatItem[],
+      };
+    }
+    const order: DisputeChatItem[] = [];
+    const support_homeowner: DisputeChatItem[] = [];
+    const support_technician: DisputeChatItem[] = [];
+    for (const msg of selectedDispute.order_chat) {
+      const ch = msg.channel || "order";
+      if (ch === "support_homeowner") support_homeowner.push(msg);
+      else if (ch === "support_technician") support_technician.push(msg);
+      else order.push(msg);
+    }
+    return { order, support_homeowner, support_technician };
+  }, [selectedDispute]);
+
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
     if (loggingIn || !emailInput.trim() || !passwordInput) return;
@@ -302,7 +556,7 @@ export default function AdminDashboardPage() {
         return;
       }
       setPasswordInput("");
-      setAdminUser((json?.data?.admin as AdminSessionInfo) ?? null);
+      setAdminUser((json?.data?.admin as AdminProfileSession) ?? null);
       setAuthenticated(true);
     } catch {
       setAuthError("Connection issue. Please try signing in again.");
@@ -315,18 +569,32 @@ export default function AdminDashboardPage() {
     await fetch("/api/admin/auth", { method: "DELETE" }).catch(() => null);
     setAuthenticated(false);
     setAdminUser(null);
-    setTechnicians([]);
-    setDisputes([]);
-    setTransactions([]);
+    setProfileModalOpen(false);
+    setAllTechnicians([]);
+    setAllDisputes([]);
+    setHazardFlags([]);
+    setAllTransactions([]);
+    setInitialLoaded(false);
   }
 
   async function handleTechnicianAction(
-    tech: AdminTechnicianItem,
-    action: "approve" | "reject"
+    tech: AdminTechnicianRow,
+    action: "approve" | "reject" | "revoke"
   ) {
     if (actingTech) return;
-    if (action === "reject" && rejectReason.trim().length < 5) {
-      showNotice("err", "Please enter a clear rejection reason (min 5 characters).");
+    const reasonText =
+      action === "reject"
+        ? rejectReason.trim()
+        : action === "revoke"
+          ? revokeReason.trim()
+          : "";
+    if ((action === "reject" || action === "revoke") && reasonText.length < 5) {
+      showNotice(
+        "err",
+        action === "reject"
+          ? "Please enter a clear rejection reason (at least 5 characters)."
+          : "Please enter a clear revoke reason (at least 5 characters)."
+      );
       return;
     }
     setActingTech(true);
@@ -337,7 +605,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({
           technician_id: tech.id,
           action,
-          ...(action === "reject" ? { reason: rejectReason.trim() } : {}),
+          ...(reasonText ? { reason: reasonText } : {}),
         }),
       });
       const json = await res.json().catch(() => null);
@@ -347,11 +615,15 @@ export default function AdminDashboardPage() {
       }
       setRejectFormOpen(false);
       setRejectReason("");
+      setRevokeFormOpen(false);
+      setRevokeReason("");
       showNotice(
         "ok",
         action === "approve"
           ? `${tech.full_name} has been approved and verified.`
-          : `${tech.full_name}'s application was rejected with feedback.`
+          : action === "revoke"
+            ? `${tech.full_name}'s verification has been revoked.`
+            : `${tech.full_name}'s application was rejected with feedback.`
       );
       await loadAllAdminData();
     } finally {
@@ -360,14 +632,17 @@ export default function AdminDashboardPage() {
   }
 
   async function handleDisputeAction(
-    dispute: AdminDisputeItem,
+    dispute: AdminDisputeRow,
     action: "send_note" | "release_to_technician" | "refund_to_homeowner"
   ) {
     if (actingDispute) return;
+    if (action === "send_note" && activeChatTab === "order") {
+      return;
+    }
     const noteToSend =
       action === "send_note" ? mediationNote.trim() : resolutionReason.trim();
     if (action === "send_note" && noteToSend.length < 3) {
-      showNotice("err", "Enter a mediation note before sending.");
+      showNotice("err", "Enter a message before sending.");
       return;
     }
 
@@ -379,6 +654,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({
           booking_id: dispute.booking_id,
           action,
+          ...(action === "send_note" ? { channel: activeChatTab } : {}),
           ...(noteToSend ? { note: noteToSend } : {}),
         }),
       });
@@ -390,7 +666,12 @@ export default function AdminDashboardPage() {
 
       if (action === "send_note") {
         setMediationNote("");
-        showNotice("ok", `Official Admin note sent to ${dispute.order_code}.`);
+        showNotice(
+          "ok",
+          activeChatTab === "support_homeowner"
+            ? `Support message sent to ${dispute.homeowner.name}.`
+            : `Support message sent to ${dispute.technician.name}.`
+        );
       } else if (action === "release_to_technician") {
         setResolutionReason("");
         showNotice(
@@ -410,31 +691,28 @@ export default function AdminDashboardPage() {
     }
   }
 
-  const selectedTech =
-    technicians.find((t) => t.id === selectedTechId) || technicians[0] || null;
-  const selectedDispute =
-    disputes.find((d) => d.booking_id === selectedDisputeId) ||
-    disputes[0] ||
-    null;
-
   if (checkingAuth) {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] px-4">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] px-4 [scrollbar-gutter:stable]">
+        <style>{ADMIN_LAYOUT_STYLE}</style>
         <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4 text-[13px] font-bold text-[var(--text-primary)]">
-          <Loader2 size={16} className="animate-spin text-[var(--accent-primary)]" />
-          <span>Checking admin session...</span>
+          <Loader2
+            size={16}
+            className="animate-spin text-[var(--accent-primary)]"
+          />
+          <span>Checking staff session...</span>
         </div>
       </div>
     );
   }
 
-  // Server-protected Admin Login Gate
   if (!authenticated) {
     return (
       <div
         data-testid="admin-login-gate"
-        className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10"
+        className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10 [scrollbar-gutter:stable]"
       >
+        <style>{ADMIN_LAYOUT_STYLE}</style>
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-sm">
           <div className="flex items-center justify-between bg-[var(--bg-header)] px-5 py-4 text-white">
             <LogoLockup variant="dark" size="sm" />
@@ -575,28 +853,35 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const activeChannelMessages = disputeChannelMessages[activeChatTab];
+  const selectedTechPhoneWa = buildWhatsAppUrl(selectedTech?.phone);
+  const selectedRecommenderWa = buildWhatsAppUrl(
+    selectedTech?.recommender_phone
+  );
+  const showSampleKtpCaption = Boolean(
+    selectedTech &&
+      (selectedTech.is_demo_sample ||
+        selectedTech.ktp_photo_url?.includes("/assets/demo-ktp/") ||
+        selectedTech.email.toLowerCase().endsWith("@toolmate.demo"))
+  );
+
   return (
     <div
       data-testid="admin-dashboard"
-      className="flex min-h-dvh w-full flex-col bg-[var(--bg-canvas)] pb-12"
+      className="flex min-h-dvh w-full flex-col bg-[var(--bg-canvas)] pb-12 [scrollbar-gutter:stable]"
     >
-      {/* Top Admin Header */}
-      <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-4 py-4 text-white sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <style>{ADMIN_LAYOUT_STYLE}</style>
+
+      {/* Full-Bleed Top Admin Header */}
+      <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-header)] text-white">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <LogoLockup variant="dark" size="sm" />
             <div className="hidden h-5 w-px bg-white/20 sm:block" />
             <div className="text-left">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-[16px] font-extrabold leading-tight text-white">
-                  Operations &amp; Mediation Panel
-                </h1>
-                {adminUser?.name && (
-                  <span className="text-[11px] font-medium text-white/80">
-                    Signed in as {adminUser.name}
-                  </span>
-                )}
-              </div>
+              <h1 className="font-display text-[16px] font-extrabold leading-tight text-white">
+                Operations &amp; Mediation Panel
+              </h1>
               <p className="text-[11px] text-white/75">
                 Technician Verification · Dispute Mediation · Escrow Monitor
               </p>
@@ -614,17 +899,38 @@ export default function AdminDashboardPage() {
             </button>
             <button
               type="button"
-              disabled={refreshing}
-              onClick={() => void loadAllAdminData()}
+              disabled={isManualRefreshing}
+              onClick={() => void loadAllAdminData({ manual: true })}
               aria-label="Refresh admin data"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-[12px] font-bold text-white hover:bg-white/20 disabled:opacity-60"
             >
               <RefreshCw
                 size={13}
-                className={refreshing ? "animate-spin" : ""}
+                className={isManualRefreshing ? "animate-spin" : ""}
               />
               <span className="hidden sm:inline">Refresh</span>
             </button>
+
+            {adminUser && (
+              <button
+                type="button"
+                data-testid="admin-profile-trigger"
+                onClick={() => setProfileModalOpen(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-white/10 pr-3 pl-1.5 text-left text-white transition-colors hover:bg-white/20"
+              >
+                <UserAvatar
+                  src={adminUser.avatar_url}
+                  name={adminUser.name}
+                  size="xs"
+                  tone="accent"
+                  className="!h-7 !w-7 !rounded-lg !border-white/20 !text-[10.5px]"
+                />
+                <span className="hidden max-w-[140px] truncate text-[12px] font-bold sm:inline">
+                  {adminUser.name}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               data-testid="admin-signout-btn"
@@ -632,13 +938,13 @@ export default function AdminDashboardPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white hover:opacity-95"
             >
               <LogOut size={13} strokeWidth={2} />
-              <span>Sign Out Admin</span>
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="w-full flex-1 space-y-5 px-4 pt-5 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
         {banner && (
           <div
             role="status"
@@ -743,7 +1049,7 @@ export default function AdminDashboardPage() {
               {
                 id: "transactions" as const,
                 label: "Escrow & Transactions",
-                badge: transactions.length,
+                badge: allTransactions.length,
               },
             ] as const
           ).map((tab) => {
@@ -762,7 +1068,7 @@ export default function AdminDashboardPage() {
               >
                 <span className="truncate">{tab.label}</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold ${
+                  className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold ${
                     active
                       ? "bg-white/20 text-white"
                       : "bg-[var(--bg-canvas)] text-[var(--text-primary)]"
@@ -778,44 +1084,103 @@ export default function AdminDashboardPage() {
         {/* TAB 1: TECHNICIAN VERIFICATION QUEUE */}
         {activeTab === "technicians" && (
           <section data-testid="admin-panel-technicians" className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "pending" as const, label: `Pending Review (${techCounts.pending})` },
-                  { id: "verified" as const, label: `Verified (${techCounts.verified})` },
-                  { id: "rejected" as const, label: `Rejected (${techCounts.rejected})` },
-                  { id: "all" as const, label: `All (${techCounts.all})` },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  data-testid={`tech-filter-${f.id}`}
-                  onClick={() => {
-                    setTechFilter(f.id);
-                    void loadAllAdminData({ techStatus: f.id });
-                  }}
-                  className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                    techFilter === f.id
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: "pending" as const,
+                      label: `Pending Review (${techCounts.pending})`,
+                    },
+                    {
+                      id: "verified" as const,
+                      label: `Verified (${techCounts.verified})`,
+                    },
+                    {
+                      id: "rejected" as const,
+                      label: `Rejected (${techCounts.rejected})`,
+                    },
+                    { id: "all" as const, label: `All (${techCounts.all})` },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    data-testid={`tech-filter-${f.id}`}
+                    onClick={() => setTechFilter(f.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                      techFilter === f.id
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1 sm:w-56 sm:flex-none">
+                  <Search
+                    size={14}
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-secondary)]"
+                  />
+                  <input
+                    type="text"
+                    data-testid="admin-tech-search"
+                    placeholder="Search name, phone, area..."
+                    value={techSearch}
+                    onChange={(e) => setTechSearch(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+
+                <select
+                  aria-label="Filter by trade category"
+                  value={techCategoryFilter}
+                  onChange={(e) => setTechCategoryFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
-                  {f.label}
-                </button>
-              ))}
+                  <option value="all">All Categories</option>
+                  <option value="ac">AC</option>
+                  <option value="plumbing">Plumbing</option>
+                  <option value="electrical">Electrical</option>
+                </select>
+
+                <select
+                  aria-label="Filter by city"
+                  value={techCityFilter}
+                  onChange={(e) => setTechCityFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  <option value="all">All Cities</option>
+                  {techCities.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               {/* Queue List / Desktop Table */}
               <div className="space-y-2.5 lg:col-span-7">
-                {technicians.length === 0 ? (
+                {!initialLoaded ? (
+                  <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-[13px] font-semibold text-[var(--text-secondary)]">
+                    <Loader2
+                      size={15}
+                      className="animate-spin text-[var(--accent-primary)]"
+                    />
+                    <span>Loading technicians...</span>
+                  </div>
+                ) : filteredTechnicians.length === 0 ? (
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                     <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      No technicians in this filter
+                      No matching technicians
                     </p>
                     <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                      Switch filters to review verified or rejected technicians.
+                      Try clearing your search or switching the status filter.
                     </p>
                   </div>
                 ) : (
@@ -832,7 +1197,7 @@ export default function AdminDashboardPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-divider)]">
-                          {technicians.map((tech) => {
+                          {filteredTechnicians.map((tech) => {
                             const selected = selectedTech?.id === tech.id;
                             return (
                               <tr
@@ -840,6 +1205,7 @@ export default function AdminDashboardPage() {
                                 onClick={() => {
                                   setSelectedTechId(tech.id);
                                   setRejectFormOpen(false);
+                                  setRevokeFormOpen(false);
                                 }}
                                 className={`cursor-pointer transition-colors ${
                                   selected
@@ -883,7 +1249,7 @@ export default function AdminDashboardPage() {
                                 </td>
                                 <td className="px-3 py-3">
                                   <span
-                                    className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                                    className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                                       tech.verification_status === "APPROVED"
                                         ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                                         : tech.verification_status === "REJECTED"
@@ -891,7 +1257,9 @@ export default function AdminDashboardPage() {
                                           : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                                     }`}
                                   >
-                                    {formatTechStatusLabel(tech.verification_status)}
+                                    {formatTechStatusLabel(
+                                      tech.verification_status
+                                    )}
                                   </span>
                                 </td>
                               </tr>
@@ -903,7 +1271,7 @@ export default function AdminDashboardPage() {
 
                     {/* Mobile Stacked Cards */}
                     <div className="space-y-2.5 lg:hidden">
-                      {technicians.map((tech) => {
+                      {filteredTechnicians.map((tech) => {
                         const selected = selectedTech?.id === tech.id;
                         return (
                           <button
@@ -912,6 +1280,7 @@ export default function AdminDashboardPage() {
                             onClick={() => {
                               setSelectedTechId(tech.id);
                               setRejectFormOpen(false);
+                              setRevokeFormOpen(false);
                             }}
                             className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-[var(--bg-card)] p-3.5 text-left transition-colors ${
                               selected
@@ -931,12 +1300,13 @@ export default function AdminDashboardPage() {
                                   {tech.full_name}
                                 </div>
                                 <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                                  {tech.specialty} · {tech.area} ({tech.service_radius_km} km)
+                                  {tech.specialty} · {tech.area} (
+                                  {tech.service_radius_km} km)
                                 </div>
                               </div>
                             </div>
                             <span
-                              className={`shrink-0 rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                                 tech.verification_status === "APPROVED"
                                   ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                                   : tech.verification_status === "REJECTED"
@@ -974,13 +1344,14 @@ export default function AdminDashboardPage() {
                             {selectedTech.full_name}
                           </h2>
                           <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                            {selectedTech.specialty} · {selectedTech.experience_years}
+                            {selectedTech.specialty} ·{" "}
+                            {selectedTech.experience_years}
                           </p>
                         </div>
                       </div>
                       <span
                         data-testid="admin-tech-detail-status"
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                        className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                           selectedTech.verification_status === "APPROVED"
                             ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                             : selectedTech.verification_status === "REJECTED"
@@ -988,7 +1359,9 @@ export default function AdminDashboardPage() {
                               : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                         }`}
                       >
-                        {formatTechStatusLabel(selectedTech.verification_status)}
+                        {formatTechStatusLabel(
+                          selectedTech.verification_status
+                        )}
                       </span>
                     </div>
 
@@ -1011,19 +1384,29 @@ export default function AdminDashboardPage() {
                         )}
                       </div>
                       {selectedTech.ktp_photo_url ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setKtpZoomUrl(selectedTech.ktp_photo_url)
-                          }
-                          className="mt-1.5 block w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                        >
-                          <img
-                            src={selectedTech.ktp_photo_url}
-                            alt={`KTP photo for ${selectedTech.full_name}`}
-                            className="h-44 w-full object-cover"
-                          />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setKtpZoomUrl(selectedTech.ktp_photo_url)
+                            }
+                            className="relative mt-1.5 block h-44 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                          >
+                            <Image
+                              src={selectedTech.ktp_photo_url}
+                              alt={`KTP photo for ${selectedTech.full_name}`}
+                              fill
+                              unoptimized
+                              sizes="(max-width: 1024px) 100vw, 480px"
+                              className="object-cover"
+                            />
+                          </button>
+                          {showSampleKtpCaption && (
+                            <p className="mt-1 text-[11px] text-[var(--text-subtle)]">
+                              Synthetic sample KTP specimen — no real ID stored for demo profiles.
+                            </p>
+                          )}
+                        </>
                       ) : (
                         <div className="mt-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-secondary)]">
                           No KTP photo uploaded yet.
@@ -1039,7 +1422,19 @@ export default function AdminDashboardPage() {
                           <span>Phone / WhatsApp</span>
                         </dt>
                         <dd className="font-bold text-[var(--text-primary)]">
-                          {selectedTech.phone || "—"}
+                          {selectedTechPhoneWa && selectedTech.phone ? (
+                            <a
+                              href={selectedTechPhoneWa}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
+                            >
+                              <span>{selectedTech.phone}</span>
+                              <ExternalLink size={11} />
+                            </a>
+                          ) : (
+                            selectedTech.phone || "—"
+                          )}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2 py-2">
@@ -1057,7 +1452,8 @@ export default function AdminDashboardPage() {
                           <span>Area &amp; Radius</span>
                         </dt>
                         <dd className="text-right font-bold text-[var(--text-primary)]">
-                          {selectedTech.area} · {selectedTech.service_radius_km} km
+                          {selectedTech.area} · {selectedTech.service_radius_km}{" "}
+                          km
                         </dd>
                       </div>
                       {selectedTech.coords && (
@@ -1075,7 +1471,7 @@ export default function AdminDashboardPage() {
                       <div className="py-2">
                         <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
                           <Lock size={11} className="text-[var(--success-fg)]" />
-                          <span>Private Base Address (UU PDP Admin Only)</span>
+                          <span>Private Base Address (Staff Only)</span>
                         </dt>
                         <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
                           {selectedTech.private_base_address}
@@ -1083,26 +1479,179 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="py-2">
                         <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
-                          <UserCheck size={11} className="text-[var(--success-fg)]" />
+                          <UserCheck
+                            size={11}
+                            className="text-[var(--success-fg)]"
+                          />
                           <span>Community Recommender</span>
                         </dt>
-                        <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
-                          {selectedTech.recommender_name} ·{" "}
-                          {selectedTech.recommender_phone}
+                        <dd className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-semibold text-[var(--text-primary)]">
+                          <span>{selectedTech.recommender_name}</span>
+                          <span className="text-[var(--text-subtle)]">·</span>
+                          {selectedRecommenderWa ? (
+                            <a
+                              href={selectedRecommenderWa}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
+                            >
+                              <span>{selectedTech.recommender_phone}</span>
+                              <ExternalLink size={11} />
+                            </a>
+                          ) : (
+                            <span>{selectedTech.recommender_phone}</span>
+                          )}
                         </dd>
                       </div>
                     </dl>
 
-                    {selectedTech.rejection_reason && (
+                    {(selectedTech.rejection_reason ||
+                      selectedTech.revoked_reason) && (
                       <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px] text-[var(--danger-title)]">
-                        <span className="font-bold">Rejection Reason:</span>{" "}
-                        {selectedTech.rejection_reason}
+                        <span className="font-bold">
+                          {selectedTech.revoked_reason
+                            ? "Revocation Reason:"
+                            : "Rejection Reason:"}
+                        </span>{" "}
+                        {selectedTech.revoked_reason ||
+                          selectedTech.rejection_reason}
                       </div>
                     )}
 
-                    {/* Approve / Reject Controls */}
+                    {/* Status-Aware Action Controls */}
                     <div className="space-y-2.5 pt-1">
-                      <div className="grid grid-cols-2 gap-2">
+                      {selectedTech.verification_status === "PENDING_REVIEW" && (
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              data-testid="admin-approve-tech-btn"
+                              disabled={actingTech}
+                              onClick={() =>
+                                void handleTechnicianAction(
+                                  selectedTech,
+                                  "approve"
+                                )
+                              }
+                              className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
+                            >
+                              <CheckCircle2 size={15} />
+                              <span>Approve Technician</span>
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="admin-reject-toggle-btn"
+                              disabled={actingTech}
+                              onClick={() => setRejectFormOpen((v) => !v)}
+                              className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] hover:bg-[var(--danger-bg)] disabled:opacity-60"
+                            >
+                              <XCircle size={15} />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+
+                          {rejectFormOpen && (
+                            <div className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
+                              <label
+                                htmlFor="admin-reject-reason"
+                                className="block text-[11.5px] font-bold text-[var(--danger-title)]"
+                              >
+                                Rejection reason (shown to technician)
+                              </label>
+                              <textarea
+                                id="admin-reject-reason"
+                                data-testid="admin-reject-reason-input"
+                                rows={2}
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                placeholder="e.g. KTP photo is blurry; please re-upload a clear image."
+                                className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                data-testid="admin-confirm-reject-btn"
+                                disabled={
+                                  actingTech || rejectReason.trim().length < 5
+                                }
+                                onClick={() =>
+                                  void handleTechnicianAction(
+                                    selectedTech,
+                                    "reject"
+                                  )
+                                }
+                                className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
+                              >
+                                Confirm Rejection
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {selectedTech.verification_status === "APPROVED" && (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2.5 text-[12px]">
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-[var(--success-fg)]">
+                              <ShieldCheck size={14} />
+                              <span>Verified Technician</span>
+                            </span>
+                            {selectedTech.reviewed_by?.name && (
+                              <span className="text-[11px] text-[var(--text-secondary)]">
+                                Reviewed by {selectedTech.reviewed_by.name}
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            data-testid="admin-revoke-toggle-btn"
+                            disabled={actingTech}
+                            onClick={() => setRevokeFormOpen((v) => !v)}
+                            className="tm-tactile flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] hover:bg-[var(--danger-bg)] disabled:opacity-60"
+                          >
+                            <ShieldOff size={15} />
+                            <span>Revoke Verification</span>
+                          </button>
+
+                          {revokeFormOpen && (
+                            <div className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
+                              <label
+                                htmlFor="admin-revoke-reason"
+                                className="block text-[11.5px] font-bold text-[var(--danger-title)]"
+                              >
+                                Revocation reason (required)
+                              </label>
+                              <textarea
+                                id="admin-revoke-reason"
+                                data-testid="admin-revoke-reason-input"
+                                rows={2}
+                                value={revokeReason}
+                                onChange={(e) => setRevokeReason(e.target.value)}
+                                placeholder="e.g. Repeated service complaints or expired credentials."
+                                className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                data-testid="admin-confirm-revoke-btn"
+                                disabled={
+                                  actingTech || revokeReason.trim().length < 5
+                                }
+                                onClick={() =>
+                                  void handleTechnicianAction(
+                                    selectedTech,
+                                    "revoke"
+                                  )
+                                }
+                                className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
+                              >
+                                Confirm Revocation
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {selectedTech.verification_status === "REJECTED" && (
                         <button
                           type="button"
                           data-testid="admin-approve-tech-btn"
@@ -1110,52 +1659,11 @@ export default function AdminDashboardPage() {
                           onClick={() =>
                             void handleTechnicianAction(selectedTech, "approve")
                           }
-                          className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
+                          className="tm-tactile flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                         >
                           <CheckCircle2 size={15} />
-                          <span>Approve Technician</span>
+                          <span>Approve / Re-activate</span>
                         </button>
-                        <button
-                          type="button"
-                          data-testid="admin-reject-toggle-btn"
-                          disabled={actingTech}
-                          onClick={() => setRejectFormOpen((v) => !v)}
-                          className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] hover:bg-[var(--danger-bg)] disabled:opacity-60"
-                        >
-                          <XCircle size={15} />
-                          <span>Reject</span>
-                        </button>
-                      </div>
-
-                      {rejectFormOpen && (
-                        <div className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
-                          <label
-                            htmlFor="admin-reject-reason"
-                            className="block text-[11.5px] font-bold text-[var(--danger-title)]"
-                          >
-                            Rejection reason (shown to technician)
-                          </label>
-                          <textarea
-                            id="admin-reject-reason"
-                            data-testid="admin-reject-reason-input"
-                            rows={2}
-                            value={rejectReason}
-                            onChange={(e) => setRejectReason(e.target.value)}
-                            placeholder="e.g. KTP photo is blurry around NIK digits; please re-upload clearly."
-                            className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            data-testid="admin-confirm-reject-btn"
-                            disabled={actingTech || rejectReason.trim().length < 5}
-                            onClick={() =>
-                              void handleTechnicianAction(selectedTech, "reject")
-                            }
-                            className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
-                          >
-                            Confirm Rejection
-                          </button>
-                        </div>
                       )}
                     </div>
                   </div>
@@ -1168,62 +1676,189 @@ export default function AdminDashboardPage() {
         {/* TAB 2: DISPUTE & MEDIATION CENTER */}
         {activeTab === "disputes" && (
           <section data-testid="admin-panel-disputes" className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "active" as const, label: `Active Disputes (${disputeCounts.active})` },
-                  { id: "resolved" as const, label: `Resolved (${disputeCounts.resolved})` },
-                  { id: "all" as const, label: `All (${disputeCounts.all})` },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  data-testid={`dispute-filter-${f.id}`}
-                  onClick={() => {
-                    setDisputeFilter(f.id);
-                    void loadAllAdminData({ disputeStatus: f.id });
-                  }}
-                  className={`rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
-                    disputeFilter === f.id
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    {
+                      id: "active" as const,
+                      label: `Active Disputes (${disputeCounts.active})`,
+                    },
+                    {
+                      id: "resolved" as const,
+                      label: `Resolved (${disputeCounts.resolved})`,
+                    },
+                    {
+                      id: "all" as const,
+                      label: `All (${disputeCounts.all})`,
+                    },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    data-testid={`dispute-filter-${f.id}`}
+                    onClick={() => setDisputeFilter(f.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                      disputeFilter === f.id
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1 sm:w-60 sm:flex-none">
+                  <Search
+                    size={14}
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-secondary)]"
+                  />
+                  <input
+                    type="text"
+                    data-testid="admin-dispute-search"
+                    placeholder="Search case number or name..."
+                    value={disputeSearch}
+                    onChange={(e) => setDisputeSearch(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+
+                <select
+                  aria-label="Filter by dispute stage"
+                  value={disputeStageFilter}
+                  onChange={(e) =>
+                    setDisputeStageFilter(e.target.value as DisputeStageFilter)
+                  }
+                  className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
-                  {f.label}
-                </button>
-              ))}
+                  <option value="all">All Stages</option>
+                  <option value="quote">Quote</option>
+                  <option value="handover">Inspection Handover</option>
+                  <option value="completion">Completion</option>
+                </select>
+              </div>
             </div>
 
-            {disputes.length === 0 ? (
+            {/* Compact Safety Hazard Flags Summary */}
+            <div
+              data-testid="admin-hazard-flags-panel"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert
+                    size={15}
+                    className="shrink-0 text-[var(--danger-fg)]"
+                  />
+                  <span className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
+                    Safety Hazard Flags
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-primary)]">
+                    {hazardFlags.length}
+                  </span>
+                </div>
+                <span className="text-[11px] text-[var(--text-secondary)]">
+                  Tracks missed safety hazards and homeowner overrides
+                </span>
+              </div>
+
+              {hazardFlags.length === 0 ? (
+                <p className="mt-2 text-[12px] text-[var(--text-secondary)]">
+                  No safety hazard flags reported.
+                </p>
+              ) : (
+                <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {hazardFlags.slice(0, 6).map((flag) => (
+                    <div
+                      key={flag.id}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-[12px]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span
+                          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                            flag.flag_type === "ai_false_negative"
+                              ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]"
+                              : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
+                          }`}
+                        >
+                          {flag.label}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-[var(--text-secondary)]">
+                          #{flag.order_code}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 line-clamp-2 font-medium text-[var(--text-primary)]">
+                        {flag.note}
+                      </p>
+                      <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-secondary)]">
+                        <span className="truncate">
+                          {flag.flagged_by_name} · {flag.category}
+                        </span>
+                        <span className="shrink-0">
+                          {formatShortDate(flag.flagged_at)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {!initialLoaded ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-[13px] font-semibold text-[var(--text-secondary)]">
+                <Loader2
+                  size={15}
+                  className="animate-spin text-[var(--accent-primary)]"
+                />
+                <span>Loading disputes...</span>
+              </div>
+            ) : filteredDisputes.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                 <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                   No disputes in this filter
                 </p>
                 <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  All active orders are running smoothly without open disputes.
+                  All matching orders are running smoothly without open disputes.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
-                {/* Dispute Selector Strip */}
+                {/* Dispute Selector Strip (no duplicate case number) */}
                 <div className="flex flex-wrap gap-2">
-                  {disputes.map((d) => {
+                  {filteredDisputes.map((d) => {
                     const active = selectedDispute?.booking_id === d.booking_id;
                     return (
                       <button
                         key={d.booking_id}
                         type="button"
-                        onClick={() => setSelectedDisputeId(d.booking_id)}
+                        onClick={() => {
+                          setSelectedDisputeId(d.booking_id);
+                          setActiveChatTab("order");
+                        }}
                         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-[12px] font-bold transition-colors ${
                           active
                             ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                             : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                         }`}
                       >
-                        <span>#{d.order_code}</span>
-                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                          {d.homeowner.name} vs {d.technician.name}
+                        <UserAvatar
+                          src={resolveHomeownerAvatar(
+                            d.homeowner.name,
+                            d.homeowner.avatar_url
+                          )}
+                          name={d.homeowner.name}
+                          size="xs"
+                          tone="accent"
+                          className="!h-6 !w-6 !rounded-md !text-[10px]"
+                        />
+                        <span>
+                          {d.homeowner.name} · {d.technician.name}
+                        </span>
+                        <span className="hidden text-[11px] font-medium text-[var(--text-secondary)] sm:inline">
+                          {d.homeowner.complaint_category}
                         </span>
                       </button>
                     );
@@ -1240,12 +1875,17 @@ export default function AdminDashboardPage() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
-                            Case #{selectedDispute.order_code}
+                            {selectedDispute.homeowner.name} ·{" "}
+                            {selectedDispute.technician.name}
                           </h2>
+                          <span className="shrink-0 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]">
+                            Case #{selectedDispute.order_code}
+                          </span>
                           <span
                             data-testid="admin-dispute-status-badge"
-                            className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
-                              selectedDispute.status === "COMPLETED"
+                            className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                              selectedDispute.status === "COMPLETED" ||
+                              selectedDispute.status === "HANDOVER_COMPLETED"
                                 ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                                 : selectedDispute.status === "REFUNDED" ||
                                     selectedDispute.status === "CANCELLED"
@@ -1256,17 +1896,27 @@ export default function AdminDashboardPage() {
                             {formatDisputeStatusLabel(selectedDispute.status)}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                        <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                           Frozen Escrow:{" "}
                           <span className="font-bold text-[var(--text-primary)]">
-                            {formatRp(selectedDispute.homeowner.frozen_amount_idr)}
+                            {formatRp(
+                              selectedDispute.homeowner.frozen_amount_idr
+                            )}
+                          </span>{" "}
+                          · Stage:{" "}
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {formatOriginLabel(
+                              selectedDispute.dispute_origin ||
+                                selectedDispute.admin_mediation?.origin ||
+                                undefined
+                            )}
                           </span>{" "}
                           · Updated {formatShortDate(selectedDispute.updated_at)}
                         </p>
                       </div>
                     </div>
 
-                    {/* Side-by-Side Evidence (2 Columns Desktop, Stacked Mobile) */}
+                    {/* Side-by-Side Evidence + 3-Channel Chat */}
                     <div
                       data-testid="admin-side-by-side-evidence"
                       className="grid grid-cols-1 gap-4 lg:grid-cols-2"
@@ -1274,23 +1924,39 @@ export default function AdminDashboardPage() {
                       {/* Left: Homeowner Evidence */}
                       <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                            Homeowner Side · {selectedDispute.homeowner.name}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <UserAvatar
+                              src={resolveHomeownerAvatar(
+                                selectedDispute.homeowner.name,
+                                selectedDispute.homeowner.avatar_url
+                              )}
+                              name={selectedDispute.homeowner.name}
+                              size="xs"
+                              tone="accent"
+                            />
+                            <span className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+                              Homeowner · {selectedDispute.homeowner.name}
+                            </span>
+                          </div>
                           <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
                             {selectedDispute.homeowner.area}
                           </span>
                         </div>
 
                         <div className="flex items-start gap-3">
-                          <img
-                            src={selectedDispute.homeowner.issue_photo_url}
-                            alt="Initial homeowner scan photo"
-                            className="h-20 w-20 shrink-0 rounded-xl border border-[var(--border-subtle)] object-cover"
-                          />
+                          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+                            <Image
+                              src={selectedDispute.homeowner.issue_photo_url}
+                              alt="Initial homeowner scan photo"
+                              fill
+                              unoptimized
+                              sizes="80px"
+                              className="object-cover"
+                            />
+                          </div>
                           <div className="min-w-0">
                             <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                              Initial Scan &amp; AI Triage
+                              Initial Scan &amp; Assessment
                             </div>
                             <div className="text-[13px] font-bold text-[var(--text-primary)]">
                               {selectedDispute.homeowner.issue_summary}
@@ -1305,7 +1971,7 @@ export default function AdminDashboardPage() {
 
                         <div className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
                           <div className="text-[11px] font-bold text-[var(--danger-title)]">
-                            Reported Mismatch ·{" "}
+                            Reported Issue ·{" "}
                             {selectedDispute.homeowner.complaint_category}
                           </div>
                           <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
@@ -1325,7 +1991,7 @@ export default function AdminDashboardPage() {
                               tone="dark"
                             />
                             <span className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                              Technician Side · {selectedDispute.technician.name}
+                              Technician · {selectedDispute.technician.name}
                             </span>
                           </div>
                           <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -1333,11 +1999,10 @@ export default function AdminDashboardPage() {
                           </span>
                         </div>
 
-                        {/* Itemized Quote */}
                         {selectedDispute.technician.quote_items.length > 0 && (
                           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px]">
                             <div className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
-                              Server-Verified Quote
+                              Itemized Quote
                             </div>
                             <div className="mt-1.5 space-y-1">
                               {selectedDispute.technician.quote_items.map(
@@ -1359,21 +2024,30 @@ export default function AdminDashboardPage() {
                             <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-1.5 font-extrabold text-[var(--text-primary)]">
                               <span>Total Quote</span>
                               <span>
-                                {formatRp(selectedDispute.technician.total_quote)}
+                                {formatRp(
+                                  selectedDispute.technician.total_quote
+                                )}
                               </span>
                             </div>
                           </div>
                         )}
 
-                        {/* Completion Proof & Handover Report */}
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           {selectedDispute.technician.completion_photo_url && (
                             <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-                              <img
-                                src={selectedDispute.technician.completion_photo_url}
-                                alt="Technician completion proof"
-                                className="h-24 w-full object-cover"
-                              />
+                              <div className="relative h-24 w-full">
+                                <Image
+                                  src={
+                                    selectedDispute.technician
+                                      .completion_photo_url
+                                  }
+                                  alt="Technician completion proof"
+                                  fill
+                                  unoptimized
+                                  sizes="(max-width: 640px) 100vw, 240px"
+                                  className="object-cover"
+                                />
+                              </div>
                               <div className="px-2 py-1 text-[10.5px] font-bold text-[var(--text-secondary)]">
                                 Completion Proof
                               </div>
@@ -1386,13 +2060,15 @@ export default function AdminDashboardPage() {
                                 <span>Inspection Report</span>
                               </div>
                               <p className="mt-1 line-clamp-3 text-[var(--text-secondary)]">
-                                {selectedDispute.technician.handover_report.root_cause}
+                                {
+                                  selectedDispute.technician.handover_report
+                                    .root_cause
+                                }
                               </p>
                             </div>
                           )}
                         </div>
 
-                        {/* Technician Clarification */}
                         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[12px]">
                           <div className="text-[11px] font-bold text-[var(--text-secondary)]">
                             Technician Clarification
@@ -1405,26 +2081,81 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Order Chat History (Read-Only + Send Mediation Note) */}
+                    {/* 3-Channel Mediation Chat Panel */}
                     <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-                      <div className="flex items-center gap-2 font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                        <MessageSquare
-                          size={14}
-                          className="text-[var(--accent-primary)]"
-                        />
-                        <span>Order Chat &amp; Mediation Thread</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+                          <MessageSquare
+                            size={14}
+                            className="text-[var(--accent-primary)]"
+                          />
+                          <span>Case Communication Channels</span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+                          {(
+                            [
+                              {
+                                id: "order" as const,
+                                label: "Order Chat (Read-Only)",
+                                count: disputeChannelMessages.order.length,
+                              },
+                              {
+                                id: "support_homeowner" as const,
+                                label: "Homeowner",
+                                count:
+                                  disputeChannelMessages.support_homeowner
+                                    .length,
+                              },
+                              {
+                                id: "support_technician" as const,
+                                label: "Technician",
+                                count:
+                                  disputeChannelMessages.support_technician
+                                    .length,
+                              },
+                            ] as const
+                          ).map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              data-testid={`dispute-chat-tab-${tab.id}`}
+                              onClick={() => setActiveChatTab(tab.id)}
+                              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition-colors ${
+                                activeChatTab === tab.id
+                                  ? "bg-[var(--bg-header)] text-white"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              }`}
+                            >
+                              <span>{tab.label}</span>
+                              <span
+                                className={`rounded px-1 py-0.2 text-[10px] ${
+                                  activeChatTab === tab.id
+                                    ? "bg-white/20 text-white"
+                                    : "bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                                }`}
+                              >
+                                {tab.count}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       <div
                         data-testid="admin-order-chat-thread"
-                        className="max-h-56 space-y-2 overflow-y-auto pr-1"
+                        className="max-h-60 space-y-2 overflow-y-auto pr-1"
                       >
-                        {selectedDispute.order_chat.length === 0 ? (
+                        {activeChannelMessages.length === 0 ? (
                           <p className="text-[12px] text-[var(--text-secondary)]">
-                            No chat messages recorded on this order yet.
+                            {activeChatTab === "order"
+                              ? "No order chat messages recorded between homeowner and technician."
+                              : activeChatTab === "support_homeowner"
+                                ? `No support messages with ${selectedDispute.homeowner.name} yet.`
+                                : `No support messages with ${selectedDispute.technician.name} yet.`}
                           </p>
                         ) : (
-                          selectedDispute.order_chat.map((m) => (
+                          activeChannelMessages.map((m) => (
                             <div
                               key={m.id}
                               className={`rounded-xl border px-3 py-2 text-[12px] ${
@@ -1446,40 +2177,51 @@ export default function AdminDashboardPage() {
                                     ? "Official Admin"
                                     : m.sender_role === "technician"
                                       ? "Technician"
-                                      : "Homeowner"}
+                                      : m.sender_role === "system"
+                                        ? "System"
+                                        : "Homeowner"}
                                 </span>
                                 <span className="text-[var(--text-subtle)]">
                                   {formatShortDate(m.created_at)}
                                 </span>
                               </div>
                               <p className="mt-1 whitespace-pre-wrap break-words leading-snug">
-                                {m.message}
+                                {m.content || m.message}
                               </p>
                             </div>
                           ))
                         )}
                       </div>
 
-                      {/* Send Official Mediation Note */}
-                      {selectedDispute.status === "REFUNDED" ||
-                      selectedDispute.status === "COMPLETED" ||
-                      selectedDispute.status === "HANDOVER_COMPLETED" ||
-                      selectedDispute.status === "CANCELLED" ? (
+                      {/* Input hidden on Order Chat (Read-Only) or Terminal Dispute */}
+                      {activeChatTab === "order" ? (
+                        <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+                          Order chat between homeowner and technician is
+                          view-only for support staff.
+                        </p>
+                      ) : isTerminalDisputeStatus(selectedDispute.status) ? (
                         <p className="text-[12px] font-medium text-[var(--text-secondary)]">
-                          This dispute is closed. Mediation notes are read-only.
+                          This dispute is closed. Support threads are read-only.
                         </p>
                       ) : (
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
-                            void handleDisputeAction(selectedDispute, "send_note");
+                            void handleDisputeAction(
+                              selectedDispute,
+                              "send_note"
+                            );
                           }}
                           className="flex flex-col gap-2 sm:flex-row"
                         >
                           <input
                             type="text"
                             data-testid="admin-mediation-note-input"
-                            placeholder="Send an official Admin mediation note visible to both parties..."
+                            placeholder={
+                              activeChatTab === "support_homeowner"
+                                ? `Send a support message to ${selectedDispute.homeowner.name}...`
+                                : `Send a support message to ${selectedDispute.technician.name}...`
+                            }
                             value={mediationNote}
                             onChange={(e) => setMediationNote(e.target.value)}
                             className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -1494,7 +2236,11 @@ export default function AdminDashboardPage() {
                             className="tm-tactile inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-header)] px-4 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
                           >
                             <Send size={13} />
-                            <span>Send Mediation Note</span>
+                            <span>
+                              {activeChatTab === "support_homeowner"
+                                ? "Send to Homeowner"
+                                : "Send to Technician"}
+                            </span>
                           </button>
                         </form>
                       )}
@@ -1502,10 +2248,7 @@ export default function AdminDashboardPage() {
 
                     {/* Resolution Actions OR Final Decision Summary */}
                     {selectedDispute.admin_mediation?.decision ||
-                    selectedDispute.status === "REFUNDED" ||
-                    selectedDispute.status === "COMPLETED" ||
-                    selectedDispute.status === "HANDOVER_COMPLETED" ||
-                    selectedDispute.status === "CANCELLED" ? (
+                    isTerminalDisputeStatus(selectedDispute.status) ? (
                       <div
                         data-testid="admin-mediation-resolved-banner"
                         className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px]"
@@ -1597,11 +2340,7 @@ export default function AdminDashboardPage() {
                   data-testid="admin-tx-search"
                   placeholder="Search Order ID, Homeowner, or Tech..."
                   value={txSearch}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setTxSearch(nextVal);
-                    void loadAllAdminData({ txQuery: nextVal });
-                  }}
+                  onChange={(e) => setTxSearch(e.target.value)}
                   className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
@@ -1620,11 +2359,8 @@ export default function AdminDashboardPage() {
                     key={opt.id}
                     type="button"
                     data-testid={`tx-filter-${opt.id}`}
-                    onClick={() => {
-                      setTxFilter(opt.id);
-                      void loadAllAdminData({ txStatus: opt.id });
-                    }}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors ${
+                    onClick={() => setTxFilter(opt.id)}
+                    className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11.5px] font-bold transition-colors ${
                       txFilter === opt.id
                         ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                         : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1636,7 +2372,15 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {transactions.length === 0 ? (
+            {!initialLoaded ? (
+              <div className="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-[13px] font-semibold text-[var(--text-secondary)]">
+                <Loader2
+                  size={15}
+                  className="animate-spin text-[var(--accent-primary)]"
+                />
+                <span>Loading transactions...</span>
+              </div>
+            ) : filteredTransactions.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                 <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                   No matching escrow transactions
@@ -1662,7 +2406,7 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-divider)]">
-                      {transactions.map((tx) => (
+                      {filteredTransactions.map((tx) => (
                         <tr
                           key={tx.id}
                           className="transition-colors hover:bg-[var(--bg-subtle)]"
@@ -1692,7 +2436,7 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                              className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                                 tx.status_key === "PAID_OUT"
                                   ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                                   : tx.status_key === "DISPUTED"
@@ -1713,7 +2457,7 @@ export default function AdminDashboardPage() {
 
                 {/* Mobile Stacked Cards */}
                 <div className="space-y-2.5 md:hidden">
-                  {transactions.map((tx) => (
+                  {filteredTransactions.map((tx) => (
                     <article
                       key={tx.id}
                       className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left"
@@ -1723,7 +2467,7 @@ export default function AdminDashboardPage() {
                           #{tx.order_code}
                         </span>
                         <span
-                          className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
+                          className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
                             tx.status_key === "PAID_OUT"
                               ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
                               : tx.status_key === "DISPUTED"
@@ -1746,7 +2490,7 @@ export default function AdminDashboardPage() {
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
                         <span className="truncate">
-                          {tx.homeowner_name} → {tx.technician_name}
+                          {tx.homeowner_name} · {tx.technician_name}
                         </span>
                         <span className="shrink-0">
                           {formatShortDate(tx.created_at)}
@@ -1760,6 +2504,16 @@ export default function AdminDashboardPage() {
           </section>
         )}
       </main>
+
+      {/* Admin Profile Modal */}
+      {adminUser && profileModalOpen && (
+        <AdminProfileModal
+          open={profileModalOpen}
+          admin={adminUser}
+          onClose={() => setProfileModalOpen(false)}
+          onUpdated={(updated) => setAdminUser(updated)}
+        />
+      )}
 
       {/* KTP Lightbox Zoom Modal */}
       {ktpZoomUrl && (
@@ -1787,11 +2541,16 @@ export default function AdminDashboardPage() {
                 <X size={15} />
               </button>
             </div>
-            <img
-              src={ktpZoomUrl}
-              alt="Full-size KTP preview"
-              className="max-h-[75dvh] w-full rounded-xl object-contain"
-            />
+            <div className="relative h-[70dvh] w-full">
+              <Image
+                src={ktpZoomUrl}
+                alt="Full-size KTP preview"
+                fill
+                unoptimized
+                sizes="(max-width: 768px) 100vw, 672px"
+                className="rounded-xl object-contain"
+              />
+            </div>
           </div>
         </div>
       )}
