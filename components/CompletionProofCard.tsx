@@ -87,7 +87,7 @@ export function CompletionProofCard({
               <span>{statusLabel}</span>
             </div>
 
-            <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11px] font-bold text-[var(--success-fg)]">
+            <div className="absolute right-3 bottom-3 inline-flex h-7 items-center gap-1 rounded-lg border border-white/15 bg-[#302421]/90 px-2.5 text-[11px] font-bold text-[#6EE7B7] backdrop-blur-xs">
               <BadgeCheck size={13} strokeWidth={1.75} />
               <span>{proof.badgeLabel}</span>
             </div>

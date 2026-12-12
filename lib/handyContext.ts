@@ -114,7 +114,7 @@ export function getHandyPageConfig({
         "How is my Rp 35k protected?",
       ],
       defaultWelcome:
-        "You are in Sandbox Mode. Your Rp 35,000 inspection fee stays held safely and deducts from an approved repair quote.",
+        "Demo checkout is active (no real money charged). Your Rp 35,000 inspection fee stays held safely and deducts from an approved repair quote.",
     };
   }
 
@@ -136,7 +136,7 @@ export function getHandyPageConfig({
       screenName: "1-Tap Rebook",
       quickQuestions: [
         "Do I have to pay Rp 35,000 again?",
-        "Does Mas Andi get my AC Job Brief?",
+        "Does the replacement pro get my Job Brief?",
         "How fast is 1-Tap Rebook?",
       ],
       defaultWelcome:

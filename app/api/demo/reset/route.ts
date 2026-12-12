@@ -239,52 +239,64 @@ export async function POST(request: Request) {
         .filter((id): id is string => Boolean(id));
     }
 
-    if (pilotBookingIds.length > 0) {
-      await admin
-        .from("booking_messages")
-        .delete()
-        .in("booking_id", pilotBookingIds)
-        .then(() => undefined, () => undefined);
-
-      const { error: escrowDelErr } = await admin
-        .from("escrow_transactions")
-        .delete()
-        .in("booking_id", pilotBookingIds);
-
-      if (escrowDelErr) {
-        return apiError(
-          `Failed to clear pilot escrow_transactions: ${escrowDelErr.message}`,
-          "DEMO_RESET_FAILED",
-          500
-        );
+    const chunkArray = <T,>(items: T[], size = 50): T[][] => {
+      const chunks: T[][] = [];
+      for (let i = 0; i < items.length; i += size) {
+        chunks.push(items.slice(i, i + size));
       }
+      return chunks;
+    };
 
-      const { error: bookingsDelErr } = await admin
-        .from("bookings")
-        .delete()
-        .in("id", pilotBookingIds);
+    if (pilotBookingIds.length > 0) {
+      for (const batch of chunkArray(pilotBookingIds, 50)) {
+        await admin
+          .from("booking_messages")
+          .delete()
+          .in("booking_id", batch)
+          .then(() => undefined, () => undefined);
 
-      if (bookingsDelErr) {
-        return apiError(
-          `Failed to clear pilot bookings: ${bookingsDelErr.message}`,
-          "DEMO_RESET_FAILED",
-          500
-        );
+        const { error: escrowDelErr } = await admin
+          .from("escrow_transactions")
+          .delete()
+          .in("booking_id", batch);
+
+        if (escrowDelErr) {
+          return apiError(
+            `Failed to clear pilot escrow_transactions: ${escrowDelErr.message}`,
+            "DEMO_RESET_FAILED",
+            500
+          );
+        }
+
+        const { error: bookingsDelErr } = await admin
+          .from("bookings")
+          .delete()
+          .in("id", batch);
+
+        if (bookingsDelErr) {
+          return apiError(
+            `Failed to clear pilot bookings: ${bookingsDelErr.message}`,
+            "DEMO_RESET_FAILED",
+            500
+          );
+        }
       }
     }
 
     if (pilotRequestIds.length > 0) {
-      const { error: reqDelErr } = await admin
-        .from("service_requests")
-        .delete()
-        .in("id", pilotRequestIds);
+      for (const batch of chunkArray(pilotRequestIds, 50)) {
+        const { error: reqDelErr } = await admin
+          .from("service_requests")
+          .delete()
+          .in("id", batch);
 
-      if (reqDelErr) {
-        return apiError(
-          `Failed to clear pilot service_requests: ${reqDelErr.message}`,
-          "DEMO_RESET_FAILED",
-          500
-        );
+        if (reqDelErr) {
+          return apiError(
+            `Failed to clear pilot service_requests: ${reqDelErr.message}`,
+            "DEMO_RESET_FAILED",
+            500
+          );
+        }
       }
     }
 
@@ -394,17 +406,19 @@ export async function POST(request: Request) {
       );
 
     if (removableExtraSlotIds.length > 0) {
-      const { error: extraSlotsErr } = await admin
-        .from("availability_slots")
-        .delete()
-        .in("id", removableExtraSlotIds);
+      for (const batch of chunkArray(removableExtraSlotIds, 50)) {
+        const { error: extraSlotsErr } = await admin
+          .from("availability_slots")
+          .delete()
+          .in("id", batch);
 
-      if (extraSlotsErr) {
-        return apiError(
-          `Failed to clean non-pilot slots: ${extraSlotsErr.message}`,
-          "DEMO_RESET_FAILED",
-          500
-        );
+        if (extraSlotsErr) {
+          return apiError(
+            `Failed to clean non-pilot slots: ${extraSlotsErr.message}`,
+            "DEMO_RESET_FAILED",
+            500
+          );
+        }
       }
     }
 

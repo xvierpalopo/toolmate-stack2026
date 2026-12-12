@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 
 export type HandyPose =
   | "idle"
@@ -31,13 +32,14 @@ export function HandyMascot({
       style={{ width: size, height: size }}
       className={`relative inline-flex items-end justify-center shrink-0 select-none ${className}`}
     >
-      <img
+      <Image
         src={`/mascot/handy-${resolvedPose}.png`}
         alt={`Handy mascot (${resolvedPose})`}
         width={size}
         height={size}
         loading="eager"
         decoding="sync"
+        unoptimized
         className="h-full w-full object-contain pointer-events-none"
       />
     </div>

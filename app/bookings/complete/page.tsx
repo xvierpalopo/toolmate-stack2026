@@ -463,8 +463,8 @@ export default function BookingCompletePage() {
               <span>-Rp 35,000</span>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
-              <div>
+            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
+              <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
                   Total
                 </div>
@@ -472,7 +472,7 @@ export default function BookingCompletePage() {
                   Repair balance after inspection credit
                 </div>
               </div>
-              <span className="font-display text-[18px] font-extrabold text-[var(--text-primary)]">
+              <span className="shrink-0 whitespace-nowrap font-display text-[18px] font-extrabold text-[var(--text-primary)]">
                 {formatRupiah(balanceAfterCredit)}
               </span>
             </div>

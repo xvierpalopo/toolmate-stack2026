@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -184,23 +184,26 @@ function CheckoutPageInner() {
     }
   }, [storageKey, isInvoiceExpired]);
 
-  function persistCheckoutDraft(bookingId: string | null, nonce: string) {
-    try {
-      const payload: CheckoutDraftRecord = {
-        bookingId,
-        nonce,
-        technicianId: selectedTechId,
-        slotId: selectedSlotId,
-        updatedAt: Date.now(),
-      };
-      window.sessionStorage.setItem(
-        CHECKOUT_DRAFT_STORAGE_KEY,
-        JSON.stringify(payload)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }
+  const persistCheckoutDraft = useCallback(
+    (bookingId: string | null, nonce: string) => {
+      try {
+        const payload: CheckoutDraftRecord = {
+          bookingId,
+          nonce,
+          technicianId: selectedTechId,
+          slotId: selectedSlotId,
+          updatedAt: Date.now(),
+        };
+        window.sessionStorage.setItem(
+          CHECKOUT_DRAFT_STORAGE_KEY,
+          JSON.stringify(payload)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [selectedTechId, selectedSlotId]
+  );
 
   function clearCheckoutDraft() {
     try {
@@ -302,6 +305,7 @@ function CheckoutPageInner() {
     liveBookings,
     checkoutBookingId,
     checkoutNonce,
+    persistCheckoutDraft,
   ]);
 
   useEffect(() => {

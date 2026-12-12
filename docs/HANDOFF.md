@@ -1,3 +1,56 @@
+# ToolMate Session Handoff (Batch 11F-E2E-Demo-Smoke: Live Demo Final Day Verification & Pre-τ* Code-Freeze)
+
+Status: Part 5/5 (`11F-E2E-Demo-Smoke`) is complete on `main` and the repo is ready for pre-`τ*` code-freeze (0 new SQL migrations, 0 new npm packages, 0 untracked `.png` files in the repo, 0 edits in forbidden zones, no git commit/push/reset/checkout). All 4 CLI gates passed (`npm run test:guardrails` 87/87, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors / 19 warnings, `npm run build` 55/55).
+
+## Live Demo E2E Smoke Matrix (390x844, Built-in Antigravity Browser, Screenshots in `/tmp/toolmate-smoke-11f/`)
+- **Smoke A — Demo Reset & Clean Start: PASS** (`POST /api/demo/reset` HTTP 200, `/home` clean reset, `"Not sure yet? Ask Handy AI"` opens `HandyQuickChatSheet` stably with micro-disclaimer, 0 console/page errors, 0 HTTP 4xx/5xx).
+- **Smoke B — High-Risk Safety Gate: PASS** (`HandyQuickChatSheet` gas hazard & `/scan` -> `/diagnosis` electrical sparks triggered deterministic Coral Red High-Risk banners, passive stabilization only, active `tel:112`/`tel:113`/`tel:123` links >=44px, and Online Tech Consultant server-locked with 0 bypass links).
+- **Smoke C — Low-Risk Online Tech Consultant (Rp 15,000) + 100% Credit: PASS** (live Midtrans Sandbox QRIS settlement for `TM-CONS-...` Rp 15,000, `OnlineConsultSheet` 100% human-to-human chat with 0 AI auto-reply & `FloatingHandyFAB` hidden, Technician Pak Budi claimed & replied in `/tech/jobs` **Online Consult** tab, homeowner escalated to `/technicians` -> `/checkout` showing `-Rp 15,000` credit and Stage 1 **`Rp 20,000`** with `FloatingHandyFAB` hidden).
+- **Smoke D — On-Site Booking, 2-Stage Escrow, Handover Report & Schedule: PASS** (live Midtrans Sandbox Stage 1 settlement at **`Rp 20,000`**, Pak Budi accepted & sent `Rp 185,000` itemized quote with server-enforced Stage 2 **`Rp 150,000` = `total - 35,000`**, live Midtrans Sandbox Stage 2 settlement -> `IN_PROGRESS` -> completion proof -> `COMPLETED` / `PAID_OUT`, Decline/Handover Report routes `/tech/inspection-report` & `/bookings/handover` rendered cleanly, `/tech/schedule` loaded HTTP 200, and final `Reset Demo Data` restored a clean pilot slate with 0 HTTP 4xx/5xx and 0 console errors).
+- **Smoke E — Minimal Auto-Fixes:**
+  - `app/tech/jobs/page.tsx`: prevented `"Open Active Job Workspace →"` from resolving to `/tech/jobs` during brief role-switch hydration (`dbStatus === null`).
+  - `lib/scheduleConfig.ts`: added per-technician in-flight serialization (`inFlightSlotEnsure`) in `ensureUpcomingSlotsForTechnician` so concurrent `GET` requests never double-insert upcoming 7-day slots.
+
+## Pre-τ* Code-Freeze Audit
+- `grep -n "TBD" README.md`: exact **1 line** (line 66, Farabi Azzam `τ*` & 45-photo evaluation metrics).
+- Legacy `ADMIN_ACCESS_PIN`: **0 references** across `app/**`, `components/**`, `lib/**`, `types/**`, `.env.example` (only asserted absent in `tests/guardrails.test.ts` G87).
+- Stale `8s` timeouts: **0 references** in `README.md` and `docs/FLOWCHART.md`.
+- Untracked `.png` files in repo: **0** (62 smoke screenshots archived in `/tmp/toolmate-smoke-11f/`).
+- Forbidden zones: **0 modifications**.
+
+## Remaining Items Before Final Pitch
+1. Quick manual Incognito Production visual check of post-login `/admin` tabs (`Pending Review`, `Verified`, `DynamicKtpSpecimenCard`, `AdminProfileModal`).
+2. Integrate final calibrated `τ*` and 45-photo evaluation metrics from Farabi Azzam into `lib/safetyRules.ts` and the 1 remaining `[TBD]` on line 66 of `README.md`.
+3. Update Final Day Study Guide `.docx` after `τ*` integration.
+
+---
+
+# ToolMate Session Handoff (Batch 11E-Hygiene, 11E-Guardrails/Submission & 11F-Visual-QA)
+
+Status: Parts 2/5 (`11E-Hygiene`), 3/5 (`11E-Guardrails & Submission Audit`), and 4/5 (`11F-Visual-QA`) are complete on `main` with 0 new SQL migrations, 0 new npm packages, 0 untracked `.png` files in the repo, and no git commit, push, reset, or checkout. All 4 CLI gates passed (`npm run test:guardrails` 87/87, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors / 19 warnings down from 35, `npm run build` 55/55).
+
+## Summary of Changes
+- **1. Batch 11E-Hygiene & Technical Quality (`.env.example`, `app/checkout/page.tsx`, `components/DemoAppProvider.tsx`, `app/demo/page.tsx`, `app/home/page.tsx`, `components/{BankLogo,FloatingHandyFAB,HandyMascot,HandyOrbitHero,HandyQuickChatSheet,ToolParadeLoader,DemoToolsDrawer}.tsx`, `lib/{handyContext,demoFallback}.ts`):**
+  - Removed deprecated `ADMIN_ACCESS_PIN` comment from `.env.example` (verified 0 references across `app/**`, `components/**`, `lib/**`, `types/**`, `tests/**`, `.env.example`) and added optional `GEMINI_MODEL` placeholder alongside `ADMIN_ALLOWED_EMAILS` and `ADMIN_SESSION_SECRET`.
+  - Reduced ESLint warnings from **35 -> 19** (0 errors): fixed all 8 `react-hooks/exhaustive-deps` warnings (`persistCheckoutDraft` wrapped in `useCallback` in `app/checkout/page.tsx`; `authFetch` and `handleMutationFailure` added to 7 `useCallback` arrays in `components/DemoAppProvider.tsx`) and converted 8 fixed-size static local `<img>` elements to `<Image unoptimized />`. Intentionally kept 19 dynamic/upload/`blob:`/`data:`/Midtrans QRIS/`onError`-fallback `<img>` warnings untouched (1 in forbidden `app/signup/page.tsx`) to avoid layout/camera/preview regressions without adding mass `eslint-disable` comments.
+  - Cleaned remaining UI jargon/copy leaks: removed `"Supabase"` from reset error copy (`components/DemoAppProvider.tsx`), replaced `"Sandbox Mode"` with plain test-payment wording (`lib/handyContext.ts`, `lib/demoFallback.ts`, `app/api/handy-chat/route.ts`), replaced `"15-Min Timeout Fallback"` with `"15-Min Timeout Rebook"` (`components/DemoToolsDrawer.tsx`), and removed hardcoded `"Mas Andi"` / inaccurate immediate-release wording in `lib/handyContext.ts` & `lib/demoFallback.ts`.
+- **2. Batch 11E-Guardrails & Submission Audit (`tests/guardrails.test.ts`, `README.md`):**
+  - Preserved `G1–G84` intact and added **`G85–G87`** (**87/87 passing**): `G85` (real uploaded KTP vs deterministic cross-city Dynamic KTP Specimen, `/admin` `object-contain` wiring, intact `/signup` & `/api/auth/upload-ktp`), `G86` (shared `lib/technicianExperience.ts` across `/admin` & `/technicians`, unmodified `service_radius_km`, Arman != Dadan avatar, `BNSP Certified`, safe phone/`wa.me` guard), and `G87` (0 `ADMIN_ACCESS_PIN` refs, 0 forbidden dev jargon in UI copy, 0 stale `8s` timeouts, exact 1 `[TBD]` in `README.md`).
+  - Audited `README.md` for STACK 2026 Final Day compliance: updated guardrails to `87/87 passing`, added Dynamic KTP Specimen vs real KTP upload disclosure, uniform `4.5s` AI model timeout, and post-hackathon `ON DELETE CASCADE` `public.profiles` trigger roadmap; kept exact 1 `[TBD]` (line 66, Farabi Azzam `τ*` & 45-photo metrics) and 0 `8s` refs across `README.md` and `docs/FLOWCHART.md`.
+- **3. Batch 11F-Visual-QA (390x844 Light & Dark + 1440x900 `/admin`, screenshots archived in `/tmp/toolmate-qa-11f/`):**
+  - Auto-fixed 7 real issues discovered during live browser inspection and re-verified with follow-up screenshots:
+    1. `lib/consultDefaults.ts`: replaced `import { randomUUID } from "node:crypto"` with universal `globalThis.crypto.randomUUID()` to fix Webpack client bundle HTTP 500 in `next dev`.
+    2. `app/scan/page.tsx`: fixed Dark Mode white-on-white `"Sample: AC Leak"` photo badge contrast (`bg-[var(--bg-card)]/95 border border-[var(--border-subtle)]`).
+    3. `app/api/handy-chat/route.ts` & `components/HandyQuickChatSheet.tsx`: expanded Indonesian/English issue cues, preserved multi-turn follow-up `"issue"` intent so Turn 1–2 subtle CTA and Turn 3+ firm escalation card render reliably without locking input, and stripped raw `**bold**` markdown asterisks.
+    4. `app/api/technicians/route.ts`: queried active bookings by `technician_id` instead of 500+ `slot_id`s to eliminate PostgREST URI-too-long HTTP 500 on live 7-day availability.
+    5. `app/api/demo/reset/route.ts`: chunked bulk `.delete().in(...)` calls into batches of 50 to fix Warp/PostgREST header-too-large HTTP 500 during Demo stage jumps.
+    6. `components/DemoAppProvider.tsx`: removed `refreshBookings` clobbering inside `prepareDemoStage("online_consult")` so Demo Preset 0 stays Low Risk (`12/100`) on `/diagnosis`.
+    7. `components/CompletionProofCard.tsx`, `app/bookings/complete/page.tsx`, `app/home/page.tsx`, `app/demo/page.tsx`, `components/BankLogo.tsx`: improved Dark Mode `"Dry & Tested"` badge contrast, added `whitespace-nowrap` to `"Rp 150,000"` total, prevented `"Rp 35,000"` truncation on `/home` service rows, and cleared Next.js `<Image>` LCP/aspect-ratio dev warnings.
+  - Verified Light & Dark Mode across `/demo`, `/home`, `HandyQuickChatSheet` (micro-disclaimer, FAQ, Turn 1–3, gas hazard + `tel:112/113/123` >=44px), `/scan`, High-Risk `/diagnosis` (`tel:112/113/123` 48.5px), `/technicians` (Browse & Booking Modes, 7-day WIB strip, live HTTP 200), `/checkout` & `MidtransPaymentSheet` (QRIS/VA, FAB hidden), `/bookings`, `/bookings/quote`, `/bookings/handover`, `/bookings/complete`, `/tech/jobs` (On-Site & Online Consult tabs), and `/tech/schedule` (Weekly Hours & Upcoming 7 Days) with 0px horizontal overflow and 0 browser console errors.
+  - `/admin` Desktop `1440x900` status: **`DEFERRED_MANUAL_ADMIN_VISUAL_CHECK`** (login gate verified clean with 0px overflow, 0 dev jargon, 0 console errors; credentials not guessed per security rule).
+
+---
+
 # ToolMate Session Handoff (Batch 11E-Admin-Polish: Dynamic KTP Specimen Card & Pilot Data Consistency)
 
 Status: Batch 11E-Admin-Polish is complete on `main` with 0 new SQL migrations, 0 new npm packages, 0 new image assets, and no git commit, push, reset, or checkout. All 4 CLI gates passed (`npm run test:guardrails` 84/84, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors, `npm run build` 55/55).

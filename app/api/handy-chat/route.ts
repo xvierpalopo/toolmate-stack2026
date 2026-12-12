@@ -34,6 +34,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 function cleanReply(text: string): string {
   return text
     .replace(/✦/g, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
     .replace(
       /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|COMPLETED_DIY|HAZARD_FLAGGED)\b/g,
       "in progress"
@@ -73,23 +75,29 @@ function detectChatHazard(message: string): {
 
 function classifyChatIntent(
   message: string,
-  activeRole: string
+  activeRole: string,
+  history: Array<{ role: string; text: string }> = []
 ): "faq" | "issue" {
   if (activeRole === "technician") return "faq";
   const q = message.toLowerCase();
 
-  const hasIssueCue =
-    /\b(leak|leaking|drip|dripping|bocor|menetes|warm air|not cooling|tidak dingin|panas|noisy|berisik|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya)\b/.test(
-      q
-    );
+  const issuePattern =
+    /\b(leak|leaking|drip|dripping|bocor|menetes|netes|rembes|warm air|warm|hangat|not cooling|kurang dingin|tidak dingin|panas|filter|noisy|berisik|bunyi|berbunyi|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|kran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|colokan|stop kontak|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|korslet|konslet|nyetrum|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya|ac kamar|ac ruang|ac rumah|ac tidak|ac nya|ac-nya)\b/;
 
   const hasPureFaqCue =
     /\b(how does toolmate|how do i|payment protection|escrow|rp 35|35,000|35k|rp 15|15,000|15k|ktp|3-layer|verified review|15m|15 min|rebook|48-hour|48 hour|auto-release|payout|dispute|decline|inspection report|address|private|privacy|sandbox|real money|cancel|refund|switch role|travel buffer|schedule|hours|clear repair photo|see my photo|typical .* cost|how much)\b/.test(
       q
     );
 
-  if (hasIssueCue) return "issue";
+  if (issuePattern.test(q)) return "issue";
   if (hasPureFaqCue) return "faq";
+
+  // Keep follow-up turns in an active troubleshooting thread classified as "issue"
+  const priorUserHadIssue = history.some(
+    (m) => m.role === "user" && issuePattern.test(String(m.text || "").toLowerCase())
+  );
+  if (priorUserHadIssue) return "issue";
+
   return "faq";
 }
 
@@ -189,7 +197,7 @@ ALLOWED SCOPE & RESPONSE LIMITS:
 3. Always respond 100% in clear, natural English—even if the user writes in Bahasa Indonesia.
 4. NEVER give physical repair or disassembly tutorials. NEVER claim any issue is "100% safe".
 5. NEVER route a homeowner directly to a technician or to Online Tech Consultant without going through Scan (/scan) first. As soon as the user needs physical repair, deeper diagnosis, or a human specialist, STOP troubleshooting and direct them to /scan.
-6. NEVER use star/sparkle symbols, uppercase database status codes, or internal model/system details.
+6. NEVER use markdown formatting (no **bold** asterisks or bullet symbols), star/sparkle symbols, uppercase database status codes, or internal model/system details. Respond in plain text only.
 7. Off-Topic Handling: If asked about unrelated topics (weather, crypto, recipes, homework, general chat), politely explain you focus on home repairs and ToolMate features.
 
 TOOLMATE PRODUCT RULES:
@@ -199,7 +207,7 @@ TOOLMATE PRODUCT RULES:
 - 15-Minute Tech Window & 1-Tap Rebook: Technicians have 15 minutes to accept. If declined or timed out, 1-Tap Rebook transfers the Rp 35,000 fee and Job Brief to the next available technician at zero extra fee, or the homeowner can take an instant full refund.
 - Declining Quote & Mandatory Inspection Report: Homeowners never have to accept a quote. If declined, the technician uploads 1 photo and root-cause notes to claim the Rp 35,000 inspection fee.
 - 3-Layer Verification & Privacy: Government KTP check, hands-on trade vetting, and Verified Reviews from completed bookings. Exact street addresses stay hidden until the technician accepts.
-- Schedule & Sandbox: Tech slots use 2-hour blocks with a 30-minute travel buffer. Checkout QRIS runs in Sandbox Mode (no real money charged).
+- Schedule & Demo Checkout: Tech slots use 2-hour blocks with a 30-minute travel buffer. Demo checkout runs in test payment mode (no real money charged).
 
 LIVE USER CONTEXT RIGHT NOW:
 ${ctxLines}`;
@@ -285,7 +293,7 @@ export async function POST(request: Request) {
   }
 
   const intentType: "faq" | "issue" = message
-    ? classifyChatIntent(message, activeRole)
+    ? classifyChatIntent(message, activeRole, history)
     : "faq";
 
   const fallbackResult = getFallbackChatReply(message, pageContext, appSnapshot);

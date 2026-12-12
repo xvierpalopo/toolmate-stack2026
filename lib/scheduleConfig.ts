@@ -613,10 +613,13 @@ export function formatWorkingHoursSummary(config: WorkingHoursConfig): string {
   return `${dayPart} · ${startLabel} – ${endLabel}`;
 }
 
+const inFlightSlotEnsure = new Map<string, Promise<AvailabilitySlot[]>>();
+
 /**
  * Idempotently materializes real availability_slots rows for dates in the
  * upcoming WIB window (Today..+6) that have zero rows yet, while preserving
  * all existing seed/legacy/edited rows and respecting explicit day_off overrides.
+ * Serialized per technicianId in-process so concurrent GET requests never double-insert.
  */
 export async function ensureUpcomingSlotsForTechnician(params: {
   admin: SupabaseClient;
@@ -627,81 +630,97 @@ export async function ensureUpcomingSlotsForTechnician(params: {
   days?: number;
   now?: Date;
 }): Promise<AvailabilitySlot[]> {
-  const {
-    admin,
-    technicianId,
-    workingHours,
-    dayOverrides = {},
-    existingSlots,
-    days = 7,
-    now = new Date(),
-  } = params;
-
-  const dates = getNextWibDates(days, now);
-  const existingDateKeys = new Set<string>();
-  const existingStartMs = new Set<number>();
-
-  for (const slot of existingSlots) {
-    if (slot.technician_id !== technicianId) continue;
-    existingDateKeys.add(getWibDateKey(slot.slot_start));
-    const ms = new Date(slot.slot_start).getTime();
-    if (Number.isFinite(ms)) {
-      existingStartMs.add(ms);
-    }
+  const pending = inFlightSlotEnsure.get(params.technicianId);
+  if (pending) {
+    return pending;
   }
 
-  const rowsToInsert: Array<{
-    technician_id: string;
-    slot_start: string;
-    slot_end: string;
-    is_locked: boolean;
-    travel_buffer_minutes: number;
-  }> = [];
+  const run = (async (): Promise<AvailabilitySlot[]> => {
+    const {
+      admin,
+      technicianId,
+      workingHours,
+      dayOverrides = {},
+      existingSlots,
+      days = 7,
+      now = new Date(),
+    } = params;
 
-  for (const dateOpt of dates) {
-    // Skip if this date already has real rows (preserves seed/legacy/edited slots)
-    if (existingDateKeys.has(dateOpt.dateKey)) continue;
-    // Skip if technician explicitly marked this date as Day off
-    if (dayOverrides[dateOpt.dateKey]?.day_off === true) continue;
+    const dates = getNextWibDates(days, now);
+    const existingDateKeys = new Set<string>();
+    const existingStartMs = new Set<number>();
 
-    const dayCfg = workingHours.days[dateOpt.weekday];
-    if (!dayCfg?.enabled || dayCfg.blocks.length === 0) continue;
-
-    for (const block of sortBlocksChronologically(dayCfg.blocks)) {
-      const range = wibBlockToIsoRange(dateOpt.dateKey, block);
-      if (!range) continue;
-      const startMs = new Date(range.slot_start).getTime();
-      if (!Number.isFinite(startMs) || existingStartMs.has(startMs)) continue;
-
-      existingStartMs.add(startMs);
-      rowsToInsert.push({
-        technician_id: technicianId,
-        slot_start: range.slot_start,
-        slot_end: range.slot_end,
-        is_locked: false,
-        travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
-      });
+    for (const slot of existingSlots) {
+      if (slot.technician_id !== technicianId) continue;
+      existingDateKeys.add(getWibDateKey(slot.slot_start));
+      const ms = new Date(slot.slot_start).getTime();
+      if (Number.isFinite(ms)) {
+        existingStartMs.add(ms);
+      }
     }
-  }
 
-  if (rowsToInsert.length === 0) {
+    const rowsToInsert: Array<{
+      technician_id: string;
+      slot_start: string;
+      slot_end: string;
+      is_locked: boolean;
+      travel_buffer_minutes: number;
+    }> = [];
+
+    for (const dateOpt of dates) {
+      // Skip if this date already has real rows (preserves seed/legacy/edited slots)
+      if (existingDateKeys.has(dateOpt.dateKey)) continue;
+      // Skip if technician explicitly marked this date as Day off
+      if (dayOverrides[dateOpt.dateKey]?.day_off === true) continue;
+
+      const dayCfg = workingHours.days[dateOpt.weekday];
+      if (!dayCfg?.enabled || dayCfg.blocks.length === 0) continue;
+
+      for (const block of sortBlocksChronologically(dayCfg.blocks)) {
+        const range = wibBlockToIsoRange(dateOpt.dateKey, block);
+        if (!range) continue;
+        const startMs = new Date(range.slot_start).getTime();
+        if (!Number.isFinite(startMs) || existingStartMs.has(startMs)) continue;
+
+        existingStartMs.add(startMs);
+        rowsToInsert.push({
+          technician_id: technicianId,
+          slot_start: range.slot_start,
+          slot_end: range.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+        });
+      }
+    }
+
+    if (rowsToInsert.length === 0) {
+      return existingSlots;
+    }
+
+    try {
+      const { data, error } = await admin
+        .from("availability_slots")
+        .insert(rowsToInsert)
+        .select(
+          "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
+        );
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return [...existingSlots, ...(data as AvailabilitySlot[])];
+      }
+    } catch {
+      // Safe fallback for read-only or mock environments
+    }
+
     return existingSlots;
-  }
+  })();
 
+  inFlightSlotEnsure.set(params.technicianId, run);
   try {
-    const { data, error } = await admin
-      .from("availability_slots")
-      .insert(rowsToInsert)
-      .select(
-        "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
-      );
-
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return [...existingSlots, ...(data as AvailabilitySlot[])];
+    return await run;
+  } finally {
+    if (inFlightSlotEnsure.get(params.technicianId) === run) {
+      inFlightSlotEnsure.delete(params.technicianId);
     }
-  } catch {
-    // Safe fallback for read-only or mock environments
   }
-
-  return existingSlots;
 }

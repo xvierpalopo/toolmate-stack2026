@@ -68,7 +68,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   },
   {
     id: "ho-timeout",
-    label: "2. 15-Min Timeout Fallback",
+    label: "2. 15-Min Timeout Rebook",
     routeHint: "/bookings/fallback",
     href: "/bookings/fallback",
     target: "timeout_fallback",

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 
 const PARADE_TOOLS = [
   { id: "pipe-wrench", src: "/assets/tools/pipe-wrench.png", alt: "Pipe wrench" },
@@ -38,7 +39,7 @@ export function ToolParadeLoader({
         }`}
       >
         {PARADE_TOOLS.map((tool, idx) => (
-          <img
+          <Image
             key={tool.id}
             src={tool.src}
             alt={tool.alt}
@@ -46,6 +47,7 @@ export function ToolParadeLoader({
             height={iconPx}
             loading="eager"
             decoding="sync"
+            unoptimized
             style={{ "--idx": idx } as React.CSSProperties}
             className={`${
               isSmall ? "tm-tool-parade-item-sm h-7 w-7" : "tm-tool-parade-item h-10 w-10"

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { HandyMascot } from "@/components/HandyMascot";
 
 interface CloudToolSpec {
@@ -265,13 +266,14 @@ export function HandyOrbitHero({
                   }
                   className="tm-cloud-bob flex h-full w-full items-center justify-center"
                 >
-                  <img
+                  <Image
                     src={tool.src}
                     alt={tool.alt}
                     width={sz}
                     height={sz}
                     loading="eager"
                     decoding="sync"
+                    unoptimized
                     className={`h-full w-full object-contain ${
                       tool.blurred
                         ? "blur-[0.6px] drop-shadow-[0_4px_8px_rgba(48,36,33,0.14)]"

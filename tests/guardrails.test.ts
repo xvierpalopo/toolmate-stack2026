@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7747,5 +7747,277 @@ describe("Batch 11E Handy AI Deterministic Hazard Gate (G83)", () => {
     expect(arman.certification).toBe("BNSP Certified");
     expect(arman.phone).not.toContain("0000-0000");
     expect(arman.recommender_phone).not.toContain("0000-0000");
+  });
+});
+
+describe("Batch 11E-Guardrails & Submission Hygiene (G85-G87)", () => {
+  it("G85: Real uploaded KTP vs Dynamic KTP Specimen determinism, /admin object-contain wiring, and intact /signup KTP upload flow", async () => {
+    const { isRealUploadedKtpUrl, buildKtpSpecimenData } = await import(
+      "@/lib/ktpSpecimen"
+    );
+
+    // 1. Real Supabase Storage URL vs null / undefined / empty / static specimen paths
+    expect(
+      isRealUploadedKtpUrl(
+        "https://demo-project.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/real-tech-ktp.webp"
+      )
+    ).toBe(true);
+    expect(isRealUploadedKtpUrl(null)).toBe(false);
+    expect(isRealUploadedKtpUrl(undefined)).toBe(false);
+    expect(isRealUploadedKtpUrl("")).toBe(false);
+    expect(isRealUploadedKtpUrl("/assets/demo-ktp/ktp-specimen-arman.jpg")).toBe(
+      false
+    );
+    expect(isRealUploadedKtpUrl("/demo/ac-leaking.jpg")).toBe(false);
+    expect(
+      isRealUploadedKtpUrl("https://toolmate-stack2026.vercel.app/assets/demo-ktp/ktp-specimen-arman.jpg")
+    ).toBe(false);
+
+    // 2. Two cross-city pilot technicians yield distinct, deterministic synthetic KTP data
+    const dadan1 = buildKtpSpecimenData({
+      id: "22222222-2222-4222-8222-222222222207",
+      fullName: "Kang Dadan",
+      area: "Dago, Bandung",
+      experienceYears: "10+ years",
+      tradeCategory: "ac",
+    });
+    const dadan2 = buildKtpSpecimenData({
+      id: "22222222-2222-4222-8222-222222222207",
+      fullName: "Kang Dadan",
+      area: "Dago, Bandung",
+      experienceYears: "10+ years",
+      tradeCategory: "ac",
+    });
+    const arman1 = buildKtpSpecimenData({
+      id: "demo-applicant-arman",
+      fullName: "Arman Pratama",
+      area: "Beji, Depok",
+      experienceYears: "5–7 years",
+      tradeCategory: "ac",
+    });
+    const arman2 = buildKtpSpecimenData({
+      id: "demo-applicant-arman",
+      fullName: "Arman Pratama",
+      area: "Beji, Depok",
+      experienceYears: "5–7 years",
+      tradeCategory: "ac",
+    });
+
+    expect(dadan1).toEqual(dadan2);
+    expect(arman1).toEqual(arman2);
+    expect(dadan1.fullName).toBe("KANG DADAN");
+    expect(arman1.fullName).toBe("ARMAN PRATAMA");
+    expect(dadan1.cityHeader).toBe("KOTA BANDUNG");
+    expect(arman1.cityHeader).toBe("KOTA DEPOK");
+    expect(dadan1.nik).toMatch(/^3273\d{12}$/);
+    expect(arman1.nik).toMatch(/^3276\d{12}$/);
+    expect(dadan1.nik).not.toBe(arman1.nik);
+    expect(dadan1.birthDateFormatted).not.toBe(arman1.birthDateFormatted);
+
+    // 3. Static wiring: /admin renders uploaded KTPs with object-contain when isRealUploadedKtpUrl is true
+    const adminPageSrc = readFileSync(
+      resolve(process.cwd(), "app/admin/page.tsx"),
+      "utf8"
+    );
+    expect(adminPageSrc).toContain("isRealUploadedKtpUrl(");
+    expect(adminPageSrc).toContain("selectedTechHasRealKtp");
+    expect(adminPageSrc).toContain('className="object-contain"');
+    expect(adminPageSrc).toContain("<DynamicKtpSpecimenCard");
+
+    const specimenCardSrc = readFileSync(
+      resolve(process.cwd(), "components/DynamicKtpSpecimenCard.tsx"),
+      "utf8"
+    );
+    expect(specimenCardSrc).toContain("aspect-[1.586/1]");
+    expect(specimenCardSrc).toContain("SPECIMEN");
+
+    // 4. Real technician signup & KTP upload flow remain intact
+    const signupSrc = readFileSync(
+      resolve(process.cwd(), "app/signup/page.tsx"),
+      "utf8"
+    );
+    const uploadKtpSrc = readFileSync(
+      resolve(process.cwd(), "app/api/auth/upload-ktp/route.ts"),
+      "utf8"
+    );
+    expect(signupSrc).toContain('fetch("/api/auth/upload-ktp"');
+    expect(uploadKtpSrc).toContain('.from("issue-photos")');
+  });
+
+  it("G86: Shared technicianExperience helper wired across /admin and /technicians, unmodified service_radius_km, and pilot avatar/cert/phone hygiene", async () => {
+    const {
+      resolveTechnicianExperienceYears,
+      PILOT_EXPERIENCE_BUCKETS,
+    } = await import("@/lib/technicianExperience");
+    const { normalizeCertificationLabel } = await import(
+      "@/lib/technicianTrust"
+    );
+    const { formatIndonesianPhone, buildSafeWhatsAppUrl } = await import(
+      "@/lib/phoneFormat"
+    );
+    const { getAdminDemoStore, resetAdminDemoStore } = await import(
+      "@/lib/adminDemoStore"
+    );
+
+    // 1. Custom non-default values for real technicians are preserved verbatim
+    expect(
+      resolveTechnicianExperienceYears(
+        "99999999-9999-4999-8999-999999999123",
+        { experience_years: "4 years" },
+        null,
+        false
+      )
+    ).toBe("4 years");
+    expect(
+      resolveTechnicianExperienceYears(
+        "99999999-9999-4999-8999-999999999124",
+        null,
+        "8+ years",
+        false
+      )
+    ).toBe("8+ years");
+
+    // 2. Pilot technicians with empty or uniform legacy default ("3–5 years") map deterministically across multiple realistic buckets
+    const samplePilotIds = [
+      "22222222-2222-4222-8222-222222222201",
+      "22222222-2222-4222-8222-222222222202",
+      "22222222-2222-4222-8222-222222222204",
+      "22222222-2222-4222-8222-222222222205",
+      "22222222-2222-4222-8222-222222222206",
+      "22222222-2222-4222-8222-222222222207",
+    ];
+    const mappedBuckets = samplePilotIds.map((id) =>
+      resolveTechnicianExperienceYears(id, null, "3–5 years", true)
+    );
+    const remappedBuckets = samplePilotIds.map((id) =>
+      resolveTechnicianExperienceYears(id, null, "", true)
+    );
+    expect(mappedBuckets).toEqual(remappedBuckets);
+    expect(new Set(mappedBuckets).size).toBeGreaterThanOrEqual(4);
+    for (const bucket of mappedBuckets) {
+      expect(PILOT_EXPERIENCE_BUCKETS).toContain(bucket);
+    }
+
+    // 3. Both /admin API and /technicians page + API import the same helper, and service_radius_km is not artificially overridden in UI
+    const adminApiSrc = readFileSync(
+      resolve(process.cwd(), "app/api/admin/technicians/route.ts"),
+      "utf8"
+    );
+    const techApiSrc = readFileSync(
+      resolve(process.cwd(), "app/api/technicians/route.ts"),
+      "utf8"
+    );
+    const techPageSrc = readFileSync(
+      resolve(process.cwd(), "app/technicians/page.tsx"),
+      "utf8"
+    );
+    const adminPageSrc = readFileSync(
+      resolve(process.cwd(), "app/admin/page.tsx"),
+      "utf8"
+    );
+    expect(adminApiSrc).toContain("@/lib/technicianExperience");
+    expect(adminApiSrc).toContain("resolveTechnicianExperienceYears(");
+    expect(techApiSrc).toContain("@/lib/technicianExperience");
+    expect(techApiSrc).toContain("resolveTechnicianExperienceYears(");
+    expect(techPageSrc).toContain("@/lib/technicianExperience");
+    expect(techPageSrc).toContain("resolveTechnicianExperienceYears(");
+    expect(adminPageSrc).not.toMatch(/service_radius_km\s*=\s*\d+/);
+    expect(techPageSrc).not.toMatch(/service_radius_km\s*=\s*\d+/);
+
+    // 4. Arman avatar != Kang Dadan, consistent BNSP formatting, safe phone formatter & wa.me guard
+    resetAdminDemoStore();
+    const arman = getAdminDemoStore().sampleApplicant;
+    expect(arman.avatar_url).not.toBe(
+      TECH_AVATAR_BY_ID["22222222-2222-4222-8222-222222222207"]
+    );
+    expect(normalizeCertificationLabel("BNSP")).toBe("BNSP Certified");
+    expect(formatIndonesianPhone("081234567890")).toBe("+62 812-3456-7890");
+    expect(formatIndonesianPhone("+6281234567890")).toBe("+62 812-3456-7890");
+    expect(
+      buildSafeWhatsAppUrl(arman.phone, { isDemoSample: true })
+    ).toBeNull();
+    expect(
+      buildSafeWhatsAppUrl(arman.recommender_phone, { isDemoSample: true })
+    ).toBeNull();
+  });
+
+  it("G87: Zero legacy ADMIN_ACCESS_PIN refs, zero forbidden developer jargon in UI copy, zero stale 8s timeouts, and single [TBD] in README", () => {
+    const rootDir = process.cwd();
+
+    const walkFiles = (
+      dir: string,
+      predicate: (fullPath: string) => boolean
+    ): string[] => {
+      const results: string[] = [];
+      if (!existsSync(dir)) return results;
+      for (const entry of readdirSync(dir)) {
+        const full = resolve(dir, entry);
+        const st = statSync(full);
+        if (st.isDirectory()) {
+          results.push(...walkFiles(full, predicate));
+        } else if (predicate(full)) {
+          results.push(full);
+        }
+      }
+      return results;
+    };
+
+    // 1. Zero ADMIN_ACCESS_PIN references across app/**, components/**, lib/**, types/**, and .env.example
+    const codeDirs = ["app", "components", "lib", "types"];
+    const codeFiles = codeDirs.flatMap((d) =>
+      walkFiles(resolve(rootDir, d), (p) => /\.(ts|tsx|js|mjs)$/.test(p))
+    );
+    codeFiles.push(resolve(rootDir, ".env.example"));
+    for (const file of codeFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `Legacy ADMIN_ACCESS_PIN found in ${file}`).not.toContain(
+        "ADMIN_ACCESS_PIN"
+      );
+    }
+
+    // 2. Zero forbidden developer jargon strings rendered in UI pages & components (excluding app/api/**)
+    const uiFiles = [
+      ...walkFiles(
+        resolve(rootDir, "app"),
+        (p) => !p.includes("/app/api/") && /page\.tsx$/.test(p)
+      ),
+      ...walkFiles(resolve(rootDir, "components"), (p) => /\.tsx$/.test(p)),
+    ];
+    const forbiddenUiJargon: Array<{ label: string; pattern: RegExp }> = [
+      { label: "Production PIN", pattern: /Production PIN/i },
+      { label: "HTTP-only", pattern: /HTTP-only/i },
+      { label: "HMAC", pattern: /\bHMAC\b/ },
+      { label: "JSONB", pattern: /\bJSONB\b/ },
+      { label: "fail-closed", pattern: /fail-closed/i },
+      { label: "gemini-3.5-flash", pattern: /gemini-3\.5-flash/i },
+      { label: "gemini-2.0-flash", pattern: /gemini-2\.0-flash/i },
+      { label: "Supabase in error copy", pattern: /Failed to reset Supabase/i },
+      { label: "Sandbox Mode copy", pattern: /\bSandbox Mode\b/i },
+    ];
+    for (const file of uiFiles) {
+      // Strip single-line and block comments so only rendered code/copy is checked
+      const raw = readFileSync(file, "utf8");
+      const withoutComments = raw
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      for (const rule of forbiddenUiJargon) {
+        expect(
+          withoutComments,
+          `Forbidden UI jargon (${rule.label}) found in ${file}`
+        ).not.toMatch(rule.pattern);
+      }
+    }
+
+    // 3. Zero stale 8s timeout references in README.md and docs/FLOWCHART.md, and exact 1 [TBD] in README.md
+    const readme = readFileSync(resolve(rootDir, "README.md"), "utf8");
+    const flowchart = readFileSync(resolve(rootDir, "docs/FLOWCHART.md"), "utf8");
+    expect(readme).not.toMatch(/\b8s\b|8\s*seconds?/i);
+    expect(flowchart).not.toMatch(/\b8s\b|8\s*seconds?/i);
+
+    const tbdLines = readme
+      .split("\n")
+      .filter((line) => line.includes("TBD"));
+    expect(tbdLines).toHaveLength(1);
+    expect(tbdLines[0]).toContain("τ*");
   });
 });

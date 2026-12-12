@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import type { PaymentVaBank } from "@/types/database";
 
 const BANK_LOGO_ASSETS: Record<
@@ -21,10 +22,14 @@ export function BankLogo({ bank }: { bank: PaymentVaBank }) {
   const asset = BANK_LOGO_ASSETS[bank];
   return (
     <span className="inline-flex h-7 w-full max-w-[68px] items-center justify-center rounded-md border border-[var(--border-subtle)] bg-white px-1.5">
-      <img
+      <Image
         src={asset.src}
         alt={asset.alt}
-        className="h-auto max-h-[16px] w-auto max-w-[54px] object-contain"
+        width={54}
+        height={16}
+        unoptimized
+        style={{ width: "auto", height: "auto" }}
+        className="max-h-[16px] max-w-[54px] object-contain"
       />
     </span>
   );

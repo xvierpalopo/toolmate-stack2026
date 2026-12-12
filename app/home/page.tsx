@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Camera,
@@ -33,24 +34,24 @@ import {
 const SERVICES_LIST = [
   {
     label: "AC Repair",
-    desc: "Leaks, weak cooling, routine wash",
-    fee: "Rp 35,000 inspection",
+    desc: "Leaks, weak cooling, wash",
+    fee: "Rp 35,000",
     category: "ac",
     queryCategory: "AC",
     icon: Snowflake,
   },
   {
     label: "Plumbing",
-    desc: "Pipe leaks, clogged sinks, pump fix",
-    fee: "Rp 35,000 inspection",
+    desc: "Pipe leaks, clogs, pump fix",
+    fee: "Rp 35,000",
     category: "plumbing",
     queryCategory: "Plumbing",
     icon: Wrench,
   },
   {
     label: "Electrical",
-    desc: "Tripping MCB, outlets, wiring check",
-    fee: "Rp 35,000 inspection",
+    desc: "Tripping MCB, outlets, wiring",
+    fee: "Rp 35,000",
     category: "electrical",
     queryCategory: "Electrical",
     icon: Zap,
@@ -165,12 +166,15 @@ export default function HomeownerHomePage() {
                 </p>
               </div>
               <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] p-1.5">
-                <img
+                <Image
                   src="/mascot/handy-idle.png"
                   alt="Handy mascot"
                   width={84}
                   height={84}
-                  className="tm-handy-float h-[84px] w-[84px] object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.28)] select-none"
+                  loading="eager"
+                  unoptimized
+                  style={{ width: "auto", height: "auto" }}
+                  className="tm-handy-float max-h-[84px] max-w-[84px] object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.28)] select-none"
                 />
               </div>
             </div>

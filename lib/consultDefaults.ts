@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import { isValidUuid } from "@/lib/supabase";
@@ -512,7 +511,11 @@ export async function syncOnlineConsultMidtransStatus(
       : [
           ...existing.messages,
           {
-            id: `sys-${randomUUID().slice(0, 8)}`,
+            id: `sys-${
+              typeof globalThis.crypto?.randomUUID === "function"
+                ? globalThis.crypto.randomUUID().slice(0, 8)
+                : Math.random().toString(36).slice(2, 10)
+            }`,
             sender_role: "system",
             sender_name: "ToolMate",
             content:

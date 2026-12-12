@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -156,13 +157,17 @@ export default function DemoRoleSelectorPage() {
       </div>
 
       {/* Mascot */}
-      <img
-        src="/mascot/handy-happy.png"
-        alt="Handy mascot"
-        width={144}
-        height={144}
-        className="mx-auto my-auto h-36 w-36 object-contain py-4 select-none"
-      />
+      <div className="mx-auto my-auto py-4">
+        <Image
+          src="/mascot/handy-happy.png"
+          alt="Handy mascot"
+          width={144}
+          height={144}
+          loading="eager"
+          unoptimized
+          className="h-36 w-36 object-contain select-none"
+        />
+      </div>
 
       {/* Calm Secondary Reset & Support */}
       <footer className="mt-auto flex flex-col items-center gap-1.5 pt-2">

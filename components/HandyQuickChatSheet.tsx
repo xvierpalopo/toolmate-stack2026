@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Camera, Phone, Send, X } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
@@ -35,6 +36,8 @@ interface ChatMessage {
 function sanitizeClientText(text: string): string {
   return text
     .replace(/✦/g, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
     .replace(
       /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|COMPLETED_DIY|HAZARD_FLAGGED)\b/g,
       "in progress"
@@ -75,7 +78,7 @@ function inferOfflineIntent(
   if (activeRole === "technician") return "faq";
   const q = message.toLowerCase();
   const hasIssueCue =
-    /\b(leak|leaking|drip|dripping|bocor|menetes|warm air|not cooling|tidak dingin|panas|noisy|berisik|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya)\b/.test(
+    /\b(leak|leaking|drip|dripping|bocor|menetes|netes|rembes|warm air|warm|hangat|not cooling|kurang dingin|tidak dingin|panas|filter|noisy|berisik|bunyi|berbunyi|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|kran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|colokan|stop kontak|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|korslet|konslet|nyetrum|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya|ac kamar|ac ruang|ac rumah|ac tidak|ac nya|ac-nya)\b/.test(
       q
     );
   return hasIssueCue ? "issue" : "faq";
@@ -349,11 +352,12 @@ export function HandyQuickChatSheet() {
         {/* Header */}
         <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border-divider)] px-4 pt-3 pb-2.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--bg-canvas)] p-1">
-            <img
+            <Image
               src={loading ? "/mascot/handy-waiting.png" : "/mascot/handy-talking.png"}
               alt="Handy"
               width={40}
               height={40}
+              unoptimized
               className="h-full w-full object-contain pointer-events-none"
             />
           </div>

@@ -309,11 +309,12 @@ export async function GET(request: Request) {
     const slotIds = typedSlots.map((s) => s.id);
     const activeSlotIds = new Set<string>();
 
-    if (slotIds.length > 0) {
+    if (slotIds.length > 0 && techIds.length > 0) {
+      const slotIdSet = new Set(slotIds);
       const { data: activeBookings, error: bookingsErr } = await admin
         .from("bookings")
         .select("slot_id")
-        .in("slot_id", slotIds)
+        .in("technician_id", techIds)
         .in("status", [
           ...ACTIVE_BOOKING_STATUSES,
           ...LEGACY_ACTIVE_BOOKING_STATUSES,
@@ -328,7 +329,7 @@ export async function GET(request: Request) {
       }
 
       for (const booking of activeBookings ?? []) {
-        if (booking.slot_id) {
+        if (booking.slot_id && slotIdSet.has(String(booking.slot_id))) {
           activeSlotIds.add(String(booking.slot_id));
         }
       }

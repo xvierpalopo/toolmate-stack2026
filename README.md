@@ -148,22 +148,22 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
 | :--- | :--- | :--- |
 | Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
-| Automated Server Guardrails | 14/14 passing | 83/83 passing |
+| Automated Server Guardrails | 14/14 passing | 87/87 passing |
 | Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
-| Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth + 3-channel JSONB dispute chat |
+| Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, Dynamic KTP Specimen for demo profiles, and 3-channel JSONB dispute chat |
 | Online Tech Consultant | Concept only | End-to-end human-only Rp 15,000 consult + Rp 20,000 Stage 1 credit |
 | Missed Safety Hazard Loop | Not implemented | 2-sided Missed Safety Hazard Flag (homeowner override + tech flag) |
 | Scheduling | Fixed Today slots | Weekly template + 7-day WIB overrides + Real vs. Demo 30-min cutoff |
-| Handy AI Pre-Triage | Basic Q&A | 3-Zero Rule + 3-layer guardrail + one-tap `112` / `113` / `PLN 123` links |
+| Handy AI Pre-Triage & Runtime | Basic Q&A | 3-Zero Rule + 3-layer guardrail + one-tap `112` / `113` / `PLN 123` links + uniform `4.5s` AI model timeout |
 
 ## Simulated Data & Known Limitations
 
-- Synthetic pilot seed: The 25 profiles, 24 pilot technicians, and 48 initial slots across 7 cities (Depok 6, Bandung 6, South Jakarta 2, Tangerang 2, Bekasi 2, Bogor 3, Cianjur 3), along with demo avatars and the sample KTP specimen, are labeled synthetic data created for hackathon demonstration. No real person's identity or NIK is stored.
+- Synthetic pilot seed & Dynamic KTP Specimen: The 25 profiles, 24 pilot technicians, and 48 initial slots across 7 cities (Depok 6, Bandung 6, South Jakarta 2, Tangerang 2, Bekasi 2, Bogor 3, Cianjur 3), along with demo avatars, are labeled synthetic data created for hackathon demonstration. In `/admin`, pilot/demo profiles render a deterministic `DynamicKtpSpecimenCard` marked `SPECIMEN • DEMO ONLY`, while real technicians signing up through `/signup` and `/api/auth/upload-ktp` render their actual uploaded KTP image. No real person's identity or NIK is stored in the demo seed.
 - Sandbox payments: Midtrans runs on Core API v2 Sandbox; no real funds are debited or disbursed.
 - Local-only UI controls: Technician Online/Offline toggle, Profile / Payout Accounts / Preferences edits in `ProfileModals`, `NotificationCenter` read state, re-consent in `/profile`, `privacyHideAddress` toggle in `LocationPickerModal`, and in-memory sample records in `adminDemoStore.ts` are local UI state and are not persisted to PostgreSQL.
 - Polling instead of WebSockets: Live updates use `lib/useLiveSync.ts` silent polling with visibility refresh and max 30s backoff rather than Supabase Realtime or WebSockets.
 - In-memory rate limiting: `lib/rateLimit.ts` stores counters in process memory (suitable for single-instance demo; Redis/Upstash is planned for multi-region production).
-- Admin management roadmap: There is no Admin CRUD UI to add/remove staff accounts and no separate Login Audit Log table yet (planned for Q1 2027).
+- Post-hackathon hardening roadmap: Adding `ON DELETE CASCADE` and conflict handling to the `public.profiles` trigger, an Admin CRUD UI for staff accounts, and a dedicated Admin Login Audit Log table are planned for Q1 2027.
 - Online Tech Consultant automation roadmap: Automatic 15-minute queue SLA expiration, automatic Rp 15,000 refunds, and separate consultant payout disbursement are not yet automated and are planned for post-hackathon hardening.
 - Zero new SQL migrations in the final iteration: Admin/support mediation messages and consultation metadata are stored via non-destructive merges inside existing JSONB columns and Supabase Auth `user_metadata`.
 

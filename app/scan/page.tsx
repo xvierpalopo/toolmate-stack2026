@@ -682,7 +682,7 @@ function ScanIssueInner() {
               alt="Issue photo preview"
               className="h-full w-full object-cover"
             />
-            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)]">
+            <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] backdrop-blur-xs">
               <Check size={12} strokeWidth={2.2} className="text-[var(--success-fg)]" />
               <span>
                 {triageInput.photoUrl === SAMPLE_AC_LEAK_PHOTO.url

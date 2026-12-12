@@ -906,7 +906,7 @@ export function getFallbackChatReply(
       };
     }
     return {
-      reply: `You never pay Rp 35,000 twice. If ${techName} declines or doesn't reply within 15 minutes, 1-Tap Rebook carries your Rp 35,000 fee and Job Brief straight to Mas Andi (or you can cancel for a full instant refund).`,
+      reply: `You never pay Rp 35,000 twice. If ${techName} declines or doesn't reply within 15 minutes, 1-Tap Rebook carries your Rp 35,000 fee and Job Brief straight to another nearby verified pro (or you can cancel for a full instant refund).`,
       suggestScan: false,
       suggestedAction: actionIfOther("Open 1-Tap Rebook", "/bookings/fallback"),
     };
@@ -921,7 +921,7 @@ export function getFallbackChatReply(
     if (pathname.startsWith("/tech/inspection-report") || pathname.startsWith("/tech")) {
       return {
         reply:
-          "When a homeowner declines a repair quote, uploading 1 clear photo of the opened/damaged unit plus your root-cause diagnosis immediately releases your Rp 35,000 inspection fee and attaches helpful notes to the customer's Job Brief.",
+          "When a homeowner declines a repair quote, uploading 1 clear photo of the opened/damaged unit plus your root-cause diagnosis submits your handover report for homeowner review to release the Rp 35,000 inspection fee.",
         suggestScan: false,
         suggestedAction: actionIfOther(
           "Open Inspection Report",
@@ -985,7 +985,7 @@ export function getFallbackChatReply(
     if (/sandbox|real money/.test(q)) {
       return {
         reply:
-          "No real money is charged here—this checkout runs in Sandbox Mode so you can safely test booking protection. Tapping Confirm Payment secures Rp 35,000 in sandbox mode and dispatches the booking.",
+          "No real money is charged here. Checkout runs in test payment mode so you can try booking protection safely. Confirming payment holds Rp 35,000 and sends your booking request.",
         suggestScan: false,
         suggestedAction: null,
       };

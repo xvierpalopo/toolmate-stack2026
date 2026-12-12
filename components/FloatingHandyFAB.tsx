@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
@@ -45,11 +46,12 @@ export function FloatingHandyFAB({
         className="tm-tactile pointer-events-auto relative h-12 w-12 cursor-pointer rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
       >
         <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">
-          <img
+          <Image
             src="/mascot/handy-idle.png"
             alt="Ask Handy"
             width={48}
             height={48}
+            unoptimized
             className="h-full w-full object-contain pointer-events-none"
           />
         </span>

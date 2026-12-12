@@ -2238,7 +2238,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, data: createdBooking };
     },
-    []
+    [authFetch]
   );
 
   const initiateMidtransCharge = useCallback(
@@ -2303,7 +2303,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    []
+    [authFetch]
   );
 
   const checkMidtransPaymentStatus = useCallback(
@@ -2412,7 +2412,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [refreshBookings, refreshTechnicians]
+    [authFetch, refreshBookings, refreshTechnicians]
   );
 
   const confirmInstantEscrowBackup = useCallback(
@@ -2526,7 +2526,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, data: escrowJson.data };
     },
-    [refreshBookings, refreshTechnicians]
+    [authFetch, refreshBookings, refreshTechnicians]
   );
 
   const createBookingAndPayInspection = useCallback(
@@ -2651,7 +2651,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true, data: createdBooking };
     },
-    [refreshBookings, refreshTechnicians]
+    [authFetch, refreshBookings, refreshTechnicians]
   );
 
   const simulatePaymentSuccess = useCallback(() => {
@@ -2850,7 +2850,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       await refreshBookings("technician");
       return { ok: true, data: { total_quote, remaining_amount } };
     },
-    [refreshBookings]
+    [authFetch, handleMutationFailure, refreshBookings]
   );
 
   const approveQuote = useCallback(async (): Promise<ActionResult> => {
@@ -3047,7 +3047,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       await Promise.all([refreshBookings("homeowner"), refreshTechnicians("all")]);
       return { ok: true, data: json.data };
     },
-    [refreshBookings, refreshTechnicians]
+    [authFetch, handleMutationFailure, refreshBookings, refreshTechnicians]
   );
 
   const confirmRepairComplete = useCallback(async (): Promise<ActionResult> => {
@@ -4694,7 +4694,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         if (!json.ok) {
           return {
             ok: false,
-            error: json.error || "Failed to reset Supabase demo data.",
+            error: json.error || "Could not reset demo data. Please try again.",
             code: json.code,
           };
         }
@@ -4758,7 +4758,6 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           },
           triageResult: lowRiskTriage,
         }));
-        await refreshBookings("homeowner");
         return { ok: true };
       }
 

@@ -178,7 +178,11 @@ export default function TechJobsPage() {
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const dbStatus = liveBooking?.status ?? null;
   const statusMeta = getBookingStatusMeta(dbStatus);
-  const activeJobHref = getTechBookingRoute(dbStatus);
+  const activeJobHref = dbStatus
+    ? getTechBookingRoute(dbStatus)
+    : bookingStage === "declined_report_required"
+      ? "/tech/inspection-report"
+      : "/tech/active-job";
 
   async function handleAcceptRefund() {
     if (resolving || isMutating) return;
