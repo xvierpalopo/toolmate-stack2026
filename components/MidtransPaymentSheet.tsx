@@ -63,6 +63,7 @@ interface MidtransPaymentSheetProps {
   onSwitchPaymentMethod?: () => void;
   onChangeTechnician?: () => void;
   onCancelToBookings?: () => void;
+  allowChangeTech?: boolean;
 }
 
 export function MidtransPaymentSheet({
@@ -89,6 +90,7 @@ export function MidtransPaymentSheet({
   onSwitchPaymentMethod,
   onChangeTechnician,
   onCancelToBookings,
+  allowChangeTech = true,
 }: MidtransPaymentSheetProps) {
   void _onInstantBackupPay;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -670,25 +672,27 @@ export function MidtransPaymentSheet({
               <span>Switch payment method</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCancelPromptOpen(false);
-                if (onChangeTechnician) {
-                  onChangeTechnician();
-                } else {
-                  onClose();
-                }
-              }}
-              className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-            >
-              <CalendarClock
-                size={15}
-                strokeWidth={1.85}
-                className="shrink-0 text-[var(--text-secondary)]"
-              />
-              <span>Change technician or time slot</span>
-            </button>
+            {allowChangeTech && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelPromptOpen(false);
+                  if (onChangeTechnician) {
+                    onChangeTechnician();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <CalendarClock
+                  size={15}
+                  strokeWidth={1.85}
+                  className="shrink-0 text-[var(--text-secondary)]"
+                />
+                <span>Change technician or time slot</span>
+              </button>
+            )}
 
             <button
               type="button"

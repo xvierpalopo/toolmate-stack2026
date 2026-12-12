@@ -65,10 +65,12 @@ export async function POST(request: Request) {
     });
 
     if (!syncResult.found) {
-      return apiError(
-        "No escrow transaction matched the webhook order_id.",
-        "ORDER_NOT_FOUND",
-        404
+      console.warn(
+        `[midtrans-webhook] Ignoring unknown order_id=${orderId} status=${transactionStatus}`
+      );
+      return Response.json(
+        { ok: true, ignored: true, reason: "order_not_found" },
+        { status: 200 }
       );
     }
 

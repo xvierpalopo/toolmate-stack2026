@@ -21,8 +21,13 @@ import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { ProChatSheet } from "@/components/ProChatSheet";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
-import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+import {
+  getRouteMismatchRedirect,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function HomeownerHandoverPage() {
   const router = useRouter();
@@ -66,17 +71,44 @@ export default function HomeownerHandoverPage() {
   }, [activeRole]);
 
   const dbStatus = liveBooking?.status ?? null;
+  const disputeOrigin =
+    liveBooking?.issue_report?.dispute_origin ??
+    (liveBooking?.issue_report?.previous_status === "QUOTE_SENT"
+      ? "quote"
+      : null);
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const mismatch = getRouteMismatchRedirect("/bookings/handover", dbStatus, {
+    disputeOrigin,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });
 
   const serverReport =
-    liveBooking?.escrow_transactions?.find((tx) => tx.diagnostic_handover_report)
-      ?.diagnostic_handover_report ?? null;
+    liveBooking?.escrow_transactions?.find((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )?.diagnostic_handover_report ?? null;
+
+  const isQuoteOriginNoReport = disputeOrigin === "quote" && !hasHandoverReport;
+
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled: isBookingNonTerminal && !releasing && !withdrawing,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("homeowner", { silent: true, throwOnError: true });
+    },
+  });
 
   const photoUrl = serverReport?.photo_url || inspectionReport.photoUrl;
   const rootCause = serverReport?.root_cause || inspectionReport.rootCause;
@@ -113,6 +145,10 @@ export default function HomeownerHandoverPage() {
     setWithdrawing(false);
     if (!res.ok) {
       setActionError(res.error || "Could not withdraw your issue report.");
+      return;
+    }
+    if (disputeOrigin === "quote") {
+      router.push("/bookings/quote");
     }
   }
 
@@ -156,6 +192,13 @@ export default function HomeownerHandoverPage() {
           />
         ) : (
           <>
+            <AdminMediationBanner
+              mediation={liveBooking?.issue_report?.admin_mediation}
+              dbStatus={dbStatus}
+              role="homeowner"
+              onOpenChat={activeBookingId ? () => setChatOpen(true) : undefined}
+            />
+
             {/* Status Banner */}
             {isWaitingReport && (
               <section className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4">
@@ -201,10 +244,15 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--success-fg)]">
-                      Rp 35,000 released · Report saved
+                      {isQuoteOriginNoReport
+                        ? "Inspection Fee Released — Resolved by Admin"
+                        : "Rp 35,000 released · Report saved"}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      This diagnostic report is yours to keep. Bring it to another verified technician so you do not start from scratch.
+                      {isQuoteOriginNoReport
+                        ? liveBooking?.issue_report?.admin_mediation?.decision_note ||
+                          "ToolMate Admin reviewed your quote dispute and released the Rp 35,000 inspection fee to the technician."
+                        : "This diagnostic report is yours to keep. Bring it to another verified technician so you do not start from scratch."}
                     </p>
                   </div>
                 </div>
@@ -309,7 +357,7 @@ export default function HomeownerHandoverPage() {
             )}
 
             {/* Structured Handover Report Card (shown when submitted) */}
-            {!isWaitingReport && (
+            {!isWaitingReport && !isQuoteOriginNoReport && (
               <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
@@ -418,21 +466,27 @@ export default function HomeownerHandoverPage() {
             {/* Carry-Forward CTA once approved or refunded */}
             {(isApproved || isRefunded) && (
               <div className="space-y-2.5">
-                <Link
-                  href="/technicians?carryReport=1"
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
-                >
-                  <Wrench size={17} />
-                  <span>Book Another Tech with This Report</span>
-                  <ArrowRight size={16} />
-                </Link>
+                {!isQuoteOriginNoReport && (
+                  <Link
+                    href="/technicians?carryReport=1"
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
+                  >
+                    <Wrench size={17} />
+                    <span>Book Another Tech with This Report</span>
+                    <ArrowRight size={16} />
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => {
                     startNewRepair();
                     router.push("/scan");
                   }}
-                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  className={`flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 text-[13.5px] font-bold transition-colors ${
+                    isQuoteOriginNoReport
+                      ? "bg-[var(--accent-primary)] text-white"
+                      : "border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
                 >
                   Book a New Repair
                 </button>

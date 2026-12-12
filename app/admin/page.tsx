@@ -1461,50 +1461,66 @@ export default function AdminDashboardPage() {
                       </div>
 
                       {/* Send Official Mediation Note */}
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void handleDisputeAction(selectedDispute, "send_note");
-                        }}
-                        className="flex flex-col gap-2 sm:flex-row"
-                      >
-                        <input
-                          type="text"
-                          data-testid="admin-mediation-note-input"
-                          placeholder="Send an official Admin mediation note visible to both parties..."
-                          value={mediationNote}
-                          onChange={(e) => setMediationNote(e.target.value)}
-                          className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          data-testid="admin-send-note-btn"
-                          disabled={
-                            actingDispute !== null ||
-                            mediationNote.trim().length < 3
-                          }
-                          className="tm-tactile inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-header)] px-4 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
+                      {selectedDispute.status === "REFUNDED" ||
+                      selectedDispute.status === "COMPLETED" ||
+                      selectedDispute.status === "HANDOVER_COMPLETED" ||
+                      selectedDispute.status === "CANCELLED" ? (
+                        <p className="text-[12px] font-medium text-[var(--text-secondary)]">
+                          This dispute is closed. Mediation notes are read-only.
+                        </p>
+                      ) : (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleDisputeAction(selectedDispute, "send_note");
+                          }}
+                          className="flex flex-col gap-2 sm:flex-row"
                         >
-                          <Send size={13} />
-                          <span>Send Mediation Note</span>
-                        </button>
-                      </form>
+                          <input
+                            type="text"
+                            data-testid="admin-mediation-note-input"
+                            placeholder="Send an official Admin mediation note visible to both parties..."
+                            value={mediationNote}
+                            onChange={(e) => setMediationNote(e.target.value)}
+                            className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            data-testid="admin-send-note-btn"
+                            disabled={
+                              actingDispute !== null ||
+                              mediationNote.trim().length < 3
+                            }
+                            className="tm-tactile inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-header)] px-4 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
+                          >
+                            <Send size={13} />
+                            <span>Send Mediation Note</span>
+                          </button>
+                        </form>
+                      )}
                     </div>
 
                     {/* Resolution Actions OR Final Decision Summary */}
-                    {selectedDispute.admin_mediation?.decision ? (
+                    {selectedDispute.admin_mediation?.decision ||
+                    selectedDispute.status === "REFUNDED" ||
+                    selectedDispute.status === "COMPLETED" ||
+                    selectedDispute.status === "HANDOVER_COMPLETED" ||
+                    selectedDispute.status === "CANCELLED" ? (
                       <div
                         data-testid="admin-mediation-resolved-banner"
                         className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px]"
                       >
                         <div className="font-display font-extrabold text-[var(--success-fg)]">
                           Final Mediation Decision:{" "}
-                          {selectedDispute.admin_mediation.decision ===
+                          {selectedDispute.admin_mediation?.decision ===
                           "RELEASED_TO_TECHNICIAN"
                             ? "Escrow Released to Technician"
-                            : "Escrow Refunded to Homeowner"}
+                            : selectedDispute.admin_mediation?.decision ===
+                                "REFUNDED_TO_HOMEOWNER"
+                              ? "Escrow Refunded to Homeowner"
+                              : "Dispute Closed"}
                         </div>
-                        {selectedDispute.admin_mediation.decision_note && (
+                        {selectedDispute.admin_mediation?.decision_note && (
                           <p className="mt-1 text-[var(--text-primary)]">
                             {selectedDispute.admin_mediation.decision_note}
                           </p>

@@ -17,6 +17,7 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 import {
   getHomeownerBookingRoute,
   getTechBookingRoute,
+  hasRealHandoverReport,
 } from "@/lib/bookingRoutes";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 
@@ -33,10 +34,13 @@ export function BottomNav() {
 
   const activeTechHref = getTechBookingRoute(liveBooking?.status);
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const activeHomeownerBookingHref = liveBooking?.status
     ? getHomeownerBookingRoute(liveBooking.status, {
+        disputeOrigin: liveBooking.issue_report?.dispute_origin ?? null,
         issuePreviousStatus: liveBooking.issue_report?.previous_status ?? null,
         hasHandoverReport,
       })

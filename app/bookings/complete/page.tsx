@@ -20,7 +20,11 @@ import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
-import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+import {
+  getRouteMismatchRedirect,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 import { CompletionProofCard } from "@/components/CompletionProofCard";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import {
@@ -181,11 +185,29 @@ export default function BookingCompletePage() {
 
   const dbStatus = liveBooking?.status ?? null;
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const mismatch = getRouteMismatchRedirect("/bookings/complete", dbStatus, {
+    disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
+  });
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled: isBookingNonTerminal && !confirming && !withdrawing,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("homeowner", { silent: true, throwOnError: true });
+    },
   });
   const isReadyToConfirm = dbStatus
     ? canConfirmBookingCompletion(dbStatus)
@@ -437,7 +459,7 @@ export default function BookingCompletePage() {
             <RouteStateGuard
               currentLabel={mismatch.targetLabel}
               targetHref={mismatch.targetHref}
-              autoRedirectMs={isRefunded ? 2000 : undefined}
+              autoRedirectMs={2000}
             />
           ) : isCompleted ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">

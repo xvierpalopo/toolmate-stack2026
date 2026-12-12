@@ -49,6 +49,9 @@ import { GET as getAdminTransactions } from "@/app/api/admin/transactions/route"
 import { POST as postTriage } from "@/app/api/triage/route";
 import { POST as postHandyChat } from "@/app/api/handy-chat/route";
 import { POST as postDemoReset } from "@/app/api/demo/reset/route";
+import { POST as postUploadProof } from "@/app/api/bookings/upload-proof/route";
+import { ACTIVE_BOOKING_STATUSES } from "@/lib/supabase";
+import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import {
   createAdminSessionToken,
   setAdminCredentialVerifierForTest,
@@ -3031,7 +3034,19 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
       getRouteMismatchRedirect("/bookings/fallback", "REFUNDED").mismatch
     ).toBe(true);
     expect(
-      getRouteMismatchRedirect("/bookings/complete", "REFUNDED").mismatch
+      getRouteMismatchRedirect("/bookings/complete", "REFUNDED", {
+        disputeOrigin: "completion",
+      }).mismatch
+    ).toBe(false);
+    expect(
+      getRouteMismatchRedirect("/bookings/complete", "REFUNDED", {
+        disputeOrigin: "handover",
+      }).mismatch
+    ).toBe(true);
+    expect(
+      getRouteMismatchRedirect("/bookings/complete", "REFUNDED", {
+        disputeOrigin: "quote",
+      }).mismatch
     ).toBe(true);
   });
 
@@ -5428,5 +5443,506 @@ describe("Batch 11A Auth Isolation, Admin Security, Rate Limiting & Scoped Demo 
     expect(gateSource).toContain('router.replace("/tech/jobs")');
     expect(profileSource).toContain("{!authUser && (");
     expect(resetPwSource).toContain('resolvedRole === "technician" ? "/tech/jobs" : "/home"');
+  });
+});
+
+describe("Batch 11B Checkout Reliability, Escrow Lifecycle, Proof Uploads & Webhook Hardening (G61-G67)", () => {
+  it("G61: PATCH /api/bookings cancel_unpaid cancels unpaid WAITING_TECH booking & unlocks slot, and rejects 409 ALREADY_PAID when Stage 1 is HELD_IN_ESCROW", async () => {
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T02:00:00.000Z",
+          slot_end: "2026-12-10T04:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotFar,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-10T06:00:00.000Z",
+          slot_end: "2026-12-10T08:00:00.000Z",
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g61-unpaid",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g61-paid",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666661",
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // 1. Unpaid WAITING_TECH booking cancels cleanly -> CANCELLED, PENDING tx -> EXPIRED, slot unlocked
+    const cancelRes = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: IDS.booking1,
+        action: "cancel_unpaid",
+      })
+    );
+    const cancelJson = await cancelRes.json();
+    expect(cancelRes.status).toBe(200);
+    expect(cancelJson.data.booking.status).toBe("CANCELLED");
+    expect(mockDb.store.escrow_transactions[0].status).toBe("EXPIRED");
+    expect(mockDb.store.availability_slots[0].is_locked).toBe(false);
+
+    // 2. Paid WAITING_TECH booking (HELD_IN_ESCROW) is rejected with 409 ALREADY_PAID
+    const paidRes = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: IDS.booking2,
+        action: "cancel_unpaid",
+      })
+    );
+    const paidJson = await paidRes.json();
+    expect(paidRes.status).toBe(409);
+    expect(paidJson.code).toBe("ALREADY_PAID");
+    expect(mockDb.store.bookings[1].status).toBe("WAITING_TECH");
+    expect(mockDb.store.availability_slots[1].is_locked).toBe(true);
+  });
+
+  it("G62: POST /api/escrow report_issue performs non-destructive JSONB merge & records dispute_origin; withdraw_dispute restores QUOTE_SENT, HANDOVER_REVIEW, and PENDING_CONFIRMATION", async () => {
+    const bookingQuote = "55555555-5555-4555-8555-555555555621";
+    const bookingHandover = "55555555-5555-4555-8555-555555555622";
+    const bookingComplete = "55555555-5555-4555-8555-555555555623";
+
+    seedDb({
+      bookings: [
+        {
+          id: bookingQuote,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "QUOTE_SENT",
+          idempotency_key: "idem-g62-q",
+          issue_report: {
+            reason: "Old note",
+            reported_at: "2026-12-10T09:00:00.000Z",
+            order_chat: [
+              {
+                id: "chat-g62-1",
+                booking_id: bookingQuote,
+                sender_role: "homeowner",
+                sender_name: "Rani",
+                message: "Keeping this chat message",
+                created_at: "2026-12-10T09:05:00.000Z",
+              },
+            ],
+            admin_mediation: {
+              notes: [
+                {
+                  id: "med-g62-1",
+                  sender_name: "Ops Lead",
+                  message: "Existing mediation note",
+                  created_at: "2026-12-10T09:10:00.000Z",
+                },
+              ],
+              updated_at: "2026-12-10T09:10:00.000Z",
+            },
+            technician_clarification: "Existing clarification",
+          },
+        },
+        {
+          id: bookingHandover,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "HANDOVER_REVIEW",
+          idempotency_key: "idem-g62-h",
+        },
+        {
+          id: bookingComplete,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotAdjacent,
+          status: "PENDING_CONFIRMATION",
+          idempotency_key: "idem-g62-c",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666621",
+          booking_id: bookingQuote,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666622",
+          booking_id: bookingHandover,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+          diagnostic_handover_report: {
+            root_cause: "Faulty capacitor",
+            photo_url: "/demo/ac-component.jpg",
+          },
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666623",
+          booking_id: bookingComplete,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "HELD_IN_ESCROW",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    // Report issue from QUOTE_SENT -> preserves order_chat, admin_mediation, technician_clarification & sets dispute_origin='quote'
+    const qRep = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingQuote,
+        action: "report_issue",
+        category: "Price discrepancy / extra charge",
+        reason: "Quote is much higher than agreed range.",
+      })
+    );
+    const qRepJson = await qRep.json();
+    expect(qRep.status).toBe(200);
+    expect(qRepJson.data.booking.issue_report.dispute_origin).toBe("quote");
+    expect(qRepJson.data.booking.issue_report.order_chat).toHaveLength(1);
+    expect(qRepJson.data.booking.issue_report.admin_mediation.notes).toHaveLength(1);
+    expect(qRepJson.data.booking.issue_report.technician_clarification).toBe(
+      "Existing clarification"
+    );
+
+    // Report issue from HANDOVER_REVIEW & PENDING_CONFIRMATION
+    const hRep = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingHandover,
+        action: "report_issue",
+        reason: "Handover photo is blurry.",
+      })
+    );
+    expect((await hRep.json()).data.booking.issue_report.dispute_origin).toBe(
+      "handover"
+    );
+
+    const cRep = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingComplete,
+        action: "report_issue",
+        reason: "AC still dripping after repair.",
+      })
+    );
+    expect((await cRep.json()).data.booking.issue_report.dispute_origin).toBe(
+      "completion"
+    );
+
+    // Withdraw all 3 disputes -> each restores its exact origin status
+    const qW = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingQuote,
+        action: "withdraw_dispute",
+      })
+    );
+    expect((await qW.json()).data.booking.status).toBe("QUOTE_SENT");
+
+    const hW = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingHandover,
+        action: "withdraw_dispute",
+      })
+    );
+    expect((await hW.json()).data.booking.status).toBe("HANDOVER_REVIEW");
+
+    const cW = await postEscrow(
+      jsonReq("http://localhost/api/escrow", "POST", {
+        booking_id: bookingComplete,
+        action: "withdraw_dispute",
+      })
+    );
+    expect((await cW.json()).data.booking.status).toBe("PENDING_CONFIRMATION");
+  });
+
+  it("G63: POST /api/admin/disputes resolves handover/quote origins to HANDOVER_COMPLETED (Stage 1 only) and completion to COMPLETED, and blocks terminal disputes with 409 ALREADY_RESOLVED", async () => {
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888863",
+      email: "mediator@toolmate.id",
+      name: "Nadia Ops",
+      avatar_url: null,
+    });
+    const cookieHeader = `toolmate_admin_session=${encodeURIComponent(adminToken)}`;
+
+    const bQuote = "55555555-5555-4555-8555-555555555631";
+    const bHandover = "55555555-5555-4555-8555-555555555632";
+    const bComplete = "55555555-5555-4555-8555-555555555633";
+
+    seedDb({
+      availability_slots: [
+        { id: IDS.slot1, technician_id: IDS.techA, is_locked: true },
+        { id: IDS.slotFar, technician_id: IDS.techA, is_locked: true },
+        { id: IDS.slotAdjacent, technician_id: IDS.techA, is_locked: true },
+      ],
+      bookings: [
+        {
+          id: bQuote,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g63-q",
+          issue_report: {
+            reason: "Quote dispute",
+            reported_at: "2026-12-10T10:00:00.000Z",
+            dispute_origin: "quote",
+          },
+        },
+        {
+          id: bHandover,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "DISPUTED",
+          idempotency_key: "idem-g63-h",
+          issue_report: {
+            reason: "Handover dispute",
+            reported_at: "2026-12-10T10:00:00.000Z",
+            dispute_origin: "handover",
+          },
+        },
+        {
+          id: bComplete,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotAdjacent,
+          status: "DISPUTED",
+          idempotency_key: "idem-g63-c",
+          issue_report: {
+            reason: "Completion dispute",
+            reported_at: "2026-12-10T10:00:00.000Z",
+            dispute_origin: "completion",
+          },
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666631",
+          booking_id: bQuote,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666632",
+          booking_id: bHandover,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666633",
+          booking_id: bComplete,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666634",
+          booking_id: bComplete,
+          stage: "REPAIR_BALANCE",
+          amount: 150000,
+          status: "DISPUTED",
+          webhook_event_log: [],
+        },
+      ],
+    });
+
+    const postMediation = (bookingId: string, action: string, note?: string) =>
+      postAdminDisputes(
+        new Request("http://localhost/api/admin/disputes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: cookieHeader },
+          body: JSON.stringify({ booking_id: bookingId, action, note }),
+        })
+      );
+
+    // Quote origin -> HANDOVER_COMPLETED + resolved_by metadata
+    const qRes = await postMediation(bQuote, "release_to_technician", "Valid inspection");
+    const qJson = await qRes.json();
+    expect(qRes.status).toBe(200);
+    expect(qJson.data.booking.status).toBe("HANDOVER_COMPLETED");
+    expect(qJson.data.admin_mediation.origin).toBe("quote");
+    expect(qJson.data.admin_mediation.resolved_by).toEqual({
+      name: "Nadia Ops",
+      email: "mediator@toolmate.id",
+    });
+
+    // Handover origin -> HANDOVER_COMPLETED
+    const hRes = await postMediation(bHandover, "release_to_technician", "Handover verified");
+    expect(hRes.status).toBe(200);
+    expect((await hRes.json()).data.booking.status).toBe("HANDOVER_COMPLETED");
+
+    // Completion origin -> COMPLETED + both escrow stages PAID_OUT
+    const cRes = await postMediation(bComplete, "release_to_technician", "Repair verified");
+    const cJson = await cRes.json();
+    expect(cRes.status).toBe(200);
+    expect(cJson.data.booking.status).toBe("COMPLETED");
+    expect(cJson.data.transactions).toHaveLength(2);
+
+    // Terminal lock: subsequent send_note, release_to_technician, refund_to_homeowner all return 409 ALREADY_RESOLVED
+    for (const action of ["send_note", "release_to_technician", "refund_to_homeowner"]) {
+      const blocked = await postMediation(bComplete, action, "Late edit attempt");
+      const blockedJson = await blocked.json();
+      expect(blocked.status).toBe(409);
+      expect(blockedJson.code).toBe("ALREADY_RESOLVED");
+    }
+  });
+
+  it("G64: hasRealHandoverReport ignores review-only JSONB and detects real diagnostic reports", () => {
+    expect(hasRealHandoverReport(null)).toBe(false);
+    expect(hasRealHandoverReport(undefined)).toBe(false);
+    expect(hasRealHandoverReport({})).toBe(false);
+    expect(
+      hasRealHandoverReport({
+        customer_review: {
+          id: "rev-1",
+          rating: 5,
+          comment: "Great job",
+        },
+      })
+    ).toBe(false);
+    expect(hasRealHandoverReport({ root_cause: "Blocked drain hose" })).toBe(true);
+    expect(hasRealHandoverReport({ photo_url: "https://example.com/a.jpg" })).toBe(true);
+    expect(
+      hasRealHandoverReport({ fault_photo_url: "https://example.com/b.jpg" })
+    ).toBe(true);
+    expect(
+      hasRealHandoverReport({ checked_components: ["Evaporator coil"] })
+    ).toBe(true);
+    expect(
+      hasRealHandoverReport({ submitted_at: "2026-12-10T10:00:00.000Z" })
+    ).toBe(true);
+  });
+
+  it("G65: POST /api/bookings/upload-proof rejects SVG, >5MB files, and invalid folders with 400, and accepts valid proof photos with 201", async () => {
+    const makeReq = (file: File, folder: string) => {
+      const form = new FormData();
+      form.append("photo", file);
+      form.append("folder", folder);
+      form.append("bookingId", IDS.booking1);
+      return new Request("http://localhost/api/bookings/upload-proof", {
+        method: "POST",
+        body: form,
+      });
+    };
+
+    // 1. Reject image/svg+xml
+    const svgRes = await postUploadProof(
+      makeReq(new File(["<svg/>"], "bad.svg", { type: "image/svg+xml" }), "dispute")
+    );
+    expect(svgRes.status).toBe(400);
+
+    // 2. Reject > 5 MB
+    const oversized = new Uint8Array(5 * 1024 * 1024 + 10);
+    const bigRes = await postUploadProof(
+      makeReq(new File([oversized], "huge.jpg", { type: "image/jpeg" }), "completion")
+    );
+    expect(bigRes.status).toBe(400);
+
+    // 3. Reject invalid folder
+    const badFolderRes = await postUploadProof(
+      makeReq(
+        new File([new Uint8Array([1, 2, 3])], "ok.jpg", { type: "image/jpeg" }),
+        "avatars"
+      )
+    );
+    expect(badFolderRes.status).toBe(400);
+
+    // 4. Accept valid image/jpeg + valid folder -> 201 { ok: true, url }
+    const okRes = await postUploadProof(
+      makeReq(
+        new File([new Uint8Array([1, 2, 3, 4])], "proof.jpg", { type: "image/jpeg" }),
+        "handover"
+      )
+    );
+    const okJson = await okRes.json();
+    expect(okRes.status).toBe(201);
+    expect(okJson.ok).toBe(true);
+    expect(typeof okJson.url).toBe("string");
+    expect(okJson.url).toContain("issue-photos/handover/");
+  });
+
+  it("G66: POST /api/webhooks/midtrans returns 200 ignored:true for valid signature with unknown order_id and 403 for invalid signature", async () => {
+    const serverKey = "SB-Mid-server-g66-key";
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+    seedDb({ escrow_transactions: [] });
+
+    const unknownOrderId = "TM-INSP-unknown-expired-24h";
+    const validSig = signMidtrans(unknownOrderId, "202", "35000.00", serverKey);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const validRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: unknownOrderId,
+        status_code: "202",
+        gross_amount: "35000.00",
+        signature_key: validSig,
+        transaction_status: "expire",
+      })
+    );
+    const validJson = await validRes.json();
+    warnSpy.mockRestore();
+
+    expect(validRes.status).toBe(200);
+    expect(validJson).toEqual({
+      ok: true,
+      ignored: true,
+      reason: "order_not_found",
+    });
+
+    const invalidRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: unknownOrderId,
+        status_code: "202",
+        gross_amount: "35000.00",
+        signature_key: "forged-signature-key",
+        transaction_status: "expire",
+      })
+    );
+    expect(invalidRes.status).toBe(403);
+    expect((await invalidRes.json()).code).toBe("INVALID_SIGNATURE");
+  });
+
+  it("G67: ACTIVE_BOOKING_STATUSES includes DISPUTED and UNDER_CS_REVIEW", () => {
+    expect(ACTIVE_BOOKING_STATUSES).toContain("DISPUTED");
+    expect(ACTIVE_BOOKING_STATUSES).toContain("UNDER_CS_REVIEW");
   });
 });

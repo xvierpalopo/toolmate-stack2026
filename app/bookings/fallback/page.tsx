@@ -16,15 +16,17 @@ import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { useDemoApp } from "@/components/DemoAppProvider";
-import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 import {
-  FALLBACK_TECHNICIANS,
-  type TechnicianDirectoryItem,
-} from "@/lib/demoFallback";
+  getRouteMismatchRedirect,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
+import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 
 export default function BookingFallbackPage() {
   const router = useRouter();
   const {
+    hydrated,
     activeBookingId,
     selectedTechId,
     selectedTechName,
@@ -42,11 +44,42 @@ export default function BookingFallbackPage() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [refunding, setRefunding] = useState(false);
   const [refundedDone, setRefundedDone] = useState(false);
+  const [bookingsSynced, setBookingsSynced] = useState(false);
+  const [techsLoaded, setTechsLoaded] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const dbStatus = liveBooking?.status ?? null;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
+  );
   const mismatch = getRouteMismatchRedirect("/bookings/fallback", dbStatus, {
+    disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
+    hasHandoverReport,
+  });
+
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled:
+      hydrated &&
+      bookingsSynced &&
+      isBookingNonTerminal &&
+      !refundedDone &&
+      !refunding &&
+      submittingId === null,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("homeowner", { silent: true, throwOnError: true });
+    },
   });
 
   async function handleCancelAndRefund() {
@@ -63,9 +96,30 @@ export default function BookingFallbackPage() {
   }
 
   useEffect(() => {
-    void refreshBookings("homeowner");
-    void refreshTechnicians(triageResult.trade_category || "all");
-  }, [refreshBookings, refreshTechnicians, triageResult.trade_category]);
+    if (!hydrated) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await Promise.all([
+          refreshBookings("homeowner"),
+          refreshTechnicians(triageResult.trade_category || "all"),
+        ]);
+      } finally {
+        if (!cancelled) {
+          setBookingsSynced(true);
+          setTechsLoaded(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, refreshBookings, refreshTechnicians, triageResult.trade_category]);
+
+  const excludedTechId = liveBooking?.technician_id || selectedTechId;
+  const activeCategory =
+    liveBooking?.service_request?.ai_triage_json?.trade_category ||
+    triageResult.trade_category;
 
   const candidates = useMemo<
     Array<{
@@ -74,16 +128,14 @@ export default function BookingFallbackPage() {
       slotLabel: string;
     }>
   >(() => {
-    const source: TechnicianDirectoryItem[] =
-      liveTechnicians.length > 0 ? liveTechnicians : FALLBACK_TECHNICIANS;
+    const source: TechnicianDirectoryItem[] = liveTechnicians;
     const sameCategory = source.filter(
-      (t) =>
-        t.trade_category === triageResult.trade_category &&
-        t.id !== selectedTechId
+      (t) => t.trade_category === activeCategory && t.id !== excludedTechId
     );
-    const others = sameCategory.length > 0
-      ? sameCategory
-      : source.filter((t) => t.id !== selectedTechId);
+    const others =
+      sameCategory.length > 0
+        ? sameCategory
+        : source.filter((t) => t.id !== excludedTechId);
 
     return others
       .map((tech) => {
@@ -99,14 +151,11 @@ export default function BookingFallbackPage() {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .slice(0, 2);
-  }, [liveTechnicians, selectedTechId, triageResult.trade_category]);
+  }, [liveTechnicians, excludedTechId, activeCategory]);
 
-  const primaryCandidate = candidates[0] || {
-    tech: FALLBACK_TECHNICIANS[1],
-    slotId: "33333333-3333-4333-8333-333333333303",
-    slotLabel: "11:00 – 13:00",
-  };
-  const secondaryCandidate = candidates[1] || null;
+  const primaryCandidate = candidates[0] ?? null;
+  const secondaryCandidate = candidates[1] ?? null;
+  const readyForGuard = hydrated && bookingsSynced;
 
   async function handleRebook(candidate: {
     tech: TechnicianDirectoryItem;
@@ -181,9 +230,12 @@ export default function BookingFallbackPage() {
 
         {/* Backup Technicians from Live Supabase Directory */}
         <div className="space-y-3">
-          {!mismatch.mismatch && !refundedDone && dbStatus !== "REFUNDED" && (
+          {!(readyForGuard && mismatch.mismatch) &&
+            !refundedDone &&
+            dbStatus !== "REFUNDED" && (
             <>
-              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              {primaryCandidate ? (
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <UserAvatar
@@ -245,6 +297,16 @@ export default function BookingFallbackPage() {
               />
             </div>
           </section>
+              ) : techsLoaded ? (
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+                  <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                    No backup technicians open nearby right now
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                    No other specialists in your area have an open slot at this moment. You can claim an instant full refund of your Rp 35,000 inspection fee below.
+                  </p>
+                </section>
+              ) : null}
 
           {secondaryCandidate && (
             <section className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
@@ -294,7 +356,7 @@ export default function BookingFallbackPage() {
             </>
           )}
 
-          {!refundedDone && mismatch.mismatch ? (
+          {!refundedDone && readyForGuard && mismatch.mismatch ? (
             <RouteStateGuard
               currentLabel={mismatch.targetLabel}
               targetHref={mismatch.targetHref}
@@ -334,7 +396,11 @@ export default function BookingFallbackPage() {
                   type="button"
                   disabled={refunding || submittingId !== null || isMutating}
                   onClick={() => void handleCancelAndRefund()}
-                  className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                  className={`flex h-11 w-full items-center justify-center rounded-xl px-4 font-display text-[13px] font-bold transition-colors disabled:opacity-60 ${
+                    techsLoaded && !primaryCandidate
+                      ? "bg-[var(--accent-primary)] text-white"
+                      : "border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
                 >
                   {refunding
                     ? "Processing Instant Refund..."

@@ -57,6 +57,10 @@ import {
 } from "@/lib/homeLocation";
 import { supabase } from "@/lib/supabase";
 import {
+  CHECKOUT_DRAFT_STORAGE_KEY,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
+import {
   clearPendingVerification,
   isEmailNotConfirmedError,
   isTechnicianPendingVerification,
@@ -528,7 +532,10 @@ interface DemoAppContextValue extends PersistedDemoState {
     coordsOverride?: { lat: number; lng: number },
     options?: { scope?: "nearby" | "all" }
   ) => Promise<TechnicianDirectoryRecord[]>;
-  refreshBookings: (roleOverride?: UserRole) => Promise<EnrichedBooking[]>;
+  refreshBookings: (
+    roleOverride?: UserRole,
+    options?: { silent?: boolean; throwOnError?: boolean }
+  ) => Promise<EnrichedBooking[]>;
   setActiveRole: (role: UserRole) => void;
   setIsOnline: (online: boolean) => void;
   setUserLocation: (loc: UserLocationState) => void;
@@ -603,6 +610,7 @@ interface DemoAppContextValue extends PersistedDemoState {
   acceptDisputeRefund: () => Promise<ActionResult>;
   escalateDisputeToCs: (note?: string) => Promise<ActionResult>;
   cancelAndRefundBooking: () => Promise<ActionResult>;
+  cancelUnpaidBooking: (bookingIdOverride?: string) => Promise<ActionResult>;
   submitVerifiedReview: (
     rating: number,
     tags: string[],
@@ -776,10 +784,12 @@ function applyBookingToState(
     .filter((tx) => tx.status === "PAID_OUT")
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
   const heldTotal = txs
-    .filter((tx) => tx.status === "HELD_IN_ESCROW")
+    .filter((tx) => tx.status === "HELD_IN_ESCROW" || tx.status === "DISPUTED")
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
 
-  const handoverTx = txs.find((tx) => tx.diagnostic_handover_report);
+  const handoverTx = txs.find((tx) =>
+    hasRealHandoverReport(tx.diagnostic_handover_report)
+  );
   const quoteItems: QuoteLineItem[] = normalizeQuoteItems(
     booking.quote_items,
     prev.quoteItems
@@ -1711,8 +1721,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshBookings = useCallback(
-    async (roleOverride?: UserRole): Promise<EnrichedBooking[]> => {
-      setLoadingBookings(true);
+    async (
+      roleOverride?: UserRole,
+      options?: { silent?: boolean; throwOnError?: boolean }
+    ): Promise<EnrichedBooking[]> => {
+      if (!options?.silent) {
+        setLoadingBookings(true);
+      }
       try {
         const role = roleOverride || stateRef.current.activeRole;
         const currentAuth = authUserRef.current;
@@ -1745,7 +1760,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           `/api/bookings?role=${role}&userId=${encodeURIComponent(userId)}`,
           { cache: "no-store" }
         );
+        if (!res.ok && options?.throwOnError) {
+          throw new Error(`Bookings sync failed (${res.status})`);
+        }
         const json = await parseApiJson<EnrichedBooking[]>(res);
+        if (!json.ok && options?.throwOnError) {
+          throw new Error(json.error || "Bookings sync failed");
+        }
         let list = json.ok && Array.isArray(json.data) ? json.data : [];
 
         // Demo Mode ONLY: if switching to technician view after rebooking or with default selectedTechId,
@@ -1803,10 +1824,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         }
 
         return list;
-      } catch {
+      } catch (err) {
+        if (options?.throwOnError) {
+          throw err;
+        }
         return [];
       } finally {
-        setLoadingBookings(false);
+        if (!options?.silent) {
+          setLoadingBookings(false);
+        }
       }
     },
     [authFetch]
@@ -3112,7 +3138,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         if (!json.ok) {
           return handleMutationFailure(res, json, "homeowner");
         }
-        const fromHandover = stateRef.current.bookingStage === "handover_review";
+        const fromHandoverOrQuote =
+          stateRef.current.bookingStage === "handover_review" ||
+          stateRef.current.bookingStage === "quote_sent";
         setState((prev) => ({
           ...prev,
           bookingStage: "disputed",
@@ -3130,7 +3158,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               title: "Payout Paused — Issue Reported",
               body: `Issue reported (${report.category}). Funds are held safely while resolved.`,
               timeLabel: "Just now",
-              href: fromHandover ? "/bookings/handover" : "/bookings/complete",
+              href: fromHandoverOrQuote
+                ? "/bookings/handover"
+                : "/bookings/complete",
               read: false,
             },
           ]),
@@ -4753,7 +4783,78 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     return prepareDemoStage("pending_confirmation");
   }, [prepareDemoStage]);
 
+  const cancelUnpaidBooking = useCallback(
+    async (bookingIdOverride?: string): Promise<ActionResult> => {
+      return runSingleFlight(async () => {
+        const targetId = bookingIdOverride || stateRef.current.activeBookingId;
+        if (!targetId) {
+          return {
+            ok: false,
+            error: "No pending booking found.",
+            code: "NO_BOOKING",
+          };
+        }
+        const res = await authFetch("/api/bookings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            booking_id: targetId,
+            action: "cancel_unpaid",
+          }),
+        });
+        const json = await parseApiJson(res);
+        if (!json.ok) {
+          if (res.status === 409 && json.code === "ALREADY_PAID") {
+            await refreshBookings("homeowner");
+            return {
+              ok: false,
+              error:
+                json.error ||
+                "Your inspection fee is already paid. Opening your active booking.",
+              code: "ALREADY_PAID",
+            };
+          }
+          return handleMutationFailure(res, json, "homeowner");
+        }
+        try {
+          window.sessionStorage.removeItem(CHECKOUT_DRAFT_STORAGE_KEY);
+          window.sessionStorage.removeItem(
+            `toolmate_active_charge_${targetId}_INSPECTION_FEE`
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        setState((prev) => ({
+          ...prev,
+          activeBookingId: null,
+          dismissedBookingId: targetId,
+          bookingStage: "idle",
+          completionStatus: "pending_confirm",
+          issueReport: null,
+          escrowReleased: false,
+        }));
+        await Promise.all([
+          refreshBookings("homeowner", { silent: true }),
+          refreshTechnicians("all"),
+        ]);
+        return { ok: true, data: json.data };
+      });
+    },
+    [
+      authFetch,
+      handleMutationFailure,
+      refreshBookings,
+      refreshTechnicians,
+      runSingleFlight,
+    ]
+  );
+
   const startNewRepair = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(CHECKOUT_DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setState((prev) => ({
       ...prev,
       dismissedBookingId: prev.activeBookingId ?? prev.dismissedBookingId,
@@ -4887,6 +4988,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       acceptDisputeRefund,
       escalateDisputeToCs,
       cancelAndRefundBooking,
+      cancelUnpaidBooking,
       submitVerifiedReview,
       submitInspectionReport,
       toggleScheduleSlot,
@@ -4986,6 +5088,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       acceptDisputeRefund,
       escalateDisputeToCs,
       cancelAndRefundBooking,
+      cancelUnpaidBooking,
       submitVerifiedReview,
       submitInspectionReport,
       toggleScheduleSlot,

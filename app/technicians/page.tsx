@@ -185,20 +185,19 @@ function TechnicianPickerInner() {
   ]);
 
   const activeTech =
-    filteredTechs.find((t) => t.id === pickedId) ||
-    filteredTechs[0] ||
-    FALLBACK_TECHNICIANS[0];
-  const hasVisibleTechs = filteredTechs.length > 0;
+    filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0] || null;
+  const hasVisibleTechs = filteredTechs.length > 0 && activeTech !== null;
 
   const isSlotUnavailable = (slot: TechnicianDirectoryItem["slots"][number]) =>
     slot.is_locked ||
     Boolean(slot.has_active_booking) ||
     slot.is_available === false;
 
-  const pickedSlotObj =
-    activeTech.slots.find(
-      (s) => s.id === pickedSlotId && !isSlotUnavailable(s)
-    ) || activeTech.slots.find((s) => !isSlotUnavailable(s));
+  const pickedSlotObj = activeTech
+    ? activeTech.slots.find(
+        (s) => s.id === pickedSlotId && !isSlotUnavailable(s)
+      ) || activeTech.slots.find((s) => !isSlotUnavailable(s))
+    : undefined;
 
   function handleSelectTech(tech: TechnicianDirectoryItem) {
     setPickedId(tech.id);
@@ -223,6 +222,7 @@ function TechnicianPickerInner() {
   });
 
   async function handleContinue() {
+    if (!activeTech) return;
     if (browseMode) {
       setPreferredTechId(activeTech.id);
       selectTechnician(activeTech);
@@ -534,7 +534,8 @@ function TechnicianPickerInner() {
         </div>
 
         {/* Time Slot Picker & CTA */}
-        <div className="space-y-3.5">
+        {hasVisibleTechs && activeTech && (
+          <div className="space-y-3.5">
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center gap-2">
               <Clock size={15} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
@@ -661,7 +662,8 @@ function TechnicianPickerInner() {
                   : "Confirm 1-Tap Rebook (Rp 0 Extra)"
                 : "Continue to Payment"}
           </button>
-        </div>
+          </div>
+        )}
       </div>
 
       <TechnicianTrustSheet

@@ -4,14 +4,23 @@ import React from "react";
 import Link from "next/link";
 import { ChevronRight, Wrench } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
-import { getHomeownerBookingRoute } from "@/lib/bookingRoutes";
+import {
+  getHomeownerBookingRoute,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
 import type { BookingStatus } from "@/types/database";
 
 const ACTIVE_BANNER_STATUSES: readonly BookingStatus[] = [
   "WAITING_TECH",
+  "REBOOK_REQUIRED",
   "ACCEPTED",
   "QUOTE_SENT",
+  "DECLINED_PENDING_REPORT",
+  "HANDOVER_REVIEW",
   "IN_PROGRESS",
+  "PENDING_CONFIRMATION",
+  "DISPUTED",
+  "UNDER_CS_REVIEW",
 ];
 
 interface ActiveBookingBannerProps {
@@ -29,9 +38,12 @@ export function ActiveBookingBanner({
   if (!ACTIVE_BANNER_STATUSES.includes(liveBooking.status)) return null;
 
   const hasHandoverReport = Boolean(
-    liveBooking.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const href = getHomeownerBookingRoute(liveBooking.status, {
+    disputeOrigin: liveBooking.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });

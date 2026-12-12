@@ -11,16 +11,27 @@ import {
   type AdminDisputeItem,
 } from "@/lib/adminDemoStore";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
-import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
+import { listChatMessages } from "@/lib/proChatStore";
 import type {
+  AdminMediationActor,
   AdminMediationRecord,
   Booking,
+  BookingStatus,
+  DisputeOrigin,
   EscrowTransaction,
   IssueReportRecord,
   OrderChatMessage,
   ServiceRequest,
 } from "@/types/database";
+
+const TERMINAL_DISPUTE_STATUSES: readonly BookingStatus[] = [
+  "REFUNDED",
+  "COMPLETED",
+  "HANDOVER_COMPLETED",
+  "CANCELLED",
+];
 
 function normalizeOrderChat(
   booking: Booking,
@@ -148,8 +159,8 @@ export async function GET(request: Request) {
         const techName =
           (tech?.user_id && profileMap.get(tech.user_id)) || "Technician";
 
-        const handoverTx = txs.find(
-          (tx) => tx.diagnostic_handover_report?.root_cause
+        const handoverTx = txs.find((tx) =>
+          hasRealHandoverReport(tx.diagnostic_handover_report)
         );
         const frozenAmount = txs
           .filter(
@@ -289,10 +300,27 @@ export async function POST(request: Request) {
     }
 
     const nowIso = new Date().toISOString();
+    const adminSession = auth.session;
+    const actorInfo: AdminMediationActor = {
+      name: adminSession.name || "ToolMate Admin",
+      email: adminSession.email,
+    };
     const demoStore = getAdminDemoStore();
 
     // Handle sample demo dispute
     if (bookingId === demoStore.sampleDispute.booking_id) {
+      if (
+        TERMINAL_DISPUTE_STATUSES.includes(
+          demoStore.sampleDispute.status as BookingStatus
+        )
+      ) {
+        return apiError(
+          "This dispute has already been resolved.",
+          "ALREADY_RESOLVED",
+          409
+        );
+      }
+
       const prevMed: AdminMediationRecord = demoStore.sampleDispute
         .admin_mediation ?? { notes: [], updated_at: nowIso };
       const msgText =
@@ -305,7 +333,7 @@ export async function POST(request: Request) {
         id: randomUUID(),
         booking_id: bookingId,
         sender_role: "admin",
-        sender_name: "ToolMate Admin",
+        sender_name: actorInfo.name,
         message: msgText,
         created_at: nowIso,
       };
@@ -313,8 +341,9 @@ export async function POST(request: Request) {
         ...prevMed.notes,
         {
           id: newChatMsg.id,
-          sender_name: "ToolMate Admin",
+          sender_name: actorInfo.name,
           message: msgText,
+          sent_by: actorInfo,
           created_at: nowIso,
         },
       ];
@@ -337,12 +366,18 @@ export async function POST(request: Request) {
                 decision: "RELEASED_TO_TECHNICIAN",
                 decision_note: msgText,
                 decided_at: nowIso,
+                resolved_by: actorInfo,
+                resolved_at: nowIso,
+                origin: "completion" as DisputeOrigin,
               }
             : action === "refund_to_homeowner"
               ? {
                   decision: "REFUNDED_TO_HOMEOWNER",
                   decision_note: msgText,
                   decided_at: nowIso,
+                  resolved_by: actorInfo,
+                  resolved_at: nowIso,
+                  origin: "completion" as DisputeOrigin,
                 }
               : {}),
           updated_at: nowIso,
@@ -370,6 +405,14 @@ export async function POST(request: Request) {
     }
 
     const booking = bookingRow as Booking;
+    if (TERMINAL_DISPUTE_STATUSES.includes(booking.status)) {
+      return apiError(
+        "This dispute has already been resolved.",
+        "ALREADY_RESOLVED",
+        409
+      );
+    }
+
     const transactions = (txRows ?? []) as EscrowTransaction[];
     const existingIssue = (booking.issue_report ?? {
       reason: "Order dispute under admin review",
@@ -395,24 +438,42 @@ export async function POST(request: Request) {
       id: randomUUID(),
       booking_id: booking.id,
       sender_role: "admin",
-      sender_name: "ToolMate Admin",
+      sender_name: actorInfo.name,
       message: officialMessage,
       created_at: nowIso,
     };
 
-    // Keep booking_messages / memory store synced so Order Chat immediately shows Admin's message
-    try {
-      await appendChatMessage(admin, {
-        booking_id: booking.id,
-        session_key: `booking:${booking.id}`,
-        mode: "pre_arrival",
-        sender_role: "admin",
-        sender_name: "ToolMate Admin",
-        content: officialMessage,
-        is_quick_chip: false,
-      });
-    } catch {
-      // Persisted in bookings.issue_report JSONB below
+    const explicitOrigin = existingIssue.dispute_origin ?? null;
+    let origin: DisputeOrigin;
+    if (
+      explicitOrigin === "quote" ||
+      explicitOrigin === "handover" ||
+      explicitOrigin === "completion"
+    ) {
+      origin = explicitOrigin;
+    } else if (existingIssue.previous_status === "QUOTE_SENT") {
+      origin = "quote";
+    } else if (existingIssue.previous_status === "HANDOVER_REVIEW") {
+      origin = "handover";
+    } else if (existingIssue.previous_status === "PENDING_CONFIRMATION") {
+      origin = "completion";
+    } else {
+      const hasRepairEscrow = transactions.some(
+        (tx) =>
+          tx.stage === "REPAIR_BALANCE" &&
+          (tx.status === "DISPUTED" || tx.status === "HELD_IN_ESCROW")
+      );
+      if (hasRepairEscrow) {
+        origin = "completion";
+      } else if (
+        transactions.some((tx) =>
+          hasRealHandoverReport(tx.diagnostic_handover_report)
+        )
+      ) {
+        origin = "handover";
+      } else {
+        origin = "quote";
+      }
     }
 
     const nextMediation: AdminMediationRecord = {
@@ -421,8 +482,9 @@ export async function POST(request: Request) {
         ...prevMediation.notes,
         {
           id: adminChatMsg.id,
-          sender_name: "ToolMate Admin",
+          sender_name: actorInfo.name,
           message: officialMessage,
+          sent_by: actorInfo,
           created_at: nowIso,
         },
       ],
@@ -431,18 +493,24 @@ export async function POST(request: Request) {
             decision: "RELEASED_TO_TECHNICIAN",
             decision_note: officialMessage,
             decided_at: nowIso,
+            resolved_by: actorInfo,
+            resolved_at: nowIso,
+            origin,
           }
         : action === "refund_to_homeowner"
           ? {
               decision: "REFUNDED_TO_HOMEOWNER",
               decision_note: officialMessage,
               decided_at: nowIso,
+              resolved_by: actorInfo,
+              resolved_at: nowIso,
+              origin,
             }
           : {}),
       updated_at: nowIso,
     };
 
-    // Preserve ALL existing issue_report fields (category, reason, clarification, order_chat, previous_status)
+    // Preserve ALL existing issue_report fields (category, reason, clarification, order_chat, previous_status, dispute_origin)
     const nextIssueReport: IssueReportRecord = {
       ...existingIssue,
       order_chat: [...existingThread, adminChatMsg].slice(-100),
@@ -491,6 +559,13 @@ export async function POST(request: Request) {
       if (tx.status !== "DISPUTED" && tx.status !== "HELD_IN_ESCROW") {
         continue;
       }
+      if (
+        action === "release_to_technician" &&
+        origin !== "completion" &&
+        tx.stage !== "INSPECTION_FEE"
+      ) {
+        continue;
+      }
       const nextLog = appendAuditLog(tx.webhook_event_log, {
         event: auditEventName,
         actor_role: "admin",
@@ -528,8 +603,12 @@ export async function POST(request: Request) {
       }
     }
 
-    const desiredBookingStatus =
-      action === "release_to_technician" ? "COMPLETED" : "REFUNDED";
+    const desiredBookingStatus: BookingStatus =
+      action === "release_to_technician"
+        ? origin === "completion"
+          ? "COMPLETED"
+          : "HANDOVER_COMPLETED"
+        : "REFUNDED";
 
     let bookingRes = await admin
       .from("bookings")

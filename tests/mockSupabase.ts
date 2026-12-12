@@ -418,6 +418,22 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
         };
       },
     },
+    storage: {
+      from(bucket: string) {
+        return {
+          async upload(path: string) {
+            return { data: { path }, error: null };
+          },
+          getPublicUrl(path: string) {
+            return {
+              data: {
+                publicUrl: `https://mock.supabase.co/storage/v1/object/public/${bucket}/${path}`,
+              },
+            };
+          },
+        };
+      },
+    },
   } as unknown as SupabaseClient;
 
   return { client, store, setNextInsertError, setMockAuthUser };

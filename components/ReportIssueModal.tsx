@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
+import { useDemoApp } from "@/components/DemoAppProvider";
 
 const ISSUE_CATEGORIES = [
   "Inspection findings mismatch",
@@ -17,19 +18,26 @@ export function ReportIssueModal({
   open,
   onClose,
   onSubmit,
+  bookingId,
 }: {
   open: boolean;
   onClose: () => void;
+  bookingId?: string | null;
   onSubmit: (payload: {
     category: string;
     description: string;
     photoUrl: string | null;
   }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
 }) {
+  const { authFetch, activeBookingId } = useDemoApp();
+  const resolvedBookingId = bookingId ?? activeBookingId ?? null;
   const fileRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState(ISSUE_CATEGORIES[0]);
   const [description, setDescription] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -54,20 +62,61 @@ export function ReportIssueModal({
 
   if (!open) return null;
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (photoUrl && photoUrl.startsWith("blob:")) {
       URL.revokeObjectURL(photoUrl);
     }
-    setPhotoUrl(URL.createObjectURL(file));
+    const localPreview = URL.createObjectURL(file);
+    setPhotoUrl(localPreview);
+    setUploadedPhotoUrl(null);
+    setUploadError(null);
+    setUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+      formData.append("folder", "dispute");
+      if (resolvedBookingId) {
+        formData.append("bookingId", resolvedBookingId);
+      }
+      const res = await authFetch("/api/bookings/upload-proof", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        url?: string;
+        data?: { url?: string };
+        error?: string;
+      } | null;
+      const finalUrl = json?.url || json?.data?.url || null;
+      if (!res.ok || !json?.ok || !finalUrl) {
+        setUploadError(
+          json?.error || "Could not upload this photo. Please try another image."
+        );
+        return;
+      }
+      setUploadedPhotoUrl(finalUrl);
+    } catch {
+      setUploadError("Could not upload this photo. Please try again.");
+    } finally {
+      setUploadingPhoto(false);
+    }
   }
 
   async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || uploadingPhoto) return;
     if (!description.trim()) {
       setErrorMsg("Please describe what went wrong before submitting.");
+      return;
+    }
+    if (photoUrl && !uploadedPhotoUrl) {
+      setErrorMsg(
+        uploadError ||
+          "Please wait for your photo upload to finish, or remove the photo."
+      );
       return;
     }
     setSubmitting(true);
@@ -76,7 +125,7 @@ export function ReportIssueModal({
       const res = await onSubmit({
         category,
         description: description.trim(),
-        photoUrl,
+        photoUrl: uploadedPhotoUrl,
       });
       if (res && !res.ok) {
         setErrorMsg(
@@ -207,17 +256,25 @@ export function ReportIssueModal({
                   className="h-14 w-14 rounded-lg object-cover"
                 />
                 <span className="flex-1 text-left text-[12px] font-medium text-[var(--text-primary)]">
-                  Evidence photo attached
+                  {uploadingPhoto
+                    ? "Uploading photo..."
+                    : uploadError
+                      ? "Upload failed"
+                      : "Evidence photo uploaded"}
                 </span>
                 <button
                   type="button"
+                  disabled={uploadingPhoto}
                   onClick={() => {
                     if (photoUrl.startsWith("blob:")) {
                       URL.revokeObjectURL(photoUrl);
                     }
                     setPhotoUrl(null);
+                    setUploadedPhotoUrl(null);
+                    setUploadError(null);
+                    if (fileRef.current) fileRef.current.value = "";
                   }}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
                   aria-label="Remove photo"
                 >
                   <Trash2 size={14} strokeWidth={1.65} className="shrink-0" />
@@ -226,18 +283,24 @@ export function ReportIssueModal({
             ) : (
               <button
                 type="button"
+                disabled={uploadingPhoto}
                 onClick={() => fileRef.current?.click()}
-                className="mt-1.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[12.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                className="mt-1.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[12.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
                 <Camera size={15} strokeWidth={1.75} className="shrink-0" />
                 <span>Attach Photo Evidence</span>
               </button>
             )}
+            {uploadError && (
+              <p className="mt-1 text-[11.5px] font-semibold text-[var(--danger-fg)]">
+                {uploadError}
+              </p>
+            )}
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
-              onChange={handleFileChange}
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handleFileChange(e)}
               className="hidden"
             />
           </div>
@@ -253,10 +316,14 @@ export function ReportIssueModal({
           </button>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || uploadingPhoto}
             className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white disabled:opacity-60"
           >
-            Submit Issue Report
+            {uploadingPhoto
+              ? "Uploading photo..."
+              : submitting
+                ? "Submitting..."
+                : "Submit Issue Report"}
           </button>
         </div>
       </form>

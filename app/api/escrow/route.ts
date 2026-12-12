@@ -26,9 +26,11 @@ import {
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
+import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import type {
   Booking,
   DiagnosticHandoverReport,
+  DisputeOrigin,
   DynamicCustomerReview,
   EscrowAuditEvent,
   EscrowTransaction,
@@ -1297,28 +1299,39 @@ export async function POST(request: Request) {
         }
       }
 
+      const origin = booking.issue_report?.dispute_origin ?? null;
       const hasHandoverReport = transactions.some(
         (tx) =>
           tx.stage === "INSPECTION_FEE" &&
-          Boolean(tx.diagnostic_handover_report)
+          hasRealHandoverReport(tx.diagnostic_handover_report)
       );
       const hasRepairBalance = transactions.some(
         (tx) =>
           tx.stage === "REPAIR_BALANCE" &&
           (tx.status === "DISPUTED" || tx.status === "HELD_IN_ESCROW")
       );
-      const restoreStatus:
+      let restoreStatus:
         | "HANDOVER_REVIEW"
         | "PENDING_CONFIRMATION"
-        | "QUOTE_SENT" =
-        booking.issue_report?.previous_status === "QUOTE_SENT"
-          ? "QUOTE_SENT"
-          : booking.issue_report?.previous_status === "HANDOVER_REVIEW" ||
-              (booking.issue_report?.previous_status !== "PENDING_CONFIRMATION" &&
-                hasHandoverReport &&
-                !hasRepairBalance)
-            ? "HANDOVER_REVIEW"
-            : "PENDING_CONFIRMATION";
+        | "QUOTE_SENT";
+      if (origin === "quote") {
+        restoreStatus = "QUOTE_SENT";
+      } else if (origin === "handover") {
+        restoreStatus = "HANDOVER_REVIEW";
+      } else if (origin === "completion") {
+        restoreStatus = "PENDING_CONFIRMATION";
+      } else if (booking.issue_report?.previous_status === "QUOTE_SENT") {
+        restoreStatus = "QUOTE_SENT";
+      } else if (
+        booking.issue_report?.previous_status === "HANDOVER_REVIEW" ||
+        (booking.issue_report?.previous_status !== "PENDING_CONFIRMATION" &&
+          hasHandoverReport &&
+          !hasRepairBalance)
+      ) {
+        restoreStatus = "HANDOVER_REVIEW";
+      } else {
+        restoreStatus = "PENDING_CONFIRMATION";
+      }
 
       const { data: restoredBooking, error: withdrawErr } = await admin
         .from("bookings")
@@ -1753,7 +1766,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const disputeOrigin: DisputeOrigin =
+      previousStatus === "QUOTE_SENT"
+        ? "quote"
+        : previousStatus === "HANDOVER_REVIEW"
+          ? "handover"
+          : "completion";
+
+    const existingIssueReport =
+      booking.issue_report && typeof booking.issue_report === "object"
+        ? booking.issue_report
+        : {};
+
     const issueReport: IssueReportRecord = {
+      ...existingIssueReport,
       category:
         typeof body.category === "string" && body.category.trim()
           ? body.category.trim()
@@ -1768,6 +1794,7 @@ export async function POST(request: Request) {
         : null,
       reported_at: nowIso,
       previous_status: previousStatus,
+      dispute_origin: disputeOrigin,
     };
 
     const heldTxsToFreeze = transactions.filter(

@@ -196,6 +196,7 @@ export interface QuoteLineItem {
 
 export interface DiagnosticHandoverReport {
   photo_url?: string;
+  fault_photo_url?: string;
   root_cause?: string;
   recommended_parts?: string;
   checked_components?: string[];
@@ -204,10 +205,18 @@ export interface DiagnosticHandoverReport {
   customer_review?: DynamicCustomerReview | null;
 }
 
+export type DisputeOrigin = "quote" | "handover" | "completion";
+
+export interface AdminMediationActor {
+  name: string;
+  email: string;
+}
+
 export interface AdminMediationNote {
   id: string;
   sender_name: string;
   message: string;
+  sent_by?: AdminMediationActor | null;
   created_at: string;
 }
 
@@ -220,6 +229,9 @@ export interface AdminMediationRecord {
   decision?: AdminMediationDecision | null;
   decision_note?: string | null;
   decided_at?: string | null;
+  resolved_by?: AdminMediationActor | null;
+  resolved_at?: string | null;
+  origin?: DisputeOrigin | null;
   updated_at: string;
 }
 
@@ -230,6 +242,7 @@ export interface IssueReportRecord {
   reported_by?: string | null;
   reported_at: string;
   previous_status?: "HANDOVER_REVIEW" | "PENDING_CONFIRMATION" | "QUOTE_SENT";
+  dispute_origin?: DisputeOrigin | null;
   technician_clarification?: string | null;
   technician_clarification_at?: string | null;
   order_chat?: OrderChatMessage[];

@@ -1,6 +1,41 @@
-import type { BookingStatus } from "@/types/database";
+import type { BookingStatus, DisputeOrigin } from "@/types/database";
+
+export const CHECKOUT_DRAFT_STORAGE_KEY = "toolmate_checkout_draft_v1";
+
+/**
+ * Returns true only when the JSONB object contains real diagnostic handover fields,
+ * ignoring objects that only store `customer_review`.
+ */
+export function hasRealHandoverReport(report: unknown): boolean {
+  if (!report || typeof report !== "object" || Array.isArray(report)) {
+    return false;
+  }
+  const r = report as Record<string, unknown>;
+  if (typeof r.fault_photo_url === "string" && r.fault_photo_url.trim().length > 0) {
+    return true;
+  }
+  if (typeof r.photo_url === "string" && r.photo_url.trim().length > 0) {
+    return true;
+  }
+  if (typeof r.root_cause === "string" && r.root_cause.trim().length > 0) {
+    return true;
+  }
+  if (
+    Array.isArray(r.checked_components) &&
+    r.checked_components.some(
+      (c) => typeof c === "string" && c.trim().length > 0
+    )
+  ) {
+    return true;
+  }
+  if (typeof r.submitted_at === "string" && r.submitted_at.trim().length > 0) {
+    return true;
+  }
+  return false;
+}
 
 export interface BookingRouteContext {
+  disputeOrigin?: DisputeOrigin | null;
   issuePreviousStatus?:
     | "HANDOVER_REVIEW"
     | "PENDING_CONFIRMATION"
@@ -9,11 +44,22 @@ export interface BookingRouteContext {
   hasHandoverReport?: boolean;
 }
 
-function isHandoverOrigin(ctx?: BookingRouteContext): boolean {
-  if (!ctx) return false;
-  if (ctx.issuePreviousStatus === "HANDOVER_REVIEW") return true;
-  if (ctx.issuePreviousStatus === "PENDING_CONFIRMATION") return false;
-  return Boolean(ctx.hasHandoverReport);
+export function resolveBookingDisputeOrigin(
+  ctx?: BookingRouteContext
+): DisputeOrigin | null {
+  if (!ctx) return null;
+  if (
+    ctx.disputeOrigin === "quote" ||
+    ctx.disputeOrigin === "handover" ||
+    ctx.disputeOrigin === "completion"
+  ) {
+    return ctx.disputeOrigin;
+  }
+  if (ctx.issuePreviousStatus === "QUOTE_SENT") return "quote";
+  if (ctx.issuePreviousStatus === "HANDOVER_REVIEW") return "handover";
+  if (ctx.issuePreviousStatus === "PENDING_CONFIRMATION") return "completion";
+  if (ctx.hasHandoverReport) return "handover";
+  return null;
 }
 
 /**
@@ -24,6 +70,7 @@ export function getHomeownerBookingRoute(
   dbStatus?: BookingStatus | null,
   ctx?: BookingRouteContext
 ): string {
+  const origin = resolveBookingDisputeOrigin(ctx);
   switch (dbStatus) {
     case "WAITING_TECH":
     case "ACCEPTED":
@@ -42,9 +89,17 @@ export function getHomeownerBookingRoute(
       return "/bookings/complete";
     case "DISPUTED":
     case "UNDER_CS_REVIEW":
-      return isHandoverOrigin(ctx) ? "/bookings/handover" : "/bookings/complete";
+      return origin === "quote" || origin === "handover"
+        ? "/bookings/handover"
+        : "/bookings/complete";
     case "REFUNDED":
-      return isHandoverOrigin(ctx) ? "/bookings/handover" : "/bookings";
+      if (origin === "quote" || origin === "handover") {
+        return "/bookings/handover";
+      }
+      if (origin === "completion") {
+        return "/bookings/complete";
+      }
+      return "/bookings";
     case "CANCELLED":
     default:
       return "/bookings";
@@ -229,6 +284,19 @@ export function getRouteMismatchRedirect(
       "UNDER_CS_REVIEW",
       "REFUNDED",
     ];
+    const origin = resolveBookingDisputeOrigin(ctx);
+    if (
+      (dbStatus === "DISPUTED" ||
+        dbStatus === "UNDER_CS_REVIEW" ||
+        dbStatus === "REFUNDED") &&
+      origin === "completion"
+    ) {
+      return {
+        mismatch: true,
+        targetHref: "/bookings/complete",
+        targetLabel: getBookingStatusMeta(dbStatus).label,
+      };
+    }
     if (allowed.includes(dbStatus)) {
       return { mismatch: false, targetHref: pathname, targetLabel: "" };
     }
@@ -247,7 +315,21 @@ export function getRouteMismatchRedirect(
       "COMPLETED",
       "DISPUTED",
       "UNDER_CS_REVIEW",
+      "REFUNDED",
     ];
+    const origin = resolveBookingDisputeOrigin(ctx);
+    if (
+      (dbStatus === "DISPUTED" ||
+        dbStatus === "UNDER_CS_REVIEW" ||
+        dbStatus === "REFUNDED") &&
+      (origin === "quote" || origin === "handover")
+    ) {
+      return {
+        mismatch: true,
+        targetHref: "/bookings/handover",
+        targetLabel: getBookingStatusMeta(dbStatus).label,
+      };
+    }
     if (allowed.includes(dbStatus)) {
       return { mismatch: false, targetHref: pathname, targetLabel: "" };
     }

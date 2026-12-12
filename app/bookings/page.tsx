@@ -29,7 +29,9 @@ import {
 import {
   getBookingStatusMeta,
   getHomeownerBookingRoute,
+  hasRealHandoverReport,
 } from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function BookingsTrackingPage() {
   const router = useRouter();
@@ -60,11 +62,18 @@ export default function BookingsTrackingPage() {
     prepareDemoStage,
     refreshBookings,
     refreshTechnicians,
+    cancelUnpaidBooking,
+    expireBookingSla,
   } = useDemoApp();
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
   const [arrivedPreparingQuote, setArrivedPreparingQuote] = useState(false);
+  const [cancellingUnpaid, setCancellingUnpaid] = useState(false);
+  const [cancelUnpaidError, setCancelUnpaidError] = useState<string | null>(
+    null
+  );
   const autoAdvanceRef = useRef(false);
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const autoExpireTriggeredForRef = useRef<string | null>(null);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -119,13 +128,85 @@ export default function BookingsTrackingPage() {
     }, 2000);
   }, [activeRole, authUser, dbStatus, prepareDemoStage, router]);
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const statusMeta = getBookingStatusMeta(dbStatus);
   const primaryRoute = getHomeownerBookingRoute(dbStatus, {
+    disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });
+
+  const stage1Tx = liveBooking?.escrow_transactions?.find(
+    (tx) => tx.stage === "INSPECTION_FEE"
+  );
+  const isStage1Paid =
+    stage1Tx?.status === "HELD_IN_ESCROW" || stage1Tx?.status === "PAID_OUT";
+  const isAwaitingInspectionPayment =
+    dbStatus === "WAITING_TECH" && !isStage1Paid;
+
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled: isBookingNonTerminal && !cancellingUnpaid,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("homeowner", { silent: true, throwOnError: true });
+    },
+  });
+
+  // Auto-expire SLA exactly once when timer hits 00:00 on a paid WAITING_TECH booking
+  useEffect(() => {
+    if (
+      dbStatus !== "WAITING_TECH" ||
+      !isStage1Paid ||
+      !liveBooking?.id ||
+      !liveBooking.expires_at
+    ) {
+      return;
+    }
+    const expiresMs = new Date(liveBooking.expires_at).getTime();
+    if (!Number.isFinite(expiresMs)) return;
+    if (safeSeconds > 0 || Date.now() < expiresMs) return;
+    if (autoExpireTriggeredForRef.current === liveBooking.id) return;
+
+    autoExpireTriggeredForRef.current = liveBooking.id;
+    void (async () => {
+      const res = await expireBookingSla();
+      if (res.ok) {
+        router.push("/bookings/fallback");
+      }
+    })();
+  }, [
+    dbStatus,
+    isStage1Paid,
+    liveBooking?.id,
+    liveBooking?.expires_at,
+    safeSeconds,
+    expireBookingSla,
+    router,
+  ]);
+
+  async function handleCancelUnpaidRequest() {
+    if (cancellingUnpaid || !activeBookingId) return;
+    setCancelUnpaidError(null);
+    setCancellingUnpaid(true);
+    const res = await cancelUnpaidBooking(activeBookingId);
+    setCancellingUnpaid(false);
+    if (!res.ok) {
+      setCancelUnpaidError(
+        res.error || "Unable to cancel this request right now."
+      );
+    }
+  }
 
   const techAccepted =
     dbStatus === "ACCEPTED" ||
@@ -139,7 +220,7 @@ export default function BookingsTrackingPage() {
     dbStatus === "UNDER_CS_REVIEW" ||
     dbStatus === "COMPLETED";
 
-  const showSlaCountdown = dbStatus === "WAITING_TECH";
+  const showSlaCountdown = dbStatus === "WAITING_TECH" && isStage1Paid;
 
   const serverMaskedArea =
     liveBooking?.masked_area?.trim() || userLocation.area;
@@ -153,6 +234,9 @@ export default function BookingsTrackingPage() {
 
   const quoteReady =
     dbStatus === "QUOTE_SENT" ||
+    dbStatus === "DECLINED_PENDING_REPORT" ||
+    dbStatus === "HANDOVER_REVIEW" ||
+    dbStatus === "HANDOVER_COMPLETED" ||
     dbStatus === "IN_PROGRESS" ||
     dbStatus === "PENDING_CONFIRMATION" ||
     dbStatus === "DISPUTED" ||
@@ -393,16 +477,20 @@ export default function BookingsTrackingPage() {
                   <p className="font-display text-[15px] font-bold text-white">
                     {arrivedPreparingQuote
                       ? "Arrived · Preparing on-site quote..."
-                      : dbStatus === "WAITING_TECH"
-                        ? `Waiting for ${selectedTechName}`
-                        : dbStatus === "ACCEPTED"
-                          ? `${selectedTechName} Confirmed Arrival`
-                          : statusMeta.label}
+                      : isAwaitingInspectionPayment
+                        ? "Awaiting inspection payment"
+                        : dbStatus === "WAITING_TECH"
+                          ? `Waiting for ${selectedTechName}`
+                          : dbStatus === "ACCEPTED"
+                            ? `${selectedTechName} Confirmed Arrival`
+                            : statusMeta.label}
                   </p>
                   <p className="mt-0.5 text-[12px] text-[#D6CFCB]">
                     {arrivedPreparingQuote
                       ? `${selectedTechName} reached your address. Opening itemized quote...`
-                      : statusCardSubtitle}
+                      : isAwaitingInspectionPayment
+                        ? `Finish checkout to notify ${selectedTechName} and lock your slot.`
+                        : statusCardSubtitle}
                   </p>
                 </div>
                 {showSlaCountdown && (
@@ -423,6 +511,32 @@ export default function BookingsTrackingPage() {
                     style={{ width: `${progressPct}%` }}
                     className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500"
                   />
+                </div>
+              )}
+
+              {isAwaitingInspectionPayment && (
+                <div className="mt-3 space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href="/checkout"
+                      className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
+                    >
+                      Resume Payment
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={cancellingUnpaid}
+                      onClick={() => void handleCancelUnpaidRequest()}
+                      className="inline-flex h-10 items-center justify-center rounded-[10px] border border-white/25 bg-white/10 px-4 text-center font-display text-[13px] font-bold text-white disabled:opacity-60"
+                    >
+                      {cancellingUnpaid ? "Cancelling..." : "Cancel Request"}
+                    </button>
+                  </div>
+                  {cancelUnpaidError && (
+                    <p className="text-[11.5px] font-semibold text-[#FCA5A5]">
+                      {cancelUnpaidError}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -535,17 +649,43 @@ export default function BookingsTrackingPage() {
               <div className="mt-3.5 space-y-0">
                 <div className="flex gap-3">
                   <div className="flex flex-col items-center">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#15803D] text-white">
-                      <Check size={13} strokeWidth={1.65} className="shrink-0" />
+                    <span
+                      className={`flex h-6 w-6 items-center justify-center rounded-full text-white ${
+                        isAwaitingInspectionPayment
+                          ? "bg-[#D97706]"
+                          : "bg-[#15803D]"
+                      }`}
+                    >
+                      {isAwaitingInspectionPayment ? (
+                        <Clock size={12} strokeWidth={1.65} className="shrink-0" />
+                      ) : (
+                        <Check size={13} strokeWidth={1.65} className="shrink-0" />
+                      )}
                     </span>
-                    <span className="h-6 w-0.5 bg-[#15803D]" />
+                    <span
+                      className={`h-6 w-0.5 ${
+                        isAwaitingInspectionPayment
+                          ? "bg-[#E6E1DE]"
+                          : "bg-[#15803D]"
+                      }`}
+                    />
                   </div>
                   <div className="pb-3">
                     <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                      Inspection fee paid (Rp 35,000)
+                      {isAwaitingInspectionPayment
+                        ? "Awaiting inspection payment"
+                        : "Inspection fee paid (Rp 35,000)"}
                     </div>
-                    <div className="text-[11.5px] font-medium text-[var(--success-fg)]">
-                      Held safely until confirmed
+                    <div
+                      className={`text-[11.5px] font-medium ${
+                        isAwaitingInspectionPayment
+                          ? "text-[var(--warning-fg)]"
+                          : "text-[var(--success-fg)]"
+                      }`}
+                    >
+                      {isAwaitingInspectionPayment
+                        ? "Complete checkout to hold Rp 35,000 safely"
+                        : "Held safely until confirmed"}
                     </div>
                   </div>
                 </div>

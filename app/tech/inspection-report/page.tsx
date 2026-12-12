@@ -17,6 +17,7 @@ import { TechPendingVerificationGate } from "@/components/TechPendingVerificatio
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 const CHECKLIST_OPTIONS = [
   "Evaporator coil & drain pan",
@@ -38,6 +39,7 @@ export default function TechInspectionReportPage() {
     pendingPayout,
     isMutating,
     refreshBookings,
+    authFetch,
   } = useDemoApp();
 
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,6 +48,9 @@ export default function TechInspectionReportPage() {
   const [photoUrl, setPhotoUrl] = useState(
     () => inspectionReport.photoUrl || "/demo/ac-component.jpg"
   );
+  const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [rootCause, setRootCause] = useState(
     () => inspectionReport.rootCause
   );
@@ -68,17 +73,35 @@ export default function TechInspectionReportPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   function toggleChecklist(item: string) {
+    if (!canEdit) return;
     setCheckedComponents((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
     );
   }
 
   const isPendingVerification = isTechnicianPendingVerification(authUser);
+  const dbStatus = liveBooking?.status ?? null;
+  const canEdit = dbStatus === "DECLINED_PENDING_REPORT" || !dbStatus;
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
 
   useEffect(() => {
     if (isPendingVerification) return;
     void refreshBookings("technician");
   }, [isPendingVerification, refreshBookings]);
+
+  useLiveSync({
+    enabled: !isPendingVerification && isBookingNonTerminal,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("technician", { silent: true, throwOnError: true });
+    },
+  });
 
   useEffect(() => {
     return () => {
@@ -92,7 +115,8 @@ export default function TechInspectionReportPage() {
     return <TechPendingVerificationGate />;
   }
 
-  function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!canEdit) return;
     const file = e.target.files?.[0];
     if (!file) return;
     if (blobUrlRef.current) {
@@ -101,13 +125,53 @@ export default function TechInspectionReportPage() {
     const nextUrl = URL.createObjectURL(file);
     blobUrlRef.current = nextUrl;
     setPhotoUrl(nextUrl);
+    setUploadedPhotoUrl(null);
+    setPhotoUploadError(null);
     setErrorMsg(null);
+    setUploadingPhoto(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+      formData.append("folder", "handover");
+      if (activeBookingId) {
+        formData.append("bookingId", activeBookingId);
+      }
+      const res = await authFetch("/api/bookings/upload-proof", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        url?: string;
+        data?: { url?: string };
+        error?: string;
+      } | null;
+      const finalUrl = json?.url || json?.data?.url || null;
+      if (!res.ok || !json?.ok || !finalUrl) {
+        setPhotoUploadError(
+          json?.error || "Could not upload fault photo. Please try again."
+        );
+        return;
+      }
+      setUploadedPhotoUrl(finalUrl);
+    } catch {
+      setPhotoUploadError("Could not upload fault photo. Please try again.");
+    } finally {
+      setUploadingPhoto(false);
+    }
   }
 
   async function handleConfirmHandoverRelease() {
-    if (submitting || isMutating) return;
+    if (submitting || isMutating || uploadingPhoto || !canEdit) return;
     if (!photoUrl.trim()) {
       setErrorMsg("Attach an on-site fault photo before submitting your report.");
+      return;
+    }
+    if (photoUrl.startsWith("blob:") && !uploadedPhotoUrl) {
+      setErrorMsg(
+        photoUploadError ||
+          "Please wait for your fault photo to upload or select another photo."
+      );
       return;
     }
     if (rootCause.trim().length < 10) {
@@ -121,7 +185,7 @@ export default function TechInspectionReportPage() {
     setSubmitting(true);
     setErrorMsg(null);
     const res = await submitInspectionReport({
-      photoUrl: photoUrl.startsWith("blob:") ? "/demo/ac-component.jpg" : photoUrl,
+      photoUrl: uploadedPhotoUrl || photoUrl,
       rootCause: rootCause.trim(),
       partsSummary: partsSummary.trim(),
       checkedComponents,
@@ -156,14 +220,12 @@ export default function TechInspectionReportPage() {
     await handleConfirmHandoverRelease();
   }
 
-  const dbStatus = liveBooking?.status ?? null;
   const mismatch = getRouteMismatchRedirect("/tech/inspection-report", dbStatus);
   const isReviewPending = dbStatus === "HANDOVER_REVIEW";
   const isCompleted = dbStatus === "HANDOVER_COMPLETED";
   const isDisputed = dbStatus === "DISPUTED";
   const isUnderCs = dbStatus === "UNDER_CS_REVIEW";
   const isRefunded = dbStatus === "REFUNDED";
-  const canEdit = dbStatus === "DECLINED_PENDING_REPORT" || !dbStatus;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -261,26 +323,45 @@ export default function TechInspectionReportPage() {
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
-            onChange={handlePhotoSelect}
+            accept="image/jpeg,image/png,image/webp"
+            disabled={!canEdit}
+            onChange={(e) => void handlePhotoSelect(e)}
             className="hidden"
           />
 
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              disabled={!canEdit || uploadingPhoto}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
             >
               <Camera size={14} strokeWidth={1.75} />
-              <span>{photoUrl ? "Replace Photo" : "Upload Photo"}</span>
+              <span>
+                {uploadingPhoto
+                  ? "Uploading..."
+                  : photoUrl
+                    ? "Replace Photo"
+                    : "Upload Photo"}
+              </span>
             </button>
 
             {photoUrl ? (
               <button
                 type="button"
-                onClick={() => setPhotoUrl("")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
+                disabled={!canEdit || uploadingPhoto}
+                onClick={() => {
+                  if (!canEdit) return;
+                  if (blobUrlRef.current) {
+                    URL.revokeObjectURL(blobUrlRef.current);
+                    blobUrlRef.current = null;
+                  }
+                  setPhotoUrl("");
+                  setUploadedPhotoUrl(null);
+                  setPhotoUploadError(null);
+                  if (fileRef.current) fileRef.current.value = "";
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <Trash2 size={14} strokeWidth={1.75} />
                 <span>Remove Photo</span>
@@ -288,16 +369,25 @@ export default function TechInspectionReportPage() {
             ) : (
               <button
                 type="button"
+                disabled={!canEdit || uploadingPhoto}
                 onClick={() => {
+                  if (!canEdit) return;
                   setPhotoUrl("/demo/ac-component.jpg");
+                  setUploadedPhotoUrl(null);
+                  setPhotoUploadError(null);
                   setErrorMsg(null);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <span>Use Sample Photo</span>
               </button>
             )}
           </div>
+          {photoUploadError && (
+            <p className="text-[12px] font-semibold text-[var(--danger-fg)]">
+              {photoUploadError}
+            </p>
+          )}
         </section>
 
         {/* 2. Diagnostic Findings */}
@@ -321,13 +411,14 @@ export default function TechInspectionReportPage() {
               <textarea
                 id="root-cause-input"
                 rows={3}
+                disabled={!canEdit}
                 value={rootCause}
                 onChange={(e) => {
                   setRootCause(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="Describe the primary issue found during inspection..."
-                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65"
               />
             </div>
 
@@ -341,13 +432,14 @@ export default function TechInspectionReportPage() {
               <textarea
                 id="parts-summary-input"
                 rows={2}
+                disabled={!canEdit}
                 value={partsSummary}
                 onChange={(e) => {
                   setPartsSummary(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="List recommended repair steps or spare parts..."
-                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65"
               />
             </div>
 
@@ -361,7 +453,9 @@ export default function TechInspectionReportPage() {
                   return (
                     <label
                       key={item}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-colors ${
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-medium transition-colors ${
+                        !canEdit ? "cursor-not-allowed opacity-70" : "cursor-pointer"
+                      } ${
                         active
                           ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--text-primary)]"
                           : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
@@ -506,10 +600,12 @@ export default function TechInspectionReportPage() {
                 ) : (
                   <button
                     type="submit"
-                    disabled={submitting || isMutating}
+                    disabled={submitting || isMutating || uploadingPhoto}
                     className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white transition-opacity disabled:opacity-60"
                   >
-                    Submit Report for Homeowner Review
+                    {uploadingPhoto
+                      ? "Uploading photo..."
+                      : "Submit Report for Homeowner Review"}
                   </button>
                 )}
               </div>

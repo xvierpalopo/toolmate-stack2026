@@ -22,7 +22,11 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
-import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+import {
+  getRouteMismatchRedirect,
+  hasRealHandoverReport,
+} from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
 export default function QuoteApprovalPage() {
@@ -95,28 +99,37 @@ export default function QuoteApprovalPage() {
     Math.max(0, totalCost - 35000);
 
   const dbStatus = liveBooking?.status ?? null;
-  const isDeclined =
-    dbStatus === "DECLINED_PENDING_REPORT" ||
-    dbStatus === "HANDOVER_REVIEW" ||
-    dbStatus === "HANDOVER_COMPLETED" ||
-    bookingStage === "declined_report_required" ||
-    bookingStage === "handover_review" ||
-    bookingStage === "handover_completed";
-  const isInProgressOrDone =
-    dbStatus === "IN_PROGRESS" ||
-    dbStatus === "PENDING_CONFIRMATION" ||
-    dbStatus === "COMPLETED" ||
-    bookingStage === "in_progress" ||
-    bookingStage === "pending_confirmation" ||
-    bookingStage === "completed";
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const mismatch = getRouteMismatchRedirect("/bookings/quote", dbStatus, {
+    disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
   });
   const showMismatchGuard = mismatch.mismatch && !sheetOpen && !confirmed;
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled:
+      isBookingNonTerminal &&
+      !charging &&
+      !checkingStatus &&
+      !backupSubmitting &&
+      !submitting,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("homeowner", { silent: true, throwOnError: true });
+    },
+  });
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-PILOT";
@@ -557,58 +570,6 @@ export default function QuoteApprovalPage() {
               targetHref={mismatch.targetHref}
               autoRedirectMs={2000}
             />
-          ) : isDeclined ? (
-            <div className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left text-[13px] text-[var(--warning-title)]">
-              <div>
-                <span className="inline-flex rounded-md border border-[#D97706]/40 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--warning-title)]">
-                  Inspection Protection &amp; Carry-Forward Report
-                </span>
-                <p className="mt-1.5 font-display font-bold text-[var(--danger-title)]">
-                  {dbStatus === "HANDOVER_COMPLETED"
-                    ? "Handover Report Approved"
-                    : dbStatus === "HANDOVER_REVIEW"
-                      ? "Handover Report Ready for Your Review"
-                      : "Quote Declined · Handover Report Pending"}
-                </p>
-              </div>
-              <p className="text-[12.5px] leading-snug">
-                {dbStatus === "HANDOVER_COMPLETED"
-                  ? `${selectedTechName}'s handover report is saved and Rp 35,000 has been released. You can carry these diagnostic findings to another technician.`
-                  : dbStatus === "HANDOVER_REVIEW"
-                    ? `${selectedTechName} uploaded the diagnostic handover report. Review it before releasing the Rp 35,000 inspection fee.`
-                    : `${selectedTechName} must submit a structured handover report (fault photo + root cause + parts spec) for your review before Rp 35,000 is released.`}
-              </p>
-              <Link
-                href="/bookings/handover"
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] text-center font-display text-[13.5px] font-bold text-white"
-              >
-                Open Handover Report →
-              </Link>
-            </div>
-          ) : isInProgressOrDone ? (
-            <div className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left text-[13px] text-[var(--success-fg)]">
-              <div className="flex items-center gap-2 font-display font-bold">
-                <CheckCircle2
-                  size={18}
-                  strokeWidth={1.75}
-                  className="shrink-0"
-                />
-                <span>
-                  {bookingStage === "in_progress"
-                    ? "Quote Approved · Repair in Progress"
-                    : "Repair Completion Ready"}
-                </span>
-              </div>
-              <p className="text-[12.5px]">
-                Remaining {formatRupiah(remaining)} is held safely until confirmed.
-              </p>
-              <Link
-                href="/bookings/complete"
-                className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] text-center font-display text-[14px] font-bold text-white"
-              >
-                Go to Completion Tracker →
-              </Link>
-            </div>
           ) : (
             <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
               <PaymentMethodSelector
@@ -712,12 +673,8 @@ export default function QuoteApprovalPage() {
         confirmed={confirmed}
         confirmedCtaLabel="Go to Completion Tracker"
         onConfirmedNavigate={() => router.push("/bookings/complete")}
+        allowChangeTech={false}
         onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}
-        onChangeTechnician={() => {
-          clearPersistedCharge();
-          setSheetOpen(false);
-          router.push("/technicians");
-        }}
         onCancelToBookings={() => {
           clearPersistedCharge();
           setSheetOpen(false);
@@ -744,7 +701,7 @@ export default function QuoteApprovalPage() {
         onSubmit={async (payload) => {
           const res = await submitIssueReport(payload);
           if (res.ok) {
-            router.push("/bookings/complete");
+            router.push("/bookings/handover");
           }
           return res;
         }}

@@ -24,7 +24,16 @@ import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
+import { CHECKOUT_DRAFT_STORAGE_KEY } from "@/lib/bookingRoutes";
 import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
+
+interface CheckoutDraftRecord {
+  bookingId: string | null;
+  nonce: string;
+  technicianId: string;
+  slotId: string;
+  updatedAt: number;
+}
 
 function CheckoutPageInner() {
   const router = useRouter();
@@ -32,6 +41,8 @@ function CheckoutPageInner() {
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
   const {
+    hydrated,
+    liveBookings,
     selectedTechId,
     selectedTechName,
     selectedTechInitials,
@@ -51,6 +62,8 @@ function CheckoutPageInner() {
     initiateMidtransCharge,
     checkMidtransPaymentStatus,
     confirmInstantEscrowBackup,
+    refreshBookings,
+    cancelUnpaidBooking,
   } = useDemoApp();
 
   const hasConsultCredit =
@@ -59,7 +72,7 @@ function CheckoutPageInner() {
   const stage1Pricing = computeStage1InspectionAmount(
     hasConsultCredit ? ONLINE_CONSULT_FEE_IDR : 0
   );
-  const [checkoutNonce] = useState(() =>
+  const [checkoutNonce, setCheckoutNonce] = useState(() =>
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID().slice(0, 8)
       : Math.random().toString(36).slice(2, 10)
@@ -124,6 +137,126 @@ function CheckoutPageInner() {
     ? `toolmate_active_charge_${checkoutBookingId}_INSPECTION_FEE`
     : null;
 
+  function persistCheckoutDraft(bookingId: string | null, nonce: string) {
+    try {
+      const payload: CheckoutDraftRecord = {
+        bookingId,
+        nonce,
+        technicianId: selectedTechId,
+        slotId: selectedSlotId,
+        updatedAt: Date.now(),
+      };
+      window.sessionStorage.setItem(
+        CHECKOUT_DRAFT_STORAGE_KEY,
+        JSON.stringify(payload)
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function clearCheckoutDraft() {
+    try {
+      window.sessionStorage.removeItem(CHECKOUT_DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void refreshBookings("homeowner", { silent: true });
+  }, [hydrated, refreshBookings]);
+
+  // Restore checkoutBookingId & nonce across F5 reloads to avoid self-409 slot conflicts
+  useEffect(() => {
+    if (!hydrated || confirmed || !selectedTechId || !selectedSlotId) return;
+    let cancelled = false;
+
+    const isUnpaidWaitingMatch = (b: (typeof liveBookings)[number]) => {
+      if (
+        b.technician_id !== selectedTechId ||
+        b.slot_id !== selectedSlotId ||
+        b.status !== "WAITING_TECH"
+      ) {
+        return false;
+      }
+      const paidStage1 = b.escrow_transactions?.some(
+        (tx) =>
+          tx.stage === "INSPECTION_FEE" &&
+          (tx.status === "HELD_IN_ESCROW" || tx.status === "PAID_OUT")
+      );
+      return !paidStage1;
+    };
+
+    const serverMatch = liveBookings.find(isUnpaidWaitingMatch) ?? null;
+
+    let restoredBookingId: string | null = null;
+    let restoredNonce: string | null = null;
+
+    try {
+      const raw = window.sessionStorage.getItem(CHECKOUT_DRAFT_STORAGE_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw) as Partial<CheckoutDraftRecord>;
+        const isFresh =
+          typeof draft.updatedAt === "number" &&
+          Date.now() - draft.updatedAt < 30 * 60 * 1000;
+        const matchesSelection =
+          draft.technicianId === selectedTechId &&
+          draft.slotId === selectedSlotId;
+        const draftServerRow = draft.bookingId
+          ? liveBookings.find((b) => b.id === draft.bookingId) ?? null
+          : null;
+        const draftBookingStillActiveUnpaid =
+          !draftServerRow || isUnpaidWaitingMatch(draftServerRow);
+
+        if (isFresh && matchesSelection && draftBookingStillActiveUnpaid) {
+          if (typeof draft.bookingId === "string" && draft.bookingId) {
+            restoredBookingId = draft.bookingId;
+          }
+          if (typeof draft.nonce === "string" && draft.nonce) {
+            restoredNonce = draft.nonce;
+          }
+        } else {
+          window.sessionStorage.removeItem(CHECKOUT_DRAFT_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!restoredBookingId && serverMatch) {
+      restoredBookingId = serverMatch.id;
+    }
+
+    if (restoredBookingId) {
+      const nextBookingId = restoredBookingId;
+      const nextNonce = restoredNonce;
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        if (checkoutBookingId !== nextBookingId) {
+          setCheckoutBookingId(nextBookingId);
+        }
+        if (nextNonce && checkoutNonce !== nextNonce) {
+          setCheckoutNonce(nextNonce);
+        }
+        persistCheckoutDraft(nextBookingId, nextNonce || checkoutNonce);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hydrated,
+    confirmed,
+    selectedTechId,
+    selectedSlotId,
+    liveBookings,
+    checkoutBookingId,
+    checkoutNonce,
+  ]);
+
   useEffect(() => {
     if (!storageKey || charge || confirmed) return;
     let cancelled = false;
@@ -179,6 +312,8 @@ function CheckoutPageInner() {
 
   function handleAlreadyPaidRedirect() {
     idempotencyRef.current = null;
+    clearPersistedCharge();
+    clearCheckoutDraft();
     setChargeError(null);
     setStatusMessage(
       "This booking is already paid. Taking you to your booking..."
@@ -224,6 +359,7 @@ function CheckoutPageInner() {
         }
         bookingId = bookingRes.data.id;
         setCheckoutBookingId(bookingId);
+        persistCheckoutDraft(bookingId, checkoutNonce);
       }
 
       const chargeRes = await initiateMidtransCharge({
@@ -327,6 +463,7 @@ function CheckoutPageInner() {
         settledRef.current = true;
         idempotencyRef.current = null;
         clearPersistedCharge();
+        clearCheckoutDraft();
         setConfirmed(true);
       } else {
         const txStatus = res.data.transactionStatus || "pending";
@@ -360,6 +497,7 @@ function CheckoutPageInner() {
         }
         bookingId = bookingRes.data.id;
         setCheckoutBookingId(bookingId);
+        persistCheckoutDraft(bookingId, checkoutNonce);
       }
       setSheetOpen(true);
       const res = await confirmInstantEscrowBackup({
@@ -379,6 +517,7 @@ function CheckoutPageInner() {
       }
       idempotencyRef.current = null;
       clearPersistedCharge();
+      clearCheckoutDraft();
       setConfirmed(true);
     } finally {
       setBackupSubmitting(false);
@@ -409,6 +548,31 @@ function CheckoutPageInner() {
     if (closeSheet) {
       setSheetOpen(false);
     }
+  }
+
+  async function handleCancelPendingCheckout(
+    destination: "/technicians" | "/bookings"
+  ) {
+    if (checkoutBookingId) {
+      const res = await cancelUnpaidBooking(checkoutBookingId);
+      if (!res.ok && res.code === "ALREADY_PAID") {
+        clearPersistedCharge();
+        clearCheckoutDraft();
+        setSheetOpen(false);
+        router.push("/bookings");
+        return;
+      }
+    }
+    clearPersistedCharge();
+    clearCheckoutDraft();
+    idempotencyRef.current = null;
+    settledRef.current = false;
+    setCheckoutBookingId(null);
+    setCharge(null);
+    setChargeError(null);
+    setStatusMessage(null);
+    setSheetOpen(false);
+    router.push(destination);
   }
 
   return (
@@ -594,14 +758,10 @@ function CheckoutPageInner() {
         onConfirmedNavigate={() => router.push("/bookings")}
         onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}
         onChangeTechnician={() => {
-          clearPersistedCharge();
-          setSheetOpen(false);
-          router.push("/technicians");
+          void handleCancelPendingCheckout("/technicians");
         }}
         onCancelToBookings={() => {
-          clearPersistedCharge();
-          setSheetOpen(false);
-          router.push(checkoutBookingId ? "/bookings" : "/home");
+          void handleCancelPendingCheckout("/bookings");
         }}
       />
     </div>

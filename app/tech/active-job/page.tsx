@@ -28,6 +28,7 @@ import { TechPendingVerificationGate } from "@/components/TechPendingVerificatio
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { UserAvatar } from "@/components/UserAvatar";
 import { isTechnicianPendingVerification } from "@/lib/auth";
+import { useLiveSync } from "@/lib/useLiveSync";
 import {
   DEMO_HOMEOWNER_AVATAR,
   DEMO_TECHNICIAN_AVATAR,
@@ -61,6 +62,7 @@ export default function TechActiveJobPage() {
     submitDisputeClarification,
     completionPhotoUrl,
     refreshBookings,
+    authFetch,
   } = useDemoApp();
 
   const [items, setItems] = useState<QuoteLineItem[]>(() => quoteItems);
@@ -73,6 +75,9 @@ export default function TechActiveJobPage() {
   const [proofUrl, setProofUrl] = useState(
     () => completionPhotoUrl || "/demo/ac-fixed.jpg"
   );
+  const [uploadedProofUrl, setUploadedProofUrl] = useState<string | null>(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [proofUploadError, setProofUploadError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState(false);
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
@@ -152,6 +157,22 @@ export default function TechActiveJobPage() {
     void refreshBookings("technician");
   }, [isPendingVerification, refreshBookings]);
 
+  const isBookingNonTerminal = Boolean(
+    dbStatus &&
+      dbStatus !== "COMPLETED" &&
+      dbStatus !== "HANDOVER_COMPLETED" &&
+      dbStatus !== "REFUNDED" &&
+      dbStatus !== "CANCELLED"
+  );
+
+  useLiveSync({
+    enabled: !isPendingVerification && isBookingNonTerminal,
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("technician", { silent: true, throwOnError: true });
+    },
+  });
+
   useEffect(() => {
     return () => {
       if (blobUrlRef.current) {
@@ -213,7 +234,7 @@ export default function TechActiveJobPage() {
     setSentNotice(true);
   }
 
-  function handleProofPhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleProofPhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (blobUrlRef.current) {
@@ -222,15 +243,54 @@ export default function TechActiveJobPage() {
     const nextUrl = URL.createObjectURL(file);
     blobUrlRef.current = nextUrl;
     setProofUrl(nextUrl);
+    setUploadedProofUrl(null);
+    setProofUploadError(null);
+    setErrorMsg(null);
+    setUploadingProof(true);
+    try {
+      const formData = new FormData();
+      formData.append("photo", file);
+      formData.append("folder", "completion");
+      if (activeBookingId) {
+        formData.append("bookingId", activeBookingId);
+      }
+      const res = await authFetch("/api/bookings/upload-proof", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        url?: string;
+        data?: { url?: string };
+        error?: string;
+      } | null;
+      const finalUrl = json?.url || json?.data?.url || null;
+      if (!res.ok || !json?.ok || !finalUrl) {
+        setProofUploadError(
+          json?.error || "Could not upload completion photo. Please try again."
+        );
+        return;
+      }
+      setUploadedProofUrl(finalUrl);
+    } catch {
+      setProofUploadError("Could not upload completion photo. Please try again.");
+    } finally {
+      setUploadingProof(false);
+    }
   }
 
   async function handleMarkComplete() {
-    if (markingComplete) return;
+    if (markingComplete || uploadingProof) return;
+    if (proofUrl.startsWith("blob:") && !uploadedProofUrl) {
+      setErrorMsg(
+        proofUploadError ||
+          "Please wait for your completion photo to upload or select another photo."
+      );
+      return;
+    }
     setMarkingComplete(true);
     setErrorMsg(null);
-    const res = await markRepairComplete(
-      proofUrl.startsWith("blob:") ? "/demo/ac-fixed.jpg" : proofUrl
-    );
+    const res = await markRepairComplete(uploadedProofUrl || proofUrl);
     setMarkingComplete(false);
     if (!res.ok) {
       setErrorMsg(res.error || "Unable to mark repair complete.");
@@ -490,19 +550,28 @@ export default function TechActiveJobPage() {
               <input
                 ref={proofFileRef}
                 type="file"
-                accept="image/*"
-                onChange={handleProofPhotoPick}
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleProofPhotoPick(e)}
                 className="hidden"
               />
 
               <button
                 type="button"
+                disabled={uploadingProof}
                 onClick={() => proofFileRef.current?.click()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
               >
                 <Camera size={14} strokeWidth={1.75} />
-                <span>Replace Proof Photo</span>
+                <span>
+                  {uploadingProof ? "Uploading Photo..." : "Replace Proof Photo"}
+                </span>
               </button>
+
+              {proofUploadError && (
+                <p className="text-[12px] font-semibold text-[var(--danger-fg)]">
+                  {proofUploadError}
+                </p>
+              )}
 
               {markingComplete ? (
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
@@ -514,7 +583,7 @@ export default function TechActiveJobPage() {
               ) : (
                 <button
                   type="button"
-                  disabled={markingComplete}
+                  disabled={markingComplete || uploadingProof}
                   onClick={handleMarkComplete}
                   className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >

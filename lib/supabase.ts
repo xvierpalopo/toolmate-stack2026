@@ -66,6 +66,8 @@ export const ACTIVE_BOOKING_STATUSES: readonly BookingStatus[] = [
   "DECLINED_PENDING_REPORT",
   "HANDOVER_REVIEW",
   "PENDING_CONFIRMATION",
+  "DISPUTED",
+  "UNDER_CS_REVIEW",
 ];
 
 /** Legacy lowercase active statuses handled defensively prior to DB migration. */

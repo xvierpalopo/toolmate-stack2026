@@ -39,6 +39,7 @@ import {
 } from "@/components/DemoAppProvider";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getBookingStatusMeta, getTechBookingRoute } from "@/lib/bookingRoutes";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function TechJobsPage() {
   const router = useRouter();
@@ -120,6 +121,15 @@ export default function TechJobsPage() {
     if (isPendingVerification) return;
     void refreshBookings("technician");
   }, [isPendingVerification, refreshBookings]);
+
+  useLiveSync({
+    enabled:
+      !isPendingVerification && (Boolean(authUser?.isVerified) || !authUser),
+    intervalMs: 4500,
+    onSync: async () => {
+      await refreshBookings("technician", { silent: true, throwOnError: true });
+    },
+  });
 
   if (isPendingVerification) {
     return <TechPendingVerificationGate />;

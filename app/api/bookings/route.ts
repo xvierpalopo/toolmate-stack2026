@@ -39,7 +39,8 @@ type BookingPatchAction =
   | "decline"
   | "expire"
   | "rebook"
-  | "mark_complete";
+  | "mark_complete"
+  | "cancel_unpaid";
 
 const VALID_PATCH_ACTIONS: readonly BookingPatchAction[] = [
   "accept",
@@ -47,6 +48,7 @@ const VALID_PATCH_ACTIONS: readonly BookingPatchAction[] = [
   "expire",
   "rebook",
   "mark_complete",
+  "cancel_unpaid",
 ];
 
 const ALL_ACTIVE_STATUSES = [
@@ -661,7 +663,7 @@ export async function PATCH(request: Request) {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (!(VALID_PATCH_ACTIONS as readonly string[]).includes(action)) {
       return apiError(
-        "Invalid action. Expected one of: accept, decline, expire, rebook, mark_complete.",
+        "Invalid action. Expected one of: accept, decline, expire, rebook, mark_complete, cancel_unpaid.",
         "INVALID_ACTION",
         400
       );
@@ -689,7 +691,7 @@ export async function PATCH(request: Request) {
     const booking = bookingRow as Booking;
     if (authUser) {
       const requiredRole =
-        typedAction === "rebook"
+        typedAction === "rebook" || typedAction === "cancel_unpaid"
           ? "homeowner"
           : typedAction === "expire"
             ? "participant"
@@ -704,6 +706,87 @@ export async function PATCH(request: Request) {
     }
     const now = new Date();
     const nowIso = now.toISOString();
+
+    if (typedAction === "cancel_unpaid") {
+      const { data: stage1Rows, error: stage1Err } = await admin
+        .from("escrow_transactions")
+        .select("*")
+        .eq("booking_id", booking.id)
+        .eq("stage", "INSPECTION_FEE");
+
+      if (stage1Err) {
+        return apiError(
+          "Failed to verify inspection payment status.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const stage1Txs = (stage1Rows ?? []) as EscrowTransaction[];
+      const alreadyPaid = stage1Txs.some(
+        (tx) => tx.status === "HELD_IN_ESCROW" || tx.status === "PAID_OUT"
+      );
+      if (alreadyPaid) {
+        return apiError(
+          "Your inspection fee has already been paid, so this booking cannot be cancelled without a refund.",
+          "ALREADY_PAID",
+          409
+        );
+      }
+
+      if (booking.status !== "WAITING_TECH") {
+        return apiError(
+          "This booking can no longer be cancelled.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      const { data: cancelledBooking, error: cancelErr } = await admin
+        .from("bookings")
+        .update({
+          status: "CANCELLED",
+          updated_at: nowIso,
+        })
+        .eq("id", booking.id)
+        .eq("status", "WAITING_TECH")
+        .select("*")
+        .single();
+
+      if (cancelErr || !cancelledBooking) {
+        return apiError(
+          "Booking status changed concurrently; please refresh.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
+      }
+
+      for (const tx of stage1Txs) {
+        if (tx.status === "PENDING") {
+          await admin
+            .from("escrow_transactions")
+            .update({
+              status: "EXPIRED",
+              updated_at: nowIso,
+            })
+            .eq("id", tx.id)
+            .eq("status", "PENDING");
+        }
+      }
+
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: false })
+        .eq("id", booking.slot_id);
+
+      return apiOk(
+        {
+          booking: cancelledBooking as Booking,
+          unlocked_slot_id: booking.slot_id,
+        },
+        200
+      );
+    }
 
     if (typedAction === "accept") {
       if (authUser) {

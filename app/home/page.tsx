@@ -18,6 +18,7 @@ import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
 import {
   getBookingStatusMeta,
   getHomeownerBookingRoute,
+  hasRealHandoverReport,
 } from "@/lib/bookingRoutes";
 
 const SERVICES_LIST = [
@@ -67,7 +68,9 @@ export default function HomeownerHomePage() {
 
   const dbStatus = liveBooking?.status ?? null;
   const hasHandoverReport = Boolean(
-    liveBooking?.escrow_transactions?.some((tx) => tx.diagnostic_handover_report)
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
   );
   const stageLabel =
     bookingStage === "idle" || !dbStatus
@@ -82,6 +85,7 @@ export default function HomeownerHomePage() {
     bookingStage === "idle" || !dbStatus
       ? "/scan"
       : getHomeownerBookingRoute(dbStatus, {
+          disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
           issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
           hasHandoverReport,
         });
