@@ -1,5 +1,6 @@
 import { apiError, apiOk, parseJsonBody } from "@/lib/supabase";
 import {
+  DEFAULT_ADMIN_ROLE,
   buildAdminClearCookieHeader,
   buildAdminSetCookieHeader,
   createAdminSessionToken,
@@ -21,7 +22,13 @@ export async function GET(request: Request) {
   const admin = getAdminSession(request);
   return apiOk(
     admin
-      ? { authenticated: true, admin }
+      ? {
+          authenticated: true,
+          admin: {
+            ...admin,
+            role: admin.role || DEFAULT_ADMIN_ROLE,
+          },
+        }
       : { authenticated: false },
     200
   );
@@ -51,11 +58,15 @@ export async function POST(request: Request) {
   }
 
   resetRateLimit(rateKey);
-  const token = createAdminSessionToken(verified.admin);
+  const normalizedAdmin = {
+    ...verified.admin,
+    role: verified.admin.role || DEFAULT_ADMIN_ROLE,
+  };
+  const token = createAdminSessionToken(normalizedAdmin);
   const res = apiOk(
     {
       authenticated: true,
-      admin: verified.admin,
+      admin: normalizedAdmin,
     },
     200
   );

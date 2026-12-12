@@ -10,7 +10,10 @@ import {
   getAdminDemoStore,
   type AdminDisputeItem,
 } from "@/lib/adminDemoStore";
-import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import {
+  DEMO_HOMEOWNER_AVATAR,
+  resolveTechnicianAvatarUrl,
+} from "@/lib/avatars";
 import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
 import { listChatMessages } from "@/lib/proChatStore";
@@ -33,6 +36,38 @@ const TERMINAL_DISPUTE_STATUSES: readonly BookingStatus[] = [
   "CANCELLED",
 ];
 
+type DisputeChatChannel = "order" | "support_homeowner" | "support_technician";
+
+interface ExtendedOrderChatMessage extends OrderChatMessage {
+  channel?: DisputeChatChannel;
+  content?: string;
+  sender_email?: string | null;
+  image_url?: string | null;
+}
+
+interface AdminHazardFlagSummary {
+  id: string;
+  flag_type: "ai_false_negative" | "homeowner_override";
+  label: "AI False Negative Flag" | "Homeowner Safety Override";
+  source: "technician_booking" | "technician_consult" | "homeowner_override";
+  order_code: string;
+  booking_id?: string | null;
+  request_id?: string | null;
+  category: string;
+  note: string;
+  flagged_by_name: string;
+  flagged_at: string;
+  issue_summary: string;
+  homeowner_name: string;
+}
+
+function normalizeChannel(raw: unknown): DisputeChatChannel {
+  if (raw === "support_homeowner" || raw === "support_technician") {
+    return raw;
+  }
+  return "order";
+}
+
 function normalizeOrderChat(
   booking: Booking,
   storeMsgs: Array<{
@@ -43,15 +78,67 @@ function normalizeOrderChat(
     content: string;
     created_at: string;
   }>
-): OrderChatMessage[] {
-  const fromJsonb: OrderChatMessage[] = Array.isArray(
-    booking.issue_report?.order_chat
-  )
-    ? booking.issue_report.order_chat
+): ExtendedOrderChatMessage[] {
+  const rawJsonb = Array.isArray(booking.issue_report?.order_chat)
+    ? (booking.issue_report.order_chat as unknown as Array<Record<string, unknown>>)
     : [];
-  const fromStore: OrderChatMessage[] = storeMsgs.map((m) => ({
+
+  const fromJsonb: ExtendedOrderChatMessage[] = rawJsonb
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const text =
+        typeof item.content === "string" && item.content.trim()
+          ? item.content
+          : typeof item.message === "string"
+            ? item.message
+            : "";
+      const roleRaw = String(item.sender_role ?? "homeowner");
+      const senderRole: OrderChatMessage["sender_role"] =
+        roleRaw === "technician"
+          ? "technician"
+          : roleRaw === "admin"
+            ? "admin"
+            : "homeowner";
+      const img =
+        typeof item.image_url === "string" && item.image_url.trim()
+          ? item.image_url.trim()
+          : typeof item.photo_url === "string" && item.photo_url.trim()
+            ? item.photo_url.trim()
+            : null;
+      return {
+        id: typeof item.id === "string" && item.id ? item.id : randomUUID(),
+        booking_id:
+          typeof item.booking_id === "string" && item.booking_id
+            ? item.booking_id
+            : booking.id,
+        channel: normalizeChannel(item.channel),
+        sender_role: senderRole,
+        sender_name:
+          typeof item.sender_name === "string" && item.sender_name.trim()
+            ? item.sender_name.trim()
+            : senderRole === "admin"
+              ? "ToolMate Admin"
+              : senderRole === "technician"
+                ? "Technician"
+                : "Homeowner",
+        ...(typeof item.sender_email === "string" && item.sender_email.trim()
+          ? { sender_email: item.sender_email.trim() }
+          : {}),
+        message: text,
+        content: text,
+        photo_url: img,
+        image_url: img,
+        created_at:
+          typeof item.created_at === "string" && item.created_at
+            ? item.created_at
+            : new Date().toISOString(),
+      };
+    });
+
+  const fromStore: ExtendedOrderChatMessage[] = storeMsgs.map((m) => ({
     id: m.id,
     booking_id: m.booking_id || booking.id,
+    channel: "order",
     sender_role:
       m.sender_role === "technician"
         ? "technician"
@@ -60,13 +147,15 @@ function normalizeOrderChat(
           : "homeowner",
     sender_name: m.sender_name,
     message: m.content,
+    content: m.content,
     created_at: m.created_at,
   }));
 
   const seen = new Set<string>();
-  const out: OrderChatMessage[] = [];
+  const out: ExtendedOrderChatMessage[] = [];
   for (const item of [...fromJsonb, ...fromStore]) {
-    const key = `${item.sender_role}|${item.message}|${(item.created_at || "").slice(0, 19)}`;
+    const ch = item.channel ?? "order";
+    const key = `${ch}|${item.sender_role}|${item.message}|${(item.created_at || "").slice(0, 19)}`;
     if (seen.has(item.id) || seen.has(key)) continue;
     seen.add(item.id);
     seen.add(key);
@@ -75,6 +164,33 @@ function normalizeOrderChat(
   return out.sort(
     (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
   );
+}
+
+function resolveBookingDisputeOrigin(
+  booking: Booking,
+  transactions: EscrowTransaction[]
+): DisputeOrigin {
+  const issue = booking.issue_report;
+  if (
+    issue?.dispute_origin === "quote" ||
+    issue?.dispute_origin === "handover" ||
+    issue?.dispute_origin === "completion"
+  ) {
+    return issue.dispute_origin;
+  }
+  if (issue?.previous_status === "QUOTE_SENT") return "quote";
+  if (issue?.previous_status === "HANDOVER_REVIEW") return "handover";
+  if (issue?.previous_status === "PENDING_CONFIRMATION") return "completion";
+  const hasRepairEscrow = transactions.some(
+    (tx) =>
+      tx.stage === "REPAIR_BALANCE" &&
+      (tx.status === "DISPUTED" || tx.status === "HELD_IN_ESCROW")
+  );
+  if (hasRepairEscrow) return "completion";
+  if (transactions.some((tx) => hasRealHandoverReport(tx.diagnostic_handover_report))) {
+    return "handover";
+  }
+  return "quote";
 }
 
 export async function GET(request: Request) {
@@ -177,14 +293,22 @@ export async function GET(request: Request) {
           `booking:${b.id}`
         ).catch(() => ({ messages: [] }));
 
+        const homeownerAvatar =
+          homeownerName.toLowerCase().includes("rani")
+            ? DEMO_HOMEOWNER_AVATAR
+            : null;
+        const disputeOrigin = resolveBookingDisputeOrigin(b, txs);
+
         return {
           booking_id: b.id,
           order_code: `TM-${b.id.slice(0, 6).toUpperCase()}`,
           status: b.status,
+          dispute_origin: disputeOrigin,
           created_at: b.created_at,
           updated_at: b.updated_at || b.created_at,
           homeowner: {
             name: homeownerName,
+            avatar_url: homeownerAvatar,
             area: b.masked_area || "Kukusan, Depok",
             issue_photo_url: req?.photo_url || "/demo/ac-leaking.jpg",
             issue_summary:
@@ -254,7 +378,156 @@ export async function GET(request: Request) {
       return true;
     });
 
-    return apiOk({ disputes: filtered, counts }, 200);
+    // Collect concise safety hazard flags across bookings & service_requests (safe when empty)
+    const hazardFlags: AdminHazardFlagSummary[] = [];
+
+    for (const b of (bookingRows ?? []) as Booking[]) {
+      const issueRec = b.issue_report as Record<string, unknown> | null | undefined;
+      const hf =
+        issueRec &&
+        typeof issueRec.hazard_flag === "object" &&
+        issueRec.hazard_flag !== null &&
+        !Array.isArray(issueRec.hazard_flag)
+          ? (issueRec.hazard_flag as Record<string, unknown>)
+          : null;
+      if (hf && hf.flagged === true) {
+        const req = reqMap.get(b.request_id) ?? null;
+        const homeownerName =
+          (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+        hazardFlags.push({
+          id: `booking:${b.id}`,
+          flag_type: "ai_false_negative",
+          label: "AI False Negative Flag",
+          source: "technician_booking",
+          order_code: `TM-${b.id.slice(0, 6).toUpperCase()}`,
+          booking_id: b.id,
+          request_id: b.request_id,
+          category:
+            typeof hf.category === "string" && hf.category.trim()
+              ? hf.category.trim()
+              : "On-site Safety Hazard",
+          note:
+            typeof hf.stabilization_note === "string" &&
+            hf.stabilization_note.trim()
+              ? hf.stabilization_note.trim()
+              : "Technician flagged an unpredicted safety hazard on site.",
+          flagged_by_name:
+            typeof hf.flagged_by_name === "string" && hf.flagged_by_name.trim()
+              ? hf.flagged_by_name.trim()
+              : "Technician",
+          flagged_at:
+            typeof hf.flagged_at === "string" && hf.flagged_at
+              ? hf.flagged_at
+              : b.updated_at || b.created_at,
+          issue_summary:
+            req?.ai_triage_json?.issue_summary ||
+            req?.description ||
+            "Home Repair Issue",
+          homeowner_name: homeownerName,
+        });
+      }
+    }
+
+    for (const r of (reqRows ?? []) as ServiceRequest[]) {
+      const triage = r.ai_triage_json as Record<string, unknown> | null | undefined;
+      if (!triage || typeof triage !== "object") continue;
+      const homeownerName =
+        (r.homeowner_id && profileMap.get(r.homeowner_id)) || "Rani";
+      const issueSummary =
+        (typeof triage.issue_summary === "string" && triage.issue_summary.trim()) ||
+        r.description ||
+        "Home Repair Issue";
+
+      const oc =
+        typeof triage.online_consult === "object" &&
+        triage.online_consult !== null &&
+        !Array.isArray(triage.online_consult)
+          ? (triage.online_consult as Record<string, unknown>)
+          : null;
+      const ocHf =
+        oc &&
+        typeof oc.hazard_flag === "object" &&
+        oc.hazard_flag !== null &&
+        !Array.isArray(oc.hazard_flag)
+          ? (oc.hazard_flag as Record<string, unknown>)
+          : null;
+      if (ocHf && ocHf.flagged === true) {
+        const orderCode =
+          typeof oc?.gateway_order_id === "string" && oc.gateway_order_id.trim()
+            ? oc.gateway_order_id.trim()
+            : `TM-CONS-${r.id.slice(0, 6).toUpperCase()}`;
+        hazardFlags.push({
+          id: `consult:${r.id}`,
+          flag_type: "ai_false_negative",
+          label: "AI False Negative Flag",
+          source: "technician_consult",
+          order_code: orderCode,
+          request_id: r.id,
+          category:
+            typeof ocHf.category === "string" && ocHf.category.trim()
+              ? ocHf.category.trim()
+              : "Online Consult Hazard",
+          note:
+            typeof ocHf.stabilization_note === "string" &&
+            ocHf.stabilization_note.trim()
+              ? ocHf.stabilization_note.trim()
+              : "Consultant escalated this case to on-site inspection for safety.",
+          flagged_by_name:
+            typeof ocHf.flagged_by_name === "string" &&
+            ocHf.flagged_by_name.trim()
+              ? ocHf.flagged_by_name.trim()
+              : "Online Consultant",
+          flagged_at:
+            typeof ocHf.flagged_at === "string" && ocHf.flagged_at
+              ? ocHf.flagged_at
+              : r.created_at,
+          issue_summary: issueSummary,
+          homeowner_name: homeownerName,
+        });
+      }
+
+      const userHf =
+        typeof triage.user_hazard_flag === "object" &&
+        triage.user_hazard_flag !== null &&
+        !Array.isArray(triage.user_hazard_flag)
+          ? (triage.user_hazard_flag as Record<string, unknown>)
+          : null;
+      if (userHf && userHf.flagged === true) {
+        hazardFlags.push({
+          id: `override:${r.id}`,
+          flag_type: "homeowner_override",
+          label: "Homeowner Safety Override",
+          source: "homeowner_override",
+          order_code: `SR-${r.id.slice(0, 6).toUpperCase()}`,
+          request_id: r.id,
+          category:
+            typeof triage.trade_category === "string" && triage.trade_category.trim()
+              ? triage.trade_category.trim().toUpperCase()
+              : "Safety Override",
+          note:
+            typeof userHf.reason === "string" && userHf.reason.trim()
+              ? userHf.reason.trim()
+              : "Homeowner manually flagged a safety hazard.",
+          flagged_by_name:
+            typeof userHf.flagged_by_name === "string" &&
+            userHf.flagged_by_name.trim()
+              ? userHf.flagged_by_name.trim()
+              : homeownerName,
+          flagged_at:
+            typeof userHf.flagged_at === "string" && userHf.flagged_at
+              ? userHf.flagged_at
+              : r.created_at,
+          issue_summary: issueSummary,
+          homeowner_name: homeownerName,
+        });
+      }
+    }
+
+    hazardFlags.sort(
+      (a, b) => Date.parse(b.flagged_at) - Date.parse(a.flagged_at)
+    );
+
+    return apiOk({ disputes: filtered, counts, hazard_flags: hazardFlags }, 200);
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to load disputes.";
@@ -276,6 +549,8 @@ export async function POST(request: Request) {
       typeof body.booking_id === "string" ? body.booking_id.trim() : "";
     const action = typeof body.action === "string" ? body.action.trim() : "";
     const note = typeof body.note === "string" ? body.note.trim().slice(0, 600) : "";
+    const rawChannel =
+      typeof body.channel === "string" ? body.channel.trim() : "";
 
     if (!bookingId) {
       return apiError("booking_id is required.", "MISSING_BOOKING_ID", 400);
@@ -291,6 +566,28 @@ export async function POST(request: Request) {
         400
       );
     }
+    if (rawChannel === "order") {
+      return apiError(
+        "Order chat between homeowner and technician is read-only for Admin.",
+        "ORDER_CHAT_READ_ONLY",
+        403
+      );
+    }
+    if (
+      rawChannel &&
+      rawChannel !== "support_homeowner" &&
+      rawChannel !== "support_technician"
+    ) {
+      return apiError(
+        "channel must be 'support_homeowner' or 'support_technician'.",
+        "INVALID_CHANNEL",
+        400
+      );
+    }
+    const targetChannel: "support_homeowner" | "support_technician" =
+      rawChannel === "support_technician"
+        ? "support_technician"
+        : "support_homeowner";
     if (action === "send_note" && note.length < 3) {
       return apiError(
         "Enter a mediation note (at least 3 characters).",
@@ -329,14 +626,28 @@ export async function POST(request: Request) {
           ? "Dispute resolved: escrow released to technician after evidence review."
           : "Dispute resolved: escrow refunded to homeowner after evidence review.");
 
-      const newChatMsg: OrderChatMessage = {
+      const newChatMsg: ExtendedOrderChatMessage = {
         id: randomUUID(),
         booking_id: bookingId,
+        channel: targetChannel,
         sender_role: "admin",
         sender_name: actorInfo.name,
+        sender_email: actorInfo.email,
         message: msgText,
+        content: msgText,
         created_at: nowIso,
       };
+      const resolutionChannelMsgs: ExtendedOrderChatMessage[] =
+        action === "send_note"
+          ? [newChatMsg]
+          : [
+              { ...newChatMsg, channel: "support_homeowner" },
+              {
+                ...newChatMsg,
+                id: randomUUID(),
+                channel: "support_technician",
+              },
+            ];
       const nextNotes = [
         ...prevMed.notes,
         {
@@ -357,7 +668,7 @@ export async function POST(request: Request) {
               ? "REFUNDED"
               : demoStore.sampleDispute.status,
         updated_at: nowIso,
-        order_chat: [...demoStore.sampleDispute.order_chat, newChatMsg],
+        order_chat: [...demoStore.sampleDispute.order_chat, ...resolutionChannelMsgs],
         admin_mediation: {
           ...prevMed,
           notes: nextNotes,
@@ -434,14 +745,29 @@ export async function POST(request: Request) {
         ? "Admin Mediation Decision: Escrow funds released to technician based on verified proof."
         : "Admin Mediation Decision: Escrow funds refunded to homeowner based on evidence review.");
 
-    const adminChatMsg: OrderChatMessage = {
+    const adminChatMsg: ExtendedOrderChatMessage = {
       id: randomUUID(),
       booking_id: booking.id,
+      channel: targetChannel,
       sender_role: "admin",
       sender_name: actorInfo.name,
+      sender_email: actorInfo.email,
       message: officialMessage,
+      content: officialMessage,
       created_at: nowIso,
     };
+
+    const appendedMsgs: ExtendedOrderChatMessage[] =
+      action === "send_note"
+        ? [adminChatMsg]
+        : [
+            { ...adminChatMsg, channel: "support_homeowner" },
+            {
+              ...adminChatMsg,
+              id: randomUUID(),
+              channel: "support_technician",
+            },
+          ];
 
     const explicitOrigin = existingIssue.dispute_origin ?? null;
     let origin: DisputeOrigin;
@@ -476,8 +802,13 @@ export async function POST(request: Request) {
       }
     }
 
-    const nextMediation: AdminMediationRecord = {
+    const nextMediation: AdminMediationRecord & {
+      mediation_by?: AdminMediationActor;
+      mediation_at?: string;
+    } = {
       ...prevMediation,
+      mediation_by: actorInfo,
+      mediation_at: nowIso,
       notes: [
         ...prevMediation.notes,
         {
@@ -510,10 +841,10 @@ export async function POST(request: Request) {
       updated_at: nowIso,
     };
 
-    // Preserve ALL existing issue_report fields (category, reason, clarification, order_chat, previous_status, dispute_origin)
+    // Preserve ALL existing issue_report fields (category, reason, clarification, order_chat, previous_status, dispute_origin, hazard_flag)
     const nextIssueReport: IssueReportRecord = {
       ...existingIssue,
-      order_chat: [...existingThread, adminChatMsg].slice(-100),
+      order_chat: [...existingThread, ...appendedMsgs].slice(-100),
       admin_mediation: nextMediation,
     };
 
