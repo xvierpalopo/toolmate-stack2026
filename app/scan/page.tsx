@@ -32,6 +32,7 @@ import {
   buildSttNameDictionary,
 } from "@/components/sttNameMatcher";
 import { getFallbackTriageResult } from "@/lib/demoFallback";
+import { supabase } from "@/lib/supabase";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
 
 const SYMPTOMS_LIST: { label: string; hazard: boolean }[] = [
@@ -555,8 +556,20 @@ function ScanIssueInner() {
         }
       }
 
+      const triageHeaders: HeadersInit = {};
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData?.session?.access_token;
+        if (accessToken) {
+          triageHeaders.Authorization = `Bearer ${accessToken}`;
+        }
+      } catch {
+        // Safe no-op in demo mode
+      }
+
       const res = await fetch("/api/triage", {
         method: "POST",
+        headers: triageHeaders,
         body: formData,
         signal: controller.signal,
       });

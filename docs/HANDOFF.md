@@ -1,3 +1,32 @@
+# ToolMate Session Handoff (Batch 11A Backend Security, Auth Isolation & Admin Auth Upgrade)
+
+Status: Batch 11A is complete on branch `feat/ui-polish` with zero new SQL migrations and zero new npm packages. Fixed all 3 real-account P0 blockers (`P0-1` triage homeowner ownership, `P0-2` real verified technician booking/schedule sync, `P0-3` sealed `TechPendingVerificationGate` across `/tech/active-job` & `/tech/inspection-report` plus hidden nav/FAB while pending and auto-redirect once verified); upgraded `/admin` auth from PIN to server-side Supabase Auth Email+Password + `ADMIN_ALLOWED_EMAILS` allowlist (fail-closed `503`, uniform `401`, stateless server client preserving browser user sessions, HMAC-SHA256 `HttpOnly` cookie with `{ sub, email, name, avatar_url }`, removed `Production PIN` header badge); closed `P1-2` Order Chat `sender_role: "admin"` spoofing (requires verified Admin cookie and writes directly to `bookings.issue_report.order_chat` JSONB); added zero-dependency `lib/rateLimit.ts` (`HTTP 429` + `Retry-After`) on `/api/admin/auth`, `/api/triage`, `/api/handy-chat` (+500-char cap), and `/api/chat` (+500-char cap); scoped `POST /api/demo/reset` to pilot rows only while blocking real-account Bearer JWTs (`403`) and hid Demo Mode controls (`Switch Role`, `Reset Demo Data`) on `/profile` for signed-in accounts; aligned password minimum to 8 characters and made `/auth/reset-password` role-aware; updated `.env.example`; and passed all 4 CLI gates (`test:guardrails` 60/60, `tsc`, `eslint`, `build`). No git commit or git push was run.
+
+## Summary of Changes in Batch 11A
+- **1. P0-1 Real Homeowner Triage Auth (`app/api/triage/route.ts`, `app/scan/page.tsx`, `components/DemoAppProvider.tsx`):**
+  - `POST /api/triage` calls `resolveOptionalAuth` and saves `service_requests.homeowner_id` from verified Bearer JWT (falling back to Demo homeowner ID only when unauthenticated).
+  - `/scan` attaches `Authorization: Bearer <token>` when a real Supabase session is active, and `DemoAppProvider` clears stale Demo `requestId`/`activeBookingId` on new real login.
+- **2. P0-2 Real Verified Technician Sync (`app/api/auth/sync-profile/route.ts`, `lib/auth.ts`, `components/DemoAppProvider.tsx`, `app/tech/schedule/page.tsx`):**
+  - `POST /api/auth/sync-profile` returns top-level `technician_id` alongside `technician`, wired into `AuthUserView.technicianId` and synced into `selectedTechId`.
+  - Real signed-in technicians never fall back to Pak Budi's UUID or Demo Rani's bookings; `/tech/schedule` displays a clean empty state when a newly verified technician has no Today slots yet.
+- **3. P0-3 Pending Verification Gate Closure (`app/tech/active-job/page.tsx`, `app/tech/inspection-report/page.tsx`, `components/AppShell.tsx`, `components/BottomNav.tsx`, `components/TechPendingVerificationGate.tsx`):**
+  - Wrapped `/tech/active-job` and `/tech/inspection-report` with `TechPendingVerificationGate`, hid `BottomNav` and `FloatingHandyFAB` on `/tech/*` while `isTechnicianPendingVerification(authUser)` is true, and added auto-redirect to `/tech/jobs` once `isVerified === true`.
+- **4. `/admin` Email+Password Auth + Allowlist (`lib/adminAuth.ts`, `app/api/admin/{auth,technicians,disputes,transactions}/route.ts`, `app/admin/page.tsx`):**
+  - Replaced PIN auth with stateless server-side Supabase Auth `signInWithPassword` + `ADMIN_ALLOWED_EMAILS` fail-closed `503` + uniform `401` anti-enumeration + HMAC-SHA256 `HttpOnly` cookie (`ADMIN_SESSION_SECRET` or domain-separated SHA-256 of `SUPABASE_SERVICE_ROLE_KEY`).
+  - Exported `getAdminSession(request)` and upgraded `requireAdminAuth(request)` to return `{ session, response }`.
+  - Updated `/admin` login gate to Email + Password with visibility toggle, clean staff footer, and removed the `Production PIN` header badge.
+- **5. P1-2 Chat Admin Spoofing Fix (`app/api/bookings/chat/route.ts`):**
+  - Required valid `requireAdminAuth(request)` (`401`) for `sender_role: "admin"` and persisted admin chat messages directly into `bookings.issue_report.order_chat` JSONB without attempting `booking_messages` inserts.
+- **6. Rate Limiter & Message Caps (`lib/rateLimit.ts`, `app/api/admin/auth/route.ts`, `app/api/triage/route.ts`, `app/api/handy-chat/route.ts`, `app/api/chat/route.ts`, `lib/auth.ts`):**
+  - Added zero-dependency IP-scoped rate limiter returning `429` + `Retry-After` on `/api/admin/auth` (5 fails/15m, reset on success), `/api/triage` (10/10m), `/api/handy-chat` (20/10m + 500-char cap), and `/api/chat` (30/10m + 500-char cap).
+- **7. Scoped Demo Reset, Profile Guard & Minor Auth Fixes (`app/api/demo/reset/route.ts`, `app/profile/page.tsx`, `app/auth/reset-password/page.tsx`, `app/signup/page.tsx`, `.env.example`):**
+  - Blocked real-account Bearer JWTs (`403`) on `POST /api/demo/reset` and scoped deletions/slot unlocks exclusively to pilot/demo rows while keeping real-user rows and active slot locks untouched.
+  - Hid `Switch Role` and `Reset Demo Data` on `/profile` when `authUser` is active, unified minimum password length to 8 chars across auth helpers and signup/reset pages, made `/auth/reset-password` route technicians to `/tech/jobs`, and documented new ENV names in `.env.example`.
+- **8. Guardrails G53 & G56–G60 (`tests/guardrails.test.ts`, `tests/mockSupabase.ts`):**
+  - Added `.delete()` support to `mockSupabase`, updated `G18`/`G53`/`G54`, and added `G56`–`G60` (**60/60 passing**).
+
+---
+
 # ToolMate Session Handoff (Batch 10J Pre-Freeze Polish & Final Submission README)
 
 Status: Batch 10J is complete on branch `feat/ui-polish` with zero new SQL migrations and zero new npm packages. Fixed the `/bookings` header clearance in Demo Mode at 390px so the `Live Order Tracking` title, floating `Demo` button, and notification bell have clean spacing without overlap; finalized `README.md` for STACK 2026 final submission (Team Bibit Sawit overview, live links, 4-tier architecture, local setup with ENV names only including `ADMIN_ACCESS_PIN`, Demo/Real Auth/Admin access guides, honest Known Limitations & Q1 2027 Production Hardening Roadmap, and AI & Synthetic Asset Disclosure); passed all 4 CLI gates (`test:guardrails` 55/55, `tsc`, `eslint`, `build`) and 390x844 Light & Dark browser QA. No git commit or git push was run.

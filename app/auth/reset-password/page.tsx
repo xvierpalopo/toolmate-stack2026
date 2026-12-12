@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { isValidUserRole } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
+import type { UserRole } from "@/types/database";
 
 type RecoveryPhase = "checking" | "ready" | "invalid" | "success";
 
@@ -31,6 +33,32 @@ export default function ResetPasswordPage() {
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [resolvedRole, setResolvedRole] = useState<UserRole>("homeowner");
+
+  async function resolveRoleFromSession(user?: {
+    id?: string;
+    user_metadata?: Record<string, unknown>;
+  } | null): Promise<UserRole> {
+    const metaRole = user?.user_metadata?.role;
+    if (isValidUserRole(metaRole)) {
+      return metaRole;
+    }
+    if (user?.id) {
+      try {
+        const { data } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (isValidUserRole(data?.role)) {
+          return data.role;
+        }
+      } catch {
+        // Fallback to homeowner if profile lookup fails
+      }
+    }
+    return "homeowner";
+  }
 
   useEffect(() => {
     let active = true;
@@ -143,11 +171,13 @@ export default function ResetPasswordPage() {
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
+      const { data, error } = await supabase.auth.updateUser({ password });
       if (error) {
         setErrorMsg(error.message || "Unable to update password right now.");
         return;
       }
+      const nextRole = await resolveRoleFromSession(data?.user ?? null);
+      setResolvedRole(nextRole);
       setPhase("success");
     } catch {
       setErrorMsg("Network error. Please try again.");
@@ -242,10 +272,16 @@ export default function ResetPasswordPage() {
 
             <button
               type="button"
-              onClick={() => router.push("/home")}
+              onClick={() =>
+                router.push(
+                  resolvedRole === "technician" ? "/tech/jobs" : "/home"
+                )
+              }
               className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95"
             >
-              Continue to Home
+              {resolvedRole === "technician"
+                ? "Continue to Dashboard"
+                : "Continue to Home"}
             </button>
 
             <Link

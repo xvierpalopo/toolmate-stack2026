@@ -1,6 +1,6 @@
 import type { TradeCategory, UserRole } from "@/types/database";
 
-export const MIN_PASSWORD_LENGTH = 6;
+export const MIN_PASSWORD_LENGTH = 8;
 export const OTP_LENGTH = 6;
 export const PENDING_VERIFY_STORAGE_KEY = "toolmate_pending_verify_v1";
 export const KTP_MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -51,6 +51,7 @@ export interface AuthUserView {
   recommenderName?: string | null;
   recommenderPhone?: string | null;
   isVerified?: boolean;
+  technicianId?: string | null;
   verificationStatus?: TechnicianVerificationStatus;
   rejectionReason?: string | null;
 }
@@ -355,7 +356,15 @@ export function mapAuthErrorMessage(
     msg.includes("for security purposes") ||
     msg.includes("over_email_send_rate_limit")
   ) {
-    return "Too many attempts right now. Wait a minute and try again.";
+    return "Too many attempts right now. Please wait a minute and try again.";
+  }
+
+  if (
+    msg.includes("weak password") ||
+    msg.includes("password should be at least") ||
+    msg.includes("password is too short")
+  ) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
   if (
@@ -388,7 +397,7 @@ export function mapAuthErrorMessage(
     msg.includes("already been registered") ||
     msg.includes("already exists")
   ) {
-    return "An account with this email already exists. Try signing in instead.";
+    return "Unable to complete sign up with those details. If you already have an account, try signing in.";
   }
 
   if (

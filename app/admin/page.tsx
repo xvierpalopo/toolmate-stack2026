@@ -6,10 +6,13 @@ import {
   Award,
   CheckCircle2,
   Compass,
+  Eye,
+  EyeOff,
   FileText,
   Loader2,
   Lock,
   LogOut,
+  Mail,
   MapPin,
   MessageSquare,
   Moon,
@@ -52,6 +55,13 @@ interface AdminTxRow {
   amount: number;
   status_key: string;
   status_label: string;
+}
+
+interface AdminSessionInfo {
+  sub: string;
+  email: string;
+  name: string;
+  avatar_url: string | null;
 }
 
 interface AdminKpis {
@@ -97,8 +107,10 @@ export default function AdminDashboardPage() {
 
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const [authMode, setAuthMode] = useState<"sandbox_pin" | "env_pin">("sandbox_pin");
-  const [pinInput, setPinInput] = useState("");
+  const [adminUser, setAdminUser] = useState<AdminSessionInfo | null>(null);
+  const [emailInput, setEmailInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -241,9 +253,11 @@ export default function AdminDashboardPage() {
       .then((json) => {
         if (!active) return;
         const isAuthed = Boolean(json?.data?.authenticated);
-        if (json?.data?.mode === "env_pin" || json?.data?.mode === "sandbox_pin") {
-          setAuthMode(json.data.mode);
-        }
+        setAdminUser(
+          isAuthed && json?.data?.admin
+            ? (json.data.admin as AdminSessionInfo)
+            : null
+        );
         setAuthenticated(isAuthed);
       })
       .catch(() => {
@@ -270,21 +284,25 @@ export default function AdminDashboardPage() {
 
   async function handleAdminLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (loggingIn || !pinInput.trim()) return;
+    if (loggingIn || !emailInput.trim() || !passwordInput) return;
     setLoggingIn(true);
     setAuthError(null);
     try {
       const res = await fetch("/api/admin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pinInput.trim() }),
+        body: JSON.stringify({
+          email: emailInput.trim(),
+          password: passwordInput,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        setAuthError(json?.error || "Incorrect admin access PIN.");
+        setAuthError(json?.error || "Invalid email or password.");
         return;
       }
-      setPinInput("");
+      setPasswordInput("");
+      setAdminUser((json?.data?.admin as AdminSessionInfo) ?? null);
       setAuthenticated(true);
     } catch {
       setAuthError("Connection issue. Please try signing in again.");
@@ -296,6 +314,7 @@ export default function AdminDashboardPage() {
   async function handleAdminLogout() {
     await fetch("/api/admin/auth", { method: "DELETE" }).catch(() => null);
     setAuthenticated(false);
+    setAdminUser(null);
     setTechnicians([]);
     setDisputes([]);
     setTransactions([]);
@@ -409,11 +428,11 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // Server-protected Admin PIN Login Gate
+  // Server-protected Admin Login Gate
   if (!authenticated) {
     return (
       <div
-        data-testid="admin-pin-gate"
+        data-testid="admin-login-gate"
         className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10"
       >
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-sm">
@@ -439,40 +458,88 @@ export default function AdminDashboardPage() {
                   ToolMate Admin Console
                 </h1>
                 <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                  Restricted to operations staff. Enter your admin access PIN to
-                  unlock verification queues, dispute mediation, and escrow monitoring.
+                  Sign in with your authorized staff email and password to manage
+                  technician verifications, dispute mediation, and escrow.
                 </p>
               </div>
             </div>
 
             <div>
               <label
-                htmlFor="admin-pin-input"
+                htmlFor="admin-email-input"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                Admin Access PIN
+                Staff Email
               </label>
-              <input
-                id="admin-pin-input"
-                data-testid="admin-pin-input"
-                type="password"
-                inputMode="numeric"
-                autoComplete="current-password"
-                required
-                placeholder="Enter admin PIN"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(e.target.value);
-                  if (authError) setAuthError(null);
-                }}
-                className="mt-1.5 h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[14px] tracking-widest text-[var(--text-primary)] placeholder:tracking-normal placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
-              />
+              <div className="relative mt-1.5">
+                <Mail
+                  size={16}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
+                />
+                <input
+                  id="admin-email-input"
+                  data-testid="admin-email-input"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  placeholder="staff@toolmate.id"
+                  value={emailInput}
+                  onChange={(e) => {
+                    setEmailInput(e.target.value);
+                    if (authError) setAuthError(null);
+                  }}
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3.5 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password-input"
+                className="block text-[12px] font-bold text-[var(--text-primary)]"
+              >
+                Password
+              </label>
+              <div className="relative mt-1.5">
+                <Lock
+                  size={16}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
+                />
+                <input
+                  id="admin-password-input"
+                  data-testid="admin-password-input"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  placeholder="Enter your password"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (authError) setAuthError(null);
+                  }}
+                  className="h-12 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-11 pl-10 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  {showPassword ? (
+                    <EyeOff size={16} strokeWidth={1.75} />
+                  ) : (
+                    <Eye size={16} strokeWidth={1.75} />
+                  )}
+                </button>
+              </div>
             </div>
 
             {authError && (
               <div
                 role="alert"
-                data-testid="admin-pin-error"
+                data-testid="admin-login-error"
                 className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2.5 text-[12px] font-semibold text-[var(--danger-title)]"
               >
                 <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -482,26 +549,25 @@ export default function AdminDashboardPage() {
 
             <button
               type="submit"
-              data-testid="admin-pin-submit"
-              disabled={loggingIn || !pinInput.trim()}
+              data-testid="admin-login-submit"
+              disabled={loggingIn || !emailInput.trim() || !passwordInput}
               className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
             >
               {loggingIn ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  <span>Verifying PIN...</span>
+                  <span>Signing in...</span>
                 </>
               ) : (
                 <>
                   <ShieldCheck size={16} strokeWidth={2} />
-                  <span>Unlock Admin Panel</span>
+                  <span>Sign In</span>
                 </>
               )}
             </button>
 
             <p className="text-center text-[11px] text-[var(--text-secondary)]">
-              Protected by HTTP-only HMAC session cookies. Unauthorized API calls
-              return HTTP 401.
+              Restricted to authorized ToolMate staff.
             </p>
           </form>
         </div>
@@ -521,13 +587,15 @@ export default function AdminDashboardPage() {
             <LogoLockup variant="dark" size="sm" />
             <div className="hidden h-5 w-px bg-white/20 sm:block" />
             <div className="text-left">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-[16px] font-extrabold leading-tight text-white">
                   Operations &amp; Mediation Panel
                 </h1>
-                <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/90">
-                  {authMode === "env_pin" ? "Production PIN" : "Sandbox Mode"}
-                </span>
+                {adminUser?.name && (
+                  <span className="text-[11px] font-medium text-white/80">
+                    Signed in as {adminUser.name}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-white/75">
                 Technician Verification · Dispute Mediation · Escrow Monitor

@@ -31,8 +31,8 @@ function formatStageLabel(stage: string): string {
 }
 
 export async function GET(request: Request) {
-  const unauth = requireAdminAuth(request);
-  if (unauth) return unauth;
+  const auth = requireAdminAuth(request);
+  if (auth.response) return auth.response;
 
   try {
     const url = new URL(request.url);

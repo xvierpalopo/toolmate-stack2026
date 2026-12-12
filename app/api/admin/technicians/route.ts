@@ -66,8 +66,8 @@ async function loadAuthMetadataMap(
 }
 
 export async function GET(request: Request) {
-  const unauth = requireAdminAuth(request);
-  if (unauth) return unauth;
+  const auth = requireAdminAuth(request);
+  if (auth.response) return auth.response;
 
   try {
     const url = new URL(request.url);
@@ -280,8 +280,8 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const unauth = requireAdminAuth(request);
-  if (unauth) return unauth;
+  const auth = requireAdminAuth(request);
+  if (auth.response) return auth.response;
 
   try {
     const body = await parseJsonBody(request);

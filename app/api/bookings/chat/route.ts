@@ -10,6 +10,7 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import { requireAdminAuth } from "@/lib/adminAuth";
 import { sanitizeChatMessage } from "@/lib/consultSafety";
 import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
 import type {
@@ -317,7 +318,12 @@ export async function POST(request: Request) {
     }
 
     const booking = bookingRow as Booking;
-    if (authUser && senderRole !== "admin") {
+    let verifiedAdminName: string | null = null;
+    if (senderRole === "admin") {
+      const adminAuth = requireAdminAuth(request);
+      if (adminAuth.response) return adminAuth.response;
+      verifiedAdminName = adminAuth.session.name;
+    } else if (authUser) {
       const forbidden = await assertBookingParticipant(
         admin,
         booking,
@@ -348,30 +354,33 @@ export async function POST(request: Request) {
         : senderRole === "technician"
           ? "Technician"
           : senderRole === "admin"
-            ? "ToolMate Admin"
+            ? verifiedAdminName || "ToolMate Admin"
             : "Homeowner";
 
     const isQuickChip = Boolean(body.is_quick_chip);
     const nowIso = new Date().toISOString();
     const sessionKey = `booking:${booking.id}`;
 
-    // 1. Write to booking_messages / memory store so /api/chat stays synced
+    // 1. Write non-admin messages to booking_messages / memory store so /api/chat stays synced.
+    // Admin messages stay in bookings.issue_report.order_chat JSONB (SQL v7 constraint omits 'admin').
     let savedMsgId: string = randomUUID();
     let savedCreatedAt: string = nowIso;
-    try {
-      const { message: appended } = await appendChatMessage(admin, {
-        booking_id: booking.id,
-        session_key: sessionKey,
-        mode: "pre_arrival",
-        sender_role: senderRole,
-        sender_name: senderName,
-        content: finalMessageText,
-        is_quick_chip: isQuickChip,
-      });
-      savedMsgId = appended.id;
-      savedCreatedAt = appended.created_at;
-    } catch {
-      // Proceed to persist in bookings.issue_report JSONB below
+    if (senderRole !== "admin") {
+      try {
+        const { message: appended } = await appendChatMessage(admin, {
+          booking_id: booking.id,
+          session_key: sessionKey,
+          mode: "pre_arrival",
+          sender_role: senderRole,
+          sender_name: senderName,
+          content: finalMessageText,
+          is_quick_chip: isQuickChip,
+        });
+        savedMsgId = appended.id;
+        savedCreatedAt = appended.created_at;
+      } catch {
+        // Proceed to persist in bookings.issue_report JSONB below
+      }
     }
 
     const newOrderMessage: OrderChatMessage = {

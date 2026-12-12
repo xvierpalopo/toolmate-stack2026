@@ -1057,23 +1057,40 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     stateRef.current = state;
   }, [state]);
 
+  const lastAuthUserIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     authUserRef.current = authUser;
   }, [authUser]);
 
   const applyAuthenticatedUser = useCallback((user: AuthUserView) => {
+    const isNewAuthenticatedSession = lastAuthUserIdRef.current !== user.id;
+    lastAuthUserIdRef.current = user.id;
     authUserRef.current = user;
     setAuthUser(user);
     setState((prev) => ({
       ...prev,
       activeRole: user.role,
       consentAt: user.consentAt ?? prev.consentAt,
+      ...(isNewAuthenticatedSession
+        ? {
+            requestId: null,
+            activeBookingId: null,
+          }
+        : {}),
       ...(user.role === "technician"
         ? {
+            ...(user.technicianId ? { selectedTechId: user.technicianId } : {}),
+            selectedTechName: user.fullName,
+            selectedTechInitials: getInitials(user.fullName),
+            ...(user.specialty ? { selectedTechSpecialty: user.specialty } : {}),
+            ...(user.avatarUrl ? { selectedTechAvatarUrl: user.avatarUrl } : {}),
             technicianProfile: {
               ...prev.technicianProfile,
               fullName: user.fullName,
               email: user.email,
+              ...(user.phone ? { phone: user.phone } : {}),
+              ...(user.specialty ? { specialty: user.specialty } : {}),
               ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
             },
           }
@@ -1097,6 +1114,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       },
       options?: {
         syncedTech?: {
+          id?: string;
           is_verified?: boolean;
           trade_category?: TradeCategory;
           specialty?: string;
@@ -1257,6 +1275,12 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         recommenderName,
         recommenderPhone,
         isVerified,
+        technicianId:
+          typeof syncedTech?.id === "string" && syncedTech.id.trim()
+            ? syncedTech.id.trim()
+            : authUserRef.current?.id === sessionUser.id
+              ? authUserRef.current.technicianId ?? null
+              : null,
         verificationStatus,
         rejectionReason,
       };
@@ -1286,7 +1310,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             ? ((await syncRes.json().catch(() => null)) as {
                 ok?: boolean;
                 data?: {
+                  technician_id?: string;
                   technician?: {
+                    id?: string;
                     is_verified?: boolean;
                     trade_category?: TradeCategory;
                     specialty?: string;
@@ -1298,9 +1324,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               } | null)
             : null;
           if (active && syncJson?.ok && syncJson.data?.technician) {
+            const techSynced = {
+              ...syncJson.data.technician,
+              id: syncJson.data.technician.id || syncJson.data.technician_id,
+            };
             applyAuthenticatedUser(
               buildAuthUserView(data.session.user, {
-                syncedTech: syncJson.data.technician,
+                syncedTech: techSynced,
               })
             );
           }
@@ -1685,14 +1715,31 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setLoadingBookings(true);
       try {
         const role = roleOverride || stateRef.current.activeRole;
-        const activeHomeownerId =
-          authUserRef.current && authUserRef.current.role === "homeowner"
-            ? authUserRef.current.id
-            : DEMO_USERS.homeowner.id;
-        const userId =
-          role === "homeowner"
-            ? activeHomeownerId
-            : stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
+        const currentAuth = authUserRef.current;
+        const isSignedInHomeowner =
+          Boolean(currentAuth) && currentAuth?.role === "homeowner";
+        const isSignedInTechnician =
+          Boolean(currentAuth) && currentAuth?.role === "technician";
+
+        const activeHomeownerId = isSignedInHomeowner
+          ? currentAuth!.id
+          : DEMO_USERS.homeowner.id;
+
+        let userId: string | null = null;
+        if (role === "homeowner") {
+          userId = activeHomeownerId;
+        } else if (isSignedInTechnician) {
+          userId = currentAuth?.technicianId || null;
+        } else {
+          userId = stateRef.current.selectedTechId || FALLBACK_TECHNICIANS[0].id;
+        }
+
+        // Real signed-in technician whose technicians.id is not synced yet: return clean empty list (never Pak Budi)
+        if (!userId) {
+          setLiveBookings([]);
+          setLiveBookingsRole(role);
+          return [];
+        }
 
         const res = await authFetch(
           `/api/bookings?role=${role}&userId=${encodeURIComponent(userId)}`,
@@ -1701,9 +1748,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         const json = await parseApiJson<EnrichedBooking[]>(res);
         let list = json.ok && Array.isArray(json.data) ? json.data : [];
 
-        // If switching to technician view after rebooking or with default selectedTechId,
-        // inspect homeowner's active booking so the current demo booking stays synced.
-        if (role === "technician" && list.length === 0) {
+        // Demo Mode ONLY: if switching to technician view after rebooking or with default selectedTechId,
+        // inspect Demo homeowner's active booking so the current demo booking stays synced.
+        if (role === "technician" && list.length === 0 && !currentAuth) {
           const hoRes = await authFetch(
             `/api/bookings?role=homeowner&userId=${encodeURIComponent(
               DEMO_USERS.homeowner.id
@@ -3453,13 +3500,25 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       nextIsLocked: boolean,
       technicianId?: string
     ): Promise<ActionResult> => {
+      const resolvedTechId =
+        technicianId ||
+        (authUserRef.current?.role === "technician"
+          ? authUserRef.current.technicianId || undefined
+          : undefined);
+      if (authUserRef.current?.role === "technician" && !resolvedTechId) {
+        return {
+          ok: false,
+          error: "Your technician schedule is still loading. Please try again.",
+          code: "TECHNICIAN_NOT_READY",
+        };
+      }
       const res = await authFetch("/api/schedule", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slot_id: slotId,
           is_locked: nextIsLocked,
-          ...(technicianId ? { technician_id: technicianId } : {}),
+          ...(resolvedTechId ? { technician_id: resolvedTechId } : {}),
         }),
       });
       const json = await parseApiJson<{ slot?: AvailabilitySlot | null }>(res);
@@ -3528,7 +3587,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const setWeeklyHours = useCallback(
     async (hours: string, technicianId?: string): Promise<ActionResult> => {
-      const targetTechId = technicianId || stateRef.current.selectedTechId;
+      const targetTechId =
+        technicianId ||
+        (authUserRef.current?.role === "technician"
+          ? authUserRef.current.technicianId || ""
+          : stateRef.current.selectedTechId);
+      if (!targetTechId) {
+        return {
+          ok: false,
+          error: "Your technician profile is still loading. Please try again.",
+          code: "TECHNICIAN_NOT_READY",
+        };
+      }
       const res = await authFetch("/api/schedule", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -3895,18 +3965,31 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ? ((await syncRes.json().catch(() => null)) as {
               ok?: boolean;
               data?: {
+                technician_id?: string;
                 technician?: {
+                  id?: string;
                   is_verified?: boolean;
                   trade_category?: TradeCategory;
                   specialty?: string;
                   area?: string;
+                  verification_status?: string;
+                  rejection_reason?: string | null;
                 };
               };
             } | null)
           : null;
 
+        const syncedTech =
+          syncJson?.ok && syncJson.data?.technician
+            ? {
+                ...syncJson.data.technician,
+                id:
+                  syncJson.data.technician.id || syncJson.data.technician_id,
+              }
+            : null;
+
         const nextUser = buildAuthUserView(session.user, {
-          syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+          syncedTech,
         });
         applyAuthenticatedUser(nextUser);
         await refreshBookings(role);
@@ -4101,7 +4184,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             ? ((await syncRes.json().catch(() => null)) as {
                 ok?: boolean;
                 data?: {
+                  technician_id?: string;
                   technician?: {
+                    id?: string;
                     is_verified?: boolean;
                     trade_category?: TradeCategory;
                     specialty?: string;
@@ -4113,8 +4198,17 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               } | null)
             : null;
 
+          const syncedTech =
+            syncJson?.ok && syncJson.data?.technician
+              ? {
+                  ...syncJson.data.technician,
+                  id:
+                    syncJson.data.technician.id || syncJson.data.technician_id,
+                }
+              : null;
+
           const nextUser = buildAuthUserView(data.session.user, {
-            syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+            syncedTech,
           });
           applyAuthenticatedUser(nextUser);
           if (validation.data.role === "technician") {
@@ -4272,11 +4366,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ? ((await syncRes.json().catch(() => null)) as {
               ok?: boolean;
               data?: {
+                technician_id?: string;
                 technician?: {
+                  id?: string;
                   is_verified?: boolean;
                   trade_category?: TradeCategory;
                   specialty?: string;
                   area?: string;
+                  verification_status?: string;
+                  rejection_reason?: string | null;
                 };
               };
             } | null)
@@ -4284,8 +4382,17 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
         clearPendingVerification();
 
+        const syncedTech =
+          syncJson?.ok && syncJson.data?.technician
+            ? {
+                ...syncJson.data.technician,
+                id:
+                  syncJson.data.technician.id || syncJson.data.technician_id,
+              }
+            : null;
+
         const nextUser = buildAuthUserView(session.user, {
-          syncedTech: syncJson?.ok ? syncJson.data?.technician ?? null : null,
+          syncedTech,
           pending,
         });
         applyAuthenticatedUser(nextUser);
@@ -4345,7 +4452,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         ok?: boolean;
         error?: string;
         data?: {
+          technician_id?: string;
           technician?: {
+            id?: string;
             is_verified?: boolean;
             trade_category?: TradeCategory;
             specialty?: string;
@@ -4364,8 +4473,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const syncedTech = json.data?.technician
+        ? {
+            ...json.data.technician,
+            id: json.data.technician.id || json.data.technician_id,
+          }
+        : null;
+
       const refreshedUser = buildAuthUserView(session.user, {
-        syncedTech: json.data?.technician ?? null,
+        syncedTech,
       });
       applyAuthenticatedUser(refreshedUser);
       return { ok: true, data: refreshedUser };
@@ -4418,11 +4534,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore sign-out network errors
     }
+    lastAuthUserIdRef.current = null;
     authUserRef.current = null;
     setAuthUser(null);
     setState((prev) => ({
       ...prev,
       activeRole: "homeowner",
+      requestId: null,
+      activeBookingId: null,
+      selectedTechId: FALLBACK_TECHNICIANS[0].id,
       homeownerProfile: { ...DEFAULT_STATE.homeownerProfile },
       technicianProfile: { ...DEFAULT_STATE.technicianProfile },
     }));

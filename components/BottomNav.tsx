@@ -18,12 +18,16 @@ import {
   getHomeownerBookingRoute,
   getTechBookingRoute,
 } from "@/lib/bookingRoutes";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { activeRole, setActiveRole, liveBooking } = useDemoApp();
+  const { activeRole, authUser, setActiveRole, liveBooking } = useDemoApp();
 
   const isTechRoute = pathname === "/tech" || pathname.startsWith("/tech/");
+  if (isTechRoute && isTechnicianPendingVerification(authUser)) {
+    return null;
+  }
   const showTechNav =
     isTechRoute || (activeRole === "technician" && pathname === "/profile");
 

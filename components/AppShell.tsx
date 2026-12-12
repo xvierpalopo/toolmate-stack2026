@@ -10,6 +10,7 @@ import { LocationPickerModal } from "@/components/LocationPickerModal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { GuidedTourCoachmark } from "@/components/GuidedTourCoachmark";
 import { DemoToolsDrawer } from "@/components/DemoToolsDrawer";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 
 const HIDE_NAV_ROUTES = new Set([
   "/",
@@ -33,9 +34,11 @@ const HIDE_FAB_ROUTES = new Set([
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { preferences } = useDemoApp();
+  const { authUser, preferences } = useDemoApp();
 
   const isAdminRoute = pathname.startsWith("/admin");
+  const isTechPendingLocked =
+    pathname.startsWith("/tech") && isTechnicianPendingVerification(authUser);
   const motionClass = !preferences.subtleAnimations ? "reduce-motion-mode" : "";
 
   if (isAdminRoute) {
@@ -51,9 +54,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const hideNav = HIDE_NAV_ROUTES.has(pathname);
+  const hideNav = HIDE_NAV_ROUTES.has(pathname) || isTechPendingLocked;
   const showFab =
-    !HIDE_FAB_ROUTES.has(pathname) && preferences.showFloatingHandy;
+    !HIDE_FAB_ROUTES.has(pathname) &&
+    !isTechPendingLocked &&
+    preferences.showFloatingHandy;
 
   const contentPadding = !hideNav
     ? "pb-28"

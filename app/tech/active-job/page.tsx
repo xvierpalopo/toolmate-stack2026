@@ -24,8 +24,10 @@ import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { ProChatSheet } from "@/components/ProChatSheet";
+import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { UserAvatar } from "@/components/UserAvatar";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 import {
   DEMO_HOMEOWNER_AVATAR,
   DEMO_TECHNICIAN_AVATAR,
@@ -143,9 +145,12 @@ export default function TechActiveJobPage() {
   const proofFileRef = useRef<HTMLInputElement>(null);
   const blobUrlRef = useRef<string | null>(null);
 
+  const isPendingVerification = isTechnicianPendingVerification(authUser);
+
   useEffect(() => {
+    if (isPendingVerification) return;
     void refreshBookings("technician");
-  }, [refreshBookings]);
+  }, [isPendingVerification, refreshBookings]);
 
   useEffect(() => {
     return () => {
@@ -154,6 +159,10 @@ export default function TechActiveJobPage() {
       }
     };
   }, []);
+
+  if (isPendingVerification) {
+    return <TechPendingVerificationGate />;
+  }
 
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const { totalQuote: subtotal, inspectionCredit, remainingAmount: customerRemaining } =

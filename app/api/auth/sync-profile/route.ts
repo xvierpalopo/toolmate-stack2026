@@ -291,7 +291,12 @@ export async function POST(request: Request) {
     return apiOk(
       {
         ...(profile as Profile),
-        ...(technicianRecord ? { technician: technicianRecord } : {}),
+        ...(technicianRecord
+          ? {
+              technician: technicianRecord,
+              technician_id: technicianRecord.id,
+            }
+          : {}),
       },
       200
     );

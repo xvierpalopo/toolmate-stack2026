@@ -81,7 +81,8 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
   }
 
   class QueryBuilder implements PromiseLike<QueryResult> {
-    private action: "select" | "insert" | "update" | "upsert" = "select";
+    private action: "select" | "insert" | "update" | "upsert" | "delete" =
+      "select";
     private selectCols = "*";
     private payload: MockRow | MockRow[] | null = null;
     private upsertConflictCol = "id";
@@ -112,6 +113,11 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
       this.action = "upsert";
       this.payload = payload;
       this.upsertConflictCol = opts?.onConflict || "id";
+      return this;
+    }
+
+    delete() {
+      this.action = "delete";
       return this;
     }
 
@@ -182,6 +188,24 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
 
     private execute(): QueryResult {
       const tableRows = store[this.table];
+      if (!tableRows) {
+        return { data: [], error: null };
+      }
+
+      if (this.action === "delete") {
+        const kept: MockRow[] = [];
+        const deleted: MockRow[] = [];
+        for (const row of tableRows) {
+          if (this.filters.every((fn) => fn(row))) {
+            deleted.push({ ...row });
+          } else {
+            kept.push(row);
+          }
+        }
+        tableRows.length = 0;
+        tableRows.push(...kept);
+        return { data: deleted, error: null };
+      }
 
       if (this.action === "insert") {
         if (nextInsertError && nextInsertError.table === this.table) {

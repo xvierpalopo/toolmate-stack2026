@@ -88,9 +88,20 @@ export default function TechSchedulePage() {
     return <TechPendingVerificationGate />;
   }
 
-  const activeTechRecord =
-    liveTechnicians.find((t) => t.id === selectedTechId) ||
-    liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id);
+  const isRealTechnician = authUser?.role === "technician";
+  const ownTechId = isRealTechnician
+    ? authUser.technicianId || null
+    : selectedTechId || FALLBACK_TECHNICIANS[0].id;
+
+  const activeTechRecord = isRealTechnician
+    ? liveTechnicians.find(
+        (t) =>
+          (ownTechId && t.id === ownTechId) ||
+          (authUser?.id && t.user_id === authUser.id)
+      ) || null
+    : liveTechnicians.find((t) => t.id === selectedTechId) ||
+      liveTechnicians.find((t) => t.id === FALLBACK_TECHNICIANS[0].id) ||
+      null;
 
   const liveTodayBlocks: ScheduleBlock[] = activeTechRecord
     ? activeTechRecord.slots.map((s) => {
@@ -113,15 +124,17 @@ export default function TechSchedulePage() {
               : undefined,
         };
       })
-    : techSchedule.map((b) => {
-        const override = optimisticSlotLocks[b.id];
-        if (typeof override !== "boolean" || b.status === "booked") return b;
-        return {
-          ...b,
-          status: override ? "blocked" : "available",
-          bookingLabel: override ? "Blocked (Offline Job)" : undefined,
-        };
-      });
+    : isRealTechnician
+      ? []
+      : techSchedule.map((b) => {
+          const override = optimisticSlotLocks[b.id];
+          if (typeof override !== "boolean" || b.status === "booked") return b;
+          return {
+            ...b,
+            status: override ? "blocked" : "available",
+            bookingLabel: override ? "Blocked (Offline Job)" : undefined,
+          };
+        });
 
   const visibleBlocks = day === "today" ? liveTodayBlocks : otherDays[day];
 
@@ -243,7 +256,28 @@ export default function TechSchedulePage() {
       <div className="mt-4 grid grid-cols-1 gap-4">
         {/* Time Blocks List */}
         <section className="space-y-2.5">
-          {visibleBlocks.map((block) => {
+          {visibleBlocks.length === 0 && day === "today" ? (
+            <div
+              data-testid="tech-schedule-empty"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+                  <CalendarDays size={18} strokeWidth={1.85} />
+                </span>
+                <div>
+                  <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                    No live slots published for today yet
+                  </h2>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                    Your account is verified. Once your daily booking slots are generated,
+                    you can block or open individual 2-hour windows here.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            visibleBlocks.map((block) => {
             const isBooked = block.status === "booked";
             const isBlocked = block.status === "blocked";
             const busy = savingSlotId === block.id;
@@ -304,7 +338,8 @@ export default function TechSchedulePage() {
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </section>
 
         {/* Weekly Working Hours */}

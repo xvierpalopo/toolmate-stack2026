@@ -46,7 +46,14 @@ import {
   POST as postAdminDisputes,
 } from "@/app/api/admin/disputes/route";
 import { GET as getAdminTransactions } from "@/app/api/admin/transactions/route";
-import { SANDBOX_FALLBACK_ADMIN_PIN } from "@/lib/adminAuth";
+import { POST as postTriage } from "@/app/api/triage/route";
+import { POST as postHandyChat } from "@/app/api/handy-chat/route";
+import { POST as postDemoReset } from "@/app/api/demo/reset/route";
+import {
+  createAdminSessionToken,
+  setAdminCredentialVerifierForTest,
+} from "@/lib/adminAuth";
+import { clearRateLimitsForTest } from "@/lib/rateLimit";
 import { TECH_AVATAR_BY_ID, validateAvatarUploadFile } from "@/lib/avatars";
 import {
   computeTechnicianReviewSummary,
@@ -179,8 +186,14 @@ function signMidtrans(
     .digest("hex");
 }
 
+const savedAdminEmails = process.env.ADMIN_ALLOWED_EMAILS;
+const savedAdminSecret = process.env.ADMIN_SESSION_SECRET;
+const savedGeminiKey = process.env.GEMINI_API_KEY;
+
 beforeEach(() => {
   mockDb = createMockSupabase();
+  clearRateLimitsForTest();
+  setAdminCredentialVerifierForTest(null);
   delete process.env.MIDTRANS_SERVER_KEY;
   delete process.env.MIDTRANS_SIGNATURE_SECRET_KEY;
 });
@@ -188,6 +201,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  clearRateLimitsForTest();
+  setAdminCredentialVerifierForTest(null);
   if (savedServerKey === undefined) {
     delete process.env.MIDTRANS_SERVER_KEY;
   } else {
@@ -197,6 +212,21 @@ afterEach(() => {
     delete process.env.MIDTRANS_SIGNATURE_SECRET_KEY;
   } else {
     process.env.MIDTRANS_SIGNATURE_SECRET_KEY = savedSigKey;
+  }
+  if (savedAdminEmails === undefined) {
+    delete process.env.ADMIN_ALLOWED_EMAILS;
+  } else {
+    process.env.ADMIN_ALLOWED_EMAILS = savedAdminEmails;
+  }
+  if (savedAdminSecret === undefined) {
+    delete process.env.ADMIN_SESSION_SECRET;
+  } else {
+    process.env.ADMIN_SESSION_SECRET = savedAdminSecret;
+  }
+  if (savedGeminiKey === undefined) {
+    delete process.env.GEMINI_API_KEY;
+  } else {
+    process.env.GEMINI_API_KEY = savedGeminiKey;
   }
 });
 
@@ -1295,8 +1325,11 @@ describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
       validateSignInInput({ email: "bad-email", password: "secret" }).ok
     ).toBe(false);
     expect(
-      validateSignInInput({ email: "rani@example.com", password: "123" }).ok
+      validateSignInInput({ email: "rani@example.com", password: "1234567" }).ok
     ).toBe(false);
+    expect(
+      validateSignInInput({ email: "rani@example.com", password: "12345678" }).ok
+    ).toBe(true);
     expect(
       validateSignUpInput({
         fullName: "Rani",
@@ -4578,7 +4611,7 @@ describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes
     ).toContain("flushed and tested dry");
   });
 
-  it("G53: /api/admin/** enforces server-side HttpOnly cookie auth (401 without session, wrong PIN rejected, valid PIN sets HttpOnly cookie)", async () => {
+  it("G53: /api/admin/** enforces Supabase Email+Password allowlist auth & HttpOnly HMAC cookie (503 fail-closed, uniform 401, 200 on allowlisted login)", async () => {
     // Unauthenticated calls to all protected admin routes MUST return 401
     expect(
       (await getAdminTechnicians(new Request("http://localhost/api/admin/technicians"))).status
@@ -4619,18 +4652,67 @@ describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes
     expect(unauthCheck.status).toBe(200);
     expect(unauthCheckJson.data.authenticated).toBe(false);
 
-    // Wrong PIN is rejected with 401
-    const wrongPinRes = await postAdminAuth(
-      jsonReq("http://localhost/api/admin/auth", "POST", { pin: "000000" })
+    // Fail-closed 503 when ADMIN_ALLOWED_EMAILS is unset
+    delete process.env.ADMIN_ALLOWED_EMAILS;
+    const unconfiguredRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", {
+        email: "ops@toolmate.id",
+        password: "AdminPassword123!",
+      })
     );
-    expect(wrongPinRes.status).toBe(401);
+    expect(unconfiguredRes.status).toBe(503);
+    expect((await unconfiguredRes.json()).error).toBe(
+      "Admin sign-in is currently unavailable."
+    );
 
-    // Valid PIN returns 200 with HttpOnly, SameSite=Lax cookie
-    const validPin = process.env.ADMIN_ACCESS_PIN?.trim() || SANDBOX_FALLBACK_ADMIN_PIN;
+    // Configure allowlist + deterministic test credential verifier
+    process.env.ADMIN_ALLOWED_EMAILS = "ops@toolmate.id, lead@toolmate.id";
+    setAdminCredentialVerifierForTest(async (email, password) => {
+      if (email === "ops@toolmate.id" && password === "AdminPassword123!") {
+        return {
+          sub: "88888888-8888-4888-8888-888888888801",
+          email: "ops@toolmate.id",
+          name: "Ops Lead",
+          avatar_url: null,
+        };
+      }
+      return null;
+    });
+
+    // Non-allowlisted email & wrong password return identical 401 message (anti-enumeration)
+    const nonAllowlistedRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", {
+        email: "outsider@example.com",
+        password: "AdminPassword123!",
+      })
+    );
+    const nonAllowlistedJson = await nonAllowlistedRes.json();
+    expect(nonAllowlistedRes.status).toBe(401);
+
+    const wrongPasswordRes = await postAdminAuth(
+      jsonReq("http://localhost/api/admin/auth", "POST", {
+        email: "ops@toolmate.id",
+        password: "wrong-password",
+      })
+    );
+    const wrongPasswordJson = await wrongPasswordRes.json();
+    expect(wrongPasswordRes.status).toBe(401);
+    expect(nonAllowlistedJson.error).toBe("Invalid email or password.");
+    expect(wrongPasswordJson.error).toBe(nonAllowlistedJson.error);
+
+    // Valid allowlisted email + password returns 200 with HttpOnly, SameSite=Lax cookie
     const loginRes = await postAdminAuth(
-      jsonReq("http://localhost/api/admin/auth", "POST", { pin: validPin })
+      jsonReq("http://localhost/api/admin/auth", "POST", {
+        email: "OPS@TOOLMATE.ID",
+        password: "AdminPassword123!",
+      })
     );
     expect(loginRes.status).toBe(200);
+    const loginJson = await loginRes.json();
+    expect(loginJson.data.authenticated).toBe(true);
+    expect(loginJson.data.admin.email).toBe("ops@toolmate.id");
+    expect(loginJson.data.admin.name).toBe("Ops Lead");
+
     const setCookie = loginRes.headers.get("set-cookie") || "";
     expect(setCookie).toContain("toolmate_admin_session=");
     expect(setCookie).toContain("HttpOnly");
@@ -4647,6 +4729,7 @@ describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes
     );
     const authedCheckJson = await authedCheck.json();
     expect(authedCheckJson.data.authenticated).toBe(true);
+    expect(authedCheckJson.data.admin.email).toBe("ops@toolmate.id");
 
     const authedTechs = await getAdminTechnicians(
       new Request("http://localhost/api/admin/technicians", {
@@ -4669,11 +4752,13 @@ describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes
   });
 
   it("G54: Admin technician verification and dispute mediation preserve existing JSONB fields (verification_profile, order_chat, handover report, customer_review)", async () => {
-    const validPin = process.env.ADMIN_ACCESS_PIN?.trim() || SANDBOX_FALLBACK_ADMIN_PIN;
-    const loginRes = await postAdminAuth(
-      jsonReq("http://localhost/api/admin/auth", "POST", { pin: validPin })
-    );
-    const cookiePair = (loginRes.headers.get("set-cookie") || "").split(";")[0];
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888801",
+      email: "ops@toolmate.id",
+      name: "Ops Lead",
+      avatar_url: null,
+    });
+    const cookiePair = `toolmate_admin_session=${encodeURIComponent(adminToken)}`;
 
     const pendingTechId = "22222222-2222-4222-8222-222222222295";
     const pendingUserId = "11111111-1111-4111-8111-111111111195";
@@ -4946,5 +5031,402 @@ describe("Batch 10I Avatars, Dynamic Ratings, Order Chat, Base Radius & QA Fixes
     );
     expect(bookingsSource).toContain("AdminMediationBanner");
     expect(activeJobSource).toContain("AdminMediationBanner");
+  });
+});
+
+describe("Batch 11A Auth Isolation, Admin Security, Rate Limiting & Scoped Demo Reset Guardrails (G56-G60)", () => {
+  it("G56: POST /api/triage persists authenticated homeowner_id from Bearer JWT and falls back to Demo ID only when unauthenticated", async () => {
+    delete process.env.GEMINI_API_KEY;
+    const realHomeownerId = "99999999-9999-4999-8999-999999999911";
+    mockDb.setMockAuthUser({
+      id: realHomeownerId,
+      email: "real.homeowner@example.com",
+      user_metadata: { full_name: "Real Homeowner", role: "homeowner" },
+    });
+
+    // Authenticated homeowner triage saves real homeowner_id
+    const authedRes = await postTriage(
+      new Request("http://localhost/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-real-jwt",
+          "x-forwarded-for": "10.0.11.1",
+        },
+        body: JSON.stringify({
+          description: "AC weak cooling in bedroom",
+          symptoms: ["Weak cooling / blowing warm air"],
+        }),
+      })
+    );
+    const authedJson = await authedRes.json();
+    expect(authedRes.status).toBe(200);
+    expect(authedJson.ok).toBe(true);
+    expect(mockDb.store.service_requests[0].homeowner_id).toBe(realHomeownerId);
+
+    // Unauthenticated Demo Mode triage falls back to Demo homeowner ID
+    const demoRes = await postTriage(
+      new Request("http://localhost/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.11.2",
+        },
+        body: JSON.stringify({
+          description: "AC dripping water",
+          symptoms: ["Water dripping from indoor unit"],
+        }),
+      })
+    );
+    expect(demoRes.status).toBe(200);
+    expect(mockDb.store.service_requests[1].homeowner_id).toBe(IDS.homeowner);
+  });
+
+  it("G57: POST /api/bookings/chat blocks spoofed sender_role='admin' with 401 and allows verified Admin cookie to write cleanly to JSONB", async () => {
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g57",
+          issue_report: {
+            category: "Repair issue not fixed",
+            reason: "Unit still leaking",
+            reported_at: "2026-12-10T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+
+    // Spoofed admin message without valid admin cookie -> 401
+    const spoofRes = await postOrderChat(
+      jsonReq("http://localhost/api/bookings/chat", "POST", {
+        booking_id: IDS.booking1,
+        sender_role: "admin",
+        message: "Fake admin ruling",
+      })
+    );
+    expect(spoofRes.status).toBe(401);
+
+    // Valid Admin cookie succeeds and persists into bookings.issue_report.order_chat
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888802",
+      email: "ops@toolmate.id",
+      name: "Ops Mediator",
+      avatar_url: null,
+    });
+    const validAdminRes = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          sender_role: "admin",
+          message: "Official mediation note from staff.",
+        }),
+      })
+    );
+    expect(validAdminRes.status).toBe(201);
+    const updatedBooking = mockDb.store.bookings[0] as {
+      issue_report: {
+        reason: string;
+        order_chat: Array<{ sender_role: string; sender_name: string; message: string }>;
+      };
+    };
+    expect(updatedBooking.issue_report.reason).toBe("Unit still leaking");
+    expect(
+      updatedBooking.issue_report.order_chat.some(
+        (m) =>
+          m.sender_role === "admin" &&
+          m.sender_name === "Ops Mediator" &&
+          m.message.includes("Official mediation note")
+      )
+    ).toBe(true);
+  });
+
+  it("G58: Rate limiters enforce 429 + Retry-After on /api/admin/auth (5 fails -> 6th blocked, reset on success) and /api/handy-chat (500-char cap + 20 req limit)", async () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.ADMIN_ALLOWED_EMAILS = "ops@toolmate.id";
+    setAdminCredentialVerifierForTest(async (email, password) => {
+      if (email === "ops@toolmate.id" && password === "GoodPass123!") {
+        return {
+          sub: "88888888-8888-4888-8888-888888888803",
+          email: "ops@toolmate.id",
+          name: "Ops Admin",
+          avatar_url: null,
+        };
+      }
+      return null;
+    });
+
+    // 5 failed attempts return 401; 6th returns 429 with Retry-After
+    for (let i = 0; i < 5; i += 1) {
+      const failRes = await postAdminAuth(
+        new Request("http://localhost/api/admin/auth", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.58.1",
+          },
+          body: JSON.stringify({
+            email: "ops@toolmate.id",
+            password: "bad-password",
+          }),
+        })
+      );
+      expect(failRes.status).toBe(401);
+    }
+
+    const blockedRes = await postAdminAuth(
+      new Request("http://localhost/api/admin/auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.58.1",
+        },
+        body: JSON.stringify({
+          email: "ops@toolmate.id",
+          password: "GoodPass123!",
+        }),
+      })
+    );
+    expect(blockedRes.status).toBe(429);
+    expect(Number(blockedRes.headers.get("retry-after"))).toBeGreaterThan(0);
+
+    // Different IP: 3 failures then 1 success resets failure counter so 5 more failures are allowed
+    for (let i = 0; i < 3; i += 1) {
+      const r = await postAdminAuth(
+        new Request("http://localhost/api/admin/auth", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.58.2",
+          },
+          body: JSON.stringify({
+            email: "ops@toolmate.id",
+            password: "wrong",
+          }),
+        })
+      );
+      expect(r.status).toBe(401);
+    }
+    const okLogin = await postAdminAuth(
+      new Request("http://localhost/api/admin/auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.58.2",
+        },
+        body: JSON.stringify({
+          email: "ops@toolmate.id",
+          password: "GoodPass123!",
+        }),
+      })
+    );
+    expect(okLogin.status).toBe(200);
+    const afterResetFail = await postAdminAuth(
+      new Request("http://localhost/api/admin/auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.58.2",
+        },
+        body: JSON.stringify({
+          email: "ops@toolmate.id",
+          password: "wrong",
+        }),
+      })
+    );
+    expect(afterResetFail.status).toBe(401);
+
+    // /api/handy-chat rejects >500 chars with 400
+    const tooLongRes = await postHandyChat(
+      new Request("http://localhost/api/handy-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.58.3",
+        },
+        body: JSON.stringify({
+          message: "a".repeat(501),
+        }),
+      })
+    );
+    expect(tooLongRes.status).toBe(400);
+
+    // /api/handy-chat allows 20 requests/10min per IP and returns 429 on #21
+    for (let i = 0; i < 20; i += 1) {
+      const okChat = await postHandyChat(
+        new Request("http://localhost/api/handy-chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.58.4",
+          },
+          body: JSON.stringify({ message: "How does escrow work?" }),
+        })
+      );
+      expect(okChat.status).toBe(200);
+    }
+    const rateLimitedChat = await postHandyChat(
+      new Request("http://localhost/api/handy-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.0.58.4",
+        },
+        body: JSON.stringify({ message: "One more message" }),
+      })
+    );
+    expect(rateLimitedChat.status).toBe(429);
+    expect(Number(rateLimitedChat.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("G59: POST /api/demo/reset blocks real-account Bearer JWT (403) and preserves non-pilot bookings & locked slots during Demo Mode reset", async () => {
+    const realUserId = "99999999-9999-4999-8999-999999999921";
+    const realReqId = "44444444-4444-4444-8444-444444444921";
+    const realBookingId = "55555555-5555-4555-8555-555555555921";
+    const pilotReqId = "44444444-4444-4444-8444-444444444922";
+    const pilotBookingId = "55555555-5555-4555-8555-555555555922";
+    const pilotSlot1 = "33333333-3333-4333-8333-333333333301";
+    const pilotSlot2 = "33333333-3333-4333-8333-333333333302";
+
+    seedDb({
+      service_requests: [
+        {
+          id: realReqId,
+          homeowner_id: realUserId,
+          description: "Real homeowner AC service",
+        },
+        {
+          id: pilotReqId,
+          homeowner_id: IDS.homeowner,
+          description: "Demo Rani AC service",
+        },
+      ],
+      bookings: [
+        {
+          id: realBookingId,
+          request_id: realReqId,
+          technician_id: IDS.techA,
+          slot_id: pilotSlot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-real-g59",
+        },
+        {
+          id: pilotBookingId,
+          request_id: pilotReqId,
+          technician_id: IDS.techA,
+          slot_id: pilotSlot2,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-pilot-g59",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: "66666666-6666-4666-8666-666666666921",
+          booking_id: realBookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666922",
+          booking_id: pilotBookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+      ],
+    });
+
+    mockDb.setMockAuthUser({
+      id: realUserId,
+      email: "real.customer@example.com",
+      user_metadata: { full_name: "Real Customer", role: "homeowner" },
+    });
+
+    // Real signed-in account calling /api/demo/reset is rejected with 403
+    const forbiddenReset = await postDemoReset(
+      new Request("http://localhost/api/demo/reset", {
+        method: "POST",
+        headers: { Authorization: "Bearer real-user-jwt" },
+      })
+    );
+    expect(forbiddenReset.status).toBe(403);
+
+    // Unauthenticated Demo Mode reset clears pilot rows ONLY while keeping real rows & active lock intact
+    const demoResetRes = await postDemoReset(
+      new Request("http://localhost/api/demo/reset", { method: "POST" })
+    );
+    expect(demoResetRes.status).toBe(200);
+
+    const remainingReqIds = mockDb.store.service_requests.map((r) => r.id);
+    const remainingBookingIds = mockDb.store.bookings.map((b) => b.id);
+    const remainingEscrowBookingIds = mockDb.store.escrow_transactions.map(
+      (e) => e.booking_id
+    );
+    expect(remainingReqIds).toContain(realReqId);
+    expect(remainingReqIds).not.toContain(pilotReqId);
+    expect(remainingBookingIds).toContain(realBookingId);
+    expect(remainingBookingIds).not.toContain(pilotBookingId);
+    expect(remainingEscrowBookingIds).toContain(realBookingId);
+    expect(remainingEscrowBookingIds).not.toContain(pilotBookingId);
+
+    const lockedSlot1 = mockDb.store.availability_slots.find(
+      (s) => s.id === pilotSlot1
+    );
+    const unlockedSlot2 = mockDb.store.availability_slots.find(
+      (s) => s.id === pilotSlot2
+    );
+    expect(lockedSlot1?.is_locked).toBe(true);
+    expect(unlockedSlot2?.is_locked).toBe(false);
+  });
+
+  it("G60: TechPendingVerificationGate seals /tech/active-job & /tech/inspection-report, AppShell/BottomNav hide nav while pending, /profile hides demo tools for signed-in users, and reset-password is role-aware", () => {
+    const activeJobSource = readFileSync(
+      resolve(process.cwd(), "app/tech/active-job/page.tsx"),
+      "utf8"
+    );
+    const reportSource = readFileSync(
+      resolve(process.cwd(), "app/tech/inspection-report/page.tsx"),
+      "utf8"
+    );
+    const appShellSource = readFileSync(
+      resolve(process.cwd(), "components/AppShell.tsx"),
+      "utf8"
+    );
+    const bottomNavSource = readFileSync(
+      resolve(process.cwd(), "components/BottomNav.tsx"),
+      "utf8"
+    );
+    const gateSource = readFileSync(
+      resolve(process.cwd(), "components/TechPendingVerificationGate.tsx"),
+      "utf8"
+    );
+    const profileSource = readFileSync(
+      resolve(process.cwd(), "app/profile/page.tsx"),
+      "utf8"
+    );
+    const resetPwSource = readFileSync(
+      resolve(process.cwd(), "app/auth/reset-password/page.tsx"),
+      "utf8"
+    );
+
+    expect(activeJobSource).toContain("TechPendingVerificationGate");
+    expect(activeJobSource).toContain("isTechnicianPendingVerification");
+    expect(reportSource).toContain("TechPendingVerificationGate");
+    expect(reportSource).toContain("isTechnicianPendingVerification");
+    expect(appShellSource).toContain("isTechnicianPendingVerification");
+    expect(bottomNavSource).toContain("isTechnicianPendingVerification");
+    expect(gateSource).toContain('router.replace("/tech/jobs")');
+    expect(profileSource).toContain("{!authUser && (");
+    expect(resetPwSource).toContain('resolvedRole === "technician" ? "/tech/jobs" : "/home"');
   });
 });

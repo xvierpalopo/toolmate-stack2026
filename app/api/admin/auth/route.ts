@@ -3,41 +3,59 @@ import {
   buildAdminClearCookieHeader,
   buildAdminSetCookieHeader,
   createAdminSessionToken,
-  getConfiguredAdminPin,
-  isAdminRequestAuthenticated,
-  verifyAdminPin,
+  getAdminSession,
+  verifyAdminCredentials,
 } from "@/lib/adminAuth";
+import {
+  buildRateLimitResponse,
+  checkRateLimit,
+  getClientIp,
+  recordRateLimitHit,
+  resetRateLimit,
+} from "@/lib/rateLimit";
+
+const ADMIN_AUTH_MAX_FAILURES = 5;
+const ADMIN_AUTH_WINDOW_MS = 15 * 60 * 1000;
 
 export async function GET(request: Request) {
-  const authenticated = isAdminRequestAuthenticated(request);
-  const { isSandboxFallback } = getConfiguredAdminPin();
+  const admin = getAdminSession(request);
   return apiOk(
-    {
-      authenticated,
-      mode: isSandboxFallback ? "sandbox_pin" : "env_pin",
-    },
+    admin
+      ? { authenticated: true, admin }
+      : { authenticated: false },
     200
   );
 }
 
 export async function POST(request: Request) {
-  const body = await parseJsonBody(request);
-  const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
-
-  if (!pin || !verifyAdminPin(pin)) {
-    return apiError(
-      "Incorrect admin access PIN. Please try again.",
-      "INVALID_ADMIN_PIN",
-      401
+  const ip = getClientIp(request);
+  const rateKey = `admin-auth:${ip}`;
+  const preCheck = checkRateLimit(rateKey, ADMIN_AUTH_MAX_FAILURES);
+  if (!preCheck.allowed) {
+    return buildRateLimitResponse(
+      preCheck.retryAfterSeconds,
+      "Too many failed sign-in attempts. Please wait a few minutes before trying again."
     );
   }
 
-  const token = createAdminSessionToken();
-  const { isSandboxFallback } = getConfiguredAdminPin();
+  const body = await parseJsonBody(request);
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+
+  const verified = await verifyAdminCredentials(email, password);
+  if (!verified.ok) {
+    if (verified.status === 401) {
+      recordRateLimitHit(rateKey, ADMIN_AUTH_WINDOW_MS);
+    }
+    return apiError(verified.error, verified.code, verified.status);
+  }
+
+  resetRateLimit(rateKey);
+  const token = createAdminSessionToken(verified.admin);
   const res = apiOk(
     {
       authenticated: true,
-      mode: isSandboxFallback ? "sandbox_pin" : "env_pin",
+      admin: verified.admin,
     },
     200
   );

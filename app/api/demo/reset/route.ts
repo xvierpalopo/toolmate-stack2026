@@ -1,4 +1,5 @@
 import {
+  ACTIVE_BOOKING_STATUSES,
   INSPECTION_FEE_IDR,
   TRAVEL_BUFFER_MINUTES,
   apiError,
@@ -6,6 +7,8 @@ import {
   buildTomorrowWibSlotWindow,
   createSupabaseAdmin,
 } from "@/lib/supabase";
+import { isAdminRequestAuthenticated } from "@/lib/adminAuth";
+import { resolveOptionalAuth } from "@/lib/authGuard";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
 import {
   MULTI_REGION_PROFILES,
@@ -174,59 +177,118 @@ const PILOT_SLOT_IDS = [
   "33333333-3333-4333-8333-333333333312",
 ] as const;
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const admin = createSupabaseAdmin();
 
-    // 1. Clear transient demo tables in FK-safe order
+    const allProfiles = [...PILOT_PROFILES, ...MULTI_REGION_PROFILES];
+    const pilotProfileIds = new Set<string>(allProfiles.map((p) => p.id));
+    const pilotProfileIdList = Array.from(pilotProfileIds);
+
+    // Block real signed-in non-pilot accounts from invoking demo reset (unless Admin session is active)
+    const hasAdminSession = isAdminRequestAuthenticated(request);
+    if (!hasAdminSession && request.headers.get("authorization")) {
+      const auth = await resolveOptionalAuth(request, admin);
+      if (auth.response) return auth.response;
+      if (auth.user && !pilotProfileIds.has(auth.user.id)) {
+        return apiError(
+          "Demo reset is only available in Demo Mode.",
+          "DEMO_RESET_FORBIDDEN",
+          403
+        );
+      }
+    }
+
+    // 1. Clear ONLY transient pilot/demo rows in FK-safe order (preserve real-account data!)
     clearInMemoryChatStore();
-    await admin
-      .from("booking_messages")
-      .delete()
-      .not("id", "is", null)
-      .then(() => undefined, () => undefined);
 
-    const { error: escrowDelErr } = await admin
-      .from("escrow_transactions")
-      .delete()
-      .not("id", "is", null);
-
-    if (escrowDelErr) {
-      return apiError(
-        `Failed to clear escrow_transactions: ${escrowDelErr.message}`,
-        "DEMO_RESET_FAILED",
-        500
-      );
-    }
-
-    const { error: bookingsDelErr } = await admin
-      .from("bookings")
-      .delete()
-      .not("id", "is", null);
-
-    if (bookingsDelErr) {
-      return apiError(
-        `Failed to clear bookings: ${bookingsDelErr.message}`,
-        "DEMO_RESET_FAILED",
-        500
-      );
-    }
-
-    const { error: reqDelErr } = await admin
+    const { data: pilotRequestRows, error: reqLookupErr } = await admin
       .from("service_requests")
-      .delete()
-      .not("id", "is", null);
+      .select("id")
+      .in("homeowner_id", pilotProfileIdList);
 
-    if (reqDelErr) {
+    if (reqLookupErr) {
       return apiError(
-        `Failed to clear service_requests: ${reqDelErr.message}`,
+        `Failed to query pilot service_requests: ${reqLookupErr.message}`,
         "DEMO_RESET_FAILED",
         500
       );
+    }
+
+    const pilotRequestIds = (pilotRequestRows ?? [])
+      .map((r: { id?: unknown }) => (typeof r.id === "string" ? r.id : null))
+      .filter((id): id is string => Boolean(id));
+
+    let pilotBookingIds: string[] = [];
+    if (pilotRequestIds.length > 0) {
+      const { data: pilotBookingRows, error: bookingLookupErr } = await admin
+        .from("bookings")
+        .select("id")
+        .in("request_id", pilotRequestIds);
+
+      if (bookingLookupErr) {
+        return apiError(
+          `Failed to query pilot bookings: ${bookingLookupErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
+
+      pilotBookingIds = (pilotBookingRows ?? [])
+        .map((b: { id?: unknown }) => (typeof b.id === "string" ? b.id : null))
+        .filter((id): id is string => Boolean(id));
+    }
+
+    if (pilotBookingIds.length > 0) {
+      await admin
+        .from("booking_messages")
+        .delete()
+        .in("booking_id", pilotBookingIds)
+        .then(() => undefined, () => undefined);
+
+      const { error: escrowDelErr } = await admin
+        .from("escrow_transactions")
+        .delete()
+        .in("booking_id", pilotBookingIds);
+
+      if (escrowDelErr) {
+        return apiError(
+          `Failed to clear pilot escrow_transactions: ${escrowDelErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
+
+      const { error: bookingsDelErr } = await admin
+        .from("bookings")
+        .delete()
+        .in("id", pilotBookingIds);
+
+      if (bookingsDelErr) {
+        return apiError(
+          `Failed to clear pilot bookings: ${bookingsDelErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
+    }
+
+    if (pilotRequestIds.length > 0) {
+      const { error: reqDelErr } = await admin
+        .from("service_requests")
+        .delete()
+        .in("id", pilotRequestIds);
+
+      if (reqDelErr) {
+        return apiError(
+          `Failed to clear pilot service_requests: ${reqDelErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
     }
 
     // 2. Restore canonical 7 Depok profiles + 18 multi-region profiles & 24 verified technicians
-    const allProfiles = [...PILOT_PROFILES, ...MULTI_REGION_PROFILES];
     const allTechnicians = [
       ...PILOT_TECHNICIANS,
       ...MULTI_REGION_TECHNICIANS.map((t) => ({
@@ -246,6 +308,8 @@ export async function POST() {
       })),
     ];
     const allSlotIds = [...PILOT_SLOT_IDS, ...MULTI_REGION_SLOT_IDS];
+    const allSlotIdSet = new Set<string>(allSlotIds);
+    const pilotTechIds = allTechnicians.map((t) => t.id);
 
     const nowIso = new Date().toISOString();
     const { error: profErr } = await admin.from("profiles").upsert(
@@ -292,41 +356,83 @@ export async function POST() {
       );
     }
 
-    // 3. Remove any non-pilot slots and restore the 48 clean pilot slots (12 Depok + 36 multi-region)
-    const { error: extraSlotsErr } = await admin
-      .from("availability_slots")
-      .delete()
-      .not("id", "in", `(${allSlotIds.join(",")})`);
+    // 3. Preserve any slots referenced by remaining (real-account) bookings; clean only unused non-pilot slots on pilot technicians
+    const { data: remainingBookings } = await admin
+      .from("bookings")
+      .select("slot_id, status");
 
-    if (extraSlotsErr) {
-      return apiError(
-        `Failed to clean non-pilot slots: ${extraSlotsErr.message}`,
-        "DEMO_RESET_FAILED",
-        500
+    const activeLockStatuses = new Set<string>([
+      ...ACTIVE_BOOKING_STATUSES,
+      "DISPUTED",
+      "UNDER_CS_REVIEW",
+    ]);
+    const referencedSlotIds = new Set<string>();
+    const activeRealBookedSlotIds = new Set<string>();
+
+    for (const row of (remainingBookings ?? []) as Array<{
+      slot_id?: unknown;
+      status?: unknown;
+    }>) {
+      if (typeof row.slot_id === "string" && row.slot_id) {
+        referencedSlotIds.add(row.slot_id);
+        if (typeof row.status === "string" && activeLockStatuses.has(row.status)) {
+          activeRealBookedSlotIds.add(row.slot_id);
+        }
+      }
+    }
+
+    const { data: existingPilotTechSlots } = await admin
+      .from("availability_slots")
+      .select("id")
+      .in("technician_id", pilotTechIds);
+
+    const removableExtraSlotIds = (existingPilotTechSlots ?? [])
+      .map((s: { id?: unknown }) => (typeof s.id === "string" ? s.id : null))
+      .filter(
+        (id): id is string =>
+          id !== null && !allSlotIdSet.has(id) && !referencedSlotIds.has(id)
       );
+
+    if (removableExtraSlotIds.length > 0) {
+      const { error: extraSlotsErr } = await admin
+        .from("availability_slots")
+        .delete()
+        .in("id", removableExtraSlotIds);
+
+      if (extraSlotsErr) {
+        return apiError(
+          `Failed to clean non-pilot slots: ${extraSlotsErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
     }
 
     const window1 = buildTomorrowWibSlotWindow(11, 13);
     const window2 = buildTomorrowWibSlotWindow(13, 15);
 
-    const pilotSlots = allTechnicians.flatMap((tech, idx) => [
-      {
-        id: allSlotIds[idx * 2],
-        technician_id: tech.id,
-        slot_start: window1.slot_start,
-        slot_end: window1.slot_end,
-        is_locked: false,
-        travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
-      },
-      {
-        id: allSlotIds[idx * 2 + 1],
-        technician_id: tech.id,
-        slot_start: window2.slot_start,
-        slot_end: window2.slot_end,
-        is_locked: false,
-        travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
-      },
-    ]);
+    const pilotSlots = allTechnicians.flatMap((tech, idx) => {
+      const slotId1 = allSlotIds[idx * 2];
+      const slotId2 = allSlotIds[idx * 2 + 1];
+      return [
+        {
+          id: slotId1,
+          technician_id: tech.id,
+          slot_start: window1.slot_start,
+          slot_end: window1.slot_end,
+          is_locked: activeRealBookedSlotIds.has(slotId1),
+          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+        },
+        {
+          id: slotId2,
+          technician_id: tech.id,
+          slot_start: window2.slot_start,
+          slot_end: window2.slot_end,
+          is_locked: activeRealBookedSlotIds.has(slotId2),
+          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+        },
+      ];
+    });
 
     const { error: slotsErr } = await admin
       .from("availability_slots")

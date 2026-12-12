@@ -1,6 +1,12 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { createSupabaseAdmin } from "@/lib/supabase";
+import { resolveOptionalAuth } from "@/lib/authGuard";
 import { DEMO_USERS, getFallbackTriageResult } from "@/lib/demoFallback";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 import {
   OPTIMAL_HAZARD_THRESHOLD,
   clampHazardScore,
@@ -9,6 +15,9 @@ import {
   type DeterministicSafetyResult,
   type TriageWithSafety,
 } from "@/lib/safetyRules";
+
+const TRIAGE_RATE_LIMIT = 10;
+const TRIAGE_WINDOW_MS = 10 * 60 * 1000;
 
 function getTriageModels(): string[] {
   const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
@@ -179,6 +188,27 @@ Rules:
 - Set safety_alert to null only if clearly safe (hazard_score < 35 and no immediate electrical/water/fire/gas hazard).`;
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `triage:${ip}`,
+    TRIAGE_RATE_LIMIT,
+    TRIAGE_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "Too many scans in a short time. Please wait a few minutes and try again."
+    );
+  }
+
+  let authenticatedUserId: string | null = null;
+  if (request.headers.get("authorization")) {
+    const adminForAuth = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, adminForAuth);
+    if (auth.response) return auth.response;
+    authenticatedUserId = auth.user?.id ?? null;
+  }
+
   let description = "";
   let symptoms: string[] = [];
   let photoUrl = "/demo/ac-leaking.jpg";
@@ -344,7 +374,7 @@ export async function POST(request: Request) {
       admin
         .from("service_requests")
         .insert({
-          homeowner_id: DEMO_USERS.homeowner.id,
+          homeowner_id: authenticatedUserId ?? DEMO_USERS.homeowner.id,
           photo_url: photoUrl,
           description:
             description.trim() ||

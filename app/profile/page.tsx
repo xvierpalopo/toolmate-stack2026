@@ -323,29 +323,31 @@ export default function ProfilePage() {
             )}
           </section>
 
-          {/* Attached Dark Strip: Switch Role */}
-          <section className="flex items-center justify-between gap-3 bg-[var(--bg-header)] px-4 py-3 text-left">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
-                <ArrowLeftRight size={15} strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0">
-                <div className="font-display text-[13.5px] font-bold text-white">
-                  Switch Role
+          {/* Attached Dark Strip: Switch Role (Demo Mode only) */}
+          {!authUser && (
+            <section className="flex items-center justify-between gap-3 bg-[var(--bg-header)] px-4 py-3 text-left">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
+                  <ArrowLeftRight size={15} strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-display text-[13.5px] font-bold text-white">
+                    Switch Role
+                  </div>
+                  <p className="truncate text-[11.5px] text-[#D6CFCB]">
+                    Currently: {isTech ? "Technician" : "Homeowner"}
+                  </p>
                 </div>
-                <p className="truncate text-[11.5px] text-[#D6CFCB]">
-                  Currently: {isTech ? "Technician" : "Homeowner"}
-                </p>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleSwitchRole}
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
-            >
-              {isTech ? "To Homeowner" : "To Technician"}
-            </button>
-          </section>
+              <button
+                type="button"
+                onClick={handleSwitchRole}
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
+              >
+                {isTech ? "To Homeowner" : "To Technician"}
+              </button>
+            </section>
+          )}
         </div>
 
         {/* Technician Work Base & Service Radius Card */}
@@ -618,19 +620,21 @@ export default function ProfilePage() {
         </section>
 
         {/* Bottom Action Row */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setModalKey("reset_confirm")}
-            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            <RotateCcw
-              size={14}
-              strokeWidth={1.75}
-              className="shrink-0 text-[var(--text-secondary)]"
-            />
-            <span>Reset Demo Data</span>
-          </button>
+        <div className={authUser ? "grid grid-cols-1 gap-2.5" : "grid grid-cols-2 gap-2.5"}>
+          {!authUser && (
+            <button
+              type="button"
+              onClick={() => setModalKey("reset_confirm")}
+              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              <RotateCcw
+                size={14}
+                strokeWidth={1.75}
+                className="shrink-0 text-[var(--text-secondary)]"
+              />
+              <span>Reset Demo Data</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={async () => {

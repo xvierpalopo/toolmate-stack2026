@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
+import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
 
 const CHECKLIST_OPTIONS = [
@@ -26,6 +28,7 @@ const CHECKLIST_OPTIONS = [
 export default function TechInspectionReportPage() {
   const {
     activeBookingId,
+    authUser,
     liveBooking,
     inspectionReport,
     issueReport,
@@ -70,9 +73,12 @@ export default function TechInspectionReportPage() {
     );
   }
 
+  const isPendingVerification = isTechnicianPendingVerification(authUser);
+
   useEffect(() => {
+    if (isPendingVerification) return;
     void refreshBookings("technician");
-  }, [refreshBookings]);
+  }, [isPendingVerification, refreshBookings]);
 
   useEffect(() => {
     return () => {
@@ -81,6 +87,10 @@ export default function TechInspectionReportPage() {
       }
     };
   }, []);
+
+  if (isPendingVerification) {
+    return <TechPendingVerificationGate />;
+  }
 
   function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

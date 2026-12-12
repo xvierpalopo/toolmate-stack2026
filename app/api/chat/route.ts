@@ -16,11 +16,20 @@ import {
   sanitizeChatMessage,
 } from "@/lib/consultSafety";
 import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 import type {
   Booking,
   ChatMode,
   HandyTriageResult,
 } from "@/types/database";
+
+const CHAT_RATE_LIMIT = 30;
+const CHAT_WINDOW_MS = 10 * 60 * 1000;
+const CHAT_MAX_MESSAGE_LENGTH = 500;
 
 const VALID_MODES: readonly ChatMode[] = ["pre_arrival", "online_consult"];
 const SESSION_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -188,6 +197,19 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `chat:${ip}`,
+    CHAT_RATE_LIMIT,
+    CHAT_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "You've sent too many messages in a short time. Please wait a moment and try again."
+    );
+  }
+
   try {
     const contentType = request.headers.get("content-type") || "";
     let body: Record<string, unknown> | null = null;
@@ -281,6 +303,13 @@ export async function POST(request: Request) {
     }
 
     const rawText = typeof body.content === "string" ? body.content.trim() : "";
+    if (rawText.length > CHAT_MAX_MESSAGE_LENGTH) {
+      return apiError(
+        "Your message is too long. Please keep it under 500 characters.",
+        "MESSAGE_TOO_LONG",
+        400
+      );
+    }
     let finalText = "";
     if (uploadedPhotoUrl) {
       const captionCheck = rawText ? sanitizeChatMessage(rawText) : null;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -35,6 +35,12 @@ export function TechPendingVerificationGate() {
 
   const [checking, setChecking] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (authUser?.role === "technician" && authUser.isVerified === true) {
+      router.replace("/tech/jobs");
+    }
+  }, [authUser?.isVerified, authUser?.role, router]);
 
   const displayName = authUser?.fullName || technicianProfile.fullName || "Technician";
   const tradeLabel = authUser?.tradeCategory

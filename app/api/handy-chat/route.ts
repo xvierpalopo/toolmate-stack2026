@@ -1,10 +1,19 @@
 import { GoogleGenAI } from "@google/genai";
 import { getFallbackChatReply } from "@/lib/demoFallback";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 import type {
   HandyAppSnapshot,
   HandyPageContextPayload,
   HandySuggestedAction,
 } from "@/lib/handyContext";
+
+const HANDY_CHAT_RATE_LIMIT = 20;
+const HANDY_CHAT_WINDOW_MS = 10 * 60 * 1000;
+const HANDY_CHAT_MAX_MESSAGE_LENGTH = 500;
 
 function getChatModels(): string[] {
   const primary = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
@@ -134,6 +143,19 @@ ${ctxLines}`;
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `handy-chat:${ip}`,
+    HANDY_CHAT_RATE_LIMIT,
+    HANDY_CHAT_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "You've sent a lot of messages quickly. Please wait a few minutes and try again."
+    );
+  }
+
   let message = "";
   let history: Array<{ role: string; text: string }> = [];
   let pageContext: Partial<HandyPageContextPayload> | undefined;
@@ -148,6 +170,16 @@ export async function POST(request: Request) {
       appSnapshot?: Partial<HandyAppSnapshot>;
     };
     message = (body.message || "").trim();
+    if (message.length > HANDY_CHAT_MAX_MESSAGE_LENGTH) {
+      return Response.json(
+        {
+          ok: false,
+          error: "Your message is too long. Please keep it under 500 characters.",
+          code: "MESSAGE_TOO_LONG",
+        },
+        { status: 400 }
+      );
+    }
     const rawHistory = Array.isArray(body.messages)
       ? body.messages
       : Array.isArray(body.history)
