@@ -38,6 +38,7 @@ import {
   validateAvatarUploadFile,
 } from "@/lib/avatars";
 import type { TechnicianBaseLocation } from "@/lib/technicianLocation";
+import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -47,6 +48,8 @@ export default function ProfilePage() {
     setActiveRole,
     isOnline,
     setIsOnline,
+    selectedTechId,
+    liveTechnicians,
     homeownerProfile,
     technicianProfile,
     technicianBaseLocation,
@@ -74,6 +77,17 @@ export default function ProfilePage() {
     technicianBaseLocation
   );
   const [savingBase, setSavingBase] = useState(false);
+  const currentTechRecord =
+    liveTechnicians.find((t) => t.id === (authUser?.technicianId || selectedTechId)) ??
+    null;
+  const [acceptsOnlineConsult, setAcceptsOnlineConsult] = useState<boolean>(() =>
+    resolveAcceptsOnlineConsult(
+      authUser?.technicianId || selectedTechId,
+      currentTechRecord?.verification_profile,
+      authUser?.role === "technician" ? Boolean(authUser.isVerified) : true
+    )
+  );
+  const [togglingConsult, setTogglingConsult] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const isTech = activeRole === "technician";
@@ -130,6 +144,40 @@ export default function ProfilePage() {
       setAvatarError("Connection issue while uploading photo. Please try again.");
     } finally {
       setAvatarUploading(false);
+    }
+  }
+
+  async function handleToggleOnlineConsult() {
+    if (togglingConsult) return;
+    const nextVal = !acceptsOnlineConsult;
+    setTogglingConsult(true);
+    try {
+      const res = await authFetch("/api/technicians", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          technician_id: authUser?.technicianId || selectedTechId,
+          accepts_online_consult: nextVal,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        showBanner(
+          json?.error || "Unable to update Online Tech Consultant setting."
+        );
+        return;
+      }
+      setAcceptsOnlineConsult(nextVal);
+      showBanner(
+        nextVal
+          ? "Online Tech Consultant (Rp 15,000) enabled."
+          : "Online Tech Consultant paused."
+      );
+    } finally {
+      setTogglingConsult(false);
     }
   }
 
@@ -290,36 +338,71 @@ export default function ProfilePage() {
             )}
 
             {isTech && (
-              <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
-                <div className="text-[12px]">
-                  <span className="font-bold text-[var(--text-primary)]">
-                    Availability Status
-                  </span>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    Shown to nearby homeowners
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isOnline}
-                  onClick={() => setIsOnline(!isOnline)}
-                  className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-                >
-                  <span
-                    className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
-                      isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
-                    }`}
+              <>
+                <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
+                  <div className="text-[12px]">
+                    <span className="font-bold text-[var(--text-primary)]">
+                      Availability Status
+                    </span>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Shown to nearby homeowners
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isOnline}
+                    onClick={() => setIsOnline(!isOnline)}
+                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
                     <span
-                      className={`h-4 w-3.5 rounded-md bg-[var(--bg-card)] transition-transform ${
-                        isOnline ? "translate-x-4" : "translate-x-0"
+                      className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
+                        isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
                       }`}
-                    />
-                  </span>
-                  <span>{isOnline ? "Online" : "Offline"}</span>
-                </button>
-              </div>
+                    >
+                      <span
+                        className={`h-4 w-3.5 rounded-md bg-[var(--bg-card)] transition-transform ${
+                          isOnline ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                    <span>{isOnline ? "Online" : "Offline"}</span>
+                  </button>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
+                  <div className="text-[12px]">
+                    <span className="font-bold text-[var(--text-primary)]">
+                      Online Tech Consultant (Rp 15,000)
+                    </span>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Accept paid low-risk DIY chat consults
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    data-testid="profile-online-consult-toggle"
+                    aria-checked={acceptsOnlineConsult}
+                    disabled={togglingConsult}
+                    onClick={() => void handleToggleOnlineConsult()}
+                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                  >
+                    <span
+                      className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
+                        acceptsOnlineConsult ? "bg-[#15803D]" : "bg-[#6B625E]"
+                      }`}
+                    >
+                      <span
+                        className={`h-4 w-3.5 rounded-md bg-[var(--bg-card)] transition-transform ${
+                          acceptsOnlineConsult ? "translate-x-4" : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                    <span>{acceptsOnlineConsult ? "On" : "Off"}</span>
+                  </button>
+                </div>
+              </>
             )}
           </section>
 

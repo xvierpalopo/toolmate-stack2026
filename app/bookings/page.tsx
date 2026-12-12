@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Camera,
   Check,
   ChevronLeft,
@@ -13,6 +14,10 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react";
+import {
+  extractBookingHazardFlag,
+  getHazardCategoryLabel,
+} from "@/lib/consultDefaults";
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
@@ -142,6 +147,7 @@ export default function BookingsTrackingPage() {
   const stage1Tx = liveBooking?.escrow_transactions?.find(
     (tx) => tx.stage === "INSPECTION_FEE"
   );
+  const bookingHazardFlag = extractBookingHazardFlag(liveBooking?.issue_report);
   const isStage1Paid =
     stage1Tx?.status === "HELD_IN_ESCROW" || stage1Tx?.status === "PAID_OUT";
   const isAwaitingInspectionPayment =
@@ -361,6 +367,30 @@ export default function BookingsTrackingPage() {
             role="homeowner"
             onOpenChat={activeBookingId ? () => setSafetyChatOpen(true) : undefined}
           />
+
+          {bookingHazardFlag?.flagged && (
+            <section
+              data-testid="booking-hazard-flag-banner"
+              className="space-y-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left"
+            >
+              <div className="flex items-center gap-1.5 font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
+                <AlertTriangle size={15} strokeWidth={2} className="shrink-0" />
+                <span>
+                  Safety Alert from {bookingHazardFlag.flagged_by_name}
+                </span>
+              </div>
+              <div className="inline-flex rounded-md border border-[var(--danger-border)] bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--danger-fg)]">
+                {getHazardCategoryLabel(bookingHazardFlag.category)}
+              </div>
+              <p className="text-[12.5px] font-semibold leading-snug text-[var(--text-primary)]">
+                {bookingHazardFlag.stabilization_note}
+              </p>
+              <p className="text-[11.5px] text-[var(--text-secondary)]">
+                Your on-site booking stays active. Follow these safety steps
+                while your technician is on the way.
+              </p>
+            </section>
+          )}
 
           {/* Real Depok Map + Privacy Notice + Solid Timer Card */}
           <div className="space-y-3">

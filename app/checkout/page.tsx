@@ -40,9 +40,13 @@ function CheckoutPageInner() {
   const searchParams = useSearchParams();
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
+  const queryRequestId = searchParams.get("requestId")?.trim() || null;
   const {
     hydrated,
     liveBookings,
+    serviceRequestId,
+    setServiceRequestId,
+    authFetch,
     selectedTechId,
     selectedTechName,
     selectedTechInitials,
@@ -66,9 +70,42 @@ function CheckoutPageInner() {
     cancelUnpaidBooking,
   } = useDemoApp();
 
+  const effectiveRequestId = queryRequestId || serviceRequestId;
+  const [serverCreditEligible, setServerCreditEligible] = useState<boolean | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (queryRequestId && queryRequestId !== serviceRequestId) {
+      setServiceRequestId(queryRequestId);
+    }
+  }, [queryRequestId, serviceRequestId, setServiceRequestId]);
+
+  useEffect(() => {
+    if (!effectiveRequestId) return;
+    let active = true;
+    authFetch(
+      `/api/online-consult?requestId=${encodeURIComponent(effectiveRequestId)}`,
+      { cache: "no-store" }
+    )
+      .then((res) => res.json().catch(() => null))
+      .then((json: { ok?: boolean; data?: { credit_eligible?: boolean } } | null) => {
+        if (!active) return;
+        if (json?.ok && typeof json.data?.credit_eligible === "boolean") {
+          setServerCreditEligible(json.data.credit_eligible);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authFetch, effectiveRequestId]);
+
   const hasConsultCredit =
-    rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
-    canUseOnlineConsult(triageResult).allowed;
+    serverCreditEligible !== null
+      ? serverCreditEligible
+      : rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
+        canUseOnlineConsult(triageResult).allowed;
   const stage1Pricing = computeStage1InspectionAmount(
     hasConsultCredit ? ONLINE_CONSULT_FEE_IDR : 0
   );
@@ -339,6 +376,7 @@ function CheckoutPageInner() {
           idempotencyKey: getAttemptIdempotencyKey(),
           consultCreditIdr: stage1Pricing.consultCredit,
           forceNewRequest: carryReportMode,
+          requestIdOverride: effectiveRequestId,
         });
         if (!bookingRes.ok || !bookingRes.data) {
           const isConflict =
@@ -488,6 +526,7 @@ function CheckoutPageInner() {
           idempotencyKey: getAttemptIdempotencyKey(),
           consultCreditIdr: stage1Pricing.consultCredit,
           forceNewRequest: carryReportMode,
+          requestIdOverride: effectiveRequestId,
         });
         if (!bookingRes.ok || !bookingRes.data) {
           setStatusMessage(

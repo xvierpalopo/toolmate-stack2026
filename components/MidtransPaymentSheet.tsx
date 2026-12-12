@@ -42,7 +42,7 @@ export interface MidtransChargeBundle {
 interface MidtransPaymentSheetProps {
   open: boolean;
   onClose: () => void;
-  stage: EscrowStage;
+  stage: EscrowStage | "ONLINE_CONSULT";
   amount: number;
   technicianName: string;
   qrisSeconds?: number;
@@ -276,17 +276,26 @@ export function MidtransPaymentSheet({
           title="Payment Confirmed"
           amountLabel={formatRupiah(resolvedAmount)}
           subtitle={
-            stage === "INSPECTION_FEE"
-              ? "Held safely until inspection and repair are confirmed."
-              : "Repair balance held safely until you confirm completion."
+            stage === "ONLINE_CONSULT"
+              ? "Paid. Connecting you to an available specialist now."
+              : stage === "INSPECTION_FEE"
+                ? "Held safely until inspection and repair are confirmed."
+                : "Repair balance held safely until you confirm completion."
           }
           receiptMeta={[
             ...(payment?.orderId
               ? [{ label: "Order ID", value: payment.orderId }]
               : []),
             { label: "Method", value: methodDisplay },
-            { label: "Technician", value: technicianName },
-            { label: "Protection", value: "2-Stage Payment Protection" },
+            ...(stage === "ONLINE_CONSULT"
+              ? [
+                  { label: "Service", value: "Online Tech Consultant" },
+                  { label: "Credit", value: "Rp 15,000 toward on-site visit" },
+                ]
+              : [
+                  { label: "Technician", value: technicianName },
+                  { label: "Protection", value: "2-Stage Payment Protection" },
+                ]),
           ]}
         />
       ) : charging && !charge ? (
@@ -672,7 +681,7 @@ export function MidtransPaymentSheet({
               <span>Switch payment method</span>
             </button>
 
-            {allowChangeTech && (
+            {allowChangeTech && stage !== "ONLINE_CONSULT" && (
               <button
                 type="button"
                 onClick={() => {
@@ -707,7 +716,11 @@ export function MidtransPaymentSheet({
               className="tm-tactile flex w-full items-center gap-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-2.5 text-left text-[12.5px] font-bold text-[var(--danger-fg)] transition-opacity hover:opacity-90"
             >
               <XCircle size={15} strokeWidth={1.85} className="shrink-0" />
-              <span>Cancel and return to bookings</span>
+              <span>
+                {stage === "ONLINE_CONSULT"
+                  ? "Cancel payment"
+                  : "Cancel and return to bookings"}
+              </span>
             </button>
 
             <button

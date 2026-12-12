@@ -9,8 +9,12 @@ import {
   getInitials,
   haversineKm,
   isValidTradeCategory,
+  isValidUuid,
+  parseJsonBody,
   parsePostgisPoint,
 } from "@/lib/supabase";
+import { resolveOptionalAuth } from "@/lib/authGuard";
+import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
@@ -380,7 +384,9 @@ export async function GET(request: Request) {
       // Non-fatal: continue with baseline reviews if DB mock omits review query
     }
 
-    const technicians: TechnicianDirectoryRecord[] = rows
+    const technicians: (TechnicianDirectoryRecord & {
+      accepts_online_consult: boolean;
+    })[] = rows
       .map((row) => {
         const baselineRating = Number(row.rating ?? 5);
         const baselineCount = Number(row.jobs_count ?? 0);
@@ -433,6 +439,16 @@ export async function GET(request: Request) {
           tradeCategory: row.trade_category,
         });
 
+        const acceptsOnlineConsult = resolveAcceptsOnlineConsult(
+          row.id,
+          row.verification_profile,
+          Boolean(row.is_verified)
+        );
+        const mergedVerificationProfile = {
+          ...trust.verification_profile,
+          accepts_online_consult: acceptsOnlineConsult,
+        } as VerificationProfile;
+
         return {
           id: row.id,
           user_id: row.user_id,
@@ -446,8 +462,9 @@ export async function GET(request: Request) {
           specialty:
             row.specialty || DEFAULT_SPECIALTY_BY_CATEGORY[row.trade_category],
           is_verified: Boolean(row.is_verified),
+          accepts_online_consult: acceptsOnlineConsult,
           verification_tier: trust.verification_tier,
-          verification_profile: trust.verification_profile,
+          verification_profile: mergedVerificationProfile,
           rating: liveReviews.length > 0 ? reviewSummary.averageRating : baselineRating,
           review_count: reviewSummary.totalReviews,
           rating_distribution: reviewSummary.distribution,
@@ -541,5 +558,148 @@ export async function GET(request: Request) {
     const message =
       err instanceof Error ? err.message : "Failed to load technicians.";
     return apiError(message, "TECHNICIANS_FETCH_FAILED", 500);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await parseJsonBody(request);
+    if (!body) {
+      return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
+    }
+
+    if (typeof body.accepts_online_consult !== "boolean") {
+      return apiError(
+        "accepts_online_consult must be a boolean.",
+        "INVALID_INPUT",
+        400
+      );
+    }
+
+    const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    if (auth.response) return auth.response;
+    const authUser = auth.user;
+
+    const requestedTechId =
+      typeof body.technician_id === "string" && body.technician_id.trim()
+        ? body.technician_id.trim()
+        : null;
+
+    if (requestedTechId && !isValidUuid(requestedTechId)) {
+      return apiError(
+        "technician_id must be a valid UUID.",
+        "INVALID_TECHNICIAN_ID",
+        400
+      );
+    }
+
+    type PatchTechRow = {
+      id: string;
+      user_id: string;
+      is_verified: boolean;
+      verification_profile?: Record<string, unknown> | null;
+    };
+    let techRow: PatchTechRow | null = null;
+
+    if (authUser) {
+      if (requestedTechId) {
+        const { data, error } = await admin
+          .from("technicians")
+          .select("id, user_id, is_verified, verification_profile")
+          .eq("id", requestedTechId)
+          .maybeSingle();
+        if (error) {
+          return apiError("Failed to load technician profile.", "DB_QUERY_FAILED", 500);
+        }
+        if (!data || String(data.user_id) !== authUser.id) {
+          return apiError(
+            "You do not have permission to update this technician profile.",
+            "FORBIDDEN",
+            403
+          );
+        }
+        techRow = data as PatchTechRow;
+      } else {
+        const { data, error } = await admin
+          .from("technicians")
+          .select("id, user_id, is_verified, verification_profile")
+          .eq("user_id", authUser.id)
+          .maybeSingle();
+        if (error) {
+          return apiError("Failed to load technician profile.", "DB_QUERY_FAILED", 500);
+        }
+        if (!data) {
+          return apiError("Technician profile not found.", "TECHNICIAN_NOT_FOUND", 404);
+        }
+        techRow = data as PatchTechRow;
+      }
+    } else {
+      if (!requestedTechId) {
+        return apiError(
+          "technician_id is required when updating in demo mode.",
+          "INVALID_TECHNICIAN_ID",
+          400
+        );
+      }
+      const { data, error } = await admin
+        .from("technicians")
+        .select("id, user_id, is_verified, verification_profile")
+        .eq("id", requestedTechId)
+        .maybeSingle();
+      if (error) {
+        return apiError("Failed to load technician profile.", "DB_QUERY_FAILED", 500);
+      }
+      if (!data) {
+        return apiError("Technician profile not found.", "TECHNICIAN_NOT_FOUND", 404);
+      }
+      techRow = data as PatchTechRow;
+    }
+
+    if (!techRow || !Boolean(techRow.is_verified)) {
+      return apiError(
+        "Your account must be verified before enabling Online Tech Consult.",
+        "TECHNICIAN_NOT_VERIFIED",
+        403
+      );
+    }
+
+    const existingProfile =
+      techRow.verification_profile &&
+      typeof techRow.verification_profile === "object" &&
+      !Array.isArray(techRow.verification_profile)
+        ? techRow.verification_profile
+        : {};
+
+    const mergedProfile = {
+      ...existingProfile,
+      accepts_online_consult: body.accepts_online_consult,
+    };
+
+    const { error: updateErr } = await admin
+      .from("technicians")
+      .update({ verification_profile: mergedProfile })
+      .eq("id", techRow.id);
+
+    if (updateErr) {
+      return apiError(
+        updateErr.message || "Failed to update online consult preference.",
+        "TECHNICIAN_UPDATE_FAILED",
+        500
+      );
+    }
+
+    return apiOk(
+      {
+        technician_id: techRow.id,
+        accepts_online_consult: body.accepts_online_consult,
+        verification_profile: mergedProfile,
+      },
+      200
+    );
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to update technician preference.";
+    return apiError(message, "TECHNICIAN_PATCH_FAILED", 500);
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,6 +13,7 @@ import {
   Lock,
   MapPin,
   MessageSquare,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Wrench,
@@ -24,7 +25,17 @@ import { TechGuidedTourModal } from "@/components/TechGuidedTourModal";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { ProChatSheet } from "@/components/ProChatSheet";
+import { OnlineConsultSheet } from "@/components/OnlineConsultSheet";
 import { UserAvatar } from "@/components/UserAvatar";
+import {
+  HAZARD_FLAG_CATEGORY_OPTIONS,
+  extractBookingHazardFlag,
+  getHazardCategoryLabel,
+  resolveAcceptsOnlineConsult,
+  type HazardFlagCategory,
+  type OnlineConsultRecord,
+} from "@/lib/consultDefaults";
+import type { TradeCategory } from "@/types/database";
 import {
   DEMO_HOMEOWNER_AVATAR,
   DEMO_TECHNICIAN_AVATAR,
@@ -70,6 +81,7 @@ export default function TechJobsPage() {
     acceptDisputeRefund,
     escalateDisputeToCs,
     refreshBookings,
+    authFetch,
   } = useDemoApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -77,9 +89,46 @@ export default function TechJobsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [manualTourOpen, setManualTourOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"onsite" | "consult">("onsite");
 
+  // Online Tech Consultant opt-in toggle & Open Queue state
   const currentTechRecord =
     liveTechnicians.find((t) => t.id === selectedTechId) ?? null;
+  const [acceptsConsult, setAcceptsConsult] = useState<boolean>(() =>
+    resolveAcceptsOnlineConsult(
+      selectedTechId,
+      currentTechRecord?.verification_profile,
+      true
+    )
+  );
+  const [togglingConsult, setTogglingConsult] = useState(false);
+  const [consultNotice, setConsultNotice] = useState<string | null>(null);
+  const [consultQueue, setConsultQueue] = useState<
+    Array<{
+      request_id: string;
+      homeowner_name: string;
+      issue_summary: string;
+      job_brief: string;
+      photo_url: string;
+      trade_category: TradeCategory;
+      online_consult: OnlineConsultRecord;
+    }>
+  >([]);
+  const [consultActionId, setConsultActionId] = useState<string | null>(null);
+  const [activeConsultItem, setActiveConsultItem] = useState<{
+    requestId: string;
+    tradeCategory: TradeCategory;
+    issueSummary: string;
+  } | null>(null);
+
+  // Technician Missed Safety Hazard Flag (on-site booking)
+  const [bookingHazardOpen, setBookingHazardOpen] = useState(false);
+  const [bookingHazardCategory, setBookingHazardCategory] =
+    useState<HazardFlagCategory>("live_electrical");
+  const [bookingHazardNote, setBookingHazardNote] = useState(
+    HAZARD_FLAG_CATEGORY_OPTIONS[0].defaultNote
+  );
+  const [flaggingBookingHazard, setFlaggingBookingHazard] = useState(false);
   const techArea =
     currentTechRecord?.area ||
     liveBooking?.technician?.area ||
@@ -117,19 +166,184 @@ export default function TechJobsPage() {
 
   const isPendingVerification = isTechnicianPendingVerification(authUser);
 
+  const fetchConsultQueue = useCallback(async () => {
+    if (isPendingVerification) return;
+    const techParam = authUser?.technicianId || selectedTechId;
+    if (!techParam) return;
+    try {
+      const res = await authFetch(
+        `/api/online-consult?mode=queue&technicianId=${encodeURIComponent(techParam)}`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        data?: {
+          accepts_online_consult?: boolean;
+          items?: typeof consultQueue;
+        };
+      } | null;
+      if (res.ok && json?.ok && json.data) {
+        if (typeof json.data.accepts_online_consult === "boolean") {
+          setAcceptsConsult(json.data.accepts_online_consult);
+        }
+        if (Array.isArray(json.data.items)) {
+          setConsultQueue(json.data.items);
+        }
+      }
+    } catch {
+      // Silent retry on next poll
+    }
+  }, [authFetch, authUser?.technicianId, isPendingVerification, selectedTechId]);
+
   useEffect(() => {
     if (isPendingVerification) return;
-    void refreshBookings("technician");
-  }, [isPendingVerification, refreshBookings]);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      void refreshBookings("technician");
+      void fetchConsultQueue();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPendingVerification, refreshBookings, fetchConsultQueue]);
 
   useLiveSync({
     enabled:
       !isPendingVerification && (Boolean(authUser?.isVerified) || !authUser),
     intervalMs: 4500,
     onSync: async () => {
-      await refreshBookings("technician", { silent: true, throwOnError: true });
+      await Promise.all([
+        refreshBookings("technician", { silent: true, throwOnError: true }),
+        fetchConsultQueue(),
+      ]);
     },
   });
+
+  async function handleToggleAcceptsConsult() {
+    if (togglingConsult) return;
+    const nextVal = !acceptsConsult;
+    setTogglingConsult(true);
+    setConsultNotice(null);
+    try {
+      const res = await authFetch("/api/technicians", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          technician_id: authUser?.technicianId || selectedTechId,
+          accepts_online_consult: nextVal,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setConsultNotice(
+          json?.error || "Unable to update Online Tech Consultant setting."
+        );
+        return;
+      }
+      setAcceptsConsult(nextVal);
+      setConsultNotice(
+        nextVal
+          ? "Online Tech Consultant (Rp 15,000) enabled."
+          : "Online Tech Consultant paused."
+      );
+    } finally {
+      setTogglingConsult(false);
+    }
+  }
+
+  async function handleAcceptConsult(item: (typeof consultQueue)[number]) {
+    if (consultActionId) return;
+    setConsultActionId(item.request_id);
+    setConsultNotice(null);
+    try {
+      const res = await authFetch("/api/online-consult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "accept",
+          request_id: item.request_id,
+          technician_id: authUser?.technicianId || selectedTechId,
+          technician_name: selectedTechName || technicianProfile.fullName,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setConsultNotice(
+          json?.error || "Already taken by another consultant."
+        );
+        await fetchConsultQueue();
+        return;
+      }
+      await fetchConsultQueue();
+      setActiveConsultItem({
+        requestId: item.request_id,
+        tradeCategory: item.trade_category,
+        issueSummary: item.issue_summary,
+      });
+    } finally {
+      setConsultActionId(null);
+    }
+  }
+
+  async function handleSkipConsult(requestId: string) {
+    if (consultActionId) return;
+    setConsultActionId(requestId);
+    setConsultNotice(null);
+    try {
+      await authFetch("/api/online-consult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "skip",
+          request_id: requestId,
+          technician_id: authUser?.technicianId || selectedTechId,
+        }),
+      });
+      setConsultQueue((prev) => prev.filter((q) => q.request_id !== requestId));
+    } finally {
+      setConsultActionId(null);
+    }
+  }
+
+  async function handleFlagBookingHazard(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBookingId || flaggingBookingHazard) return;
+    setFlaggingBookingHazard(true);
+    setErrorMsg(null);
+    try {
+      const res = await authFetch("/api/hazard-flag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: "technician_booking",
+          booking_id: activeBookingId,
+          category: bookingHazardCategory,
+          stabilization_note: bookingHazardNote.trim(),
+          technician_id: authUser?.technicianId || selectedTechId,
+          technician_name: selectedTechName || technicianProfile.fullName,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || "Unable to send safety hazard alert.");
+        return;
+      }
+      setBookingHazardOpen(false);
+      await refreshBookings("technician");
+    } finally {
+      setFlaggingBookingHazard(false);
+    }
+  }
 
   if (isPendingVerification) {
     return <TechPendingVerificationGate />;
@@ -158,6 +372,19 @@ export default function TechJobsPage() {
     : "TM-PILOT";
 
   const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
+  const stage1Tx = techBooking?.escrow_transactions?.find(
+    (tx) => tx.stage === "INSPECTION_FEE"
+  );
+  const isStage1Paid =
+    stage1Tx?.status === "HELD_IN_ESCROW" || stage1Tx?.status === "PAID_OUT";
+  const isWaitingUnpaidPayment =
+    dbStatus === "WAITING_TECH" && !isStage1Paid;
+  const bookingHazardFlag = extractBookingHazardFlag(techBooking?.issue_report);
+  const canFlagBookingHazard =
+    Boolean(activeBookingId) &&
+    (dbStatus === "WAITING_TECH" || dbStatus === "ACCEPTED") &&
+    !triageResult.is_hazard &&
+    !bookingHazardFlag?.flagged;
   const isAddressMasked =
     techBooking?.address_masked ??
     (bookingStage === "waiting_confirmation" ||
@@ -279,8 +506,173 @@ export default function TechJobsPage() {
           </div>
         </section>
 
+        {/* Online Tech Consultant Toggle + 2-Tab Queue Switcher */}
+        <section className="mt-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
+                Online Tech Consultant (Rp 15,000)
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Receive paid low-risk DIY chat requests
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              data-testid="tech-jobs-consult-toggle"
+              aria-checked={acceptsConsult}
+              disabled={togglingConsult}
+              onClick={() => void handleToggleAcceptsConsult()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11.5px] font-bold text-[var(--text-primary)] disabled:opacity-60"
+            >
+              <span
+                className={`relative flex h-4 w-7 items-center rounded-md p-0.5 transition-colors ${
+                  acceptsConsult ? "bg-[#15803D]" : "bg-[#6B625E]"
+                }`}
+              >
+                <span
+                  className={`h-3 w-2.5 rounded-sm bg-[var(--bg-card)] transition-transform ${
+                    acceptsConsult ? "translate-x-3" : "translate-x-0"
+                  }`}
+                />
+              </span>
+              <span>{acceptsConsult ? "On" : "Off"}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("onsite")}
+              className={`h-9 rounded-lg font-display text-[12.5px] font-bold transition-colors ${
+                activeTab === "onsite"
+                  ? "bg-[var(--bg-header)] text-white"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              On-Site Jobs
+            </button>
+            <button
+              type="button"
+              data-testid="tech-online-consult-tab"
+              onClick={() => setActiveTab("consult")}
+              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg font-display text-[12.5px] font-bold transition-colors ${
+                activeTab === "consult"
+                  ? "bg-[var(--bg-header)] text-white"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              <span>Online Consult</span>
+              {consultQueue.length > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10.5px] font-extrabold text-white">
+                  {consultQueue.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {consultNotice && (
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--text-primary)]">
+              {consultNotice}
+            </div>
+          )}
+        </section>
+
         <div className="mt-4 grid grid-cols-1 gap-4">
-          {/* Incoming or Active Job Card */}
+          {activeTab === "consult" ? (
+            <div className="space-y-3">
+              {consultQueue.length === 0 ? (
+                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+                  <div className="flex items-center gap-3">
+                    <HandyMascot pose="idle" size={52} className="shrink-0" />
+                    <div>
+                      <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                        No Online Consults Waiting
+                      </h2>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                        Paid low-risk consult requests in your trade category
+                        will appear here automatically.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                consultQueue.map((item) => {
+                  const isMineActive =
+                    item.online_consult.status !== "WAITING_TECH";
+                  return (
+                    <section
+                      key={item.request_id}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                          {item.homeowner_name}
+                        </span>
+                        <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
+                          Rp 15,000 Paid
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex items-start gap-3">
+                        <img
+                          src={item.photo_url}
+                          alt="Homeowner issue"
+                          className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                            {item.issue_summary}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-secondary)]">
+                            {item.job_brief}
+                          </p>
+                        </div>
+                      </div>
+                      {isMineActive ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveConsultItem({
+                              requestId: item.request_id,
+                              tradeCategory: item.trade_category,
+                              issueSummary: item.issue_summary,
+                            })
+                          }
+                          className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white"
+                        >
+                          <MessageSquare size={14} strokeWidth={2} />
+                          <span>Resume Consult Chat</span>
+                        </button>
+                      ) : (
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={consultActionId !== null}
+                            onClick={() => void handleSkipConsult(item.request_id)}
+                            className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-display text-[13px] font-bold text-[var(--text-primary)] disabled:opacity-60"
+                          >
+                            Skip
+                          </button>
+                          <button
+                            type="button"
+                            disabled={consultActionId !== null}
+                            onClick={() => void handleAcceptConsult(item)}
+                            className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
+                          >
+                            {consultActionId === item.request_id
+                              ? "Joining..."
+                              : "Accept & Chat"}
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+          /* Incoming or Active Job Card */
           <div>
             {bookingStage === "idle" ? (
               <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
@@ -349,9 +741,15 @@ export default function TechJobsPage() {
                       {homeownerName} · {displayMaskedArea} (#{shortOrderId})
                     </div>
                   </div>
-                  <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
-                    Rp 35,000 Paid · Protected
-                  </span>
+                  {isWaitingUnpaidPayment ? (
+                    <span className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--warning-fg)]">
+                      Waiting for homeowner payment
+                    </span>
+                  ) : (
+                    <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
+                      Rp 35,000 Paid · Protected
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                   <MapPin
@@ -407,6 +805,82 @@ export default function TechJobsPage() {
                       />
                       <span>{triageResult.safety_alert}</span>
                     </div>
+                  )}
+                  {bookingHazardFlag?.flagged && (
+                    <div className="mt-2.5 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-2.5 text-[11.5px]">
+                      <div className="font-bold text-[var(--danger-title)]">
+                        Safety Hazard Flagged ·{" "}
+                        {getHazardCategoryLabel(bookingHazardFlag.category)}
+                      </div>
+                      <p className="mt-0.5 text-[var(--text-primary)]">
+                        {bookingHazardFlag.stabilization_note}
+                      </p>
+                    </div>
+                  )}
+                  {canFlagBookingHazard && !bookingHazardOpen && (
+                    <button
+                      type="button"
+                      data-testid="tech-jobs-flag-hazard-btn"
+                      onClick={() => setBookingHazardOpen(true)}
+                      className="mt-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--danger-fg)] underline underline-offset-2"
+                    >
+                      <ShieldAlert size={13} strokeWidth={2} />
+                      <span>Flag Safety Hazard</span>
+                    </button>
+                  )}
+                  {bookingHazardOpen && (
+                    <form
+                      onSubmit={handleFlagBookingHazard}
+                      className="mt-2.5 space-y-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-2.5"
+                    >
+                      <div className="text-[12px] font-bold text-[var(--danger-title)]">
+                        Send Safety Alert (Order Stays Active)
+                      </div>
+                      <div className="grid grid-cols-1 gap-1">
+                        {HAZARD_FLAG_CATEGORY_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setBookingHazardCategory(opt.value);
+                              setBookingHazardNote(opt.defaultNote);
+                            }}
+                            className={`rounded-md border px-2.5 py-1.5 text-left text-[11.5px] font-bold ${
+                              bookingHazardCategory === opt.value
+                                ? "border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--accent-primary)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={bookingHazardNote}
+                        onChange={(e) => setBookingHazardNote(e.target.value)}
+                        className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)]"
+                      />
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setBookingHazardOpen(false)}
+                          className="h-8 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[11.5px] font-bold text-[var(--text-secondary)]"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={
+                            flaggingBookingHazard ||
+                            bookingHazardNote.trim().length < 5
+                          }
+                          className="h-8 flex-[1.5] rounded-lg bg-[var(--accent-primary)] text-[11.5px] font-bold text-white disabled:opacity-60"
+                        >
+                          {flaggingBookingHazard ? "Sending..." : "Send Safety Alert"}
+                        </button>
+                      </div>
+                    </form>
                   )}
                 </div>
 
@@ -473,23 +947,42 @@ export default function TechJobsPage() {
                 )}
 
                 {dbStatus === "WAITING_TECH" ? (
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={submitting || isMutating}
-                      onClick={handleDecline}
-                      className="flex h-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                    >
-                      Decline
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting || isMutating}
-                      onClick={handleAccept}
-                      className="flex h-12 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-                    >
-                      {submitting ? "Accepting..." : "Accept Job"}
-                    </button>
+                  <div className="mt-4 space-y-2">
+                    {isWaitingUnpaidPayment && (
+                      <p className="text-[11.5px] font-semibold text-[var(--warning-fg)]">
+                        Accept unlocks automatically once the homeowner finishes
+                        payment.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        disabled={submitting || isMutating}
+                        onClick={handleDecline}
+                        className="flex h-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+                      >
+                        Decline
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={
+                          isWaitingUnpaidPayment
+                            ? "tech-accept-disabled-unpaid"
+                            : "tech-accept-job-btn"
+                        }
+                        disabled={
+                          submitting || isMutating || isWaitingUnpaidPayment
+                        }
+                        onClick={handleAccept}
+                        className="flex h-12 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
+                      >
+                        {submitting
+                          ? "Accepting..."
+                          : isWaitingUnpaidPayment
+                            ? "Awaiting Payment"
+                            : "Accept Job"}
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
@@ -517,6 +1010,7 @@ export default function TechJobsPage() {
               </section>
             )}
           </div>
+          )}
 
           {/* Quick Links */}
           <div className="space-y-2.5">
@@ -626,6 +1120,20 @@ export default function TechJobsPage() {
             triageResult.safety_alert
         )}
         quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+      />
+
+      <OnlineConsultSheet
+        open={activeConsultItem !== null}
+        onClose={() => {
+          setActiveConsultItem(null);
+          void fetchConsultQueue();
+        }}
+        role="technician"
+        requestId={activeConsultItem?.requestId ?? null}
+        tradeCategory={activeConsultItem?.tradeCategory ?? "ac"}
+        issueSummary={activeConsultItem?.issueSummary ?? "Home Repair Issue"}
+        technicianId={authUser?.technicianId || selectedTechId}
+        technicianName={selectedTechName || technicianProfile.fullName}
       />
     </div>
   );

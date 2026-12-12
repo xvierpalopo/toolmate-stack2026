@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { getFallbackChatReply } from "@/lib/demoFallback";
+import { getHandyChatModels } from "@/lib/consultDefaults";
 import {
   buildRateLimitResponse,
   consumeRateLimit,
@@ -14,19 +15,6 @@ import type {
 const HANDY_CHAT_RATE_LIMIT = 20;
 const HANDY_CHAT_WINDOW_MS = 10 * 60 * 1000;
 const HANDY_CHAT_MAX_MESSAGE_LENGTH = 500;
-
-function getChatModels(): string[] {
-  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
-  return Array.from(
-    new Set([
-      primary,
-      "gemini-2.0-flash",
-      "gemini-3.1-flash-lite",
-      "gemini-3.5-flash",
-      "gemini-3.6-flash",
-    ])
-  );
-}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -217,7 +205,7 @@ export async function POST(request: Request) {
       .join("\n");
     const prompt = `${historyBlock ? `Recent conversation:\n${historyBlock}\n\n` : ""}User: ${message}\nHandy:`;
 
-    for (const model of getChatModels()) {
+    for (const model of getHandyChatModels()) {
       try {
         const res = await withTimeout(
           ai.models.generateContent({

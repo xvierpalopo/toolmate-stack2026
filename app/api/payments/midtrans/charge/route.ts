@@ -20,20 +20,31 @@ import {
 } from "@/lib/authGuard";
 import {
   ONLINE_CONSULT_FEE_IDR,
-  canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
+import {
+  ONLINE_CONSULT_ORDER_PREFIX,
+  countAvailableOnlineConsultants,
+  extractOnlineConsult,
+  isConsultCreditEligible,
+  isTriageHighRisk,
+  mergeOnlineConsultIntoTriage,
+} from "@/lib/consultDefaults";
 import type {
   Booking,
   EscrowAuditEvent,
   EscrowStage,
   EscrowTransaction,
   ServiceRequest,
+  TradeCategory,
 } from "@/types/database";
 
-const VALID_STAGES: readonly EscrowStage[] = [
+type ChargeStage = EscrowStage | "ONLINE_CONSULT";
+
+const VALID_STAGES: readonly ChargeStage[] = [
   "INSPECTION_FEE",
   "REPAIR_BALANCE",
+  "ONLINE_CONSULT",
 ];
 
 export async function POST(request: Request) {
@@ -43,24 +54,15 @@ export async function POST(request: Request) {
       return apiError("Invalid JSON request body.", "INVALID_JSON", 400);
     }
 
-    if (!isValidUuid(body.bookingId)) {
-      return apiError(
-        "bookingId must be a valid UUID.",
-        "INVALID_BOOKING_ID",
-        400
-      );
-    }
-    const bookingId = body.bookingId.trim();
-
     const stageRaw = typeof body.stage === "string" ? body.stage.trim() : "";
     if (!(VALID_STAGES as readonly string[]).includes(stageRaw)) {
       return apiError(
-        "Invalid stage. Expected 'INSPECTION_FEE' or 'REPAIR_BALANCE'.",
+        "Invalid stage. Expected 'INSPECTION_FEE', 'REPAIR_BALANCE', or 'ONLINE_CONSULT'.",
         "INVALID_STAGE",
         400
       );
     }
-    const stage = stageRaw as EscrowStage;
+    const stage = stageRaw as ChargeStage;
 
     const methodRaw =
       typeof body.method === "string" ? body.method.trim().toUpperCase() : "";
@@ -93,6 +95,155 @@ export async function POST(request: Request) {
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
     const authUser = auth.user;
+
+    // Online Tech Consultant (Rp 15,000 server-locked)
+    if (stage === "ONLINE_CONSULT") {
+      const rawRequestId =
+        typeof body.requestId === "string"
+          ? body.requestId.trim()
+          : typeof body.request_id === "string"
+            ? body.request_id.trim()
+            : "";
+      if (!isValidUuid(rawRequestId)) {
+        return apiError(
+          "requestId must be a valid UUID.",
+          "INVALID_REQUEST_ID",
+          400
+        );
+      }
+
+      const { data: reqRow, error: reqErr } = await admin
+        .from("service_requests")
+        .select("*")
+        .eq("id", rawRequestId)
+        .maybeSingle();
+
+      if (reqErr) {
+        return apiError("Failed to load service request.", "DB_QUERY_FAILED", 500);
+      }
+      if (!reqRow) {
+        return apiError(
+          "Service request not found.",
+          "SERVICE_REQUEST_NOT_FOUND",
+          404
+        );
+      }
+
+      const serviceReq = reqRow as ServiceRequest;
+      if (authUser && serviceReq.homeowner_id !== authUser.id) {
+        return apiError(
+          "You do not have permission to pay for this consultation.",
+          "FORBIDDEN",
+          403
+        );
+      }
+
+      if (isTriageHighRisk(serviceReq.ai_triage_json)) {
+        return apiError(
+          "Online Tech Consultant is locked for high-risk safety issues. Please book an On-Site Verified Pro.",
+          "CONSULT_BLOCKED_HIGH_RISK",
+          403
+        );
+      }
+
+      const existingConsult = extractOnlineConsult(serviceReq.ai_triage_json);
+      if (existingConsult?.payment_status === "PAID") {
+        return apiError(
+          "This Online Tech Consultant session has already been paid.",
+          "CONSULT_ALREADY_PAID",
+          409
+        );
+      }
+
+      const rawTrade =
+        existingConsult?.trade_category ??
+        serviceReq.ai_triage_json?.trade_category ??
+        "ac";
+      const tradeCategory: TradeCategory =
+        rawTrade === "plumbing" || rawTrade === "electrical" ? rawTrade : "ac";
+
+      const availableCount = await countAvailableOnlineConsultants(
+        admin,
+        tradeCategory
+      );
+      if (availableCount === 0) {
+        return apiError(
+          "No specialists are taking online consults right now. Please book an On-Site Verified Pro (Rp 35,000).",
+          "NO_CONSULTANT_AVAILABLE",
+          409
+        );
+      }
+
+      const randomSuffix = randomBytes(2).toString("hex");
+      const orderId = `${ONLINE_CONSULT_ORDER_PREFIX}${serviceReq.id.slice(0, 8)}-${Date.now()}-${randomSuffix}`;
+      const charge = await createMidtransCharge({
+        orderId,
+        grossAmount: ONLINE_CONSULT_FEE_IDR,
+        method,
+        bank,
+        customerName: "ToolMate Homeowner",
+        itemName: "ToolMate Online Tech Consultant",
+      });
+
+      const nowIso = new Date().toISOString();
+      const mergedTriage = mergeOnlineConsultIntoTriage(
+        serviceReq.ai_triage_json,
+        {
+          status: "PENDING_PAYMENT",
+          amount: 15000,
+          trade_category: tradeCategory,
+          order_id: charge.orderId,
+          payment_status: "PENDING",
+          updated_at: nowIso,
+        },
+        tradeCategory
+      );
+
+      const { error: updateErr } = await admin
+        .from("service_requests")
+        .update({ ai_triage_json: mergedTriage })
+        .eq("id", serviceReq.id);
+
+      if (updateErr) {
+        return apiError(
+          "Failed to save consultation payment record.",
+          "CONSULT_CHARGE_SAVE_FAILED",
+          500
+        );
+      }
+
+      return Response.json(
+        {
+          ok: true,
+          mode: charge.mode,
+          ...(charge.reason ? { reason: charge.reason } : {}),
+          payment: {
+            orderId: charge.orderId,
+            transactionId: charge.transactionId,
+            method: charge.method,
+            bank: charge.bank,
+            amount: ONLINE_CONSULT_FEE_IDR,
+            qrUrl: charge.qrUrl,
+            qrString: charge.qrString,
+            vaNumber: charge.vaNumber,
+            billerCode: charge.billerCode,
+            billKey: charge.billKey,
+            expiryTime: charge.expiryTime,
+            simulatorUrl: charge.simulatorUrl,
+          },
+        },
+        { status: 200 }
+      );
+    }
+
+    if (!isValidUuid(body.bookingId)) {
+      return apiError(
+        "bookingId must be a valid UUID.",
+        "INVALID_BOOKING_ID",
+        400
+      );
+    }
+    const bookingId = body.bookingId.trim();
 
     const [{ data: bookingRow, error: bookingErr }, { data: existingTx }] =
       await Promise.all([
@@ -161,17 +312,10 @@ export async function POST(request: Request) {
         (reqRow as Pick<ServiceRequest, "ai_triage_json"> | null)
           ?.ai_triage_json ?? null
       );
-      const requestedCredit = Number(
-        booking.consult_credit_idr ??
-          aiTriage?.consult_credit_idr ??
-          body.consultCredit ??
-          0
-      );
-      const safeConsultCredit =
-        requestedCredit === ONLINE_CONSULT_FEE_IDR &&
-        canUseOnlineConsult(aiTriage).allowed
-          ? ONLINE_CONSULT_FEE_IDR
-          : 0;
+      // Server-authoritative credit check: only grant -Rp 15,000 if online_consult is PAID & unredeemed
+      const safeConsultCredit = isConsultCreditEligible(aiTriage)
+        ? ONLINE_CONSULT_FEE_IDR
+        : 0;
       const pricing = computeStage1InspectionAmount(safeConsultCredit);
       appliedConsultCredit = pricing.consultCredit;
       authoritativeAmount = pricing.payableAmount;

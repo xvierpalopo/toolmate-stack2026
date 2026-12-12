@@ -492,6 +492,8 @@ interface DemoAppContextValue extends PersistedDemoState {
   advanceDemoBookingToCompletion: () => Promise<ActionResult>;
   quickChatOpen: boolean;
   setQuickChatOpen: (open: boolean) => void;
+  onlineConsultOpen: boolean;
+  setOnlineConsultOpen: (open: boolean) => void;
   locationModalOpen: boolean;
   locationModalMode: "order" | "home";
   setLocationModalOpen: (open: boolean) => void;
@@ -510,7 +512,9 @@ interface DemoAppContextValue extends PersistedDemoState {
   ) => Promise<ActionResult>;
   updateProfileAvatar: (avatarUrl: string) => Promise<ActionResult>;
   submitDisputeClarification: (clarification: string) => Promise<ActionResult>;
-  liveTechnicians: TechnicianDirectoryRecord[];
+  liveTechnicians: (TechnicianDirectoryRecord & {
+    accepts_online_consult?: boolean;
+  })[];
   liveBookings: EnrichedBooking[];
   liveBookingsRole: UserRole | null;
   liveBooking: EnrichedBooking | null;
@@ -552,6 +556,7 @@ interface DemoAppContextValue extends PersistedDemoState {
     idempotencyKey: string;
     consultCreditIdr?: number;
     forceNewRequest?: boolean;
+    requestIdOverride?: string | null;
   }) => Promise<ActionResult<Booking>>;
   initiateMidtransCharge: (params: {
     bookingId: string;
@@ -956,6 +961,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(false);
   const authUserRef = useRef<AuthUserView | null>(null);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
+  const [onlineConsultOpen, setOnlineConsultOpen] = useState(false);
   const [locationModalOpen, setLocationModalOpenState] = useState(false);
   const [locationModalMode, setLocationModalMode] = useState<"order" | "home">(
     "order"
@@ -1004,6 +1010,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     Promise.resolve().then(() => {
       if (cancelled) return;
       setQuickChatOpen(false);
+      setOnlineConsultOpen(false);
       setLocationModalOpenState(false);
       setLocationModalMode("order");
     });
@@ -1029,7 +1036,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     []
   );
   const [liveTechnicians, setLiveTechnicians] = useState<
-    TechnicianDirectoryRecord[]
+    (TechnicianDirectoryRecord & { accepts_online_consult?: boolean })[]
   >([]);
   const [dynamicReviews, setDynamicReviews] = useState<DynamicCustomerReview[]>(
     []
@@ -2145,12 +2152,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       idempotencyKey,
       consultCreditIdr,
       forceNewRequest,
+      requestIdOverride,
     }: {
       idempotencyKey: string;
       consultCreditIdr?: number;
       forceNewRequest?: boolean;
+      requestIdOverride?: string | null;
     }): Promise<ActionResult<Booking>> => {
       const snap = stateRef.current;
+      const effectiveRequestId = requestIdOverride || snap.serviceRequestId;
 
       const buildPayload = (includeRequestId: boolean) => ({
         idempotency_key: idempotencyKey,
@@ -2160,8 +2170,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         full_address: snap.userLocation.address,
         masked_area: snap.userLocation.area,
         ...(consultCreditIdr === 15000 ? { consult_credit_idr: 15000 } : {}),
-        ...(includeRequestId && !forceNewRequest && snap.serviceRequestId
-          ? { request_id: snap.serviceRequestId }
+        ...(includeRequestId && !forceNewRequest && effectiveRequestId
+          ? { request_id: effectiveRequestId }
           : {
               homeowner_id:
                 authUserRef.current && authUserRef.current.role === "homeowner"
@@ -4922,6 +4932,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       advanceDemoBookingToCompletion,
       quickChatOpen,
       setQuickChatOpen,
+      onlineConsultOpen,
+      setOnlineConsultOpen,
       locationModalOpen,
       locationModalMode,
       setLocationModalOpen,
@@ -5022,6 +5034,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       prepareDemoStage,
       advanceDemoBookingToCompletion,
       quickChatOpen,
+      onlineConsultOpen,
       locationModalOpen,
       locationModalMode,
       setLocationModalOpen,

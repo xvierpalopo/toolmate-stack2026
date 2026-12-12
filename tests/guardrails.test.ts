@@ -31,7 +31,16 @@ import {
   POST as postOrderChat,
 } from "@/app/api/bookings/chat/route";
 import { POST as postUploadAvatar } from "@/app/api/auth/upload-avatar/route";
-import { GET as getTechnicians } from "@/app/api/technicians/route";
+import {
+  GET as getTechnicians,
+  PATCH as patchTechnicians,
+} from "@/app/api/technicians/route";
+import {
+  GET as getOnlineConsult,
+  POST as postOnlineConsult,
+} from "@/app/api/online-consult/route";
+import { POST as postHazardFlag } from "@/app/api/hazard-flag/route";
+import { getHandyChatModels } from "@/lib/consultDefaults";
 import {
   DELETE as deleteAdminAuth,
   GET as getAdminAuth,
@@ -2804,10 +2813,10 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
     );
     const allowedJson = await allowedRes.json();
     expect(allowedRes.status).toBe(201);
-    expect(allowedJson.data.reply.sender_role).toBe("senior_pro");
-    expect(allowedJson.data.messages.length).toBeGreaterThanOrEqual(2);
+    expect(allowedJson.data.reply).toBeNull();
+    expect(allowedJson.data.messages.every((m: { sender_role: string }) => m.sender_role !== "senior_pro")).toBe(true);
 
-    // 3. Low-Risk booking with consult_credit_idr=15000 charges Rp 20,000 on Midtrans Stage 1
+    // 3. Low-Risk booking with paid unredeemed online_consult charges Rp 20,000 on Midtrans Stage 1
     //    while High-Risk booking ignores consultCredit and charges full Rp 35,000
     seedDb({
       service_requests: [
@@ -2822,6 +2831,17 @@ describe("Batch 10B Safety-Gated Consult, Pre-Arrival Chat & Route Guardrails (G
             hazard_score: 12,
             safety_alert: null,
             consult_credit_idr: 15000,
+            online_consult: {
+              status: "ESCALATED",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              credit_redeemed: false,
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:05:00.000Z",
+            },
           },
         },
         {
@@ -5944,5 +5964,658 @@ describe("Batch 11B Checkout Reliability, Escrow Lifecycle, Proof Uploads & Webh
   it("G67: ACTIVE_BOOKING_STATUSES includes DISPUTED and UNDER_CS_REVIEW", () => {
     expect(ACTIVE_BOOKING_STATUSES).toContain("DISPUTED");
     expect(ACTIVE_BOOKING_STATUSES).toContain("UNDER_CS_REVIEW");
+  });
+});
+
+describe("Batch 11C Live Human-Only Online Tech Consultant, Hazard Flag & gemini-3.5-flash (G68-G74)", () => {
+  it("G68: High-Risk requests are rejected with 403 CONSULT_BLOCKED_HIGH_RISK across availability, init, Midtrans ONLINE_CONSULT charge, and chat", async () => {
+    const highRiskReqId = "44444444-4444-4444-8444-444444444681";
+    seedDb({
+      service_requests: [
+        {
+          id: highRiskReqId,
+          homeowner_id: IDS.homeowner,
+          description: "Sparks near AC outlet",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "Sparks near AC outlet",
+            is_hazard: true,
+            hazard_score: 92,
+            safety_alert: "Turn off room MCB breaker immediately.",
+          },
+        },
+      ],
+    });
+
+    const availRes = await getOnlineConsult(
+      new Request(
+        `http://localhost/api/online-consult?mode=availability&category=ac&requestId=${highRiskReqId}`
+      )
+    );
+    expect(availRes.status).toBe(403);
+    expect((await availRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+
+    const initRes = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "init",
+        request_id: highRiskReqId,
+      })
+    );
+    expect(initRes.status).toBe(403);
+    expect((await initRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+
+    const chargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        stage: "ONLINE_CONSULT",
+        requestId: highRiskReqId,
+        method: "QRIS",
+      })
+    );
+    expect(chargeRes.status).toBe(403);
+    expect((await chargeRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+
+    const chatRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "online_consult",
+        session_id: "consult-g68-high",
+        request_id: highRiskReqId,
+        content: "Can I touch the breaker?",
+        triage_context: { is_hazard: true, hazard_score: 92 },
+      })
+    );
+    expect(chatRes.status).toBe(403);
+    expect((await chatRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+  });
+
+  it("G69: 0 AI auto-replies in online_consult (/api/chat and /api/online-consult message)", async () => {
+    const reqId = "44444444-4444-4444-8444-444444444691";
+    seedDb({
+      service_requests: [
+        {
+          id: reqId,
+          homeowner_id: IDS.homeowner,
+          description: "Weak AC cooling",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "Weak AC cooling",
+            is_hazard: false,
+            hazard_score: 10,
+            safety_alert: null,
+            online_consult: {
+              status: "ACTIVE",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              technician_id: IDS.techA,
+              technician_name: "Pak Budi",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+    });
+
+    const msgRes = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "message",
+        request_id: reqId,
+        sender_role: "homeowner",
+        sender_name: "Rani",
+        content: "Should I rinse the indoor AC filter?",
+      })
+    );
+    const msgJson = await msgRes.json();
+    expect(msgRes.status).toBe(201);
+    expect(msgJson.data.online_consult.messages).toHaveLength(1);
+    expect(msgJson.data.online_consult.messages[0].sender_role).toBe("homeowner");
+
+    const chatRes = await postChat(
+      jsonReq("http://localhost/api/chat", "POST", {
+        mode: "online_consult",
+        session_id: "consult-g69-human-only",
+        content: "Filter looks dusty",
+        triage_context: { is_hazard: false, hazard_score: 10 },
+      })
+    );
+    const chatJson = await chatRes.json();
+    expect(chatRes.status).toBe(201);
+    expect(chatJson.data.reply).toBeNull();
+    expect(chatJson.data.messages).toHaveLength(1);
+
+    const chatRouteSource = readFileSync(
+      resolve(process.cwd(), "app/api/chat/route.ts"),
+      "utf8"
+    );
+    expect(chatRouteSource).not.toContain("buildSeniorProFallbackReply");
+    expect(chatRouteSource).not.toContain("GoogleGenAI");
+  });
+
+  it("G70: Race-safe 409 CONSULT_ALREADY_TAKEN on concurrent double-accept and skip keeps consult open for other consultants", async () => {
+    const reqId = "44444444-4444-4444-8444-444444444701";
+    const techB = "22222222-2222-4222-8222-222222222202";
+    seedDb({
+      profiles: [
+        { id: IDS.techAUser, full_name: "Pak Budi", email: "budi@toolmate.demo" },
+        { id: "11111111-1111-4111-8111-111111111103", full_name: "Mas Andi", email: "andi@toolmate.demo" },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          verification_profile: { accepts_online_consult: true },
+        },
+        {
+          id: techB,
+          user_id: "11111111-1111-4111-8111-111111111103",
+          trade_category: "ac",
+          is_verified: true,
+          verification_profile: { accepts_online_consult: true },
+        },
+      ],
+      service_requests: [
+        {
+          id: reqId,
+          homeowner_id: IDS.homeowner,
+          description: "AC warm air",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "AC warm air",
+            is_hazard: false,
+            hazard_score: 12,
+            safety_alert: null,
+            online_consult: {
+              status: "WAITING_TECH",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+    });
+
+    // Skip by techB keeps status WAITING_TECH and hides from techB queue
+    const skipRes = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "skip",
+        request_id: reqId,
+        technician_id: techB,
+      })
+    );
+    expect(skipRes.status).toBe(200);
+    const skipJson = await skipRes.json();
+    expect(skipJson.data.online_consult.status).toBe("WAITING_TECH");
+    expect(skipJson.data.online_consult.declined_by).toContain(techB);
+
+    // Concurrent double-accept -> one 200, one 409 CONSULT_ALREADY_TAKEN
+    const [r1, r2] = await Promise.all([
+      postOnlineConsult(
+        jsonReq("http://localhost/api/online-consult", "POST", {
+          action: "accept",
+          request_id: reqId,
+          technician_id: IDS.techA,
+        })
+      ),
+      postOnlineConsult(
+        jsonReq("http://localhost/api/online-consult", "POST", {
+          action: "accept",
+          request_id: reqId,
+          technician_id: techB,
+        })
+      ),
+    ]);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 409]);
+
+    // Subsequent accept by another consultant also returns 409
+    const r3 = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "accept",
+        request_id: reqId,
+        technician_id: techB,
+      })
+    );
+    expect(r3.status).toBe(409);
+    expect((await r3.json()).code).toBe("CONSULT_ALREADY_TAKEN");
+  });
+
+  it("G71: PATCH /api/technicians blocks pending/non-owner with 403 and merges accepts_online_consult for verified owner; GET exposes deterministic defaults", async () => {
+    const pendingTechId = "22222222-2222-4222-8222-222222222711";
+    const pendingUserId = "11111111-1111-4111-8111-111111111711";
+    seedDb({
+      profiles: [
+        { id: IDS.techAUser, full_name: "Pak Budi", email: "budi@toolmate.demo" },
+        { id: pendingUserId, full_name: "Arman Pending", email: "arman@toolmate.demo" },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+          area: "Kukusan, Depok",
+          location: "SRID=4326;POINT(106.8335 -6.3676)",
+          verification_profile: { tier1_identity: { ktp_verified: true } },
+        },
+        {
+          id: pendingTechId,
+          user_id: pendingUserId,
+          trade_category: "ac",
+          is_verified: false,
+          rating: 5.0,
+          base_inspection_fee: 35000,
+          area: "Beji, Depok",
+          location: "SRID=4326;POINT(106.8200 -6.3700)",
+        },
+      ],
+    });
+
+    // Pending tech -> 403
+    mockDb.setMockAuthUser({ id: pendingUserId, email: "arman@toolmate.demo" });
+    const pendingRes = await patchTechnicians(
+      new Request("http://localhost/api/technicians", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer pending-jwt",
+        },
+        body: JSON.stringify({
+          technician_id: pendingTechId,
+          accepts_online_consult: true,
+        }),
+      })
+    );
+    expect(pendingRes.status).toBe(403);
+    expect((await pendingRes.json()).code).toBe("TECHNICIAN_NOT_VERIFIED");
+
+    // Non-owner trying to toggle Pak Budi -> 403
+    const nonOwnerRes = await patchTechnicians(
+      new Request("http://localhost/api/technicians", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer pending-jwt",
+        },
+        body: JSON.stringify({
+          technician_id: IDS.techA,
+          accepts_online_consult: false,
+        }),
+      })
+    );
+    expect(nonOwnerRes.status).toBe(403);
+
+    // Verified owner toggles to false -> 200 & non-destructive merge
+    mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.demo" });
+    const okRes = await patchTechnicians(
+      new Request("http://localhost/api/technicians", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer budi-jwt",
+        },
+        body: JSON.stringify({
+          technician_id: IDS.techA,
+          accepts_online_consult: false,
+        }),
+      })
+    );
+    const okJson = await okRes.json();
+    expect(okRes.status).toBe(200);
+    expect(okJson.data.accepts_online_consult).toBe(false);
+    expect(okJson.data.verification_profile.tier1_identity.ktp_verified).toBe(true);
+    mockDb.setMockAuthUser(null);
+
+    // GET /api/technicians exposes accepts_online_consult
+    const getRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-6.3645&lng=106.824")
+    );
+    const getJson = await getRes.json();
+    expect(getRes.status).toBe(200);
+    const budi = getJson.data.find((t: { id: string }) => t.id === IDS.techA);
+    expect(budi.accepts_online_consult).toBe(false);
+  });
+
+  it("G72: Server-validated Rp 15,000 consult credit (anti-tamper), TM-CONS charge/webhook settlement, and credit redemption", async () => {
+    const serverKey = "SB-Mid-server-g72-key";
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+    const reqPaidId = "44444444-4444-4444-8444-444444444721";
+    const reqUnpaidId = "44444444-4444-4444-8444-444444444722";
+    seedDb({
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          verification_profile: { accepts_online_consult: true },
+        },
+      ],
+      service_requests: [
+        {
+          id: reqPaidId,
+          homeowner_id: IDS.homeowner,
+          description: "AC warm air",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "AC warm air",
+            is_hazard: false,
+            hazard_score: 12,
+            safety_alert: null,
+          },
+        },
+        {
+          id: reqUnpaidId,
+          homeowner_id: IDS.homeowner,
+          description: "Tampered credit attempt",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "Tampered credit attempt",
+            is_hazard: false,
+            hazard_score: 10,
+            safety_alert: null,
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: reqPaidId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g72-paid",
+        },
+        {
+          id: IDS.booking2,
+          request_id: reqUnpaidId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "WAITING_TECH",
+          consult_credit_idr: 15000,
+          idempotency_key: "idem-g72-tamper",
+        },
+      ],
+    });
+
+    // 1. Tampered client consultCredit without paid online_consult -> server charges full 35000
+    const tamperRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking2,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+        consultCredit: 15000,
+      })
+    );
+    const tamperJson = await tamperRes.json();
+    expect(tamperRes.status).toBe(200);
+    expect(tamperJson.payment.amount).toBe(35000);
+
+    // 2. ONLINE_CONSULT charge locks amount to 15000 with TM-CONS-... prefix
+    const consChargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        stage: "ONLINE_CONSULT",
+        requestId: reqPaidId,
+        method: "QRIS",
+        amount: 1, // tampered client amount ignored
+      })
+    );
+    const consChargeJson = await consChargeRes.json();
+    expect(consChargeRes.status).toBe(200);
+    expect(consChargeJson.payment.amount).toBe(15000);
+    expect(consChargeJson.payment.orderId.startsWith("TM-CONS-")).toBe(true);
+
+    // 3. Webhook settles TM-CONS-... idempotently to PAID + WAITING_TECH
+    const consOrderId = consChargeJson.payment.orderId as string;
+    const consSig = signMidtrans(consOrderId, "200", "15000.00", serverKey);
+    const whRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: consOrderId,
+        status_code: "200",
+        gross_amount: "15000.00",
+        signature_key: consSig,
+        transaction_status: "settlement",
+      })
+    );
+    const whJson = await whRes.json();
+    expect(whRes.status).toBe(200);
+    expect(whJson.data.settled).toBe(true);
+    expect(whJson.data.online_consult.payment_status).toBe("PAID");
+    expect(whJson.data.online_consult.status).toBe("WAITING_TECH");
+
+    // 4. Unknown TM-CONS-... returns 200 ignored:true
+    const unknownConsId = "TM-CONS-unknown-000";
+    const unknownSig = signMidtrans(unknownConsId, "200", "15000.00", serverKey);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unkRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: unknownConsId,
+        status_code: "200",
+        gross_amount: "15000.00",
+        signature_key: unknownSig,
+        transaction_status: "settlement",
+      })
+    );
+    warnSpy.mockRestore();
+    expect(unkRes.status).toBe(200);
+    expect(await unkRes.json()).toEqual({
+      ok: true,
+      ignored: true,
+      reason: "order_not_found",
+    });
+
+    // 5. Stage 1 charge on booking1 with paid unredeemed consult -> charges 20000
+    const stage1Res = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    const stage1Json = await stage1Res.json();
+    expect(stage1Res.status).toBe(200);
+    expect(stage1Json.payment.amount).toBe(20000);
+
+    // 6. Settling Stage 1 via webhook marks credit_redeemed = true
+    const stage1OrderId = stage1Json.payment.orderId as string;
+    const stage1Sig = signMidtrans(stage1OrderId, "200", "20000.00", serverKey);
+    const s1WhRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: stage1OrderId,
+        status_code: "200",
+        gross_amount: "20000.00",
+        signature_key: stage1Sig,
+        transaction_status: "settlement",
+      })
+    );
+    expect(s1WhRes.status).toBe(200);
+    const reqAfter = mockDb.store.service_requests.find(
+      (r) => r.id === reqPaidId
+    ) as { ai_triage_json?: { online_consult?: { credit_redeemed?: boolean } } };
+    expect(reqAfter.ai_triage_json?.online_consult?.credit_redeemed).toBe(true);
+  });
+
+  it("G73: /api/handy-chat defaults primary Gemini model to gemini-3.5-flash with 4500ms timeout and fallback chain", () => {
+    const prevModel = process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_MODEL;
+    try {
+      const models = getHandyChatModels();
+      expect(models[0]).toBe("gemini-3.5-flash");
+      expect(models).toContain("gemini-2.0-flash");
+    } finally {
+      if (prevModel !== undefined) {
+        process.env.GEMINI_MODEL = prevModel;
+      }
+    }
+    const routeSrc = readFileSync(
+      resolve(process.cwd(), "app/api/handy-chat/route.ts"),
+      "utf8"
+    );
+    expect(routeSrc).toContain("getHandyChatModels");
+    expect(routeSrc).toContain("4500");
+  });
+
+  it("G74: Missed Safety Hazard Flag (homeowner override locks consult, technician_consult locks read-only + keeps credit, technician_booking appends order_chat without freezing booking)", async () => {
+    const reqHomeId = "44444444-4444-4444-8444-444444444741";
+    const reqConsultId = "44444444-4444-4444-8444-444444444742";
+    const bookingId = "55555555-5555-4555-8555-555555555741";
+
+    seedDb({
+      profiles: [
+        { id: IDS.techAUser, full_name: "Pak Budi", email: "budi@toolmate.demo" },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          verification_profile: { accepts_online_consult: true },
+        },
+      ],
+      service_requests: [
+        {
+          id: reqHomeId,
+          homeowner_id: IDS.homeowner,
+          description: "AC dripping",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "AC dripping",
+            is_hazard: false,
+            hazard_score: 15,
+            safety_alert: null,
+          },
+        },
+        {
+          id: reqConsultId,
+          homeowner_id: IDS.homeowner,
+          description: "Weak AC cooling",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "Weak AC cooling",
+            is_hazard: false,
+            hazard_score: 10,
+            safety_alert: null,
+            online_consult: {
+              status: "ACTIVE",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              credit_redeemed: false,
+              technician_id: IDS.techA,
+              technician_name: "Pak Budi",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: bookingId,
+          request_id: reqHomeId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g74-book",
+          issue_report: {
+            order_chat: [
+              {
+                id: "existing-1",
+                booking_id: bookingId,
+                sender_role: "homeowner",
+                sender_name: "Rani",
+                message: "See you soon",
+                created_at: "2026-12-10T10:00:00.000Z",
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    // 1. Homeowner override -> forces is_hazard=true, saves user_hazard_flag, blocks online consult
+    const homeRes = await postHazardFlag(
+      jsonReq("http://localhost/api/hazard-flag", "POST", {
+        source: "homeowner_override",
+        request_id: reqHomeId,
+        reason: "I smell burning plastic near the plug",
+        flagged_by_name: "Rani",
+      })
+    );
+    const homeJson = await homeRes.json();
+    expect(homeRes.status).toBe(200);
+    expect(homeJson.data.ai_triage_json.is_hazard).toBe(true);
+    expect(homeJson.data.user_hazard_flag.source).toBe("homeowner_override");
+
+    const blockedConsult = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "init",
+        request_id: reqHomeId,
+      })
+    );
+    expect(blockedConsult.status).toBe(403);
+
+    // 2. Technician consult hazard flag -> HAZARD_FLAGGED (read-only) + credit remains eligible
+    const techConsRes = await postHazardFlag(
+      jsonReq("http://localhost/api/hazard-flag", "POST", {
+        source: "technician_consult",
+        request_id: reqConsultId,
+        category: "water_near_socket",
+        stabilization_note: "Switch off room MCB breaker right away.",
+        technician_id: IDS.techA,
+        technician_name: "Pak Budi",
+      })
+    );
+    const techConsJson = await techConsRes.json();
+    expect(techConsRes.status).toBe(200);
+    expect(techConsJson.data.online_consult.status).toBe("HAZARD_FLAGGED");
+    expect(techConsJson.data.online_consult.hazard_flag.category).toBe(
+      "water_near_socket"
+    );
+
+    const lockedMsgRes = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "message",
+        request_id: reqConsultId,
+        sender_role: "homeowner",
+        content: "Still trying DIY",
+      })
+    );
+    expect(lockedMsgRes.status).toBe(409);
+
+    // 3. Technician booking hazard flag -> saves hazard_flag & appends channel:"order" message WITHOUT freezing booking
+    const techBookRes = await postHazardFlag(
+      jsonReq("http://localhost/api/hazard-flag", "POST", {
+        source: "technician_booking",
+        booking_id: bookingId,
+        category: "live_electrical",
+        stabilization_note: "Keep away from exposed wire until I arrive.",
+        technician_id: IDS.techA,
+        technician_name: "Pak Budi",
+      })
+    );
+    const techBookJson = await techBookRes.json();
+    expect(techBookRes.status).toBe(200);
+    expect(techBookJson.data.booking.status).toBe("ACCEPTED");
+    expect(techBookJson.data.booking.issue_report.hazard_flag.source).toBe(
+      "technician_booking"
+    );
+    const orderChat = techBookJson.data.booking.issue_report.order_chat;
+    expect(orderChat).toHaveLength(2);
+    expect(orderChat[1].channel).toBe("order");
+    expect(orderChat[1].content).toContain("Keep away from exposed wire");
   });
 });

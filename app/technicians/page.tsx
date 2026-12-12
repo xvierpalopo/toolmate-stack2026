@@ -43,6 +43,7 @@ function TechnicianPickerInner() {
   const searchParams = useSearchParams();
   const queryCategory = searchParams.get("category") as TradeCategory | null;
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
+  const queryRequestId = searchParams.get("requestId")?.trim() || null;
   const isRebookMode = searchParams.get("rebook") === "1";
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
@@ -52,6 +53,9 @@ function TechnicianPickerInner() {
     hasActiveScan,
     preferredTechId,
     setPreferredTechId,
+    serviceRequestId,
+    setServiceRequestId,
+    authFetch,
     userLocation,
     setLocationModalOpen,
     selectedTechId,
@@ -95,6 +99,39 @@ function TechnicianPickerInner() {
   );
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [serverCreditEligible, setServerCreditEligible] = useState<boolean | null>(
+    null
+  );
+
+  const effectiveRequestId = queryRequestId || serviceRequestId;
+
+  useEffect(() => {
+    if (queryRequestId && queryRequestId !== serviceRequestId) {
+      setServiceRequestId(queryRequestId);
+    }
+  }, [queryRequestId, serviceRequestId, setServiceRequestId]);
+
+  useEffect(() => {
+    if (rawConsultCredit !== ONLINE_CONSULT_FEE_IDR || !effectiveRequestId) {
+      return;
+    }
+    let active = true;
+    authFetch(
+      `/api/online-consult?requestId=${encodeURIComponent(effectiveRequestId)}`,
+      { cache: "no-store" }
+    )
+      .then((res) => res.json().catch(() => null))
+      .then((json: { ok?: boolean; data?: { credit_eligible?: boolean } } | null) => {
+        if (!active) return;
+        if (json?.ok && typeof json.data?.credit_eligible === "boolean") {
+          setServerCreditEligible(json.data.credit_eligible);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authFetch, effectiveRequestId, rawConsultCredit]);
 
   const coordKey = `${userLocation.coords?.lat ?? "d"}|${userLocation.coords?.lng ?? "d"}|${Object.keys(techBaseOverrides).length}|${Object.values(techBaseOverrides).map((o) => `${o.serviceRadiusKm}:${o.coords.lat}`).join(",")}`;
   const cacheKey = `${category}|${coordKey}`;
@@ -212,7 +249,16 @@ function TechnicianPickerInner() {
 
   const hasConsultCredit =
     rawConsultCredit === ONLINE_CONSULT_FEE_IDR &&
-    canUseOnlineConsult(triageResult).allowed;
+    (serverCreditEligible !== null
+      ? serverCreditEligible
+      : canUseOnlineConsult(triageResult).allowed);
+
+  const preferredConsultantOutOfRadius =
+    hasConsultCredit &&
+    Boolean(queryPreferredTech) &&
+    !isSyncing &&
+    filteredTechs.length > 0 &&
+    !filteredTechs.some((t) => t.id === queryPreferredTech);
 
   const browseMode = isTechniciansBrowseMode({
     hasActiveScan,
@@ -257,7 +303,10 @@ function TechnicianPickerInner() {
     setSelectedSlotLabel(pickedSlotObj.label);
     const nextParams = new URLSearchParams();
     if (carryReportMode) nextParams.set("carryReport", "1");
-    if (hasConsultCredit) nextParams.set("consultCredit", "15000");
+    if (hasConsultCredit) {
+      nextParams.set("consultCredit", "15000");
+      if (effectiveRequestId) nextParams.set("requestId", effectiveRequestId);
+    }
     const qs = nextParams.toString();
     router.push(qs ? `/checkout?${qs}` : "/checkout");
   }
@@ -303,8 +352,15 @@ function TechnicianPickerInner() {
       />
 
       {hasConsultCredit && (
-        <div className="mt-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--success-fg)]">
-          Online Consult Credit (-Rp 15,000) active · Pay only Rp 20,000 for on-site inspection.
+        <div className="mt-2.5 space-y-1 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--success-fg)]">
+          <div>
+            Online Consult Credit (-Rp 15,000) active · Pay only Rp 20,000 for on-site inspection.
+          </div>
+          {preferredConsultantOutOfRadius && (
+            <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+              Your online specialist is outside your service area, so your -Rp 15,000 credit still applies to any nearby verified pro below.
+            </div>
+          )}
         </div>
       )}
 

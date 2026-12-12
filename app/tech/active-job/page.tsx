@@ -12,8 +12,15 @@ import {
   MapPin,
   MessageSquare,
   Plus,
+  ShieldAlert,
   Trash2,
 } from "lucide-react";
+import {
+  HAZARD_FLAG_CATEGORY_OPTIONS,
+  extractBookingHazardFlag,
+  getHazardCategoryLabel,
+  type HazardFlagCategory,
+} from "@/lib/consultDefaults";
 import {
   formatRupiah,
   getInitials,
@@ -85,6 +92,13 @@ export default function TechActiveJobPage() {
   const [clarificationText, setClarificationText] = useState("");
   const [sendingClarification, setSendingClarification] = useState(false);
   const [clarificationSaved, setClarificationSaved] = useState(false);
+  const [hazardFormOpen, setHazardFormOpen] = useState(false);
+  const [hazardCategory, setHazardCategory] =
+    useState<HazardFlagCategory>("live_electrical");
+  const [hazardNote, setHazardNote] = useState(
+    HAZARD_FLAG_CATEGORY_OPTIONS[0].defaultNote
+  );
+  const [flaggingHazard, setFlaggingHazard] = useState(false);
 
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const homeownerInitials = getInitials(homeownerName);
@@ -297,7 +311,52 @@ export default function TechActiveJobPage() {
     }
   }
 
+  async function handleFlagBookingHazard(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBookingId || flaggingHazard) return;
+    setFlaggingHazard(true);
+    setErrorMsg(null);
+    try {
+      const res = await authFetch("/api/hazard-flag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: "technician_booking",
+          booking_id: activeBookingId,
+          category: hazardCategory,
+          stabilization_note: hazardNote.trim(),
+          technician_id: authUser?.technicianId || selectedTechId,
+          technician_name: techDisplayName,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || "Unable to send safety hazard alert.");
+        return;
+      }
+      setHazardFormOpen(false);
+      await refreshBookings("technician");
+    } finally {
+      setFlaggingHazard(false);
+    }
+  }
+
   const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
+  const stage1Tx = techBooking?.escrow_transactions?.find(
+    (tx) => tx.stage === "INSPECTION_FEE"
+  );
+  const isStage1Paid =
+    stage1Tx?.status === "HELD_IN_ESCROW" || stage1Tx?.status === "PAID_OUT";
+  const isWaitingUnpaidPayment = dbStatus === "WAITING_TECH" && !isStage1Paid;
+  const bookingHazardFlag = extractBookingHazardFlag(techBooking?.issue_report);
+  const canFlagBookingHazard =
+    Boolean(activeBookingId) &&
+    (dbStatus === "WAITING_TECH" || dbStatus === "ACCEPTED") &&
+    !triageResult.is_hazard &&
+    !bookingHazardFlag?.flagged;
   const isAddressMasked = techBooking?.address_masked ?? false;
   const displayArea =
     techBooking?.masked_area?.trim() || userLocation.area || "Kukusan, Depok";
@@ -495,6 +554,82 @@ export default function TechActiveJobPage() {
                 />
                 <span>{triageResult.safety_alert}</span>
               </div>
+            )}
+
+            {bookingHazardFlag?.flagged && (
+              <div className="mt-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px]">
+                <div className="font-bold text-[var(--danger-title)]">
+                  Safety Hazard Flagged ·{" "}
+                  {getHazardCategoryLabel(bookingHazardFlag.category)}
+                </div>
+                <p className="mt-0.5 text-[var(--text-primary)]">
+                  {bookingHazardFlag.stabilization_note}
+                </p>
+              </div>
+            )}
+
+            {canFlagBookingHazard && !hazardFormOpen && (
+              <button
+                type="button"
+                data-testid="tech-active-flag-hazard-btn"
+                onClick={() => setHazardFormOpen(true)}
+                className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--danger-fg)] underline underline-offset-2"
+              >
+                <ShieldAlert size={13} strokeWidth={2} />
+                <span>Flag Safety Hazard</span>
+              </button>
+            )}
+
+            {hazardFormOpen && (
+              <form
+                onSubmit={handleFlagBookingHazard}
+                className="mt-3 space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3"
+              >
+                <div className="text-[12px] font-bold text-[var(--danger-title)]">
+                  Send Safety Alert (Order Stays Active)
+                </div>
+                <div className="grid grid-cols-1 gap-1">
+                  {HAZARD_FLAG_CATEGORY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setHazardCategory(opt.value);
+                        setHazardNote(opt.defaultNote);
+                      }}
+                      className={`rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-bold ${
+                        hazardCategory === opt.value
+                          ? "border-[var(--accent-primary)] bg-[var(--bg-card)] text-[var(--accent-primary)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  value={hazardNote}
+                  onChange={(e) => setHazardNote(e.target.value)}
+                  className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)]"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHazardFormOpen(false)}
+                    className="h-9 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={flaggingHazard || hazardNote.trim().length < 5}
+                    className="h-9 flex-[1.5] rounded-lg bg-[var(--accent-primary)] text-[12px] font-bold text-white disabled:opacity-60"
+                  >
+                    {flaggingHazard ? "Sending..." : "Send Safety Alert"}
+                  </button>
+                </div>
+              </form>
             )}
           </section>
 
@@ -737,11 +872,11 @@ export default function TechActiveJobPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={isMutating}
+                  disabled={isMutating || isWaitingUnpaidPayment}
                   onClick={() => void acceptIncomingJob()}
-                  className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 text-[13px] font-bold text-white disabled:opacity-60"
+                  className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 text-[13px] font-bold text-white disabled:opacity-50"
                 >
-                  Accept Job
+                  {isWaitingUnpaidPayment ? "Awaiting Payment" : "Accept Job"}
                 </button>
               </div>
             </section>

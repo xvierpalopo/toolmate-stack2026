@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,14 +11,23 @@ import {
   ChevronLeft,
   Lock,
   MessageSquare,
+  ShieldAlert,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import { OnlineConsultSheet } from "@/components/OnlineConsultSheet";
+import {
+  MidtransPaymentSheet,
+  type MidtransChargeBundle,
+} from "@/components/MidtransPaymentSheet";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
-import { canUseOnlineConsult } from "@/lib/consultSafety";
+import {
+  isTriageHighRisk,
+  type OnlineConsultRecord,
+} from "@/lib/consultDefaults";
+import type { HandyTriageResult, PaymentVaBank } from "@/types/database";
 
 const TRADE_LABELS: Record<string, string> = {
   ac: "AC Repair",
@@ -30,12 +39,48 @@ const TRADE_LABELS: Record<string, string> = {
 
 export default function DiagnosisPage() {
   const router = useRouter();
-  const { triageInput, triageResult, preferredTechId } = useDemoApp();
+  const {
+    triageInput,
+    triageResult,
+    setTriageResult,
+    serviceRequestId,
+    setServiceRequestId,
+    preferredTechId,
+    homeownerProfile,
+    paymentMethod,
+    selectedVaBank,
+    setSelectedVaBank,
+    qrisSeconds,
+    resetQrisTimer,
+    authFetch,
+  } = useDemoApp();
+
   const [consultOpen, setConsultOpen] = useState(false);
-  const [consultSessionId, setConsultSessionId] = useState("consult-session");
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
+  const [availabilityNotice, setAvailabilityNotice] = useState<string | null>(
+    null
+  );
   const [diySolvedRating, setDiySolvedRating] = useState<number | null>(null);
-  const consultGate = canUseOnlineConsult(triageResult);
-  const isHazard = !consultGate.allowed;
+  const [activeConsult, setActiveConsult] =
+    useState<OnlineConsultRecord | null>(null);
+
+  // Midtrans Online Consult Payment Sheet state
+  const [paySheetOpen, setPaySheetOpen] = useState(false);
+  const [payCharge, setPayCharge] = useState<MidtransChargeBundle | null>(null);
+  const [payCharging, setPayCharging] = useState(false);
+  const [payChargeError, setPayChargeError] = useState<string | null>(null);
+  const [payChecking, setPayChecking] = useState(false);
+  const [payStatusMsg, setPayStatusMsg] = useState<string | null>(null);
+  const [payBackupSubmitting, setPayBackupSubmitting] = useState(false);
+  const [payConfirmed, setPayConfirmed] = useState(false);
+
+  // Homeowner Missed Safety Hazard override form (Low Risk only)
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
+
+  const isHazard = isTriageHighRisk(triageResult);
   const decisionSource = triageResult.decision_source;
   const resolvedScore =
     typeof triageResult.hazard_score === "number"
@@ -57,6 +102,285 @@ export default function DiagnosisPage() {
   const thumbUrl = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const userNote = triageInput.description.trim();
 
+  const startConsultCharge = useCallback(
+    async (
+      reqId: string,
+      method: "QRIS" | "VA",
+      bank?: PaymentVaBank
+    ) => {
+      setPayCharging(true);
+      setPayChargeError(null);
+      setPayStatusMsg(null);
+      try {
+        const res = await authFetch("/api/payments/midtrans/charge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId: reqId,
+            stage: "ONLINE_CONSULT",
+            method,
+            ...(method === "VA" ? { bank: bank ?? selectedVaBank } : {}),
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          mode?: "midtrans_sandbox" | "local_fallback";
+          reason?: string;
+          payment?: MidtransChargeBundle["payment"];
+          error?: string;
+          code?: string;
+        } | null;
+
+        if (json?.code === "CONSULT_ALREADY_PAID") {
+          setPaySheetOpen(false);
+          setConsultOpen(true);
+          return;
+        }
+        if (!res.ok || !json?.ok || !json.payment) {
+          setPayChargeError(
+            json?.error || "Unable to prepare payment right now."
+          );
+          return;
+        }
+        setPayCharge({
+          mode: json.mode ?? "local_fallback",
+          ...(json.reason ? { reason: json.reason } : {}),
+          payment: json.payment,
+        });
+        resetQrisTimer();
+      } catch {
+        setPayChargeError("Connection issue while preparing payment.");
+      } finally {
+        setPayCharging(false);
+      }
+    },
+    [authFetch, resetQrisTimer, selectedVaBank]
+  );
+
+  async function handleStartOnlineConsult() {
+    if (isHazard || checkingAvailability) return;
+    setAvailabilityNotice(null);
+    setCheckingAvailability(true);
+    try {
+      const availParams = new URLSearchParams({
+        mode: "availability",
+        category: triageResult.trade_category,
+      });
+      if (serviceRequestId) {
+        availParams.set("requestId", serviceRequestId);
+      }
+      const availRes = await authFetch(
+        `/api/online-consult?${availParams.toString()}`,
+        { cache: "no-store" }
+      );
+      const availJson = (await availRes.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { available?: boolean };
+      } | null;
+
+      if (!availRes.ok || !availJson?.ok) {
+        setAvailabilityNotice(
+          availJson?.error ||
+            "Online Tech Consultant is unavailable right now. Please book an On-Site Verified Pro (Rp 35,000)."
+        );
+        return;
+      }
+
+      if (!availJson.data?.available) {
+        setAvailabilityNotice(
+          "All specialists in this category are currently on-site. Book an On-Site Verified Pro (Rp 35,000) instead."
+        );
+        return;
+      }
+
+      // Initialize or fetch consult record on server
+      const initRes = await authFetch("/api/online-consult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "init",
+          request_id: serviceRequestId,
+          trade_category: triageResult.trade_category,
+          triage_result: triageResult,
+          description: userNote || triageResult.issue_summary,
+          photo_url: thumbUrl,
+        }),
+      });
+      const initJson = (await initRes.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          request_id?: string;
+          online_consult?: OnlineConsultRecord | null;
+        };
+      } | null;
+
+      if (!initRes.ok || !initJson?.ok || !initJson.data?.request_id) {
+        setAvailabilityNotice(
+          initJson?.error ||
+            "Unable to start an online consultation right now. Please book an On-Site Verified Pro (Rp 35,000)."
+        );
+        return;
+      }
+
+      const resolvedReqId = initJson.data.request_id;
+      setServiceRequestId(resolvedReqId);
+      const existingConsult = initJson.data.online_consult ?? null;
+      setActiveConsult(existingConsult);
+
+      if (existingConsult?.payment_status === "PAID") {
+        setConsultOpen(true);
+        return;
+      }
+
+      setPayConfirmed(false);
+      setPayCharge(null);
+      setPayChargeError(null);
+      setPayStatusMsg(null);
+      setPaySheetOpen(true);
+      const gwMethod = paymentMethod === "qris" ? "QRIS" : "VA";
+      await startConsultCharge(resolvedReqId, gwMethod, selectedVaBank);
+    } finally {
+      setCheckingAvailability(false);
+    }
+  }
+
+  async function handleCheckConsultPayStatus() {
+    if (!payCharge?.payment.orderId || payChecking || payConfirmed) return;
+    setPayChecking(true);
+    setPayStatusMsg(null);
+    try {
+      const params = new URLSearchParams({
+        orderId: payCharge.payment.orderId,
+        stage: "ONLINE_CONSULT",
+      });
+      if (serviceRequestId) params.set("requestId", serviceRequestId);
+      const res = await authFetch(
+        `/api/payments/midtrans/status?${params.toString()}`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        settled?: boolean;
+        transactionStatus?: string;
+        online_consult?: OnlineConsultRecord | null;
+        error?: string;
+      } | null;
+
+      if (!res.ok || !json?.ok) {
+        setPayStatusMsg(json?.error || "Unable to check payment status yet.");
+        return;
+      }
+      if (json.online_consult) {
+        setActiveConsult(json.online_consult);
+      }
+      if (json.settled) {
+        setPayConfirmed(true);
+      } else {
+        setPayStatusMsg(
+          `Payment is still ${json.transactionStatus || "pending"}. Finish payment in the simulator, then check again.`
+        );
+      }
+    } finally {
+      setPayChecking(false);
+    }
+  }
+
+  const handleConsultDemoInstantPay = useCallback(async () => {
+    if (!serviceRequestId || payBackupSubmitting || payConfirmed) return;
+    setPayBackupSubmitting(true);
+    setPayStatusMsg(null);
+    try {
+      const res = await authFetch("/api/online-consult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "confirm_demo_payment",
+          request_id: serviceRequestId,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: { online_consult?: OnlineConsultRecord | null };
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setPayStatusMsg(json?.error || "Unable to confirm payment.");
+        return;
+      }
+      if (json.data?.online_consult) {
+        setActiveConsult(json.data.online_consult);
+      }
+      setPayConfirmed(true);
+    } finally {
+      setPayBackupSubmitting(false);
+    }
+  }, [authFetch, payBackupSubmitting, payConfirmed, serviceRequestId]);
+
+  const demoInstantPayRef = useRef(handleConsultDemoInstantPay);
+  useEffect(() => {
+    demoInstantPayRef.current = handleConsultDemoInstantPay;
+  });
+
+  useEffect(() => {
+    if (!paySheetOpen) return;
+    function onDemoInstantPay() {
+      void demoInstantPayRef.current();
+    }
+    window.addEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    return () => {
+      window.removeEventListener("toolmate:demo-instant-pay", onDemoInstantPay);
+    };
+  }, [paySheetOpen]);
+
+  async function handleHomeownerHazardOverride(e: React.FormEvent) {
+    e.preventDefault();
+    if (overrideSubmitting) return;
+    setOverrideSubmitting(true);
+    setOverrideError(null);
+    try {
+      const res = await authFetch("/api/hazard-flag", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: "homeowner_override",
+          request_id: serviceRequestId,
+          reason: overrideReason.trim() || undefined,
+          flagged_by_name: homeownerProfile.fullName || "Homeowner",
+          triage_snapshot: triageResult,
+          description: userNote || triageResult.issue_summary,
+          photo_url: thumbUrl,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          request_id?: string;
+          ai_triage_json?: HandyTriageResult;
+        };
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setOverrideError(
+          json?.error || "Unable to update safety status right now."
+        );
+        return;
+      }
+      if (json.data?.request_id) {
+        setServiceRequestId(json.data.request_id);
+      }
+      if (json.data?.ai_triage_json) {
+        setTriageResult(json.data.ai_triage_json);
+      }
+      setOverrideOpen(false);
+      setOverrideReason("");
+      setAvailabilityNotice(null);
+    } finally {
+      setOverrideSubmitting(false);
+    }
+  }
+
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Top Row */}
@@ -77,7 +401,10 @@ export default function DiagnosisPage() {
         {/* Safety Banner & Issue Summary */}
         <div className="space-y-3.5">
           {isHazard ? (
-            <section className="rounded-2xl border border-[var(--accent-primary)] bg-[var(--accent-tint)] p-4 text-left">
+            <section
+              data-testid="diagnosis-hazard-banner"
+              className="rounded-2xl border border-[var(--accent-primary)] bg-[var(--accent-tint)] p-4 text-left"
+            >
               <div className="flex items-center gap-3.5">
                 <HandyMascot
                   pose="panic"
@@ -125,7 +452,7 @@ export default function DiagnosisPage() {
               )}
             </section>
           ) : (
-            <section className="rounded-2xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
+            <section className="space-y-2.5 rounded-2xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-3.5">
                 <HandyMascot
                   pose="happy"
@@ -143,11 +470,64 @@ export default function DiagnosisPage() {
                     </span>
                   </div>
                   <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-[var(--text-primary)]">
-                    No immediate electrical or flood hazard detected. Ready to
-                    schedule a verified technician.
+                    No immediate electrical or flood hazard detected. Choose an
+                    online consultation or schedule an on-site visit below.
                   </p>
                 </div>
               </div>
+
+              {/* Subtle Homeowner Missed Safety Hazard Flag */}
+              {!overrideOpen ? (
+                <button
+                  type="button"
+                  data-testid="homeowner-hazard-override-btn"
+                  onClick={() => setOverrideOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--danger-fg)] underline underline-offset-2 hover:opacity-80"
+                >
+                  <ShieldAlert size={13} strokeWidth={2} />
+                  <span>See sparks, smell gas, or feels unsafe?</span>
+                </button>
+              ) : (
+                <form
+                  onSubmit={handleHomeownerHazardOverride}
+                  className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] p-3"
+                >
+                  <div className="text-[12px] font-bold text-[var(--danger-title)]">
+                    Flag a missed safety hazard
+                  </div>
+                  <input
+                    type="text"
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    maxLength={200}
+                    placeholder="Optional: e.g., burning smell or sparks near outlet"
+                    className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                  {overrideError && (
+                    <p className="text-[11.5px] font-semibold text-[var(--danger-fg)]">
+                      {overrideError}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOverrideOpen(false)}
+                      className="flex h-8 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[11.5px] font-bold text-[var(--text-secondary)]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={overrideSubmitting}
+                      className="flex h-8 flex-[1.5] items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[11.5px] font-bold text-white disabled:opacity-60"
+                    >
+                      {overrideSubmitting
+                        ? "Updating..."
+                        : "Flag Hazard & Lock Online DIY"}
+                    </button>
+                  </div>
+                </form>
+              )}
             </section>
           )}
 
@@ -180,7 +560,9 @@ export default function DiagnosisPage() {
 
             {userNote && (
               <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] leading-[1.4] text-[var(--text-primary)]">
-                <span className="font-bold text-[var(--text-secondary)]">Your note: </span>
+                <span className="font-bold text-[var(--text-secondary)]">
+                  Your note:{" "}
+                </span>
                 <span>{userNote}</span>
               </div>
             )}
@@ -210,107 +592,164 @@ export default function DiagnosisPage() {
           </section>
         </div>
 
-        {/* Reference Price & Action CTA */}
-        <div className="space-y-3.5">
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
-            <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--text-secondary)]">
-              <Wallet size={15} strokeWidth={1.65} className="text-[var(--accent-primary)]" />
-              <span>Estimated Market Price Range</span>
-            </div>
-            <div className="mt-1.5 font-display text-[20px] font-extrabold text-[var(--text-primary)]">
-              {formatRupiah(triageResult.estimated_price_min)} –{" "}
-              {formatRupiah(triageResult.estimated_price_max)}
-            </div>
-            <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-              Based on verified pros near you. Actual parts &amp; labor are
-              locked in an itemized quote before work begins.
-            </p>
+        {/* Reference Price */}
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+          <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--text-secondary)]">
+            <Wallet
+              size={15}
+              strokeWidth={1.65}
+              className="text-[var(--accent-primary)]"
+            />
+            <span>Estimated Market Price Range</span>
+          </div>
+          <div className="mt-1.5 font-display text-[20px] font-extrabold text-[var(--text-primary)]">
+            {formatRupiah(triageResult.estimated_price_min)} –{" "}
+            {formatRupiah(triageResult.estimated_price_max)}
+          </div>
+          <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+            Based on verified pros near you. Actual parts &amp; labor are locked
+            in an itemized quote before work begins.
+          </p>
+        </section>
 
-            <div className="mt-3.5 flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
-              <EscrowLockBadge size="sm" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between text-[12.5px]">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-                    <Lock size={13} strokeWidth={1.85} className="text-[var(--accent-primary)]" />
-                    <span>On-site Inspection</span>
+        {/* 2-Branch Comparison Cards */}
+        <section className="space-y-2.5 text-left">
+          <div className="text-[11px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
+            CHOOSE HOW TO FIX THIS
+          </div>
+
+          {/* Branch 1: On-Site Verified Pro (Rp 35,000) */}
+          <div className="rounded-2xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-card)] p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                    On-Site Verified Pro
                   </span>
-                  <span className="font-bold text-[var(--text-primary)]">Rp 35,000 flat</span>
+                  {isHazard && (
+                    <span className="rounded-md bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                      Recommended
+                    </span>
+                  )}
                 </div>
-                <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--success-fg)]">
-                  <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0" />
-                  <span>Credited to your repair if approved</span>
+                <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                  3-Tier Verified specialist visits your home and sends an
+                  itemized quote before repair.
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                  Rp 35,000
+                </div>
+                <div className="text-[10.5px] font-semibold text-[var(--success-fg)]">
+                  Credited to repair
                 </div>
               </div>
             </div>
-          </section>
 
-          <Link
-            href={
-              preferredTechId
-                ? `/technicians?category=${triageResult.trade_category}&preferredTech=${encodeURIComponent(preferredTechId)}`
-                : `/technicians?category=${triageResult.trade_category}`
-            }
-            className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-          >
-            <span>Book On-Site Inspection (Rp 35,000)</span>
-            <ArrowRight size={16} strokeWidth={2} />
-          </Link>
+            <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
+              <EscrowLockBadge size="sm" />
+              <span>
+                Held safely with Payment Protection until inspection or repair
+                is confirmed.
+              </span>
+            </div>
 
-          {/* Secondary Option: Safety-Gated Online Pro Consult (Rp 15,000) */}
-          {isHazard ? (
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              data-testid="online-consult-locked"
-              className="flex w-full cursor-not-allowed flex-col items-start gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3 text-left opacity-75"
+            <Link
+              href={
+                preferredTechId
+                  ? `/technicians?category=${triageResult.trade_category}&preferredTech=${encodeURIComponent(preferredTechId)}`
+                  : `/technicians?category=${triageResult.trade_category}`
+              }
+              className="tm-tactile mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[var(--text-secondary)]">
+              <span>Book On-Site Verified Pro (Rp 35,000)</span>
+              <ArrowRight size={16} strokeWidth={2} />
+            </Link>
+          </div>
+
+          {/* Branch 2: Online Tech Consultant (Rp 15,000) */}
+          {isHazard ? (
+            <div
+              data-testid="online-consult-locked"
+              aria-disabled="true"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 opacity-80"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-display text-[14.5px] font-extrabold text-[var(--text-secondary)]">
                   <Lock size={14} strokeWidth={2} className="shrink-0" />
-                  <span>Online Pro Consult (Rp 15,000)</span>
-                </span>
-                <span className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                  <span>Online Tech Consultant (Rp 15,000)</span>
+                </div>
+                <span className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
                   Locked
                 </span>
               </div>
-              <p className="text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                {consultGate.reason}
+              <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
+                Locked for your safety. High-risk issues require an On-Site
+                Verified Pro so you stay safe.
               </p>
-            </button>
+            </div>
           ) : (
-            <button
-              type="button"
-              data-testid="online-consult-open"
-              onClick={() => {
-                setConsultSessionId(`consult-${Date.now()}`);
-                setConsultOpen(true);
-              }}
-              className="tm-tactile flex w-full flex-col items-start gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-                  <MessageSquare
-                    size={14}
-                    strokeWidth={2}
-                    className="shrink-0 text-[var(--accent-primary)]"
-                  />
-                  <span>Online Pro Consult (Rp 15,000)</span>
-                </span>
-                <span className="rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
-                  Low Risk
-                </span>
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <MessageSquare
+                      size={14}
+                      strokeWidth={2}
+                      className="shrink-0 text-[var(--accent-primary)]"
+                    />
+                    <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                      Online Tech Consultant
+                    </span>
+                    <span className="rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
+                      Low Risk
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                    Live human chat with a verified specialist for safe DIY
+                    checks. Full Rp 15,000 credited if you book on-site.
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                    Rp 15,000
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                    Live human pro
+                  </div>
+                </div>
               </div>
-              <p className="text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                Chat with a Senior Pro for safe DIY steps. Credited (-Rp 15,000) if you still book on-site.
-              </p>
+
+              {availabilityNotice && (
+                <div className="mt-2.5 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--warning-title)]">
+                  {availabilityNotice}
+                </div>
+              )}
+
               {diySolvedRating !== null && (
-                <span className="mt-1 inline-flex items-center gap-1 rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
+                <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                   <CheckCircle2 size={12} strokeWidth={2} />
                   <span>DIY Complete · Rated {diySolvedRating}/5</span>
-                </span>
+                </div>
               )}
-            </button>
+
+              <button
+                type="button"
+                data-testid="online-consult-open"
+                disabled={checkingAvailability}
+                onClick={() => void handleStartOnlineConsult()}
+                className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+              >
+                <span>
+                  {checkingAvailability
+                    ? "Checking available specialists..."
+                    : activeConsult?.payment_status === "PAID"
+                      ? "Resume Online Tech Consultant"
+                      : "Start Online Tech Consultant (Rp 15,000)"}
+                </span>
+              </button>
+            </div>
           )}
 
           <Link
@@ -319,24 +758,81 @@ export default function DiagnosisPage() {
           >
             Edit Issue Details
           </Link>
-        </div>
+        </section>
       </div>
 
-      <ProChatSheet
+      {/* Midtrans Payment Sheet for Online Tech Consultant (Rp 15,000) */}
+      <MidtransPaymentSheet
+        open={paySheetOpen}
+        onClose={() => setPaySheetOpen(false)}
+        stage="ONLINE_CONSULT"
+        amount={15000}
+        technicianName="Verified Specialist"
+        qrisSeconds={qrisSeconds}
+        charge={payCharge}
+        charging={payCharging}
+        chargeError={payChargeError}
+        selectedBank={selectedVaBank}
+        onChangeBank={(bank) => {
+          setSelectedVaBank(bank);
+          if (serviceRequestId) {
+            void startConsultCharge(serviceRequestId, "VA", bank);
+          }
+        }}
+        onRetryCharge={() => {
+          if (serviceRequestId) {
+            void startConsultCharge(
+              serviceRequestId,
+              paymentMethod === "qris" ? "QRIS" : "VA",
+              selectedVaBank
+            );
+          }
+        }}
+        onCheckStatus={handleCheckConsultPayStatus}
+        checkingStatus={payChecking}
+        statusMessage={payStatusMsg}
+        onInstantBackupPay={handleConsultDemoInstantPay}
+        backupSubmitting={payBackupSubmitting}
+        confirmed={payConfirmed}
+        confirmedCtaLabel="Open Consultation Chat"
+        onConfirmedNavigate={() => {
+          setPaySheetOpen(false);
+          setConsultOpen(true);
+        }}
+        onSwitchPaymentMethod={() => {
+          if (!serviceRequestId) return;
+          const nextMethod =
+            payCharge?.payment.method === "QRIS" ? "VA" : "QRIS";
+          setPayCharge(null);
+          void startConsultCharge(serviceRequestId, nextMethod, selectedVaBank);
+        }}
+        onCancelToBookings={() => setPaySheetOpen(false)}
+        allowChangeTech={false}
+      />
+
+      {/* 100% Human <-> Human Online Tech Consultant Sheet */}
+      <OnlineConsultSheet
         open={consultOpen}
         onClose={() => setConsultOpen(false)}
-        mode="online_consult"
-        sessionId={consultSessionId}
-        peerName="Senior Pro On-Call"
-        triageContext={triageResult}
-        onConsultSolved={(r) => setDiySolvedRating(r)}
-        onConsultEscalateToTech={() =>
-          router.push(
-            preferredTechId
-              ? `/technicians?category=${triageResult.trade_category}&consultCredit=15000&preferredTech=${encodeURIComponent(preferredTechId)}`
-              : `/technicians?category=${triageResult.trade_category}&consultCredit=15000`
-          )
-        }
+        role="homeowner"
+        requestId={serviceRequestId}
+        tradeCategory={triageResult.trade_category}
+        issueSummary={triageResult.issue_summary}
+        onDiyCompleted={(r) => setDiySolvedRating(r)}
+        onConsultUpdated={(c) => setActiveConsult(c)}
+        onEscalateToOnSite={({ requestId: reqId, preferredTechId: techId }) => {
+          const params = new URLSearchParams({
+            category: triageResult.trade_category,
+            consultCredit: "15000",
+            requestId: reqId,
+          });
+          if (techId) {
+            params.set("preferredTech", techId);
+          } else if (preferredTechId) {
+            params.set("preferredTech", preferredTechId);
+          }
+          router.push(`/technicians?${params.toString()}`);
+        }}
       />
     </div>
   );

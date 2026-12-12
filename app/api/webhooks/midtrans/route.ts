@@ -1,6 +1,11 @@
 import { apiError, apiOk, createSupabaseAdmin, parseJsonBody } from "@/lib/supabase";
 import { verifyMidtransSignature } from "@/lib/midtrans";
 import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
+import {
+  isOnlineConsultOrderId,
+  markConsultCreditRedeemed,
+  syncOnlineConsultMidtransStatus,
+} from "@/lib/consultDefaults";
 
 export async function POST(request: Request) {
   try {
@@ -53,6 +58,37 @@ export async function POST(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+
+    if (isOnlineConsultOrderId(orderId)) {
+      const consultSync = await syncOnlineConsultMidtransStatus(admin, {
+        orderId,
+        transactionStatus,
+        fraudStatus,
+        source: "midtrans_webhook",
+      });
+
+      if (!consultSync.found) {
+        console.warn(
+          `[midtrans-webhook] Ignoring unknown consult order_id=${orderId} status=${transactionStatus}`
+        );
+        return Response.json(
+          { ok: true, ignored: true, reason: "order_not_found" },
+          { status: 200 }
+        );
+      }
+
+      return apiOk(
+        {
+          order_id: orderId,
+          transaction_status: transactionStatus,
+          settled: consultSync.settled,
+          failed_or_expired: consultSync.failedOrExpired,
+          online_consult: consultSync.consult ?? null,
+        },
+        200
+      );
+    }
+
     const syncResult = await syncMidtransTransactionUpdate(admin, {
       orderId,
       transactionId,
@@ -71,6 +107,18 @@ export async function POST(request: Request) {
       return Response.json(
         { ok: true, ignored: true, reason: "order_not_found" },
         { status: 200 }
+      );
+    }
+
+    if (
+      syncResult.settled &&
+      syncResult.escrow?.stage === "INSPECTION_FEE" &&
+      syncResult.booking?.request_id
+    ) {
+      await markConsultCreditRedeemed(
+        admin,
+        syncResult.booking.request_id,
+        syncResult.booking.id
       );
     }
 

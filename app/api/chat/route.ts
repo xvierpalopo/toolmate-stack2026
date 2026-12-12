@@ -1,4 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
 import {
   apiError,
   apiOk,
@@ -11,10 +10,14 @@ import {
   resolveOptionalAuth,
 } from "@/lib/authGuard";
 import {
-  buildSeniorProFallbackReply,
   canUseOnlineConsult,
   sanitizeChatMessage,
 } from "@/lib/consultSafety";
+import {
+  extractOnlineConsult,
+  isTriageHighRisk,
+  mergeOnlineConsultIntoTriage,
+} from "@/lib/consultDefaults";
 import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
 import {
   buildRateLimitResponse,
@@ -25,6 +28,7 @@ import type {
   Booking,
   ChatMode,
   HandyTriageResult,
+  ServiceRequest,
 } from "@/types/database";
 
 const CHAT_RATE_LIMIT = 30;
@@ -59,46 +63,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       setTimeout(() => reject(new Error("Timed out")), ms)
     ),
   ]);
-}
-
-async function generateSeniorProReply(
-  userMessage: string,
-  triageContext?: Partial<HandyTriageResult>
-): Promise<string> {
-  const fallback = buildSeniorProFallbackReply(userMessage, triageContext);
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return fallback;
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
-    const systemInstruction = [
-      "You are a Senior Home Repair Pro on ToolMate's Low-Risk Online Pro Consult (Rp 15,000).",
-      "Give 2 to 3 crisp, practical, safety-first sentences in natural English.",
-      "Only guide safe, non-invasive checks (filter cleaning, angle valve check, visual inspection).",
-      "Never instruct opening electrical panels, touching live wires, or handling gas/refrigerant.",
-      "If the user mentions sparks, smoke, burning smell, or flooding, tell them to stop immediately and tap Still Need a Technician (Rp 15,000 credited toward on-site inspection).",
-      `Issue context: ${triageContext?.issue_summary || "Home repair check"} (${triageContext?.trade_category || "ac"}).`,
-    ].join(" ");
-
-    const res = await withTimeout(
-      ai.models.generateContent({
-        model,
-        contents: `Homeowner: ${userMessage}\nSenior Pro:`,
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          maxOutputTokens: 260,
-        },
-      }),
-      3500
-    );
-
-    const text = res.text?.replace(/✦/g, "").trim();
-    return text || fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 export async function GET(request: Request) {
@@ -419,7 +383,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // mode === "online_consult"
+    // mode === "online_consult" (100% Human <-> Human, zero AI auto-replies)
     const sessionId =
       typeof body.session_id === "string" ? body.session_id.trim() : "";
     if (!SESSION_ID_REGEX.test(sessionId)) {
@@ -441,48 +405,100 @@ export async function POST(request: Request) {
     if (!safetyCheck.allowed) {
       return apiError(
         safetyCheck.reason ||
-          "Online Pro Consult is disabled for high-risk safety issues.",
+          "Online Tech Consultant is disabled for high-risk safety issues.",
         "CONSULT_BLOCKED_HIGH_RISK",
         403
       );
     }
 
+    const requestId =
+      typeof body.request_id === "string" && isValidUuid(body.request_id)
+        ? body.request_id.trim()
+        : null;
+
+    let linkedRequest: ServiceRequest | null = null;
+    if (requestId) {
+      const { data: reqRow } = await admin
+        .from("service_requests")
+        .select("*")
+        .eq("id", requestId)
+        .maybeSingle();
+      if (reqRow) {
+        linkedRequest = reqRow as ServiceRequest;
+        if (isTriageHighRisk(linkedRequest.ai_triage_json)) {
+          return apiError(
+            "Online Tech Consultant is disabled for high-risk safety issues.",
+            "CONSULT_BLOCKED_HIGH_RISK",
+            403
+          );
+        }
+        const consult = extractOnlineConsult(linkedRequest.ai_triage_json);
+        if (
+          consult &&
+          (consult.status === "HAZARD_FLAGGED" ||
+            consult.status === "COMPLETED_DIY" ||
+            consult.status === "ESCALATED")
+        ) {
+          return apiError(
+            "This consultation is now read-only.",
+            "CONSULT_READ_ONLY",
+            409
+          );
+        }
+      }
+    }
+
+    const consultSenderRole =
+      body.sender_role === "technician" ? "technician" : "homeowner";
     const senderName =
       typeof body.sender_name === "string" && body.sender_name.trim()
         ? body.sender_name.trim().slice(0, 60)
-        : "Homeowner";
+        : consultSenderRole === "technician"
+          ? "Specialist"
+          : "Homeowner";
 
     const sessionKey = `consult:${sessionId}`;
     const { message, storage } = await appendChatMessage(admin, {
       booking_id: null,
       session_key: sessionKey,
       mode: "online_consult",
-      sender_role: "homeowner",
+      sender_role: consultSenderRole,
       sender_name: senderName,
       content: sanitized.text,
       is_quick_chip: isQuickChip,
     });
 
-    const proReplyText = await generateSeniorProReply(
-      sanitized.text,
-      triageContext
-    );
-
-    const { message: reply } = await appendChatMessage(admin, {
-      booking_id: null,
-      session_key: sessionKey,
-      mode: "online_consult",
-      sender_role: "senior_pro",
-      sender_name: "Senior Pro On-Call",
-      content: proReplyText,
-      is_quick_chip: false,
-    });
+    if (linkedRequest) {
+      const existingConsult = extractOnlineConsult(linkedRequest.ai_triage_json);
+      if (existingConsult) {
+        const mergedTriage = mergeOnlineConsultIntoTriage(
+          linkedRequest.ai_triage_json,
+          {
+            messages: [
+              ...existingConsult.messages,
+              {
+                id: message.id,
+                sender_role: consultSenderRole,
+                sender_name: senderName,
+                content: sanitized.text,
+                created_at: message.created_at,
+              },
+            ],
+            updated_at: new Date().toISOString(),
+          }
+        );
+        await admin
+          .from("service_requests")
+          .update({ ai_triage_json: mergedTriage })
+          .eq("id", linkedRequest.id);
+      }
+    }
 
     const { messages } = await listChatMessages(admin, sessionKey);
     return apiOk(
       {
         message,
-        reply,
+        reply: null,
         messages,
         read_only: false,
         storage,

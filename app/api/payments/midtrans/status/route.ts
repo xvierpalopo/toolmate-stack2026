@@ -5,6 +5,13 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import {
+  extractOnlineConsult,
+  findServiceRequestByConsultOrderId,
+  isOnlineConsultOrderId,
+  markConsultCreditRedeemed,
+  syncOnlineConsultMidtransStatus,
+} from "@/lib/consultDefaults";
 import type { Booking, EscrowStage, EscrowTransaction } from "@/types/database";
 
 export async function GET(request: Request) {
@@ -30,6 +37,85 @@ export async function GET(request: Request) {
     const admin = createSupabaseAdmin();
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
+
+    // Online Tech Consultant (TM-CONS-...) status path
+    if (isOnlineConsultOrderId(orderId) || stageRaw === "ONLINE_CONSULT") {
+      const requestIdRaw =
+        url.searchParams.get("requestId")?.trim() ||
+        url.searchParams.get("request_id")?.trim() ||
+        null;
+      const reqRow = await findServiceRequestByConsultOrderId(
+        admin,
+        orderId,
+        requestIdRaw
+      );
+
+      if (auth.user) {
+        if (!reqRow) {
+          return apiError(
+            "Online consultation payment not found for orderId.",
+            "ORDER_NOT_FOUND",
+            404
+          );
+        }
+        if (reqRow.homeowner_id !== auth.user.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      }
+
+      const existingConsult = reqRow
+        ? extractOnlineConsult(reqRow.ai_triage_json)
+        : null;
+
+      if (existingConsult?.payment_status === "PAID") {
+        return Response.json(
+          {
+            ok: true,
+            mode: "midtrans_sandbox",
+            orderId,
+            transactionStatus: "settlement",
+            settled: true,
+            online_consult: existingConsult,
+          },
+          { status: 200 }
+        );
+      }
+
+      const statusRes = await getMidtransTransactionStatus(orderId);
+      if (statusRes.ok && statusRes.transaction_status) {
+        const syncRes = await syncOnlineConsultMidtransStatus(admin, {
+          orderId,
+          requestId: requestIdRaw,
+          transactionStatus: statusRes.transaction_status,
+          fraudStatus: statusRes.fraud_status,
+          source: "midtrans_status_poll",
+        });
+        return Response.json(
+          {
+            ok: true,
+            mode: statusRes.mode,
+            orderId,
+            transactionStatus: statusRes.transaction_status,
+            settled: syncRes.settled,
+            online_consult: syncRes.consult ?? existingConsult,
+          },
+          { status: 200 }
+        );
+      }
+
+      return Response.json(
+        {
+          ok: true,
+          mode: statusRes.mode,
+          ...(statusRes.reason ? { reason: statusRes.reason } : {}),
+          orderId,
+          transactionStatus: existingConsult?.payment_status?.toLowerCase() ?? "pending",
+          settled: false,
+          online_consult: existingConsult,
+        },
+        { status: 200 }
+      );
+    }
 
     const findEscrowTx = async (): Promise<{
       tx: EscrowTransaction | null;
@@ -144,6 +230,17 @@ export async function GET(request: Request) {
         }
       }
 
+      if (
+        existingTx.stage === "INSPECTION_FEE" &&
+        syncedBooking?.request_id
+      ) {
+        await markConsultCreditRedeemed(
+          admin,
+          syncedBooking.request_id,
+          syncedBooking.id
+        );
+      }
+
       return Response.json(
         {
           ok: true,
@@ -175,6 +272,18 @@ export async function GET(request: Request) {
         paymentType: statusRes.payment_type,
         source: "midtrans_status_poll",
       });
+
+      if (
+        syncResult.settled &&
+        syncResult.escrow?.stage === "INSPECTION_FEE" &&
+        syncResult.booking?.request_id
+      ) {
+        await markConsultCreditRedeemed(
+          admin,
+          syncResult.booking.request_id,
+          syncResult.booking.id
+        );
+      }
 
       return Response.json(
         {

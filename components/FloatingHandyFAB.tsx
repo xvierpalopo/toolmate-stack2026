@@ -8,9 +8,9 @@ export function FloatingHandyFAB({
 }: {
   hasBottomNav?: boolean;
 }) {
-  const { quickChatOpen, setQuickChatOpen } = useDemoApp();
+  const { quickChatOpen, setQuickChatOpen, onlineConsultOpen } = useDemoApp();
 
-  if (quickChatOpen) return null;
+  if (quickChatOpen || onlineConsultOpen) return null;
 
   return (
     <div
