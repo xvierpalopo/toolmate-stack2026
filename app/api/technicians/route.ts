@@ -15,6 +15,17 @@ import {
 } from "@/lib/supabase";
 import { resolveOptionalAuth } from "@/lib/authGuard";
 import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
+import {
+  ensureUpcomingSlotsForTechnician,
+  extractDayOverrides,
+  getNextWibDates,
+  getWibBlockKeyFromIso,
+  getWibDateKey,
+  isRealAuthenticatedUser,
+  isSlotPassedWib,
+  resolveWorkingHoursConfig,
+  type WorkingHoursConfig,
+} from "@/lib/scheduleConfig";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
@@ -233,6 +244,18 @@ export async function GET(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const auth = await resolveOptionalAuth(request, admin);
+    const realMode = auth.user ? isRealAuthenticatedUser(auth.user) : false;
+
+    const daysParam = Number(url.searchParams.get("days") || 7);
+    const windowDays = Number.isFinite(daysParam)
+      ? Math.min(Math.max(Math.trunc(daysParam), 1), 14)
+      : 7;
+    const now = new Date();
+    const dates = getNextWibDates(windowDays, now);
+    const todayDateKey = dates[0]?.dateKey ?? getWibDateKey(now);
+    const windowDateSet = new Set(dates.map((d) => d.dateKey));
+
     const techIds = rows.map((r) => r.id);
 
     const { data: slotRows, error: slotErr } = await admin
@@ -251,7 +274,37 @@ export async function GET(request: Request) {
       );
     }
 
-    const typedSlots = (slotRows ?? []) as AvailabilitySlot[];
+    const rawSlotsByTech = new Map<string, AvailabilitySlot[]>();
+    for (const s of (slotRows ?? []) as AvailabilitySlot[]) {
+      const list = rawSlotsByTech.get(s.technician_id) ?? [];
+      list.push(s);
+      rawSlotsByTech.set(s.technician_id, list);
+    }
+
+    const workingHoursByTech = new Map<string, WorkingHoursConfig>();
+    const materializedSlotsAll: AvailabilitySlot[] = [];
+
+    for (const row of rows) {
+      const wh = resolveWorkingHoursConfig(row.id, row.verification_profile);
+      workingHoursByTech.set(row.id, wh);
+      const existingForTech = rawSlotsByTech.get(row.id) ?? [];
+      if (Boolean(row.is_verified)) {
+        const materialized = await ensureUpcomingSlotsForTechnician({
+          admin,
+          technicianId: row.id,
+          workingHours: wh,
+          dayOverrides: extractDayOverrides(row.verification_profile),
+          existingSlots: existingForTech,
+          days: windowDays,
+          now,
+        });
+        materializedSlotsAll.push(...materialized);
+      } else {
+        materializedSlotsAll.push(...existingForTech);
+      }
+    }
+
+    const typedSlots = materializedSlotsAll;
     const slotIds = typedSlots.map((s) => s.id);
     const activeSlotIds = new Set<string>();
 
@@ -280,19 +333,33 @@ export async function GET(request: Request) {
       }
     }
 
-    const slotsByTech = new Map<string, TechnicianSlotView[]>();
+    type ExtendedSlotView = TechnicianSlotView & {
+      date_key: string;
+      block_key: string;
+      is_passed: boolean;
+    };
+
+    const slotsByTech = new Map<string, ExtendedSlotView[]>();
     for (const slot of typedSlots) {
+      const dateKey = getWibDateKey(slot.slot_start);
+      const blockKey = getWibBlockKeyFromIso(slot.slot_start, slot.slot_end);
       const hasActiveBooking = activeSlotIds.has(slot.id);
       const isLocked = Boolean(slot.is_locked);
-      const view: TechnicianSlotView = {
+      const isPassed = isSlotPassedWib(slot.slot_start, now, 30);
+
+      const view: ExtendedSlotView = {
         id: slot.id,
         technician_id: slot.technician_id,
+        date_key: dateKey,
+        block_key: blockKey,
         label: formatSlotRangeWib(slot.slot_start, slot.slot_end),
         slot_start: slot.slot_start,
         slot_end: slot.slot_end,
         is_locked: isLocked,
         has_active_booking: hasActiveBooking,
-        is_available: !isLocked && !hasActiveBooking,
+        is_passed: isPassed,
+        is_available:
+          !isLocked && !hasActiveBooking && (!realMode || !isPassed),
         travel_buffer_minutes: Number(slot.travel_buffer_minutes ?? 30),
       };
 
@@ -386,6 +453,9 @@ export async function GET(request: Request) {
 
     const technicians: (TechnicianDirectoryRecord & {
       accepts_online_consult: boolean;
+      available_dates: string[];
+      working_hours: WorkingHoursConfig;
+      slots: ExtendedSlotView[];
     })[] = rows
       .map((row) => {
         const baselineRating = Number(row.rating ?? 5);
@@ -400,10 +470,31 @@ export async function GET(request: Request) {
             ? { lat: row.lat, lng: row.lng }
             : null;
 
-        const techSlots = (slotsByTech.get(row.id) ?? []).sort(
+        const allTechSlots = (slotsByTech.get(row.id) ?? []).sort(
           (a, b) =>
             new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime()
         );
+        const upcomingWindowSlots = allTechSlots.filter((s) =>
+          windowDateSet.has(s.date_key)
+        );
+        const baseSlots =
+          upcomingWindowSlots.length > 0
+            ? upcomingWindowSlots
+            : allTechSlots.filter(
+                (s) => s.date_key >= todayDateKey || !realMode
+              );
+        const techSlots = realMode
+          ? baseSlots.filter((s) => !s.is_passed)
+          : baseSlots;
+
+        const availableDates = Array.from(
+          new Set(
+            techSlots.filter((s) => s.is_available).map((s) => s.date_key)
+          )
+        ).sort();
+        const workingHours =
+          workingHoursByTech.get(row.id) ??
+          resolveWorkingHoursConfig(row.id, row.verification_profile);
 
         const trust = resolveTechnicianVerification(
           row.id,
@@ -476,6 +567,8 @@ export async function GET(request: Request) {
           base_inspection_fee: Number(row.base_inspection_fee ?? 35000),
           inspection_fee: Number(row.base_inspection_fee ?? 35000),
           weekly_hours: row.weekly_hours || "Mon–Sat · 08:00 – 18:00",
+          working_hours: workingHours,
+          available_dates: availableDates,
           map_pin: {
             x: Number(row.map_pin_x ?? 175),
             y: Number(row.map_pin_y ?? 120),
@@ -502,6 +595,8 @@ export async function GET(request: Request) {
             technicians[0]?.location
           ),
           total_all_regions: technicians.length,
+          real_mode: realMode,
+          dates,
         },
       });
     }
@@ -524,6 +619,8 @@ export async function GET(request: Request) {
             (localTechs[0] ?? withinHub[0]).location
           ),
           total_all_regions: technicians.length,
+          real_mode: realMode,
+          dates,
         },
       });
     }
@@ -552,6 +649,8 @@ export async function GET(request: Request) {
         out_of_service_area: true,
         nearest_hub: inferHubNameFromArea(closest?.area, closest?.location),
         total_all_regions: technicians.length,
+        real_mode: realMode,
+        dates,
       },
     });
   } catch (err) {

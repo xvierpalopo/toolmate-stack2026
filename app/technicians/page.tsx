@@ -20,14 +20,36 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 import { isTechniciansBrowseMode } from "@/lib/bookingRoutes";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import { SERVICE_RADIUS_KM } from "@/lib/geo";
+import {
+  getNextWibDates,
+  getWibDateKey,
+  isRealAuthenticatedUser,
+  type WibDateOption,
+} from "@/lib/scheduleConfig";
+import { DEFAULT_ORIGIN, haversineKm } from "@/lib/supabase";
+import {
+  DEFAULT_PILOT_TECH_RADIUS_KM,
+  isWithinTechnicianRadius,
+} from "@/lib/technicianLocation";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
 import { getTechnicianCertificationBadge } from "@/lib/technicianTrust";
 import {
-  FALLBACK_TECHNICIANS,
   getFallbackTechniciansForCoords,
   type TechnicianDirectoryItem,
 } from "@/lib/demoFallback";
 import type { TradeCategory } from "@/types/database";
+
+type ExtendedSlotItem = TechnicianDirectoryItem["slots"][number] & {
+  date_key?: string;
+  block_key?: string;
+  is_passed?: boolean;
+};
+
+type ExtendedTechnicianItem = Omit<TechnicianDirectoryItem, "slots"> & {
+  slots: ExtendedSlotItem[];
+  available_dates?: string[];
+};
 
 type CategoryFilter = "all" | TradeCategory;
 
@@ -49,6 +71,7 @@ function TechnicianPickerInner() {
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
 
   const {
+    authUser,
     triageResult,
     hasActiveScan,
     preferredTechId,
@@ -67,7 +90,6 @@ function TechnicianPickerInner() {
     dynamicReviews,
     techBaseOverrides,
     loadingTechnicians,
-    refreshTechnicians,
     liveGpsActive,
     isOutsideDepokPilot,
     nearestServiceHub,
@@ -85,7 +107,7 @@ function TechnicianPickerInner() {
 
   const [category, setCategory] = useState<CategoryFilter>(initialCategory);
   const [categoryCache, setCategoryCache] = useState<
-    Record<string, TechnicianDirectoryItem[]>
+    Record<string, ExtendedTechnicianItem[]>
   >({});
   const [displayedCacheKey, setDisplayedCacheKey] = useState<string>("");
   const [settledRequestKey, setSettledRequestKey] = useState<string>("");
@@ -94,6 +116,10 @@ function TechnicianPickerInner() {
     resolvedPreferredTech || selectedTechId
   );
   const [pickedSlotId, setPickedSlotId] = useState<string>(selectedSlotId);
+  const [dateOptions, setDateOptions] = useState<WibDateOption[]>([]);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  const [serverRealMode, setServerRealMode] = useState<boolean | null>(null);
+  const realMode = serverRealMode ?? isRealAuthenticatedUser(authUser);
   const [trustTech, setTrustTech] = useState<TechnicianDirectoryItem | null>(
     null
   );
@@ -146,16 +172,90 @@ function TechnicianPickerInner() {
       techBaseOverrides
     );
 
-    refreshTechnicians(category, userLocation.coords)
-      .then((list) => {
-        if (!active) return;
-        const resolved = list;
-        setCategoryCache((prev) => ({ ...prev, [cacheKey]: resolved }));
-        setDisplayedCacheKey(cacheKey);
-        setFetchError(null);
-      })
+    const params = new URLSearchParams();
+    params.set("days", "7");
+    if (category !== "all") {
+      params.set("category", category);
+    }
+    if (userLocation.coords) {
+      params.set("lat", String(userLocation.coords.lat));
+      params.set("lng", String(userLocation.coords.lng));
+    }
+
+    authFetch(`/api/technicians?${params.toString()}`, { cache: "no-store" })
+      .then((res) => res.json().catch(() => null))
+      .then(
+        (
+          json: {
+            ok?: boolean;
+            data?: ExtendedTechnicianItem[];
+            technicians?: ExtendedTechnicianItem[];
+            meta?: {
+              real_mode?: boolean;
+              dates?: WibDateOption[];
+            };
+          } | null
+        ) => {
+          if (!active) return;
+          if (!json?.ok) {
+            throw new Error("API error");
+          }
+          const rawList = Array.isArray(json.data)
+            ? json.data
+            : Array.isArray(json.technicians)
+              ? json.technicians
+              : [];
+
+          if (typeof json.meta?.real_mode === "boolean") {
+            setServerRealMode(json.meta.real_mode);
+          }
+          if (Array.isArray(json.meta?.dates) && json.meta.dates.length > 0) {
+            setDateOptions(json.meta.dates);
+          }
+
+          const origin = userLocation.coords ?? DEFAULT_ORIGIN;
+          const adjusted = rawList
+            .map((tech) => {
+              const override = techBaseOverrides[tech.id];
+              const effectiveLocation = override?.coords ?? tech.location;
+              const effectiveRadius =
+                override?.serviceRadiusKm ??
+                tech.service_radius_km ??
+                DEFAULT_PILOT_TECH_RADIUS_KM;
+              const effectiveArea = override?.areaLabel || tech.area;
+              const effectiveDist =
+                override?.coords && origin
+                  ? Math.round(
+                      haversineKm(
+                        origin.lat,
+                        origin.lng,
+                        override.coords.lat,
+                        override.coords.lng
+                      ) * 100
+                    ) / 100
+                  : tech.distance_km;
+              return {
+                ...tech,
+                area: effectiveArea,
+                location: effectiveLocation,
+                distance_km: effectiveDist,
+                service_radius_km: effectiveRadius,
+              };
+            })
+            .filter((t) => {
+              const isWithinHub = t.distance_km <= SERVICE_RADIUS_KM;
+              if (!isWithinHub) return true;
+              return isWithinTechnicianRadius(t.distance_km, t.service_radius_km);
+            });
+
+          setCategoryCache((prev) => ({ ...prev, [cacheKey]: adjusted }));
+          setDisplayedCacheKey(cacheKey);
+          setFetchError(null);
+        }
+      )
       .catch(() => {
         if (!active) return;
+        setDateOptions((prev) => (prev.length > 0 ? prev : getNextWibDates(7)));
         setCategoryCache((prev) => ({ ...prev, [cacheKey]: categoryFallback }));
         setDisplayedCacheKey(cacheKey);
         setFetchError(
@@ -171,16 +271,17 @@ function TechnicianPickerInner() {
       active = false;
     };
   }, [
+    authFetch,
+    authUser,
     cacheKey,
     category,
     userLocation.coords,
     techBaseOverrides,
     reloadNonce,
     requestKey,
-    refreshTechnicians,
   ]);
 
-  const filteredTechs = useMemo<TechnicianDirectoryItem[]>(() => {
+  const filteredTechs = useMemo<ExtendedTechnicianItem[]>(() => {
     const cachedTarget = categoryCache[cacheKey];
     if (cachedTarget !== undefined) {
       return cachedTarget;
@@ -195,7 +296,7 @@ function TechnicianPickerInner() {
     }
 
     const filterByCategory = (
-      list: TechnicianDirectoryItem[],
+      list: ExtendedTechnicianItem[],
       cat: CategoryFilter
     ) => (cat === "all" ? list : list.filter((t) => t.trade_category === cat));
 
@@ -225,25 +326,108 @@ function TechnicianPickerInner() {
     filteredTechs.find((t) => t.id === pickedId) || filteredTechs[0] || null;
   const hasVisibleTechs = filteredTechs.length > 0 && activeTech !== null;
 
-  const isSlotUnavailable = (slot: TechnicianDirectoryItem["slots"][number]) =>
+  const todayDateKey = dateOptions[0]?.dateKey || "";
+
+  const isSlotPassed = (slot: ExtendedSlotItem) => Boolean(slot.is_passed);
+
+  const isSlotUnavailable = (slot: ExtendedSlotItem) =>
     slot.is_locked ||
     Boolean(slot.has_active_booking) ||
-    slot.is_available === false;
+    slot.is_available === false ||
+    (realMode && isSlotPassed(slot));
+
+  const getSlotDateKey = (slot: ExtendedSlotItem) =>
+    slot.date_key || getWibDateKey(slot.slot_start);
+
+  const getSlotsForDate = (
+    tech: ExtendedTechnicianItem | null,
+    dateKey: string
+  ): ExtendedSlotItem[] => {
+    if (!tech) return [];
+    return tech.slots.filter((s) => {
+      if (getSlotDateKey(s) !== dateKey) return false;
+      if (realMode && isSlotPassed(s)) return false;
+      return true;
+    });
+  };
+
+  // Real Mode: if Today has no remaining slots, auto-select nearest upcoming date with open slots
+  const autoAdvanceResult = useMemo(() => {
+    if (!activeTech || !realMode || selectedDateKey !== null) {
+      return {
+        effectiveDateKey: selectedDateKey ?? todayDateKey,
+        notice: null as string | null,
+      };
+    }
+    const todayOpen = activeTech.slots.filter(
+      (s) =>
+        (s.date_key || getWibDateKey(s.slot_start)) === todayDateKey &&
+        !Boolean(s.is_passed) &&
+        !s.is_locked &&
+        !s.has_active_booking &&
+        s.is_available !== false
+    );
+    if (todayOpen.length === 0) {
+      const nextDateOpt = dateOptions.slice(1).find((opt) =>
+        activeTech.slots.some(
+          (s) =>
+            (s.date_key || getWibDateKey(s.slot_start)) === opt.dateKey &&
+            !Boolean(s.is_passed) &&
+            !s.is_locked &&
+            !s.has_active_booking &&
+            s.is_available !== false
+        )
+      );
+      if (nextDateOpt) {
+        return {
+          effectiveDateKey: nextDateOpt.dateKey,
+          notice: `Today's time slots have passed — showing ${nextDateOpt.label}.`,
+        };
+      }
+    }
+    return { effectiveDateKey: todayDateKey, notice: null as string | null };
+  }, [activeTech, dateOptions, realMode, selectedDateKey, todayDateKey]);
+
+  const effectiveDateKey = autoAdvanceResult.effectiveDateKey;
+  const autoAdvancedNotice = autoAdvanceResult.notice;
+
+  const activeDateOption =
+    dateOptions.find((d) => d.dateKey === effectiveDateKey) || dateOptions[0];
+  const slotsForSelectedDate = getSlotsForDate(
+    activeTech,
+    activeDateOption?.dateKey || todayDateKey
+  );
 
   const pickedSlotObj = activeTech
-    ? activeTech.slots.find(
+    ? slotsForSelectedDate.find(
         (s) => s.id === pickedSlotId && !isSlotUnavailable(s)
-      ) || activeTech.slots.find((s) => !isSlotUnavailable(s))
+      ) || slotsForSelectedDate.find((s) => !isSlotUnavailable(s))
     : undefined;
 
-  function handleSelectTech(tech: TechnicianDirectoryItem) {
+  const formatSelectedSlotWithDay = (slot: ExtendedSlotItem) => {
+    const dk = getSlotDateKey(slot);
+    const opt = dateOptions.find((d) => d.dateKey === dk);
+    return opt ? `${opt.label} · ${slot.label}` : slot.label;
+  };
+
+  function handleSelectTech(tech: ExtendedTechnicianItem) {
     setPickedId(tech.id);
     selectTechnician(tech);
-    const firstFree = tech.slots.find((s) => !isSlotUnavailable(s));
+    const daySlots = getSlotsForDate(
+      tech,
+      activeDateOption?.dateKey || todayDateKey
+    );
+    const firstFree =
+      daySlots.find((s) => !isSlotUnavailable(s)) ||
+      tech.slots.find((s) => !isSlotUnavailable(s));
     if (firstFree) {
+      const dk = getSlotDateKey(firstFree);
+      if (dk !== selectedDateKey) {
+        setSelectedDateKey(dk);
+      }
       setPickedSlotId(firstFree.id);
       setSelectedSlotId(firstFree.id);
-      setSelectedSlotLabel(firstFree.label);
+      setSelectedSlotLabel(formatSelectedSlotWithDay(firstFree));
     }
   }
 
@@ -300,7 +484,7 @@ function TechnicianPickerInner() {
     }
     selectTechnician(activeTech);
     setSelectedSlotId(pickedSlotObj.id);
-    setSelectedSlotLabel(pickedSlotObj.label);
+    setSelectedSlotLabel(formatSelectedSlotWithDay(pickedSlotObj));
     const nextParams = new URLSearchParams();
     if (carryReportMode) nextParams.set("carryReport", "1");
     if (hasConsultCredit) {
@@ -603,8 +787,65 @@ function TechnicianPickerInner() {
               Live availability with a 30-min travel buffer for {activeTech.name}.
             </p>
 
+            {/* 7-Day Date Strip */}
+            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+              {dateOptions.map((opt) => {
+                const isActiveDay = opt.dateKey === activeDateOption?.dateKey;
+                const dayOpenCount = getSlotsForDate(
+                  activeTech,
+                  opt.dateKey
+                ).filter((s) => !isSlotUnavailable(s)).length;
+                return (
+                  <button
+                    key={opt.dateKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedDateKey(opt.dateKey);
+                      const firstOpen = getSlotsForDate(
+                        activeTech,
+                        opt.dateKey
+                      ).find((s) => !isSlotUnavailable(s));
+                      if (firstOpen) {
+                        setPickedSlotId(firstOpen.id);
+                        setSelectedSlotId(firstOpen.id);
+                        setSelectedSlotLabel(
+                          `${opt.label} · ${firstOpen.label}`
+                        );
+                      }
+                    }}
+                    className={`flex min-w-[74px] shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-1.5 text-center transition-colors ${
+                      isActiveDay
+                        ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
+                        : dayOpenCount > 0
+                          ? "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] opacity-60"
+                    }`}
+                  >
+                    <span className="text-[11.5px] font-bold">{opt.label}</span>
+                    <span
+                      className={`text-[9.5px] font-semibold ${
+                        isActiveDay
+                          ? "text-white/80"
+                          : dayOpenCount > 0
+                            ? "text-[var(--success-fg)]"
+                            : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      {dayOpenCount > 0 ? `${dayOpenCount} open` : "Off"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {autoAdvancedNotice && (
+              <p className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
+                {autoAdvancedNotice}
+              </p>
+            )}
+
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {activeTech.slots.map((slot) => {
+              {slotsForSelectedDate.map((slot) => {
                 const unavailable = isSlotUnavailable(slot);
                 const isSelected = pickedSlotObj?.id === slot.id && !unavailable;
                 return (
@@ -615,7 +856,7 @@ function TechnicianPickerInner() {
                     onClick={() => {
                       setPickedSlotId(slot.id);
                       setSelectedSlotId(slot.id);
-                      setSelectedSlotLabel(slot.label);
+                      setSelectedSlotLabel(formatSelectedSlotWithDay(slot));
                     }}
                     className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[12.5px] font-bold transition-colors ${
                       unavailable
@@ -643,13 +884,13 @@ function TechnicianPickerInner() {
                 <>
                   Selected:{" "}
                   <span className="font-bold text-[var(--text-primary)]">
-                    {activeTech.name} · {pickedSlotObj.label}
+                    {activeTech.name} · {formatSelectedSlotWithDay(pickedSlotObj)}
                   </span>
                 </>
               ) : (
                 <span className="font-semibold text-[var(--danger-fg)]">
-                  All slots are unavailable for {activeTech.name}. Choose
-                  another technician.
+                  No open slots on {activeDateOption?.label || "this day"} for{" "}
+                  {activeTech.name}. Pick another day or technician.
                 </span>
               )}
             </div>
