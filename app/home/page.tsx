@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Camera,
@@ -8,13 +8,21 @@ import {
   ChevronRight,
   Clock,
   MapPin,
+  MessageSquare,
   Snowflake,
   Wrench,
   Zap,
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
 import { formatCountdown, useDemoApp } from "@/components/DemoAppProvider";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import {
   getBookingStatusMeta,
   getHomeownerBookingRoute,
@@ -50,6 +58,7 @@ const SERVICES_LIST = [
 
 export default function HomeownerHomePage() {
   const {
+    activeBookingId,
     homeownerProfile,
     selectedTechName,
     bookingStage,
@@ -61,12 +70,22 @@ export default function HomeownerHomePage() {
     setLocationModalOpen,
     refreshBookings,
   } = useDemoApp();
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     void refreshBookings("homeowner");
   }, [refreshBookings]);
 
   const dbStatus = liveBooking?.status ?? null;
+  const canChat = Boolean(
+    activeBookingId && liveBooking && canOpenOrderChatForStatus(dbStatus)
+  );
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "homeowner",
+    liveBooking?.issue_report?.order_chat
+  );
+  const chatShortTechName = getChatShortName(selectedTechName, "Pro");
   const hasHandoverReport = Boolean(
     liveBooking?.escrow_transactions?.some((tx) =>
       hasRealHandoverReport(tx.diagnostic_handover_report)
@@ -202,38 +221,59 @@ export default function HomeownerHomePage() {
               <h2 className="text-left font-display text-[15px] font-bold text-[var(--text-primary)]">
                 Active Booking
               </h2>
-              <Link
-                href={bookingHref}
-                className="mt-2 flex min-h-[74px] items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3.5 text-left transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
-                  {bookingStage === "idle" ? (
-                    <Camera size={18} strokeWidth={1.75} />
-                  ) : (
-                    <Snowflake size={18} strokeWidth={1.75} />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-display text-[14px] font-bold text-[var(--text-primary)]">
-                    {bookingStage === "idle"
-                      ? "Start a New Home Repair"
-                      : `${triageResult.issue_summary.replace("Indoor Unit ", "")} · ${selectedTechName}`}
+              <div className="mt-2 flex min-h-[74px] items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3 text-left">
+                <Link
+                  href={bookingHref}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+                    {bookingStage === "idle" ? (
+                      <Camera size={18} strokeWidth={1.75} />
+                    ) : (
+                      <Snowflake size={18} strokeWidth={1.75} />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-display text-[14px] font-bold text-[var(--text-primary)]">
+                      {bookingStage === "idle"
+                        ? "Start a New Home Repair"
+                        : `${triageResult.issue_summary.replace("Indoor Unit ", "")} · ${selectedTechName}`}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                      <Clock
+                        size={12}
+                        strokeWidth={1.65}
+                        className="shrink-0 text-[var(--accent-primary)]"
+                      />
+                      <span className="truncate">{stageLabel}</span>
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                    <Clock
-                      size={12}
-                      strokeWidth={1.65}
-                      className="shrink-0 text-[var(--accent-primary)]"
+                  {!canChat && (
+                    <ChevronRight
+                      size={16}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-[var(--text-secondary)]"
                     />
-                    <span className="truncate">{stageLabel}</span>
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={1.75}
-                  className="shrink-0 text-[var(--text-secondary)]"
-                />
-              </Link>
+                  )}
+                </Link>
+                {canChat && (
+                  <button
+                    type="button"
+                    data-testid="home-active-booking-chat-btn"
+                    onClick={() => setChatOpen(true)}
+                    aria-label={`Chat ${chatShortTechName}`}
+                    className="tm-tactile relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
+                  >
+                    <MessageSquare size={14} strokeWidth={2} />
+                    <span>Chat</span>
+                    {unreadChatCount > 0 && (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-extrabold text-white">
+                        {unreadChatCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
             </section>
 
             {/* 2.5D Tactile Wall Light Switch (Bottom of Homeowner Home) */}
@@ -245,6 +285,25 @@ export default function HomeownerHomePage() {
           </p>
         </div>
       </main>
+
+      {canChat && (
+        <ProChatSheet
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          mode="pre_arrival"
+          bookingId={activeBookingId}
+          peerName={selectedTechName}
+          bookingStatus={dbStatus}
+          hasHazardFlag={Boolean(
+            extractBookingHazardFlag(liveBooking?.issue_report)?.flagged
+          )}
+          isHighRisk={Boolean(
+            liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+              triageResult.is_hazard ??
+              triageResult.safety_alert
+          )}
+        />
+      )}
     </div>
   );
 }

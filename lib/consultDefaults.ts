@@ -133,7 +133,7 @@ export const DEFAULT_ONLINE_CONSULT_BY_TECH_ID: Record<string, boolean> = {
   // Depok (3/6 DB pros ON = 50%, 1 ON per category)
   "22222222-2222-4222-8222-222222222201": true, // Pak Budi (ac)
   "22222222-2222-4222-8222-222222222202": false, // Mas Andi (ac)
-  "tech-ac-reza": true, // Bang Reza (ac fallback)
+  "22222222-2222-4222-8222-222222222225": true, // Bang Reza (ac fallback)
   "22222222-2222-4222-8222-222222222203": true, // Agus Santoso (plumbing)
   "22222222-2222-4222-8222-222222222204": false, // Dedi Kurniawan (plumbing)
   "22222222-2222-4222-8222-222222222205": true, // Rizal Hidayat (electrical)

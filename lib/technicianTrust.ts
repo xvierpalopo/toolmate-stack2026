@@ -223,7 +223,7 @@ export const PILOT_VERIFICATION_BY_TECH_ID: Record<string, TechnicianTrustBundle
       },
     },
   },
-  "tech-ac-reza": {
+  "22222222-2222-4222-8222-222222222225": {
     verification_tier: 3,
     verification_profile: {
       tier1_identity: {
@@ -365,7 +365,7 @@ export const PILOT_REVIEWS_BY_TECH_ID: Record<
         "Fixed a noisy outdoor fan bracket and walked me through each part cost before starting.",
     },
   ],
-  "tech-ac-reza": [
+  "22222222-2222-4222-8222-222222222225": [
     {
       id: "rev-reza-1",
       reviewerName: "Aulia M.",

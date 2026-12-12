@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 export function FloatingHandyFAB({
@@ -8,9 +9,12 @@ export function FloatingHandyFAB({
 }: {
   hasBottomNav?: boolean;
 }) {
+  const pathname = usePathname();
   const { quickChatOpen, setQuickChatOpen, onlineConsultOpen } = useDemoApp();
 
-  if (quickChatOpen || onlineConsultOpen) return null;
+  if (quickChatOpen || onlineConsultOpen || pathname === "/checkout") {
+    return null;
+  }
 
   return (
     <div

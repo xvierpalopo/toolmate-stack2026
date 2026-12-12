@@ -15,7 +15,7 @@ const MAX_LOCAL_ROUTE_KM = SERVICE_RADIUS_KM;
 const SEEDED_COORDS_BY_ID: Record<string, { lat: number; lng: number }> = {
   "22222222-2222-4222-8222-222222222201": { lat: -6.3676, lng: 106.8335 }, // Pak Budi
   "22222222-2222-4222-8222-222222222202": { lat: -6.3785, lng: 106.835 }, // Mas Andi
-  "tech-ac-reza": { lat: -6.3765, lng: 106.817 }, // Bang Reza
+  "22222222-2222-4222-8222-222222222225": { lat: -6.3765, lng: 106.817 }, // Bang Reza
   "22222222-2222-4222-8222-222222222203": { lat: -6.3735, lng: 106.813 }, // Agus Santoso
   "22222222-2222-4222-8222-222222222204": { lat: -6.378, lng: 106.8055 }, // Dedi Kurniawan
   "22222222-2222-4222-8222-222222222205": { lat: -6.356, lng: 106.8155 }, // Rizal Hidayat

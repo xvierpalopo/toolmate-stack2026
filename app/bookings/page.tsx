@@ -22,7 +22,12 @@ import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
 import { UserAvatar } from "@/components/UserAvatar";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
@@ -71,6 +76,19 @@ export default function BookingsTrackingPage() {
     expireBookingSla,
   } = useDemoApp();
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<
+    "order" | "support"
+  >("order");
+  const openChat = useCallback((channel: "order" | "support" = "order") => {
+    setChatInitialChannel(channel);
+    setSafetyChatOpen(true);
+  }, []);
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "homeowner",
+    liveBooking?.issue_report?.order_chat
+  );
+  const chatShortTechName = getChatShortName(selectedTechName, "Pro");
   const [arrivedPreparingQuote, setArrivedPreparingQuote] = useState(false);
   const [cancellingUnpaid, setCancellingUnpaid] = useState(false);
   const [cancelUnpaidError, setCancelUnpaidError] = useState<string | null>(
@@ -365,7 +383,7 @@ export default function BookingsTrackingPage() {
             mediation={liveBooking?.issue_report?.admin_mediation}
             dbStatus={dbStatus}
             role="homeowner"
-            onOpenChat={activeBookingId ? () => setSafetyChatOpen(true) : undefined}
+            onOpenChat={activeBookingId ? () => openChat("support") : undefined}
           />
 
           {bookingHazardFlag?.flagged && (
@@ -392,8 +410,57 @@ export default function BookingsTrackingPage() {
             </section>
           )}
 
-          {/* Real Depok Map + Privacy Notice + Solid Timer Card */}
+          {/* Assigned Technician Profile Card + Order Chat (above the fold, separate from Handy AI FAB) */}
           <div className="space-y-3">
+            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left">
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  src={resolveTechnicianAvatarUrl(
+                    selectedTechId,
+                    selectedTechAvatarUrl
+                  )}
+                  name={selectedTechName}
+                  initials={selectedTechInitials}
+                  size="md"
+                  tone="dark"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                    {selectedTechName}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
+                    <span className="truncate">{selectedTechSpecialty}</span>
+                    <span>·</span>
+                    <Star
+                      size={11}
+                      strokeWidth={1.75}
+                      className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
+                    />
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {selectedTechRating.toFixed(1)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {canOpenOrderChatForStatus(dbStatus) && (
+                <button
+                  type="button"
+                  data-testid="homeowner-pre-arrival-chat-btn"
+                  onClick={() => openChat("order")}
+                  className="tm-tactile mt-3 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
+                >
+                  <MessageSquare size={14} strokeWidth={2} />
+                  <span>Chat {chatShortTechName}</span>
+                  {unreadChatCount > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                      {unreadChatCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            </section>
+
             <DepokMap
               compact
               hideOtherPins
@@ -447,58 +514,6 @@ export default function BookingsTrackingPage() {
                     : `Visible to technician: ${serverMaskedArea}`}
                 </div>
               </div>
-            </section>
-
-            {/* Assigned Technician Profile Card + Order Chat (strictly separate from Handy AI FAB) */}
-            <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left">
-              <div className="flex items-center gap-3">
-                <UserAvatar
-                  src={resolveTechnicianAvatarUrl(
-                    selectedTechId,
-                    selectedTechAvatarUrl
-                  )}
-                  name={selectedTechName}
-                  initials={selectedTechInitials}
-                  size="md"
-                  tone="dark"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                    {selectedTechName}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
-                    <span className="truncate">{selectedTechSpecialty}</span>
-                    <span>·</span>
-                    <Star
-                      size={11}
-                      strokeWidth={1.75}
-                      className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
-                    />
-                    <span className="font-bold text-[var(--text-primary)]">
-                      {selectedTechRating.toFixed(1)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {(dbStatus === "ACCEPTED" ||
-                dbStatus === "QUOTE_SENT" ||
-                dbStatus === "IN_PROGRESS" ||
-                dbStatus === "DECLINED_PENDING_REPORT" ||
-                dbStatus === "HANDOVER_REVIEW" ||
-                dbStatus === "PENDING_CONFIRMATION" ||
-                dbStatus === "DISPUTED" ||
-                dbStatus === "UNDER_CS_REVIEW") && (
-                <button
-                  type="button"
-                  data-testid="homeowner-pre-arrival-chat-btn"
-                  onClick={() => setSafetyChatOpen(true)}
-                  className="tm-tactile mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
-                >
-                  <MessageSquare size={14} strokeWidth={2} />
-                  <span>Chat Technician</span>
-                </button>
-              )}
             </section>
 
             <section className="rounded-xl bg-[var(--bg-header)] p-4 text-left">
@@ -835,6 +850,9 @@ export default function BookingsTrackingPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={selectedTechName}
+        initialChannel={chatInitialChannel}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(bookingHazardFlag?.flagged)}
         readOnly={
           dbStatus === "COMPLETED" ||
           dbStatus === "HANDOVER_COMPLETED" ||

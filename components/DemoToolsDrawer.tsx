@@ -19,6 +19,9 @@ import {
 } from "@/components/DemoAppProvider";
 import {
   ONBOARDING_DONE_KEY,
+  TECH_TOUR_DONE_KEY,
+  TOUR_DONE_KEY,
+  isTechTourDemoSuppressed,
   suppressTechTourForDemoJump,
   useStorageFlag,
 } from "@/components/onboardingStorage";
@@ -49,6 +52,13 @@ interface DemoShortcutItem {
 }
 
 const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
+  {
+    id: "ho-online-consult",
+    label: "0. Online Tech Consult (Low Risk)",
+    routeHint: "/diagnosis",
+    href: "/diagnosis",
+    target: "online_consult",
+  },
   {
     id: "ho-waiting",
     label: "1. Waiting for Match",
@@ -91,6 +101,13 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
     href: "/bookings/complete",
     target: "pending_confirmation",
   },
+  {
+    id: "ho-disputed",
+    label: "6. Disputed Case (Mediation & Chat)",
+    routeHint: "/bookings/complete",
+    href: "/bookings/complete",
+    target: "disputed",
+  },
 ];
 
 const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
@@ -104,8 +121,8 @@ const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "tech-quote",
     label: "2. Send Itemized Quote",
-    routeHint: "/tech/quote",
-    href: "/tech/quote",
+    routeHint: "/tech/active-job",
+    href: "/tech/active-job",
     target: "accepted",
   },
   {
@@ -134,11 +151,17 @@ export function DemoToolsDrawer() {
     bookingStage,
     homeownerProfile,
     technicianProfile,
+    quickChatOpen,
+    onlineConsultOpen,
+    locationModalOpen,
+    blockingOverlayCount,
     prepareDemoStage,
     resetDemo,
   } = useDemoApp();
 
   const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
+  const tourDone = useStorageFlag(TOUR_DONE_KEY);
+  const techTourDone = useStorageFlag(TECH_TOUR_DONE_KEY);
   const [open, setOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -159,11 +182,20 @@ export function DemoToolsDrawer() {
 
   const onboardingActive =
     !onboardingDone && (pathname === "/" || pathname === "/home");
+  const homeTourActive =
+    pathname === "/home" && onboardingDone && !tourDone;
+  const techTourActive =
+    pathname === "/tech/jobs" &&
+    activeRole === "technician" &&
+    !techTourDone &&
+    !isTechTourDemoSuppressed();
   if (
     authUser ||
     pathname.startsWith("/admin") ||
     HIDE_DRAWER_ROUTES.has(pathname) ||
-    onboardingActive
+    onboardingActive ||
+    homeTourActive ||
+    techTourActive
   ) {
     return null;
   }
@@ -171,6 +203,13 @@ export function DemoToolsDrawer() {
   const hasRightHeaderIcon = HAS_RIGHT_HEADER_ICON.has(pathname);
   const isPaymentRoute =
     pathname === "/checkout" || pathname === "/bookings/quote";
+  const nonMidtransOverlayOpen =
+    quickChatOpen ||
+    onlineConsultOpen ||
+    locationModalOpen ||
+    blockingOverlayCount > 0;
+  const pillZIndexClass =
+    isPaymentRoute && !nonMidtransOverlayOpen ? "z-[90]" : "z-[55]";
 
   function handleSimulateInstantPay() {
     setFeedback(null);
@@ -200,7 +239,7 @@ export function DemoToolsDrawer() {
     if (role === "technician") {
       suppressTechTourForDemoJump();
     }
-    const res = await prepareDemoStage(item.target);
+    const res = await prepareDemoStage(item.target, role);
     setBusyAction(null);
     if (!res.ok) {
       setFeedback({
@@ -251,7 +290,7 @@ export function DemoToolsDrawer() {
             : hasRightHeaderIcon
               ? "absolute right-[4.25rem]"
               : "absolute right-5"
-        } top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] z-[90] inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
+        } top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] ${pillZIndexClass} inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
       >
         <FlaskConical size={14} strokeWidth={2} className="shrink-0" />
         <span>Demo</span>

@@ -144,6 +144,7 @@ function ScanIssueInner() {
   const queryCategory = parseQueryCategory(searchParams.get("category"));
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
   const {
+    authUser,
     homeownerProfile,
     liveTechnicians,
     triageInput,
@@ -627,7 +628,7 @@ function ScanIssueInner() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
-      <div className="flex items-center gap-3">
+      <div className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}>
         <Link
           href="/home"
           aria-label="Back to Home"

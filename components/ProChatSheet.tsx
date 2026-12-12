@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
@@ -19,20 +25,166 @@ import {
   ONLINE_CONSULT_QUICK_CHIPS,
   buildSeniorProWelcome,
 } from "@/lib/consultSafety";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import type {
   BookingChatMessage,
+  BookingStatus,
   ChatMode,
   HandyTriageResult,
   OrderChatMessage,
 } from "@/types/database";
 
 const ORDER_CHAT_LOCAL_PREFIX = "toolmate_order_chat_v1_";
+const ORDER_CHAT_SEEN_EVENT = "toolmate:order-chat-seen";
 
-function readLocalOrderChat(bookingId: string): BookingChatMessage[] {
+export const ORDER_CHAT_ACTIVE_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  "ACCEPTED",
+  "QUOTE_SENT",
+  "IN_PROGRESS",
+  "DECLINED_PENDING_REPORT",
+  "HANDOVER_REVIEW",
+  "PENDING_CONFIRMATION",
+  "DISPUTED",
+  "UNDER_CS_REVIEW",
+]);
+
+const TERMINAL_CHAT_STATUSES: ReadonlySet<BookingStatus> = new Set([
+  "COMPLETED",
+  "HANDOVER_COMPLETED",
+  "REFUNDED",
+  "CANCELLED",
+]);
+
+const HONORIFIC_PREFIXES = new Set([
+  "pak",
+  "bu",
+  "ibu",
+  "mas",
+  "mbak",
+  "bang",
+  "kang",
+]);
+
+export function canOpenOrderChatForStatus(
+  status?: BookingStatus | null
+): boolean {
+  return Boolean(status && ORDER_CHAT_ACTIVE_STATUSES.has(status));
+}
+
+export function getChatShortName(
+  fullName?: string | null,
+  fallback = "Pro"
+): string {
+  const parts = (fullName || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (
+    parts.length >= 2 &&
+    HONORIFIC_PREFIXES.has(parts[0].toLowerCase())
+  ) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return parts[0];
+}
+
+function getSeenStorageKey(
+  bookingId: string,
+  role: "homeowner" | "technician"
+): string {
+  return `${ORDER_CHAT_LOCAL_PREFIX}seen_${bookingId}_${role}`;
+}
+
+export function markOrderChatSeen(
+  bookingId: string,
+  role: "homeowner" | "technician"
+): void {
+  if (typeof window === "undefined" || !bookingId) return;
+  try {
+    window.localStorage.setItem(
+      getSeenStorageKey(bookingId, role),
+      String(Date.now())
+    );
+  } catch {
+    // Ignore storage errors
+  }
+  window.dispatchEvent(new Event(ORDER_CHAT_SEEN_EVENT));
+}
+
+function subscribeChatSeen(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(ORDER_CHAT_SEEN_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(ORDER_CHAT_SEEN_EVENT, handler);
+  };
+}
+
+export function useOrderChatUnreadCount(
+  bookingId: string | null | undefined,
+  role: "homeowner" | "technician",
+  orderChat?: readonly unknown[] | null
+): number {
+  const seenSnapshot = useSyncExternalStore(
+    subscribeChatSeen,
+    () => {
+      if (typeof window === "undefined" || !bookingId) return "0";
+      try {
+        return (
+          window.localStorage.getItem(getSeenStorageKey(bookingId, role)) || "0"
+        );
+      } catch {
+        return "0";
+      }
+    },
+    () => "0"
+  );
+
+  if (!bookingId || !Array.isArray(orderChat) || orderChat.length === 0) {
+    return 0;
+  }
+
+  const lastSeenMs = Number(seenSnapshot) || 0;
+  const allowedSupportChannel =
+    role === "technician" ? "support_technician" : "support_homeowner";
+
+  let count = 0;
+  for (const raw of orderChat) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const ch =
+      item.channel === "support_homeowner" ||
+      item.channel === "support_technician"
+        ? item.channel
+        : "order";
+    if (ch !== "order" && ch !== allowedSupportChannel) continue;
+    const sender = String(item.sender_role ?? "");
+    if (sender === role) continue;
+    const createdMs = Date.parse(String(item.created_at ?? ""));
+    if (!Number.isFinite(createdMs) || createdMs > lastSeenMs) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+type OrderChatApiChannel = "order" | "support_homeowner" | "support_technician";
+
+function getChannelCacheKey(
+  bookingId: string,
+  channel: OrderChatApiChannel
+): string {
+  return channel === "order" ? bookingId : `${bookingId}_${channel}`;
+}
+
+function readLocalOrderChat(
+  bookingId: string,
+  channel: OrderChatApiChannel = "order"
+): BookingChatMessage[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(
-      `${ORDER_CHAT_LOCAL_PREFIX}${bookingId}`
+      `${ORDER_CHAT_LOCAL_PREFIX}${getChannelCacheKey(bookingId, channel)}`
     );
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -44,12 +196,13 @@ function readLocalOrderChat(bookingId: string): BookingChatMessage[] {
 
 function saveLocalOrderChat(
   bookingId: string,
-  messages: BookingChatMessage[]
+  messages: BookingChatMessage[],
+  channel: OrderChatApiChannel = "order"
 ): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(
-      `${ORDER_CHAT_LOCAL_PREFIX}${bookingId}`,
+      `${ORDER_CHAT_LOCAL_PREFIX}${getChannelCacheKey(bookingId, channel)}`,
       JSON.stringify(messages.slice(-80))
     );
   } catch {
@@ -63,7 +216,26 @@ function normalizeOrderChatPayload(
 ): BookingChatMessage[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
-    const asOrder = item as Partial<OrderChatMessage> & Partial<BookingChatMessage>;
+    const asOrder = item as Partial<OrderChatMessage> &
+      Partial<BookingChatMessage> & { image_url?: string | null };
+    const text =
+      typeof asOrder.message === "string"
+        ? asOrder.message
+        : typeof asOrder.content === "string"
+          ? asOrder.content
+          : "";
+    const imgUrl =
+      typeof asOrder.image_url === "string" && asOrder.image_url.trim()
+        ? asOrder.image_url.trim()
+        : typeof asOrder.photo_url === "string" && asOrder.photo_url.trim()
+          ? asOrder.photo_url.trim()
+          : null;
+    const content =
+      imgUrl && !text.startsWith("[photo:")
+        ? text
+          ? `[photo:${imgUrl}]\n${text}`
+          : `[photo:${imgUrl}]`
+        : text;
     return {
       id: asOrder.id || `msg-${Date.now()}`,
       booking_id: asOrder.booking_id ?? bookingId,
@@ -71,12 +243,7 @@ function normalizeOrderChatPayload(
       mode: "pre_arrival",
       sender_role: asOrder.sender_role || "homeowner",
       sender_name: asOrder.sender_name || "Participant",
-      content:
-        typeof asOrder.message === "string"
-          ? asOrder.message
-          : typeof asOrder.content === "string"
-            ? asOrder.content
-            : "",
+      content,
       is_quick_chip: Boolean(asOrder.is_quick_chip),
       created_at: asOrder.created_at || new Date().toISOString(),
     };
@@ -113,6 +280,9 @@ interface ProChatSheetProps {
   isHighRisk?: boolean;
   quickChips?: readonly string[];
   triageContext?: HandyTriageResult;
+  initialChannel?: "order" | "support";
+  bookingStatus?: BookingStatus | null;
+  hasHazardFlag?: boolean;
   onConsultSolved?: (rating: number) => void;
   onConsultEscalateToTech?: () => void;
 }
@@ -139,15 +309,27 @@ export function ProChatSheet({
   isHighRisk = false,
   quickChips,
   triageContext,
+  initialChannel = "order",
+  bookingStatus,
+  hasHazardFlag = false,
   onConsultSolved,
   onConsultEscalateToTech,
 }: ProChatSheetProps) {
   const pathname = usePathname();
-  const { activeRole, homeownerProfile, technicianProfile, authFetch } =
-    useDemoApp();
+  const {
+    activeRole,
+    homeownerProfile,
+    technicianProfile,
+    liveBooking,
+    authFetch,
+    registerBlockingOverlay,
+  } = useDemoApp();
 
   const [messages, setMessages] = useState<BookingChatMessage[]>([]);
   const [serverReadOnly, setServerReadOnly] = useState(false);
+  const [serverStatus, setServerStatus] = useState<BookingStatus | null>(null);
+  const [serverHasHazard, setServerHasHazard] = useState(false);
+  const [activeTab, setActiveTab] = useState<"order" | "support">("order");
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -161,6 +343,46 @@ export function ProChatSheet({
   const openedContextRef = useRef<{ pathname: string; role: string } | null>(
     null
   );
+
+  // Register as non-Midtrans overlay so Demo pill drops below ProChatSheet on payment routes
+  useEffect(() => {
+    if (!open) return;
+    return registerBlockingOverlay();
+  }, [open, registerBlockingOverlay]);
+
+  const resolvedStatus: BookingStatus | null =
+    bookingStatus ??
+    serverStatus ??
+    (liveBooking?.id && liveBooking.id === bookingId ? liveBooking.status : null);
+  const resolvedHazard = Boolean(
+    hasHazardFlag ||
+      serverHasHazard ||
+      (liveBooking?.id &&
+        liveBooking.id === bookingId &&
+        extractBookingHazardFlag(liveBooking.issue_report)?.flagged)
+  );
+  const showAdminSupportTab =
+    mode === "pre_arrival" &&
+    (resolvedStatus === "DISPUTED" ||
+      resolvedStatus === "UNDER_CS_REVIEW" ||
+      resolvedHazard);
+
+  // Sync initialChannel when sheet opens
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (initialChannel === "support" && showAdminSupportTab) {
+        setActiveTab("support");
+      } else {
+        setActiveTab("order");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, initialChannel, showAdminSupportTab]);
 
   // Chaos teardown: automatically close when route or role changes while open
   useEffect(() => {
@@ -186,9 +408,8 @@ export function ProChatSheet({
     }
   }, [open, pathname, activeRole, onClose]);
 
-  const effectiveReadOnly = readOnly || serverReadOnly;
   const effectiveSessionId = sessionId || "consult-session-default";
-  const senderRole =
+  const senderRole: "homeowner" | "technician" =
     mode === "online_consult"
       ? "homeowner"
       : activeRole === "technician"
@@ -199,18 +420,31 @@ export function ProChatSheet({
       ? technicianProfile.fullName
       : homeownerProfile.fullName;
 
+  const isSupportTab = showAdminSupportTab && activeTab === "support";
+  const apiChannel: OrderChatApiChannel = isSupportTab
+    ? senderRole === "technician"
+      ? "support_technician"
+      : "support_homeowner"
+    : "order";
+
+  const isTerminalStatus = Boolean(
+    resolvedStatus && TERMINAL_CHAT_STATUSES.has(resolvedStatus)
+  );
+  const effectiveReadOnly = isSupportTab
+    ? isTerminalStatus || serverReadOnly
+    : readOnly || serverReadOnly;
+
   const fetchMessages = useCallback(async () => {
     if (!open) return;
     if (mode === "pre_arrival" && !bookingId) return;
 
     if (mode === "pre_arrival" && bookingId) {
-      const localCached = readLocalOrderChat(bookingId);
-      if (localCached.length > 0) {
-        setMessages((prev) => mergeChatLists(prev, localCached));
-      }
+      markOrderChatSeen(bookingId, senderRole);
+      const localCached = readLocalOrderChat(bookingId, apiChannel);
+      setMessages(localCached);
       try {
         const res = await authFetch(
-          `/api/bookings/chat?bookingId=${encodeURIComponent(bookingId)}`,
+          `/api/bookings/chat?bookingId=${encodeURIComponent(bookingId)}&channel=${encodeURIComponent(apiChannel)}&role=${encodeURIComponent(senderRole)}`,
           { cache: "no-store" }
         );
         if (!res.ok) return;
@@ -219,6 +453,8 @@ export function ProChatSheet({
           data?: {
             messages?: OrderChatMessage[];
             read_only?: boolean;
+            booking_status?: BookingStatus;
+            has_hazard_flag?: boolean;
           };
         };
         if (json.ok && json.data) {
@@ -228,9 +464,16 @@ export function ProChatSheet({
           );
           const merged = mergeChatLists(localCached, serverMsgs);
           setMessages(merged);
-          saveLocalOrderChat(bookingId, merged);
+          saveLocalOrderChat(bookingId, merged, apiChannel);
+          markOrderChatSeen(bookingId, senderRole);
           if (typeof json.data.read_only === "boolean") {
             setServerReadOnly(json.data.read_only);
+          }
+          if (json.data.booking_status) {
+            setServerStatus(json.data.booking_status);
+          }
+          if (typeof json.data.has_hazard_flag === "boolean") {
+            setServerHasHazard(json.data.has_hazard_flag);
           }
         }
       } catch {
@@ -262,7 +505,7 @@ export function ProChatSheet({
     } catch {
       // Non-fatal network poll error
     }
-  }, [authFetch, bookingId, effectiveSessionId, mode, open]);
+  }, [apiChannel, authFetch, bookingId, effectiveSessionId, mode, open, senderRole]);
 
   useEffect(() => {
     if (!open) return;
@@ -310,6 +553,7 @@ export function ProChatSheet({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             booking_id: bookingId,
+            channel: apiChannel,
             sender_role: senderRole,
             sender_name: senderName,
             message: trimmed,
@@ -333,9 +577,13 @@ export function ProChatSheet({
           json.data?.messages,
           bookingId
         );
-        const merged = mergeChatLists(readLocalOrderChat(bookingId), serverMsgs);
+        const merged = mergeChatLists(
+          readLocalOrderChat(bookingId, apiChannel),
+          serverMsgs
+        );
         setMessages(merged);
-        saveLocalOrderChat(bookingId, merged);
+        saveLocalOrderChat(bookingId, merged, apiChannel);
+        markOrderChatSeen(bookingId, senderRole);
         return;
       }
 
@@ -398,6 +646,7 @@ export function ProChatSheet({
       if (caption) formData.append("content", caption);
       if (mode === "pre_arrival") {
         formData.append("booking_id", bookingId || "");
+        formData.append("channel", apiChannel);
         formData.append("sender_role", senderRole);
         formData.append("sender_name", senderName);
       } else {
@@ -430,9 +679,13 @@ export function ProChatSheet({
           json.data?.messages as OrderChatMessage[] | undefined,
           bookingId
         );
-        const merged = mergeChatLists(readLocalOrderChat(bookingId), normalized);
+        const merged = mergeChatLists(
+          readLocalOrderChat(bookingId, apiChannel),
+          normalized
+        );
         setMessages(merged);
-        saveLocalOrderChat(bookingId, merged);
+        saveLocalOrderChat(bookingId, merged, apiChannel);
+        markOrderChatSeen(bookingId, senderRole);
       } else if (Array.isArray(json.data?.messages)) {
         setMessages(json.data.messages as BookingChatMessage[]);
       }
@@ -447,17 +700,23 @@ export function ProChatSheet({
   const activeChips =
     mode === "online_consult"
       ? quickChips ?? ONLINE_CONSULT_QUICK_CHIPS
-      : isHighRisk
+      : isHighRisk && !isSupportTab
         ? quickChips
         : undefined;
 
   const title =
-    mode === "online_consult" ? "Online Pro Consult" : `Chat with ${peerName}`;
+    mode === "online_consult"
+      ? "Online Tech Consultant"
+      : isSupportTab
+        ? "ToolMate Admin Support"
+        : `Chat with ${peerName}`;
   const subtitle =
     peerSubtitle ||
     (mode === "online_consult"
-      ? "Guided low-risk troubleshooting with Senior Pro On-Call"
-      : "Encrypted in transit (TLS) · Private order chat");
+      ? "Guided low-risk troubleshooting with a verified specialist"
+      : isSupportTab
+        ? "Private mediation thread with ToolMate Support"
+        : "Encrypted in transit (TLS) · Private order chat");
   const statusBadge =
     mode === "online_consult"
       ? "Rp 15,000 · Low-Risk Consult"
@@ -468,7 +727,9 @@ export function ProChatSheet({
   const welcomeMessage =
     mode === "online_consult"
       ? buildSeniorProWelcome(triageContext)
-      : `Share house landmarks, access notes, or extra photos with ${peerName}.`;
+      : isSupportTab
+        ? "This private thread goes straight to ToolMate Support. Share clarifications, photos, or questions here."
+        : `Share house landmarks, access notes, or extra photos with ${peerName}.`;
 
   return (
     <FloatingBottomSheet
@@ -544,7 +805,9 @@ export function ProChatSheet({
                 placeholder={
                   mode === "online_consult"
                     ? "Describe what you see..."
-                    : `Message ${peerName}...`
+                    : isSupportTab
+                      ? "Message ToolMate Support..."
+                      : `Message ${peerName}...`
                 }
                 className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
@@ -569,7 +832,47 @@ export function ProChatSheet({
       }
     >
       <div className="space-y-3">
-        {isHighRisk && mode === "pre_arrival" && (
+        {showAdminSupportTab && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+              <button
+                type="button"
+                data-testid="chat-tab-order"
+                onClick={() => setActiveTab("order")}
+                className={`h-9 rounded-lg font-display text-[12px] font-bold transition-colors ${
+                  activeTab === "order"
+                    ? "bg-[var(--bg-header)] text-white"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                Order Chat
+              </button>
+              <button
+                type="button"
+                data-testid="chat-tab-support"
+                onClick={() => setActiveTab("support")}
+                className={`h-9 rounded-lg font-display text-[12px] font-bold transition-colors ${
+                  activeTab === "support"
+                    ? "bg-[var(--accent-primary)] text-white"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                Admin Support
+              </button>
+            </div>
+            {isSupportTab && (
+              <div
+                data-testid="chat-support-privacy-label"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-secondary)]"
+              >
+                <Lock size={11} strokeWidth={2} className="shrink-0 text-[var(--accent-primary)]" />
+                <span>Only visible to you &amp; Admin</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isHighRisk && mode === "pre_arrival" && !isSupportTab && (
           <div className="flex items-start gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] p-3 text-left text-[12px] font-semibold text-[var(--text-primary)]">
             <AlertTriangle
               size={15}

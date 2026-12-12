@@ -24,7 +24,13 @@ import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { TechGuidedTourModal } from "@/components/TechGuidedTourModal";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
 import { OnlineConsultSheet } from "@/components/OnlineConsultSheet";
 import { UserAvatar } from "@/components/UserAvatar";
 import {
@@ -89,7 +95,20 @@ export default function TechJobsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [manualTourOpen, setManualTourOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<
+    "order" | "support"
+  >("order");
   const [activeTab, setActiveTab] = useState<"onsite" | "consult">("onsite");
+
+  function openChat(channel: "order" | "support" = "order") {
+    setChatInitialChannel(channel);
+    setChatOpen(true);
+  }
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "technician",
+    liveBooking?.issue_report?.order_chat
+  );
 
   // Online Tech Consultant opt-in toggle & Open Queue state
   const currentTechRecord =
@@ -358,14 +377,8 @@ export default function TechJobsPage() {
         DEMO_TECHNICIAN_AVATAR;
   const homeownerAvatarUrl =
     homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
-  const canOpenOrderChat =
-    dbStatus === "ACCEPTED" ||
-    dbStatus === "QUOTE_SENT" ||
-    dbStatus === "IN_PROGRESS" ||
-    dbStatus === "DECLINED_PENDING_REPORT" ||
-    dbStatus === "HANDOVER_REVIEW" ||
-    dbStatus === "PENDING_CONFIRMATION" ||
-    dbStatus === "DISPUTED";
+  const canOpenOrderChat = canOpenOrderChatForStatus(dbStatus);
+  const chatShortHomeownerName = getChatShortName(homeownerName, "Homeowner");
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
@@ -762,6 +775,34 @@ export default function TechJobsPage() {
                   </span>
                 </div>
 
+                {canOpenOrderChat && activeBookingId && (
+                  <button
+                    type="button"
+                    data-testid="tech-jobs-chat-homeowner-btn"
+                    onClick={() => openChat("order")}
+                    className="tm-tactile mt-2.5 flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
+                  >
+                    <MessageSquare size={14} strokeWidth={2} />
+                    <span>Chat {chatShortHomeownerName}</span>
+                    {unreadChatCount > 0 && (
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                        {unreadChatCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                <div className="mt-3">
+                  <AdminMediationBanner
+                    mediation={techBooking?.issue_report?.admin_mediation}
+                    dbStatus={dbStatus}
+                    role="technician"
+                    onOpenChat={
+                      activeBookingId ? () => openChat("support") : undefined
+                    }
+                  />
+                </div>
+
                 {isAddressMasked ? (
                   <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-bold text-[var(--danger-fg)]">
                     <Lock size={12} strokeWidth={1.85} className="shrink-0" />
@@ -986,17 +1027,6 @@ export default function TechJobsPage() {
                   </div>
                 ) : (
                   <div className="mt-4 space-y-2">
-                    {canOpenOrderChat && activeBookingId && (
-                      <button
-                        type="button"
-                        data-testid="tech-jobs-chat-homeowner-btn"
-                        onClick={() => setChatOpen(true)}
-                        className="tm-tactile flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)]"
-                      >
-                        <MessageSquare size={14} strokeWidth={2} />
-                        <span>Chat Homeowner</span>
-                      </button>
-                    )}
                     <Link
                       href={activeJobHref}
                       className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
@@ -1114,6 +1144,9 @@ export default function TechJobsPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={homeownerName}
+        initialChannel={chatInitialChannel}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(bookingHazardFlag?.flagged)}
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??
             triageResult.is_hazard ??

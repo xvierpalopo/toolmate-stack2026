@@ -1,3 +1,32 @@
+# ToolMate Session Handoff (Batch 11D-Admin + 11D-Shell: 3-Channel Chat, Quick Chat Access, Admin Mediation Banner, Demo Panel Patches & Guardrails G75–G78)
+
+Status: Batch 11D (11D-Admin + 11D-Shell) is complete on `main` with 0 new SQL migrations, 0 new npm packages, and no git commit/push/checkout. All 4 CLI gates passed (`npm run test:guardrails` 78/78, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors, `npm run build` 55/55).
+
+## Summary of Changes in Batch 11D (Admin + Shell)
+- **1. 3-Channel Contextual Chat (`app/api/bookings/chat/route.ts`, `components/ProChatSheet.tsx`, `app/tech/active-job/page.tsx`):**
+  - Aligned `GET/POST /api/bookings/chat` with the 11D-Admin JSONB contract in `bookings.issue_report.order_chat[]` (`order`, `support_homeowner`, `support_technician`; legacy messages default to `order`).
+  - Enforced strict channel isolation: technicians receive `403` on `support_homeowner`, homeowners receive `403` on `support_technician`, admins receive `403` when posting to `order` (keeping the 11A `401` guard for unauthenticated admin spoofing), and non-participants receive `403`.
+  - Persisted `support_homeowner`, `support_technician`, and all `admin` messages strictly to `bookings.issue_report.order_chat[]` via non-destructive merge without inserting into `booking_messages`.
+  - Added the contextual **Admin Support** tab (`Only visible to you & Admin`) in `ProChatSheet` when a booking is `DISPUTED`, `UNDER_CS_REVIEW`, or has `hazard_flag.flagged === true`, with `initialChannel` support and unread badge tracking (`useOrderChatUnreadCount`).
+  - Replaced the separate inline **Send Clarification** textarea on `/tech/active-job` with a direct action opening `ProChatSheet` on the **Admin Support** tab without breaking `/api/escrow`.
+- **2. `AdminMediationBanner` Mounts (`components/AdminMediationBanner.tsx`, `app/bookings/handover/page.tsx`, `app/tech/jobs/page.tsx`, `app/tech/inspection-report/page.tsx`):**
+  - Added safe friendly actor-name rendering for `resolved_by`, `mediation_by`, and `sent_by` (never rendering raw objects or JSON).
+  - Mounted `AdminMediationBanner` on `/bookings/handover`, `/tech/jobs`, and `/tech/inspection-report`, wired to open the **Admin Support** tab.
+- **3. Quick Chat Access Across Active Order Screens (`app/home/page.tsx`, `components/ActiveBookingBanner.tsx`, `app/bookings/{page,quote,handover,complete}/page.tsx`, `app/tech/{jobs,active-job,inspection-report}/page.tsx`):**
+  - Added quick **Chat** buttons on `/home` Active Booking card, `ActiveBookingBanner`, and `/tech/jobs`, plus consistent above-the-fold `Chat [First Name]` buttons (`min-h-[40px]`, unread badge) across all active order screens (`ACCEPTED` through `UNDER_CS_REVIEW`), separated cleanly from `FloatingHandyFAB`.
+- **4. 4 Demo Panel Patches & `FALLBACK_TECHNICIANS` Hygiene (`app/demo/page.tsx`, `components/DemoAppProvider.tsx`, `components/DemoToolsDrawer.tsx`, `lib/adminDemoStore.ts`, `lib/demoFallback.ts`, `lib/technicianTrust.ts`, `lib/avatars.ts`, `lib/consultDefaults.ts`, `components/InteractiveLeafletMap.tsx`):**
+  - Added auto-`signOut` and tech-tour suppression when opening or selecting roles on `/demo` with an active account.
+  - Added total `localStorage` and `sessionStorage` cleanup on `signOut` and `resetDemo` (preserving `toolmate-theme`) plus `resetAdminDemoStore()`.
+  - Fixed `prepareDemoStage` to sync `liveBookingsRole` per role, use `/demo/ac-component.jpg` for `handover_review`, handle non-linear `declined_report -> handover_review` without resetting the user's city back to Depok, route Tech 2 directly to `/tech/active-job`, and added **Online Tech Consult (Low Risk)** and **Disputed Case** shortcuts.
+  - Replaced non-UUID `tech-ac-reza` with valid UUID v4 `22222222-2222-4222-8222-222222222225` across all internal references and aligned Pak Budi's area to `Margonda, Depok`.
+- **5. 5 Demo Pill & `FloatingHandyFAB` Collision Fixes & `next.config.ts` Check (`components/DemoToolsDrawer.tsx`, `components/FloatingHandyFAB.tsx`, `app/{scan,diagnosis,checkout}/page.tsx`, `app/bookings/{quote,handover,complete}/page.tsx`):**
+  - Moved `/bookings/handover` Chat CTA out of the header so the Demo pill never collides at 390px; hid the Demo pill during guided tours; lowered the Demo pill to `z-[55]` when non-Midtrans sheets/modals open on `/checkout` and `/bookings/quote`; added `pr-[84px]` header clearance in Demo Mode on `/scan`, `/diagnosis`, `/checkout`, `/bookings/quote`, and `/bookings/handover`; hid `FloatingHandyFAB` on `/checkout`.
+  - Verified `next.config.ts` already sets `images: { unoptimized: true }` globally and all `<Image>` calls in `app/admin/page.tsx` pass `unoptimized`; no config change needed.
+- **6. Guardrails `G75`–`G78` (`tests/guardrails.test.ts`):**
+  - Added `G75` (`upload-proof` Bearer UUID + folder RBAC), `G76` (`/api/admin/disputes` 3-channel rules & JSONB-only persistence), `G77` (`/api/admin/technicians` revoke validation & approve auto-seed slots), and `G78` (`/api/bookings/chat` 3-channel RBAC isolation & `FALLBACK_TECHNICIANS` UUID/area hygiene). **78/78 passing.**
+
+---
+
 # ToolMate Session Handoff (Batch 11C Live Human-Only Online Tech Consultant, Missed Safety Hazard Flag & `gemini-3.5-flash`)
 
 Status: Batch 11C is complete in the active workspace (`main` with Batch 11A & 11B committed; 0 new SQL migrations, 0 new npm packages, no git commit/push/checkout). Shipped deterministic `accepts_online_consult` defaults and verified-only `PATCH /api/technicians` toggle; 100% human-only Online Tech Consultant (Rp 15,000) with Hard Safety Gate (`403`), pre-payment availability check, Midtrans `ONLINE_CONSULT` (`TM-CONS-...`), race-safe `409` Open Queue accept/skip, `OnlineConsultSheet` (3.5s silent polling, hides `FloatingHandyFAB`, 3 exit doors), and server-validated `-Rp 15,000` Stage 1 credit (anti-tamper, preserved on `HAZARD_FLAGGED`, marked `credit_redeemed` on Stage 1 settlement); 2-sided Missed Safety Hazard Flag (`POST /api/hazard-flag` for `homeowner_override`, `technician_consult`, and `technician_booking` appending `channel: "order"` without freezing on-site orders); `/api/handy-chat` primary model upgraded to `gemini-3.5-flash` (4500ms timeout + fallback chain); and Batch 11B unpaid `WAITING_TECH` accept guard on `/tech/jobs` & `/tech/active-job`. All 4 CLI gates passed (`test:guardrails` 74/74, `tsc` 0 errors, `eslint` 0 errors, `next build` 54/54).

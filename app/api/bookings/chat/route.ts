@@ -10,7 +10,7 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
-import { requireAdminAuth } from "@/lib/adminAuth";
+import { getAdminSession, requireAdminAuth } from "@/lib/adminAuth";
 import { sanitizeChatMessage } from "@/lib/consultSafety";
 import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
 import type {
@@ -22,6 +22,60 @@ import type {
 
 const VALID_ORDER_CHAT_ROLES = ["homeowner", "technician", "admin"] as const;
 type OrderChatRole = (typeof VALID_ORDER_CHAT_ROLES)[number];
+
+const VALID_CHANNELS = [
+  "order",
+  "support_homeowner",
+  "support_technician",
+] as const;
+type OrderChatChannel = (typeof VALID_CHANNELS)[number];
+
+interface ExtendedOrderChatMessage extends OrderChatMessage {
+  channel?: OrderChatChannel;
+  content?: string;
+  sender_email?: string | null;
+  image_url?: string | null;
+}
+
+const TERMINAL_ORDER_CHAT_STATUSES = new Set([
+  "COMPLETED",
+  "HANDOVER_COMPLETED",
+  "REFUNDED",
+  "CANCELLED",
+]);
+
+function normalizeChannel(raw: unknown): OrderChatChannel {
+  if (raw === "support_homeowner" || raw === "support_technician") {
+    return raw;
+  }
+  return "order";
+}
+
+function hasBookingHazardFlag(booking: Booking): boolean {
+  const issue = booking.issue_report as Record<string, unknown> | null | undefined;
+  const hf =
+    issue &&
+    typeof issue.hazard_flag === "object" &&
+    issue.hazard_flag !== null &&
+    !Array.isArray(issue.hazard_flag)
+      ? (issue.hazard_flag as Record<string, unknown>)
+      : null;
+  return Boolean(hf && hf.flagged === true);
+}
+
+function isChannelWritable(
+  booking: Booking,
+  channel: OrderChatChannel
+): boolean {
+  if (channel === "order") {
+    return ACTIVE_ORDER_CHAT_STATUSES.has(booking.status);
+  }
+  return (
+    ACTIVE_ORDER_CHAT_STATUSES.has(booking.status) ||
+    booking.status === "UNDER_CS_REVIEW" ||
+    (booking.status === "WAITING_TECH" && hasBookingHazardFlag(booking))
+  );
+}
 
 const ACTIVE_ORDER_CHAT_STATUSES = new Set([
   "ACCEPTED",
@@ -50,35 +104,70 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
-function normalizeJsonbOrderChat(booking: Booking): OrderChatMessage[] {
+function normalizeJsonbOrderChat(booking: Booking): ExtendedOrderChatMessage[] {
   const raw = booking.issue_report?.order_chat;
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(
-      (item): item is OrderChatMessage =>
-        Boolean(
-          item &&
-            typeof item === "object" &&
-            typeof item.id === "string" &&
-            typeof item.message === "string"
-        )
-    )
-    .map((item) => ({
-      id: item.id,
-      booking_id: item.booking_id || booking.id,
-      sender_role:
-        item.sender_role === "technician" || item.sender_role === "admin"
-          ? item.sender_role
-          : "homeowner",
-      sender_name: item.sender_name || "Participant",
-      message: item.message,
-      photo_url: item.photo_url ?? null,
-      is_quick_chip: Boolean(item.is_quick_chip),
-      created_at: item.created_at || new Date().toISOString(),
-    }));
+  return (raw as unknown as Array<Record<string, unknown>>)
+    .filter((item) => Boolean(item && typeof item === "object"))
+    .map((item) => {
+      const text =
+        typeof item.content === "string" && item.content.trim()
+          ? item.content
+          : typeof item.message === "string"
+            ? item.message
+            : "";
+      const roleRaw = String(item.sender_role ?? "homeowner");
+      const senderRole: OrderChatRole =
+        roleRaw === "technician"
+          ? "technician"
+          : roleRaw === "admin"
+            ? "admin"
+            : "homeowner";
+      const img =
+        typeof item.image_url === "string" && item.image_url.trim()
+          ? item.image_url.trim()
+          : typeof item.photo_url === "string" && item.photo_url.trim()
+            ? item.photo_url.trim()
+            : null;
+      return {
+        id:
+          typeof item.id === "string" && item.id.trim()
+            ? item.id
+            : randomUUID(),
+        booking_id:
+          typeof item.booking_id === "string" && item.booking_id.trim()
+            ? item.booking_id
+            : booking.id,
+        channel: normalizeChannel(item.channel),
+        sender_role: senderRole,
+        sender_name:
+          typeof item.sender_name === "string" && item.sender_name.trim()
+            ? item.sender_name.trim()
+            : senderRole === "admin"
+              ? "ToolMate Admin"
+              : senderRole === "technician"
+                ? "Technician"
+                : "Homeowner",
+        ...(typeof item.sender_email === "string" && item.sender_email.trim()
+          ? { sender_email: item.sender_email.trim() }
+          : {}),
+        message: text,
+        content: text,
+        photo_url: img,
+        image_url: img,
+        is_quick_chip: Boolean(item.is_quick_chip),
+        created_at:
+          typeof item.created_at === "string" && item.created_at
+            ? item.created_at
+            : new Date().toISOString(),
+      };
+    });
 }
 
-function toOrderChatMessage(msg: BookingChatMessage, bookingId: string): OrderChatMessage {
+function toOrderChatMessage(
+  msg: BookingChatMessage,
+  bookingId: string
+): ExtendedOrderChatMessage {
   const role: OrderChatRole =
     msg.sender_role === "technician"
       ? "technician"
@@ -88,22 +177,25 @@ function toOrderChatMessage(msg: BookingChatMessage, bookingId: string): OrderCh
   return {
     id: msg.id,
     booking_id: msg.booking_id || bookingId,
+    channel: "order",
     sender_role: role,
     sender_name: msg.sender_name,
     message: msg.content,
+    content: msg.content,
     is_quick_chip: Boolean(msg.is_quick_chip),
     created_at: msg.created_at,
   };
 }
 
 function mergeOrderMessages(
-  fromStore: OrderChatMessage[],
-  fromJsonb: OrderChatMessage[]
-): OrderChatMessage[] {
+  fromStore: ExtendedOrderChatMessage[],
+  fromJsonb: ExtendedOrderChatMessage[]
+): ExtendedOrderChatMessage[] {
   const seen = new Set<string>();
-  const combined: OrderChatMessage[] = [];
+  const combined: ExtendedOrderChatMessage[] = [];
   for (const item of [...fromJsonb, ...fromStore]) {
-    const dedupKey = `${item.sender_role}|${item.message}|${item.created_at.slice(0, 19)}`;
+    const ch = item.channel ?? "order";
+    const dedupKey = `${ch}|${item.sender_role}|${item.message}|${item.created_at.slice(0, 19)}`;
     if (seen.has(item.id) || seen.has(dedupKey)) continue;
     seen.add(item.id);
     seen.add(dedupKey);
@@ -130,7 +222,27 @@ export async function GET(request: Request) {
       );
     }
 
+    const rawChannel = url.searchParams.get("channel")?.trim() || "";
+    if (
+      rawChannel &&
+      !(VALID_CHANNELS as readonly string[]).includes(rawChannel)
+    ) {
+      return apiError(
+        "channel must be 'order', 'support_homeowner', or 'support_technician'.",
+        "INVALID_CHANNEL",
+        400
+      );
+    }
+    const channel: OrderChatChannel = rawChannel
+      ? (rawChannel as OrderChatChannel)
+      : "order";
+    const viewerRole =
+      url.searchParams.get("role")?.trim() ||
+      url.searchParams.get("viewerRole")?.trim() ||
+      "";
+
     const admin = createSupabaseAdmin();
+    const adminSession = getAdminSession(request);
     const auth = await resolveOptionalAuth(request, admin);
     if (auth.response) return auth.response;
     const authUser = auth.user;
@@ -149,28 +261,65 @@ export async function GET(request: Request) {
     }
 
     const booking = bookingRow as Booking;
-    if (authUser) {
-      const forbidden = await assertBookingParticipant(
-        admin,
-        booking,
-        authUser.id,
-        "participant"
-      );
-      if (forbidden) return forbidden;
+    if (!adminSession) {
+      if (authUser) {
+        const requiredRole =
+          channel === "support_homeowner"
+            ? "homeowner"
+            : channel === "support_technician"
+              ? "technician"
+              : "participant";
+        const forbidden = await assertBookingParticipant(
+          admin,
+          booking,
+          authUser.id,
+          requiredRole
+        );
+        if (forbidden) return forbidden;
+      } else {
+        if (channel === "support_homeowner" && viewerRole === "technician") {
+          return apiError(
+            "Technicians cannot access homeowner support chat.",
+            "FORBIDDEN",
+            403
+          );
+        }
+        if (channel === "support_technician" && viewerRole === "homeowner") {
+          return apiError(
+            "Homeowners cannot access technician support chat.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      }
     }
 
-    const sessionKey = `booking:${booking.id}`;
-    const { messages: storeRaw } = await listChatMessages(admin, sessionKey);
-    const storeMessages = storeRaw.map((m) => toOrderChatMessage(m, booking.id));
     const jsonbMessages = normalizeJsonbOrderChat(booking);
-    const merged = mergeOrderMessages(storeMessages, jsonbMessages);
+    let filteredMessages: ExtendedOrderChatMessage[];
+    if (channel === "order") {
+      const sessionKey = `booking:${booking.id}`;
+      const { messages: storeRaw } = await listChatMessages(admin, sessionKey);
+      const storeMessages = storeRaw.map((m) =>
+        toOrderChatMessage(m, booking.id)
+      );
+      filteredMessages = mergeOrderMessages(
+        storeMessages,
+        jsonbMessages.filter((m) => (m.channel ?? "order") === "order")
+      );
+    } else {
+      filteredMessages = jsonbMessages
+        .filter((m) => m.channel === channel)
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    }
 
     return apiOk(
       {
         booking_id: booking.id,
         booking_status: booking.status,
-        read_only: !ACTIVE_ORDER_CHAT_STATUSES.has(booking.status),
-        messages: merged,
+        channel,
+        has_hazard_flag: hasBookingHazardFlag(booking),
+        read_only: !isChannelWritable(booking, channel),
+        messages: filteredMessages,
       },
       200
     );
@@ -195,6 +344,7 @@ export async function POST(request: Request) {
       }
       body = {
         booking_id: formData.get("booking_id")?.toString() || "",
+        channel: formData.get("channel")?.toString() || "",
         sender_role: formData.get("sender_role")?.toString() || "",
         sender_name: formData.get("sender_name")?.toString() || "",
         message:
@@ -317,24 +467,84 @@ export async function POST(request: Request) {
       return apiError("Booking not found.", "BOOKING_NOT_FOUND", 404);
     }
 
+    const rawChannel =
+      typeof body.channel === "string" ? body.channel.trim() : "";
+    if (
+      rawChannel &&
+      !(VALID_CHANNELS as readonly string[]).includes(rawChannel)
+    ) {
+      return apiError(
+        "channel must be 'order', 'support_homeowner', or 'support_technician'.",
+        "INVALID_CHANNEL",
+        400
+      );
+    }
+
     const booking = bookingRow as Booking;
     let verifiedAdminName: string | null = null;
+    let verifiedAdminEmail: string | null = null;
+    let targetChannel: OrderChatChannel;
+
     if (senderRole === "admin") {
       const adminAuth = requireAdminAuth(request);
       if (adminAuth.response) return adminAuth.response;
+      if (rawChannel === "order") {
+        return apiError(
+          "Order chat between homeowner and technician is read-only for Admin.",
+          "ORDER_CHAT_READ_ONLY",
+          403
+        );
+      }
       verifiedAdminName = adminAuth.session.name;
-    } else if (authUser) {
-      const forbidden = await assertBookingParticipant(
-        admin,
-        booking,
-        authUser.id,
-        senderRole
-      );
-      if (forbidden) return forbidden;
+      verifiedAdminEmail = adminAuth.session.email;
+      targetChannel =
+        rawChannel === "support_technician"
+          ? "support_technician"
+          : "support_homeowner";
+    } else if (senderRole === "homeowner") {
+      targetChannel = rawChannel ? (rawChannel as OrderChatChannel) : "order";
+      if (targetChannel === "support_technician") {
+        return apiError(
+          "Homeowners cannot post to technician support chat.",
+          "FORBIDDEN",
+          403
+        );
+      }
+      if (authUser) {
+        const forbidden = await assertBookingParticipant(
+          admin,
+          booking,
+          authUser.id,
+          "homeowner"
+        );
+        if (forbidden) return forbidden;
+      }
+    } else {
+      targetChannel = rawChannel ? (rawChannel as OrderChatChannel) : "order";
+      if (targetChannel === "support_homeowner") {
+        return apiError(
+          "Technicians cannot post to homeowner support chat.",
+          "FORBIDDEN",
+          403
+        );
+      }
+      if (authUser) {
+        const forbidden = await assertBookingParticipant(
+          admin,
+          booking,
+          authUser.id,
+          "technician"
+        );
+        if (forbidden) return forbidden;
+      }
     }
 
-    if (!ACTIVE_ORDER_CHAT_STATUSES.has(booking.status)) {
-      if (READ_ONLY_ORDER_CHAT_STATUSES.has(booking.status)) {
+    if (!isChannelWritable(booking, targetChannel)) {
+      if (
+        TERMINAL_ORDER_CHAT_STATUSES.has(booking.status) ||
+        (targetChannel === "order" &&
+          READ_ONLY_ORDER_CHAT_STATUSES.has(booking.status))
+      ) {
         return apiError(
           "Order chat is read-only after the booking is closed.",
           "CHAT_READ_ONLY",
@@ -361,11 +571,12 @@ export async function POST(request: Request) {
     const nowIso = new Date().toISOString();
     const sessionKey = `booking:${booking.id}`;
 
-    // 1. Write non-admin messages to booking_messages / memory store so /api/chat stays synced.
-    // Admin messages stay in bookings.issue_report.order_chat JSONB (SQL v7 constraint omits 'admin').
+    // 1. Write ONLY homeowner/technician messages on channel='order' to booking_messages.
+    // Support channels (support_homeowner, support_technician) and ALL admin messages
+    // stay strictly in bookings.issue_report.order_chat JSONB.
     let savedMsgId: string = randomUUID();
     let savedCreatedAt: string = nowIso;
-    if (senderRole !== "admin") {
+    if (targetChannel === "order" && senderRole !== "admin") {
       try {
         const { message: appended } = await appendChatMessage(admin, {
           booking_id: booking.id,
@@ -383,13 +594,17 @@ export async function POST(request: Request) {
       }
     }
 
-    const newOrderMessage: OrderChatMessage = {
+    const newOrderMessage: ExtendedOrderChatMessage = {
       id: savedMsgId,
       booking_id: booking.id,
+      channel: targetChannel,
       sender_role: senderRole,
       sender_name: senderName,
+      ...(verifiedAdminEmail ? { sender_email: verifiedAdminEmail } : {}),
       message: finalMessageText,
+      content: finalMessageText,
       photo_url: uploadedPhotoUrl,
+      image_url: uploadedPhotoUrl,
       is_quick_chip: isQuickChip,
       created_at: savedCreatedAt,
     };
@@ -400,7 +615,7 @@ export async function POST(request: Request) {
       | Partial<IssueReportRecord>
       | null;
     const existingThread = normalizeJsonbOrderChat(booking);
-    const updatedThread = [...existingThread, newOrderMessage].slice(-100);
+    const updatedThread = [...existingThread, newOrderMessage].slice(-150);
     const nextIssueReport: Record<string, unknown> = {
       ...(existingIssueReport ?? {}),
       order_chat: updatedThread,
@@ -414,16 +629,24 @@ export async function POST(request: Request) {
       })
       .eq("id", booking.id);
 
-    const { messages: storeRaw } = await listChatMessages(admin, sessionKey);
-    const merged = mergeOrderMessages(
-      storeRaw.map((m) => toOrderChatMessage(m, booking.id)),
-      updatedThread
-    );
+    let responseMessages: ExtendedOrderChatMessage[];
+    if (targetChannel === "order") {
+      const { messages: storeRaw } = await listChatMessages(admin, sessionKey);
+      responseMessages = mergeOrderMessages(
+        storeRaw.map((m) => toOrderChatMessage(m, booking.id)),
+        updatedThread.filter((m) => (m.channel ?? "order") === "order")
+      );
+    } else {
+      responseMessages = updatedThread
+        .filter((m) => m.channel === targetChannel)
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    }
 
     return apiOk(
       {
         message: newOrderMessage,
-        messages: merged,
+        messages: responseMessages,
+        channel: targetChannel,
         read_only: false,
       },
       201

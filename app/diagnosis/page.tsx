@@ -40,6 +40,7 @@ const TRADE_LABELS: Record<string, string> = {
 export default function DiagnosisPage() {
   const router = useRouter();
   const {
+    authUser,
     triageInput,
     triageResult,
     setTriageResult,
@@ -384,7 +385,7 @@ export default function DiagnosisPage() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Top Row */}
-      <div className="flex items-center gap-3">
+      <div className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}>
         <Link
           href="/scan"
           aria-label="Back to issue scan"

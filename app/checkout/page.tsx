@@ -42,6 +42,7 @@ function CheckoutPageInner() {
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
   const queryRequestId = searchParams.get("requestId")?.trim() || null;
   const {
+    authUser,
     hydrated,
     liveBookings,
     serviceRequestId,
@@ -617,7 +618,9 @@ function CheckoutPageInner() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
       {/* Top Row */}
-      <div className="flex items-center justify-between">
+      <div
+        className={`flex items-center justify-between ${!authUser ? "pr-[84px]" : ""}`}
+      >
         <Link
           href="/technicians"
           aria-label="Back to technician picker"

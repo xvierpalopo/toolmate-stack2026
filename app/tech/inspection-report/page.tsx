@@ -8,12 +8,22 @@ import {
   CheckCircle2,
   ChevronLeft,
   Lock,
+  MessageSquare,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
+import { AdminMediationBanner } from "@/components/AdminMediationBanner";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
+import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
@@ -31,6 +41,8 @@ export default function TechInspectionReportPage() {
     activeBookingId,
     authUser,
     liveBooking,
+    homeownerProfile,
+    triageResult,
     inspectionReport,
     issueReport,
     submitInspectionReport,
@@ -71,6 +83,23 @@ export default function TechInspectionReportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<
+    "order" | "support"
+  >("order");
+
+  function openChat(channel: "order" | "support" = "order") {
+    setChatInitialChannel(channel);
+    setChatOpen(true);
+  }
+
+  const homeownerName = homeownerProfile.fullName || "Homeowner";
+  const chatShortHomeownerName = getChatShortName(homeownerName, "Homeowner");
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "technician",
+    liveBooking?.issue_report?.order_chat
+  );
 
   function toggleChecklist(item: string) {
     if (!canEdit) return;
@@ -271,6 +300,22 @@ export default function TechInspectionReportPage() {
           Proves on-site inspection so the Rp 35,000 fee is fair and gives the
           homeowner portable findings to bring to another technician.
         </p>
+        {activeBookingId && canOpenOrderChatForStatus(dbStatus) && (
+          <button
+            type="button"
+            data-testid="tech-inspection-chat-btn"
+            onClick={() => openChat("order")}
+            className="tm-tactile flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
+          >
+            <MessageSquare size={14} strokeWidth={2} />
+            <span>Chat {chatShortHomeownerName}</span>
+            {unreadChatCount > 0 && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                {unreadChatCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
@@ -281,6 +326,12 @@ export default function TechInspectionReportPage() {
           />
         ) : (
           <>
+        <AdminMediationBanner
+          mediation={liveBooking?.issue_report?.admin_mediation}
+          dbStatus={dbStatus}
+          role="technician"
+          onOpenChat={activeBookingId ? () => openChat("support") : undefined}
+        />
         {/* 1. On-Site Fault Photo */}
         <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <div className="flex items-center justify-between gap-2">
@@ -615,6 +666,26 @@ export default function TechInspectionReportPage() {
           </>
         )}
       </div>
+
+      <ProChatSheet
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        mode="pre_arrival"
+        bookingId={activeBookingId}
+        peerName={homeownerName}
+        initialChannel={chatInitialChannel}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(
+          extractBookingHazardFlag(liveBooking?.issue_report)?.flagged
+        )}
+        readOnly={isCompleted || isRefunded}
+        isHighRisk={Boolean(
+          liveBooking?.service_request?.ai_triage_json?.is_hazard ??
+            triageResult.is_hazard ??
+            triageResult.safety_alert
+        )}
+        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+      />
     </div>
   );
 }

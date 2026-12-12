@@ -59,7 +59,8 @@ import { POST as postTriage } from "@/app/api/triage/route";
 import { POST as postHandyChat } from "@/app/api/handy-chat/route";
 import { POST as postDemoReset } from "@/app/api/demo/reset/route";
 import { POST as postUploadProof } from "@/app/api/bookings/upload-proof/route";
-import { ACTIVE_BOOKING_STATUSES } from "@/lib/supabase";
+import { ACTIVE_BOOKING_STATUSES, isValidUuid } from "@/lib/supabase";
+import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import {
   createAdminSessionToken,
@@ -6617,5 +6618,434 @@ describe("Batch 11C Live Human-Only Online Tech Consultant, Hazard Flag & gemini
     expect(orderChat).toHaveLength(2);
     expect(orderChat[1].channel).toBe("order");
     expect(orderChat[1].content).toContain("Keep away from exposed wire");
+  });
+
+  it("G75: /api/bookings/upload-proof enforces Bearer bookingId UUID and role-scoped folder RBAC", async () => {
+    seedDb({
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC leaking",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "IN_PROGRESS",
+          idempotency_key: "idem-g75-upload",
+        },
+      ],
+    });
+
+    const makeUploadReq = (
+      folder: string,
+      bookingId?: string,
+      withAuth = true
+    ) => {
+      const form = new FormData();
+      form.append("folder", folder);
+      form.append(
+        "photo",
+        new File([new Uint8Array([1, 2, 3, 4])], "proof.jpg", {
+          type: "image/jpeg",
+        })
+      );
+      if (bookingId !== undefined) {
+        form.append("bookingId", bookingId);
+      }
+      return new Request("http://localhost/api/bookings/upload-proof", {
+        method: "POST",
+        headers: withAuth ? { Authorization: "Bearer valid-token" } : {},
+        body: form,
+      });
+    };
+
+    // 1. Authenticated homeowner without bookingId or with invalid UUID -> 400
+    mockDb.setMockAuthUser({ id: IDS.homeowner, email: "rani@toolmate.demo" });
+    const missingBookingRes = await postUploadProof(makeUploadReq("dispute"));
+    expect(missingBookingRes.status).toBe(400);
+
+    const badUuidRes = await postUploadProof(
+      makeUploadReq("dispute", "not-a-uuid")
+    );
+    expect(badUuidRes.status).toBe(400);
+
+    // 2. Homeowner blocked 403 on completion & handover folders, allowed 201 on dispute
+    const hoCompletionRes = await postUploadProof(
+      makeUploadReq("completion", IDS.booking1)
+    );
+    expect(hoCompletionRes.status).toBe(403);
+
+    const hoHandoverRes = await postUploadProof(
+      makeUploadReq("handover", IDS.booking1)
+    );
+    expect(hoHandoverRes.status).toBe(403);
+
+    const hoDisputeRes = await postUploadProof(
+      makeUploadReq("dispute", IDS.booking1)
+    );
+    expect(hoDisputeRes.status).toBe(201);
+
+    // 3. Assigned technician allowed 201 on completion folder
+    mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.demo" });
+    const techCompletionRes = await postUploadProof(
+      makeUploadReq("completion", IDS.booking1)
+    );
+    expect(techCompletionRes.status).toBe(201);
+  });
+
+  it("G76: POST /api/admin/disputes blocks channel='order' with 403 and writes support channels to JSONB only", async () => {
+    seedDb({
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g76-dispute",
+          issue_report: {
+            category: "Repair issue not fixed",
+            reason: "Still dripping",
+            reported_at: "2026-12-10T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888811",
+      email: "ops@toolmate.id",
+      name: "Ops Lead",
+      avatar_url: null,
+    });
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+    };
+
+    // 1. Admin writing to channel='order' -> 403 ORDER_CHAT_READ_ONLY
+    const blockedOrderRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          channel: "order",
+          note: "Admin trying to post in order chat",
+        }),
+      })
+    );
+    expect(blockedOrderRes.status).toBe(403);
+
+    // 2. Admin writing to support_homeowner -> 200, JSONB only, 0 booking_messages inserts
+    const hoSupportRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          channel: "support_homeowner",
+          note: "Hi Rani, we are reviewing your evidence photo.",
+        }),
+      })
+    );
+    expect(hoSupportRes.status).toBe(200);
+
+    // 3. Admin writing to support_technician -> 200, JSONB only, 0 booking_messages inserts
+    const techSupportRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          channel: "support_technician",
+          note: "Hi Pak Budi, please confirm the drain tray clip.",
+        }),
+      })
+    );
+    expect(techSupportRes.status).toBe(200);
+    expect(mockDb.store.booking_messages).toHaveLength(0);
+
+    const updatedBooking = mockDb.store.bookings[0] as {
+      issue_report: {
+        order_chat: Array<{ channel?: string; sender_role: string; content?: string }>;
+      };
+    };
+    expect(
+      updatedBooking.issue_report.order_chat.some(
+        (m) => m.channel === "support_homeowner" && m.sender_role === "admin"
+      )
+    ).toBe(true);
+    expect(
+      updatedBooking.issue_report.order_chat.some(
+        (m) => m.channel === "support_technician" && m.sender_role === "admin"
+      )
+    ).toBe(true);
+  });
+
+  it("G77: PATCH /api/admin/technicians enforces revoke reason validation and auto-seeds slots on approve when 0 slots exist", async () => {
+    const newTechId = "22222222-2222-4222-8222-222222222299";
+    const newTechUserId = "11111111-1111-4111-8111-111111111199";
+    seedDb({
+      profiles: [
+        {
+          id: newTechUserId,
+          role: "technician",
+          full_name: "Kang Dede",
+          email: "dede@toolmate.id",
+          phone: "+6281299990000",
+        },
+      ],
+      technicians: [
+        {
+          id: newTechId,
+          user_id: newTechUserId,
+          trade_category: "ac",
+          is_verified: false,
+          rating: 5.0,
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Beji, Depok",
+          verification_profile: { verification_status: "PENDING_REVIEW" },
+        },
+      ],
+      availability_slots: [],
+    });
+
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888812",
+      email: "ops@toolmate.id",
+      name: "Ops Lead",
+      avatar_url: null,
+    });
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+    };
+
+    // 1. Revoke without reason or < 5 chars -> 400
+    const shortRevokeRes = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          technician_id: newTechId,
+          action: "revoke",
+          reason: "bad",
+        }),
+      })
+    );
+    expect(shortRevokeRes.status).toBe(400);
+
+    // 2. Approve technician with 0 slots -> 200 & auto-seeds >= 2 slots
+    const approveRes = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          technician_id: newTechId,
+          action: "approve",
+        }),
+      })
+    );
+    const approveJson = await approveRes.json();
+    expect(approveRes.status).toBe(200);
+    expect(approveJson.data.technician.is_verified).toBe(true);
+    expect(approveJson.data.technician.auto_seeded_slots).toBeGreaterThanOrEqual(2);
+    const seededSlots = mockDb.store.availability_slots.filter(
+      (s) => s.technician_id === newTechId
+    );
+    expect(seededSlots.length).toBeGreaterThanOrEqual(2);
+
+    // 3. Valid revoke -> 200 & is_verified=false
+    const validRevokeRes = await patchAdminTechnicians(
+      new Request("http://localhost/api/admin/technicians", {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          technician_id: newTechId,
+          action: "revoke",
+          reason: "Repeated unverified cancellation reports",
+        }),
+      })
+    );
+    const validRevokeJson = await validRevokeRes.json();
+    expect(validRevokeRes.status).toBe(200);
+    expect(validRevokeJson.data.technician.is_verified).toBe(false);
+    expect(validRevokeJson.data.technician.verification_status).toBe("REJECTED");
+  });
+
+  it("G78: /api/bookings/chat enforces 3-channel RBAC isolation, JSONB-only support channels, and FALLBACK_TECHNICIANS hygiene", async () => {
+    seedDb({
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC leaking",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g78-chat-rbac",
+          issue_report: {
+            category: "Repair issue not fixed",
+            reason: "Unit still leaking",
+            reported_at: "2026-12-10T10:00:00.000Z",
+          },
+        },
+      ],
+    });
+
+    // 1. Technician blocked 403 on GET & POST support_homeowner
+    mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.demo" });
+    const techReadHoSupport = await getOrderChat(
+      new Request(
+        `http://localhost/api/bookings/chat?bookingId=${IDS.booking1}&channel=support_homeowner`,
+        { headers: { Authorization: "Bearer tech-token" } }
+      )
+    );
+    expect(techReadHoSupport.status).toBe(403);
+
+    const techPostHoSupport = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tech-token",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          channel: "support_homeowner",
+          sender_role: "technician",
+          message: "Trying to read/write homeowner support",
+        }),
+      })
+    );
+    expect(techPostHoSupport.status).toBe(403);
+
+    // Technician CAN post to support_technician (JSONB only, 0 booking_messages)
+    const techPostOwnSupport = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer tech-token",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          channel: "support_technician",
+          sender_role: "technician",
+          sender_name: "Pak Budi",
+          message: "I flushed the drain line and tested dry for 15 minutes.",
+        }),
+      })
+    );
+    expect(techPostOwnSupport.status).toBe(201);
+    expect(mockDb.store.booking_messages).toHaveLength(0);
+
+    // 2. Homeowner blocked 403 on GET & POST support_technician
+    mockDb.setMockAuthUser({ id: IDS.homeowner, email: "rani@toolmate.demo" });
+    const hoReadTechSupport = await getOrderChat(
+      new Request(
+        `http://localhost/api/bookings/chat?bookingId=${IDS.booking1}&channel=support_technician`,
+        { headers: { Authorization: "Bearer ho-token" } }
+      )
+    );
+    expect(hoReadTechSupport.status).toBe(403);
+
+    const hoPostTechSupport = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer ho-token",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          channel: "support_technician",
+          sender_role: "homeowner",
+          message: "Trying to write technician support",
+        }),
+      })
+    );
+    expect(hoPostTechSupport.status).toBe(403);
+
+    // Homeowner CAN post to support_homeowner (JSONB only, 0 booking_messages)
+    const hoPostOwnSupport = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer ho-token",
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          channel: "support_homeowner",
+          sender_role: "homeowner",
+          sender_name: "Rani",
+          message: "Sharing photo of the drip returning.",
+        }),
+      })
+    );
+    expect(hoPostOwnSupport.status).toBe(201);
+    expect(mockDb.store.booking_messages).toHaveLength(0);
+
+    // 3. Admin blocked 403 when trying to write to channel='order'
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888813",
+      email: "ops@toolmate.id",
+      name: "Ops Lead",
+      avatar_url: null,
+    });
+    const adminOrderPost = await postOrderChat(
+      new Request("http://localhost/api/bookings/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+        },
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          channel: "order",
+          sender_role: "admin",
+          message: "Admin should not post into order channel",
+        }),
+      })
+    );
+    expect(adminOrderPost.status).toBe(403);
+
+    // 4. FALLBACK_TECHNICIANS hygiene: all IDs valid UUID v4 & Pak Budi area is Margonda
+    expect(FALLBACK_TECHNICIANS.every((t) => isValidUuid(t.id))).toBe(true);
+    const pakBudi = FALLBACK_TECHNICIANS.find((t) => t.name === "Pak Budi");
+    expect(pakBudi?.area).toContain("Margonda");
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,17 +16,44 @@ import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
-  const { setActiveRole, resetDemo, consentAt, recordConsent } = useDemoApp();
+  const { authUser, signOut, setActiveRole, resetDemo, consentAt, recordConsent } =
+    useDemoApp();
   const [resetting, setResetting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  function enterHomeowner() {
+  useEffect(() => {
+    if (!authUser) return;
+    try {
+      window.sessionStorage.setItem("toolmate_tech_tour_demo_suppress", "1");
+    } catch {
+      // Ignore storage errors
+    }
+    void signOut();
+  }, [authUser, signOut]);
+
+  async function enterHomeowner() {
+    if (authUser) {
+      await signOut();
+    }
+    try {
+      window.sessionStorage.setItem("toolmate_tech_tour_demo_suppress", "1");
+    } catch {
+      // Ignore storage errors
+    }
     if (!consentAt) recordConsent();
     setActiveRole("homeowner");
     router.push("/home");
   }
 
-  function enterTechnician() {
+  async function enterTechnician() {
+    if (authUser) {
+      await signOut();
+    }
+    try {
+      window.sessionStorage.setItem("toolmate_tech_tour_demo_suppress", "1");
+    } catch {
+      // Ignore storage errors
+    }
     if (!consentAt) recordConsent();
     setActiveRole("technician");
     router.push("/tech/jobs");

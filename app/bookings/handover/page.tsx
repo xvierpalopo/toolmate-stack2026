@@ -19,7 +19,13 @@ import {
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
@@ -32,6 +38,7 @@ import { useLiveSync } from "@/lib/useLiveSync";
 export default function HomeownerHandoverPage() {
   const router = useRouter();
   const {
+    authUser,
     activeBookingId,
     selectedTechName,
     selectedSlotLabel,
@@ -51,9 +58,24 @@ export default function HomeownerHandoverPage() {
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<
+    "order" | "support"
+  >("order");
   const [actionError, setActionError] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
+
+  function openChat(channel: "order" | "support" = "order") {
+    setChatInitialChannel(channel);
+    setChatOpen(true);
+  }
+
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "homeowner",
+    liveBooking?.issue_report?.order_chat
+  );
+  const chatShortTechName = getChatShortName(selectedTechName, "Pro");
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -154,12 +176,14 @@ export default function HomeownerHandoverPage() {
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] pb-28">
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5">
+      <header
+        className={`sticky top-0 z-20 flex items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5 ${!authUser ? "pr-[84px]" : ""}`}
+      >
         <button
           type="button"
           onClick={() => router.push("/bookings")}
           aria-label="Back to bookings"
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
         >
           <ArrowLeft size={18} strokeWidth={1.75} />
         </button>
@@ -171,20 +195,25 @@ export default function HomeownerHandoverPage() {
             {selectedTechName} · {selectedSlotLabel}
           </p>
         </div>
-        {activeBookingId && (isWaitingReport || isReviewReady || isDisputed) && (
-          <button
-            type="button"
-            data-testid="handover-tech-chat-btn"
-            onClick={() => setChatOpen(true)}
-            className="tm-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-          >
-            <MessageSquare size={14} strokeWidth={1.85} className="text-[var(--accent-primary)]" />
-            <span>Chat</span>
-          </button>
-        )}
       </header>
 
       <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col gap-4 px-5 pt-5">
+        {activeBookingId && canOpenOrderChatForStatus(dbStatus) && (
+          <button
+            type="button"
+            data-testid="handover-tech-chat-btn"
+            onClick={() => openChat("order")}
+            className="tm-tactile flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
+          >
+            <MessageSquare size={14} strokeWidth={2} />
+            <span>Chat {chatShortTechName}</span>
+            {unreadChatCount > 0 && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                {unreadChatCount}
+              </span>
+            )}
+          </button>
+        )}
         {mismatch.mismatch ? (
           <RouteStateGuard
             currentLabel={mismatch.targetLabel}
@@ -196,7 +225,7 @@ export default function HomeownerHandoverPage() {
               mediation={liveBooking?.issue_report?.admin_mediation}
               dbStatus={dbStatus}
               role="homeowner"
-              onOpenChat={activeBookingId ? () => setChatOpen(true) : undefined}
+              onOpenChat={activeBookingId ? () => openChat("support") : undefined}
             />
 
             {/* Status Banner */}
@@ -523,6 +552,11 @@ export default function HomeownerHandoverPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={selectedTechName}
+        initialChannel={chatInitialChannel}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(
+          extractBookingHazardFlag(liveBooking?.issue_report)?.flagged
+        )}
         readOnly={isApproved || isRefunded || isUnderCs}
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??

@@ -16,7 +16,13 @@ import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { UserAvatar } from "@/components/UserAvatar";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
@@ -32,6 +38,7 @@ import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 export default function QuoteApprovalPage() {
   const router = useRouter();
   const {
+    authUser,
     activeBookingId,
     liveBooking,
     selectedTechId,
@@ -56,6 +63,7 @@ export default function QuoteApprovalPage() {
     declineQuote,
     submitIssueReport,
     refreshBookings,
+    registerBlockingOverlay,
   } = useDemoApp();
 
   const [submitting, setSubmitting] = useState(false);
@@ -70,6 +78,18 @@ export default function QuoteApprovalPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
+
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "homeowner",
+    liveBooking?.issue_report?.order_chat
+  );
+  const chatShortTechName = getChatShortName(selectedTechName, "Pro");
+
+  useEffect(() => {
+    if (!issueOpen) return;
+    return registerBlockingOverlay();
+  }, [issueOpen, registerBlockingOverlay]);
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -420,7 +440,9 @@ export default function QuoteApprovalPage() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
       {/* Header */}
-      <header className="flex items-center gap-3">
+      <header
+        className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}
+      >
         <Link
           href="/bookings"
           aria-label="Back to tracking"
@@ -460,15 +482,21 @@ export default function QuoteApprovalPage() {
                 </p>
               </div>
             </div>
-            {activeBookingId && (
+            {activeBookingId &&
+              (canOpenOrderChatForStatus(dbStatus) || isQuoteSent) && (
               <button
                 type="button"
                 data-testid="quote-tech-chat-btn"
                 onClick={() => setChatOpen(true)}
-                className="tm-tactile mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-bold text-white transition-colors hover:bg-white/20"
+                className="tm-tactile mt-3 flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12.5px] font-bold text-white transition-colors hover:bg-white/20"
               >
                 <MessageSquare size={14} strokeWidth={1.85} />
-                <span>Chat Technician</span>
+                <span>Chat {chatShortTechName}</span>
+                {unreadChatCount > 0 && (
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                    {unreadChatCount}
+                  </span>
+                )}
               </button>
             )}
           </section>
@@ -688,6 +716,10 @@ export default function QuoteApprovalPage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={selectedTechName}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(
+          extractBookingHazardFlag(liveBooking?.issue_report)?.flagged
+        )}
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??
             triageResult.is_hazard ??

@@ -21,7 +21,7 @@ export const TECH_AVATAR_BY_ID: Record<string, string> = {
   "22222222-2222-4222-8222-222222222204": "/assets/avatars/tech-dedi-kurniawan.webp",
   "22222222-2222-4222-8222-222222222205": "/assets/avatars/tech-rizal-hidayat.webp",
   "22222222-2222-4222-8222-222222222206": "/assets/avatars/tech-yusuf-rahman.webp",
-  "tech-ac-reza": "/assets/avatars/tech-pool-1.webp",
+  "22222222-2222-4222-8222-222222222225": "/assets/avatars/tech-pool-1.webp",
 
   // Bandung (6 unique pool avatars)
   "22222222-2222-4222-8222-222222222207": "/assets/avatars/tech-pool-1.webp",

@@ -23,6 +23,23 @@ function formatShortTime(iso: string): string {
   });
 }
 
+function resolveFriendlyActorName(actor: unknown): string | null {
+  if (typeof actor === "string") {
+    const trimmed = actor.trim();
+    if (!trimmed || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      return null;
+    }
+    return trimmed;
+  }
+  if (actor && typeof actor === "object" && !Array.isArray(actor)) {
+    const rec = actor as Record<string, unknown>;
+    if (typeof rec.name === "string" && rec.name.trim()) {
+      return rec.name.trim();
+    }
+  }
+  return null;
+}
+
 export function AdminMediationBanner({
   mediation,
   dbStatus,
@@ -61,6 +78,13 @@ export function AdminMediationBanner({
       : "ToolMate Admin is reviewing this dispute. Funds remain safely held in escrow.";
 
   const recentNotes = notes.slice(-3);
+  const mediationRecord = mediation as
+    | (AdminMediationRecord & { mediation_by?: unknown })
+    | null
+    | undefined;
+  const resolvedByName = resolveFriendlyActorName(
+    mediationRecord?.resolved_by ?? mediationRecord?.mediation_by
+  );
 
   return (
     <section
@@ -95,32 +119,48 @@ export function AdminMediationBanner({
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
           <span className="font-bold">Official Decision Note:</span>{" "}
           <span>{mediation.decision_note}</span>
-          {mediation.decided_at && (
+          {(resolvedByName || mediation.decided_at) && (
             <div className="mt-0.5 text-[10.5px] text-[var(--text-subtle)]">
-              Updated {formatShortTime(mediation.decided_at)}
+              {resolvedByName ? `Reviewed by ${resolvedByName}` : ""}
+              {resolvedByName && mediation.decided_at ? " · " : ""}
+              {mediation.decided_at
+                ? `Updated ${formatShortTime(mediation.decided_at)}`
+                : ""}
             </div>
           )}
         </div>
       )}
 
+      {!mediation?.decision_note && resolvedByName && (
+        <div className="text-[11px] font-semibold text-[var(--text-subtle)]">
+          Reviewed by {resolvedByName}
+        </div>
+      )}
+
       {recentNotes.length > 0 && (
         <div className="space-y-1.5">
-          {recentNotes.map((entry) => (
-            <div
-              key={entry.id}
-              className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-[12px] text-[var(--text-primary)]"
-            >
-              <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--accent-primary)]">
-                <span>{entry.sender_name || "ToolMate Admin"}</span>
-                <span className="text-[var(--text-subtle)]">
-                  {formatShortTime(entry.created_at)}
-                </span>
+          {recentNotes.map((entry) => {
+            const actorLabel =
+              resolveFriendlyActorName(entry.sent_by) ||
+              entry.sender_name ||
+              "ToolMate Admin";
+            return (
+              <div
+                key={entry.id}
+                className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2 text-[12px] text-[var(--text-primary)]"
+              >
+                <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--accent-primary)]">
+                  <span>{actorLabel}</span>
+                  <span className="text-[var(--text-subtle)]">
+                    {formatShortTime(entry.created_at)}
+                  </span>
+                </div>
+                <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug">
+                  {entry.message}
+                </p>
               </div>
-              <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug">
-                {entry.message}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -136,7 +176,7 @@ export function AdminMediationBanner({
             strokeWidth={2}
             className="text-[var(--accent-primary)]"
           />
-          <span>Open Order Chat Thread</span>
+          <span>Open Admin Support Chat</span>
         </button>
       )}
     </section>

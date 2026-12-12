@@ -15,7 +15,13 @@ import { HandyMascot } from "@/components/HandyMascot";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
-import { ProChatSheet } from "@/components/ProChatSheet";
+import {
+  ProChatSheet,
+  canOpenOrderChatForStatus,
+  getChatShortName,
+  useOrderChatUnreadCount,
+} from "@/components/ProChatSheet";
+import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
@@ -87,6 +93,7 @@ const QUICK_FAQS = [
 export default function BookingCompletePage() {
   const router = useRouter();
   const {
+    authUser,
     activeBookingId,
     activeRole,
     liveBooking,
@@ -118,9 +125,24 @@ export default function BookingCompletePage() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatInitialChannel, setChatInitialChannel] = useState<
+    "order" | "support"
+  >("order");
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  function openChat(channel: "order" | "support" = "order") {
+    setChatInitialChannel(channel);
+    setChatOpen(true);
+  }
+
+  const unreadChatCount = useOrderChatUnreadCount(
+    activeBookingId,
+    "homeowner",
+    liveBooking?.issue_report?.order_chat
+  );
+  const chatShortTechName = getChatShortName(selectedTechName, "Pro");
 
   useEffect(() => {
     let cancelled = false;
@@ -311,32 +333,36 @@ export default function BookingCompletePage() {
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-36">
       {/* Top Bar (leaves right clearance for Demo pill) */}
-      <div className="flex items-center justify-between gap-2 pr-[84px]">
+      <div
+        className={`flex items-center justify-between gap-2 ${!authUser ? "pr-[84px]" : ""}`}
+      >
         <Link
           href="/bookings"
           aria-label="Back to order tracking"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         {activeBookingId &&
-          (isInProgress ||
-            isReadyToConfirm ||
-            isDisputed ||
-            isUnderCs ||
+          (canOpenOrderChatForStatus(dbStatus) ||
             Boolean(liveBooking?.issue_report?.admin_mediation)) && (
           <button
             type="button"
             data-testid="complete-tech-chat-btn"
-            onClick={() => setChatOpen(true)}
-            className="tm-tactile inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            onClick={() => openChat("order")}
+            className="tm-tactile inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
           >
             <MessageSquare
               size={14}
               strokeWidth={1.85}
-              className="text-[var(--accent-primary)]"
+              className="shrink-0"
             />
-            <span>Chat Technician</span>
+            <span>Chat {chatShortTechName}</span>
+            {unreadChatCount > 0 && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
+                {unreadChatCount}
+              </span>
+            )}
           </button>
         )}
       </div>
@@ -357,7 +383,7 @@ export default function BookingCompletePage() {
             mediation={liveBooking?.issue_report?.admin_mediation}
             dbStatus={dbStatus}
             role="homeowner"
-            onOpenChat={activeBookingId ? () => setChatOpen(true) : undefined}
+            onOpenChat={activeBookingId ? () => openChat("support") : undefined}
           />
 
           <CompletionProofCard
@@ -881,6 +907,11 @@ export default function BookingCompletePage() {
         mode="pre_arrival"
         bookingId={activeBookingId}
         peerName={selectedTechName}
+        initialChannel={chatInitialChannel}
+        bookingStatus={dbStatus}
+        hasHazardFlag={Boolean(
+          extractBookingHazardFlag(liveBooking?.issue_report)?.flagged
+        )}
         readOnly={isCompleted || isRefunded || isUnderCs}
         isHighRisk={Boolean(
           liveBooking?.service_request?.ai_triage_json?.is_hazard ??

@@ -56,6 +56,7 @@ import {
   type SavedHomeLocation,
 } from "@/lib/homeLocation";
 import { supabase } from "@/lib/supabase";
+import { resetAdminDemoStore } from "@/lib/adminDemoStore";
 import {
   CHECKOUT_DRAFT_STORAGE_KEY,
   hasRealHandoverReport,
@@ -121,7 +122,9 @@ export type DemoTargetStage =
   | "declined_report"
   | "handover_review"
   | "in_progress"
-  | "pending_confirmation";
+  | "pending_confirmation"
+  | "online_consult"
+  | "disputed";
 
 export type CompletionStatus = "pending_confirm" | "completed" | "disputed";
 
@@ -488,12 +491,17 @@ interface DemoAppContextValue extends PersistedDemoState {
   signOut: () => Promise<void>;
   authFetch: (input: string, init?: RequestInit) => Promise<Response>;
   startNewRepair: () => void;
-  prepareDemoStage: (target: DemoTargetStage) => Promise<ActionResult>;
+  prepareDemoStage: (
+    target: DemoTargetStage,
+    roleHint?: UserRole
+  ) => Promise<ActionResult>;
   advanceDemoBookingToCompletion: () => Promise<ActionResult>;
   quickChatOpen: boolean;
   setQuickChatOpen: (open: boolean) => void;
   onlineConsultOpen: boolean;
   setOnlineConsultOpen: (open: boolean) => void;
+  blockingOverlayCount: number;
+  registerBlockingOverlay: () => () => void;
   locationModalOpen: boolean;
   locationModalMode: "order" | "home";
   setLocationModalOpen: (open: boolean) => void;
@@ -1058,6 +1066,13 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
   const [liveBookings, setLiveBookings] = useState<EnrichedBooking[]>([]);
   const [liveBookingsRole, setLiveBookingsRole] = useState<UserRole | null>(null);
+  const [blockingOverlayCount, setBlockingOverlayCount] = useState(0);
+  const registerBlockingOverlay = useCallback(() => {
+    setBlockingOverlayCount((c) => c + 1);
+    return () => {
+      setBlockingOverlayCount((c) => Math.max(0, c - 1));
+    };
+  }, []);
   const [loadingTechnicians, setLoadingTechnicians] = useState(false);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [liveGpsActive, setLiveGpsActive] = useState(false);
@@ -4568,85 +4583,214 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const clearAllToolmateClientStorage = useCallback(
+    (options?: { preserveTourFlags?: boolean }) => {
+      if (typeof window !== "undefined") {
+        try {
+          const lsKeys = [
+            STORAGE_KEY,
+            "toolmate_saved_home_location_v1",
+            "toolmate_dynamic_reviews_v1",
+            "toolmate_tech_base_overrides_v1",
+            ...(options?.preserveTourFlags
+              ? []
+              : [
+                  "toolmate_onboarding_done",
+                  "toolmate_tour_done",
+                  "toolmate_tech_tour_done",
+                ]),
+          ];
+          for (const key of lsKeys) {
+            window.localStorage.removeItem(key);
+          }
+          // Remove all prefixed order chat keys while strictly preserving toolmate-theme
+          const chatKeysToRemove: string[] = [];
+          for (let i = 0; i < window.localStorage.length; i += 1) {
+            const k = window.localStorage.key(i);
+            if (k && k.startsWith("toolmate_order_chat_v1_")) {
+              chatKeysToRemove.push(k);
+            }
+          }
+          for (const k of chatKeysToRemove) {
+            window.localStorage.removeItem(k);
+          }
+        } catch {
+          // Ignore localStorage errors
+        }
+        try {
+          const ssKeys = [
+            "toolmate_pending_verify_v1",
+            CHECKOUT_DRAFT_STORAGE_KEY,
+            ...(options?.preserveTourFlags
+              ? []
+              : ["toolmate_tech_tour_demo_suppress"]),
+          ];
+          for (const key of ssKeys) {
+            window.sessionStorage.removeItem(key);
+          }
+          const chargeKeysToRemove: string[] = [];
+          for (let i = 0; i < window.sessionStorage.length; i += 1) {
+            const k = window.sessionStorage.key(i);
+            if (k && k.startsWith("toolmate_active_charge_")) {
+              chargeKeysToRemove.push(k);
+            }
+          }
+          for (const k of chargeKeysToRemove) {
+            window.sessionStorage.removeItem(k);
+          }
+        } catch {
+          // Ignore sessionStorage errors
+        }
+      }
+      resetAdminDemoStore();
+    },
+    []
+  );
+
   const signOut = useCallback(async () => {
     try {
       await supabase.auth.signOut();
     } catch {
       // Ignore sign-out network errors
     }
+    clearAllToolmateClientStorage();
     lastAuthUserIdRef.current = null;
     authUserRef.current = null;
     setAuthUser(null);
-    setState((prev) => ({
-      ...prev,
-      activeRole: "homeowner",
-      requestId: null,
-      activeBookingId: null,
-      selectedTechId: FALLBACK_TECHNICIANS[0].id,
-      homeownerProfile: { ...DEFAULT_STATE.homeownerProfile },
-      technicianProfile: { ...DEFAULT_STATE.technicianProfile },
-    }));
-  }, []);
+    setSavedHomeLocation(null);
+    setDynamicReviews([]);
+    setTechBaseOverrides({});
+    setLiveBookings([]);
+    setLiveBookingsRole(null);
+    stateRef.current = DEFAULT_STATE;
+    setState(DEFAULT_STATE);
+  }, [clearAllToolmateClientStorage]);
 
-  const resetDemo = useCallback(async (): Promise<ActionResult> => {
-    try {
-      const res = await fetch("/api/demo/reset", { method: "POST" });
-      const json = await parseApiJson(res);
+  const resetDemoInternal = useCallback(
+    async (options?: {
+      preserveLocation?: boolean;
+      preserveTourFlags?: boolean;
+    }): Promise<ActionResult> => {
       try {
-        window.localStorage.removeItem(STORAGE_KEY);
+        const prevLocation = stateRef.current.userLocation;
+        const res = await fetch("/api/demo/reset", { method: "POST" });
+        const json = await parseApiJson(res);
+        clearAllToolmateClientStorage({
+          preserveTourFlags: options?.preserveTourFlags,
+        });
+        clearGpsWatcher();
+        setLiveGpsError(null);
+        setSavedHomeLocation(null);
+        setDynamicReviews([]);
+        setTechBaseOverrides({});
+        const nextState: PersistedDemoState = options?.preserveLocation
+          ? { ...DEFAULT_STATE, userLocation: prevLocation }
+          : DEFAULT_STATE;
+        stateRef.current = nextState;
+        setState(nextState);
+        setLiveBookings([]);
+        setLiveBookingsRole(null);
+        await refreshTechnicians("all", nextState.userLocation.coords);
+        if (!json.ok) {
+          return {
+            ok: false,
+            error: json.error || "Failed to reset Supabase demo data.",
+            code: json.code,
+          };
+        }
+        return { ok: true, data: json.data };
       } catch {
-        // Ignore storage errors
-      }
-      clearGpsWatcher();
-      setLiveGpsError(null);
-      stateRef.current = DEFAULT_STATE;
-      setState(DEFAULT_STATE);
-      setLiveBookings([]);
-      await refreshTechnicians("all", DEFAULT_STATE.userLocation.coords);
-      if (!json.ok) {
         return {
           ok: false,
-          error: json.error || "Failed to reset Supabase demo data.",
-          code: json.code,
+          error: "Network error while resetting demo data.",
+          code: "RESET_NETWORK_ERROR",
         };
       }
-      return { ok: true, data: json.data };
-    } catch {
-      return {
-        ok: false,
-        error: "Network error while resetting demo data.",
-        code: "RESET_NETWORK_ERROR",
-      };
-    }
-  }, [clearGpsWatcher, refreshTechnicians]);
+    },
+    [clearAllToolmateClientStorage, clearGpsWatcher, refreshTechnicians]
+  );
+
+  const resetDemo = useCallback(
+    async (): Promise<ActionResult> => resetDemoInternal(),
+    [resetDemoInternal]
+  );
 
   const prepareDemoStage = useCallback(
-    async (target: DemoTargetStage): Promise<ActionResult> => {
+    async (
+      target: DemoTargetStage,
+      roleHint?: UserRole
+    ): Promise<ActionResult> => {
+      const desiredRole: UserRole =
+        roleHint ??
+        (target === "declined_report" || target === "in_progress"
+          ? "technician"
+          : "homeowner");
+
+      // Online Tech Consult Low-Risk shortcut (no booking reset, preserves user city)
+      if (target === "online_consult") {
+        const lowRiskTriage: HandyTriageResult = {
+          trade_category: "ac",
+          issue_summary: "AC Blowing Weak Cool Air",
+          safety_alert: null,
+          symptom_checklist: ["Weak cooling / blowing warm air"],
+          estimated_price_min: 75000,
+          estimated_price_max: 150000,
+          job_brief:
+            "Bedroom AC turns on normally with no water drip or electrical smell, but airflow feels weak. Safe for a quick online filter and thermostat check.",
+          hazard_score: 12,
+          hazard_reasons: [],
+          is_hazard: false,
+          decision_source: "ai_threshold",
+        };
+        setState((prev) => ({
+          ...prev,
+          activeRole: "homeowner",
+          hasActiveScan: true,
+          serviceRequestId: null,
+          triageInput: {
+            ...prev.triageInput,
+            category: "ac",
+            photoUrl: "/demo/ac-leaking.jpg",
+            photoFileName: "sample-ac-low-risk.jpg",
+            description:
+              "AC turns on normally with no leak or smell, just blowing weak cool air.",
+            symptoms: ["Weak cooling / blowing warm air"],
+          },
+          triageResult: lowRiskTriage,
+        }));
+        await refreshBookings("homeowner");
+        return { ok: true };
+      }
+
       const STAGE_ORDER: Record<BookingStatus, number> = {
         WAITING_TECH: 1,
         ACCEPTED: 2,
         QUOTE_SENT: 3,
+        DECLINED_PENDING_REPORT: 3,
+        HANDOVER_REVIEW: 4,
         IN_PROGRESS: 4,
         PENDING_CONFIRMATION: 5,
+        DISPUTED: 5,
         COMPLETED: 6,
         REBOOK_REQUIRED: -1,
-        DECLINED_PENDING_REPORT: -1,
-        HANDOVER_REVIEW: -1,
         HANDOVER_COMPLETED: -1,
-        DISPUTED: -1,
         UNDER_CS_REVIEW: -1,
         REFUNDED: -1,
         CANCELLED: -1,
       };
-      const TARGET_ORDER: Record<DemoTargetStage, number> = {
+      const TARGET_ORDER: Record<
+        Exclude<DemoTargetStage, "online_consult">,
+        number
+      > = {
         waiting_tech: 1,
         timeout_fallback: 1,
         accepted: 2,
         quote_sent: 3,
         declined_report: 3,
-        handover_review: 3,
+        handover_review: 4,
         in_progress: 4,
         pending_confirmation: 5,
+        disputed: 5,
       };
 
       const latestList = await refreshBookings("homeowner");
@@ -4656,7 +4800,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         null;
       let status: BookingStatus | null = current?.status ?? null;
 
-      // Exact match fast-path
+      // Exact match fast-path (still sync liveBookingsRole to desiredRole)
       if (
         (target === "waiting_tech" && status === "WAITING_TECH") ||
         (target === "timeout_fallback" && status === "REBOOK_REQUIRED") ||
@@ -4670,18 +4814,35 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         (target === "declined_report" && status === "DECLINED_PENDING_REPORT") ||
         (target === "handover_review" && status === "HANDOVER_REVIEW") ||
         (target === "in_progress" && status === "IN_PROGRESS") ||
-        (target === "pending_confirmation" && status === "PENDING_CONFIRMATION")
+        (target === "pending_confirmation" &&
+          status === "PENDING_CONFIRMATION") ||
+        (target === "disputed" && status === "DISPUTED")
       ) {
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
       const currentOrder = status ? STAGE_ORDER[status] : -1;
       const neededOrder = TARGET_ORDER[target];
+      const isIncompatibleBranch =
+        (target === "in_progress" ||
+          target === "pending_confirmation" ||
+          target === "disputed") &&
+        (status === "DECLINED_PENDING_REPORT" || status === "HANDOVER_REVIEW");
+      const canContinueNonLinear =
+        target === "handover_review" && status === "DECLINED_PENDING_REPORT";
       const needsFreshSeed =
-        !current || currentOrder < 1 || currentOrder > neededOrder;
+        !canContinueNonLinear &&
+        (!current ||
+          isIncompatibleBranch ||
+          currentOrder < 1 ||
+          currentOrder > neededOrder);
 
       if (needsFreshSeed) {
-        const resetRes = await resetDemo();
+        const resetRes = await resetDemoInternal({
+          preserveLocation: true,
+          preserveTourFlags: true,
+        });
         if (!resetRes.ok) return resetRes;
         const createRes = await createBookingAndPayInspection({
           idempotencyKey: `demo-stage-${target}-${Date.now()}`,
@@ -4691,14 +4852,14 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (target === "waiting_tech") {
-        await refreshBookings("homeowner");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
       if (target === "timeout_fallback") {
         const expRes = await expireBookingSla();
         if (!expRes.ok) return expRes;
-        await refreshBookings("homeowner");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
@@ -4709,7 +4870,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (target === "accepted") {
-        await refreshBookings("technician");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
@@ -4724,22 +4885,24 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (target === "quote_sent") {
-        await refreshBookings("homeowner");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
       if (target === "declined_report") {
         const decRes = await declineQuote();
         if (!decRes.ok) return decRes;
-        await refreshBookings("technician");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
       if (target === "handover_review") {
-        const decRes = await declineQuote();
-        if (!decRes.ok) return decRes;
+        if (status !== "DECLINED_PENDING_REPORT") {
+          const decRes = await declineQuote();
+          if (!decRes.ok) return decRes;
+        }
         const repRes = await submitInspectionReport({
-          photoUrl: "/demo/ac-leaking.jpg",
+          photoUrl: "/demo/ac-component.jpg",
           rootCause:
             "Drain pan blocked and indoor blower capacitor dropped below 1.2 uF, causing coil icing and water drip.",
           partsSummary: "1.5 uF 450V Run Capacitor + Drain Line Flush",
@@ -4748,10 +4911,11 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             "Blower fan capacitor reading",
             "Refrigerant suction line pressure",
           ],
-          safetyNotes: "Turn off the dedicated AC breaker before opening the cover.",
+          safetyNotes:
+            "Turn off the dedicated AC breaker before opening the cover.",
         });
         if (!repRes.ok) return repRes;
-        await refreshBookings("homeowner");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
@@ -4762,7 +4926,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (target === "in_progress") {
-        await refreshBookings("technician");
+        await refreshBookings(desiredRole);
         return { ok: true };
       }
 
@@ -4771,9 +4935,22 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           stateRef.current.completionPhotoUrl || "/demo/ac-fixed.jpg"
         );
         if (!completeRes.ok) return completeRes;
+        status = "PENDING_CONFIRMATION";
       }
 
-      await refreshBookings("homeowner");
+      if (target === "disputed") {
+        const issueRes = await submitIssueReport({
+          category: "Repair issue not fixed",
+          description:
+            "Water started dripping again from the right tray 20 minutes after the repair finished.",
+          photoUrl: "/demo/ac-leaking.jpg",
+        });
+        if (!issueRes.ok) return issueRes;
+        await refreshBookings(desiredRole);
+        return { ok: true };
+      }
+
+      await refreshBookings(desiredRole);
       return { ok: true };
     },
     [
@@ -4784,8 +4961,10 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       expireBookingSla,
       markRepairComplete,
       refreshBookings,
-      resetDemo,
+      resetDemoInternal,
       sendQuote,
+      submitInspectionReport,
+      submitIssueReport,
     ]
   );
 
@@ -4934,6 +5113,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setQuickChatOpen,
       onlineConsultOpen,
       setOnlineConsultOpen,
+      blockingOverlayCount,
+      registerBlockingOverlay,
       locationModalOpen,
       locationModalMode,
       setLocationModalOpen,
@@ -5035,6 +5216,8 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       advanceDemoBookingToCompletion,
       quickChatOpen,
       onlineConsultOpen,
+      blockingOverlayCount,
+      registerBlockingOverlay,
       locationModalOpen,
       locationModalMode,
       setLocationModalOpen,
