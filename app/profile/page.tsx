@@ -376,7 +376,7 @@ export default function ProfilePage() {
                       Online Tech Consultant (Rp 15,000)
                     </span>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Accept paid low-risk DIY chat consults
+                      Accept paid low-risk remote DIY consults
                     </p>
                   </div>
                   <button
@@ -509,7 +509,7 @@ export default function ProfilePage() {
                   Verified Standards
                 </h2>
                 <p className="text-[11.5px] text-[var(--text-secondary)]">
-                  Every technician passes 3 checks
+                  Multi-tier identity, skill &amp; booking checks
                 </p>
               </div>
             </div>
@@ -521,7 +521,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar min-[410px]:gap-1.5">
-            {["KTP Checked", "Skill Verified", "Verified Bookings"].map(
+            {["KTP ID Check", "Skill Vetted", "Verified Jobs"].map(
               (badge) => (
                 <span
                   key={badge}

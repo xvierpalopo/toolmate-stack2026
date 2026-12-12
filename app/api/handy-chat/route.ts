@@ -2,6 +2,10 @@ import { GoogleGenAI } from "@google/genai";
 import { getFallbackChatReply } from "@/lib/demoFallback";
 import { getHandyChatModels } from "@/lib/consultDefaults";
 import {
+  DESCRIPTION_HAZARD_RULES,
+  evaluateDeterministicSafety,
+} from "@/lib/safetyRules";
+import {
   buildRateLimitResponse,
   consumeRateLimit,
   getClientIp,
@@ -16,6 +20,8 @@ const HANDY_CHAT_RATE_LIMIT = 20;
 const HANDY_CHAT_WINDOW_MS = 10 * 60 * 1000;
 const HANDY_CHAT_MAX_MESSAGE_LENGTH = 500;
 
+type HandyIntentType = "faq" | "issue" | "hazard";
+
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
@@ -29,51 +35,113 @@ function cleanReply(text: string): string {
   return text
     .replace(/✦/g, "")
     .replace(
-      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED)\b/g,
+      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|COMPLETED_DIY|HAZARD_FLAGGED)\b/g,
       "in progress"
     )
+    .replace(/\bgemini-[\w.-]+\b/gi, "Handy")
     .trim();
+}
+
+function sanitizeFallbackCopy(text: string): string {
+  return cleanReply(text)
+    .replace(/\bPak Budi\b/g, "your technician")
+    .replace(/\bMas Andi\b/g, "the next available technician")
+    .replace(/\bHomeowner Rani\b/g, "Homeowner")
+    .replace(/\bTechnician Pak Budi\b/g, "Technician")
+    .replace(/\bRani\b/g, "Homeowner")
+    .replace(/\bDepok\b/g, "your area");
+}
+
+function detectChatHazard(message: string): {
+  triggered: boolean;
+  isGas: boolean;
+  matchedRules: string[];
+} {
+  const ruleResult = evaluateDeterministicSafety([], message);
+  if (!ruleResult.triggered) {
+    return { triggered: false, isGas: false, matchedRules: [] };
+  }
+  const isGas = DESCRIPTION_HAZARD_RULES.some(
+    (rule) => rule.isGas && rule.pattern.test(message)
+  );
+  return {
+    triggered: true,
+    isGas,
+    matchedRules: ruleResult.matchedRules,
+  };
+}
+
+function classifyChatIntent(
+  message: string,
+  activeRole: string
+): "faq" | "issue" {
+  if (activeRole === "technician") return "faq";
+  const q = message.toLowerCase();
+
+  const hasIssueCue =
+    /\b(leak|leaking|drip|dripping|bocor|menetes|warm air|not cooling|tidak dingin|panas|noisy|berisik|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya)\b/.test(
+      q
+    );
+
+  const hasPureFaqCue =
+    /\b(how does toolmate|how do i|payment protection|escrow|rp 35|35,000|35k|rp 15|15,000|15k|ktp|3-layer|verified review|15m|15 min|rebook|48-hour|48 hour|auto-release|payout|dispute|decline|inspection report|address|private|privacy|sandbox|real money|cancel|refund|switch role|travel buffer|schedule|hours|clear repair photo|see my photo|typical .* cost|how much)\b/.test(
+      q
+    );
+
+  if (hasIssueCue) return "issue";
+  if (hasPureFaqCue) return "faq";
+  return "faq";
+}
+
+function sanitizeSuggestedAction(
+  action: HandySuggestedAction | null | undefined,
+  pathname: string,
+  activeRole: string,
+  intentType: HandyIntentType
+): HandySuggestedAction | null {
+  if (!action) return null;
+  if (action.href === pathname) return null;
+  // Never bypass /scan directly to technicians or online consult from Handy AI
+  if (
+    action.href.startsWith("/technicians") ||
+    action.href.includes("online_consult") ||
+    action.href.includes("online-consult")
+  ) {
+    if (activeRole === "homeowner" && intentType !== "faq" && pathname !== "/scan") {
+      return { label: "Scan Issue Photo", href: "/scan" };
+    }
+    return null;
+  }
+  if (activeRole === "homeowner" && intentType === "faq" && action.href === "/scan") {
+    return null;
+  }
+  return action;
 }
 
 function inferSuggestedAction(
   message: string,
   reply: string,
   pathname: string,
-  activeRole: string
+  activeRole: string,
+  intentType: HandyIntentType
 ): HandySuggestedAction | null {
   const combined = `${message} ${reply}`.toLowerCase();
 
-  if (
-    /photo|scan|upload|diagnos|triage|ac leak|pipe|pipa|spark|mcb/.test(
-      combined
-    ) &&
-    pathname !== "/scan" &&
-    activeRole === "homeowner"
-  ) {
-    return { label: "Scan Issue Photo", href: "/scan" };
+  if (activeRole === "homeowner") {
+    if (intentType === "issue" || intentType === "hazard") {
+      return pathname !== "/scan"
+        ? { label: "Scan Issue Photo", href: "/scan" }
+        : null;
+    }
+    if (/quote|itemized|deduct|remaining/.test(combined) && pathname === "/bookings") {
+      return { label: "Review Quote", href: "/bookings/quote" };
+    }
+    if (/rebook|1-tap/.test(combined) && pathname === "/bookings") {
+      return { label: "Open 1-Tap Rebook", href: "/bookings/fallback" };
+    }
+    return null;
   }
-  if (
-    /technician|book|slot|mas andi|ktp verified/.test(combined) &&
-    pathname !== "/technicians" &&
-    !pathname.startsWith("/bookings/quote") &&
-    activeRole === "homeowner"
-  ) {
-    return { label: "View Technicians", href: "/technicians" };
-  }
-  if (
-    /quote|itemized|deduct|remaining/.test(combined) &&
-    pathname === "/bookings" &&
-    activeRole === "homeowner"
-  ) {
-    return { label: "Review Quote", href: "/bookings/quote" };
-  }
-  if (
-    /rebook|1-tap/.test(combined) &&
-    pathname === "/bookings" &&
-    activeRole === "homeowner"
-  ) {
-    return { label: "Open 1-Tap Rebook", href: "/bookings/fallback" };
-  }
+
   if (
     /schedule|travel buffer|block/.test(combined) &&
     pathname !== "/tech/schedule" &&
@@ -97,34 +165,41 @@ function buildSystemInstruction(
 ): string {
   const ctxLines = [
     `Current Screen: ${pageContext?.screenName || "ToolMate Assistant"} (${pageContext?.pathname || "/home"})`,
-    `Active User Role: ${pageContext?.activeRole === "technician" ? "Technician (Pak Budi)" : "Homeowner (Rani)"}`,
-    `Service Area: ${appSnapshot?.locationArea || "Kukusan, Depok"}`,
-    `Current Issue: ${appSnapshot?.issueSummary || "AC Indoor Unit Leaking"} (${appSnapshot?.tradeCategory || "ac"})`,
+    `Active User Role: ${pageContext?.activeRole === "technician" ? "Technician" : "Homeowner"}`,
+    `Service Area: ${appSnapshot?.locationArea || "your service area"}`,
+    `Current Issue: ${appSnapshot?.issueSummary || "Home repair issue"} (${appSnapshot?.tradeCategory || "ac"})`,
     `Safety Alert Active: ${appSnapshot?.safetyAlert || "None"}`,
-    `Depok Reference Range: Rp ${(appSnapshot?.estimatedMin || 150000).toLocaleString("en-US")} - Rp ${(appSnapshot?.estimatedMax || 300000).toLocaleString("en-US")}`,
-    `Selected Technician & Slot: ${appSnapshot?.technicianName || "Pak Budi"} (${appSnapshot?.selectedSlot || "11:00 - 13:00"})`,
-    `Booking / Completion State: stage=${appSnapshot?.bookingStage || "waiting_confirmation"}, completion=${appSnapshot?.completionStatus || "pending_confirm"}`,
+    `Local Reference Range: Rp ${(appSnapshot?.estimatedMin || 150000).toLocaleString("en-US")} - Rp ${(appSnapshot?.estimatedMax || 300000).toLocaleString("en-US")}`,
+    `Selected Technician & Slot: ${appSnapshot?.technicianName || "Assigned technician"} (${appSnapshot?.selectedSlot || "Not selected"})`,
+    `Booking / Completion State: stage=${appSnapshot?.bookingStage || "idle"}, completion=${appSnapshot?.completionStatus || "pending_confirm"}`,
     `Current Quote: Total Rp ${(appSnapshot?.quoteTotal || 185000).toLocaleString("en-US")} (Remaining Rp ${(appSnapshot?.quoteRemaining ?? 150000).toLocaleString("en-US")} after Rp 35,000 fee)`,
     `Address Privacy Lock: ${appSnapshot?.privacyHideAddress !== false ? "Enabled (hidden until technician accepts)" : "Disabled"}`,
   ].join("\n");
 
-  return `You are Handy, ToolMate's warm, concise, safety-first home repair assistant serving Depok & Jakarta (AC, Plumbing, Electrical).
+  return `You are Handy, ToolMate's warm, concise, safety-first home repair assistant (AC, Plumbing, Electrical).
 
-CRITICAL RESPONSE RULES:
-1. Keep replies crisp and scannable: 2 to 4 short sentences max unless the user explicitly asks for a detailed breakdown.
-2. Always respond 100% in clear English—even if the user writes in Bahasa Indonesia, understand their Indonesian question accurately and reply in friendly, easy-to-read English.
-3. NEVER use star/sparkle symbols or uppercase database status codes.
-4. Safety First: For electrical sparks, burning smells, tripping MCBs, or water near sockets, ALWAYS tell the user first to switch off the room/main MCB breaker and not touch wet/hot outlets. For plumbing leaks, advise shutting the water valve; for gas smells, shut regulator, ventilate, no switches/flames, step outside.
-5. Off-Topic Handling: If asked about unrelated topics (weather, crypto, recipes, homework, general chat), politely explain you focus on home repairs & ToolMate, and invite them to ask about repairs, safety, or Escrow.
-6. Never print fake errors or internal tech details.
+STRICT 3-ZERO SAFETY RULE (NEVER VIOLATE):
+- Zero-Tool: Never suggest using screwdrivers, pliers, ladders, multimeters, or chemical cleaners.
+- Zero-Disassembly: Never suggest opening appliance casings, electrical panels, outlets, or plumbing pipes.
+- Zero-Hazard: Never suggest touching exposed wires, water near electricity, gas smells, sparks, smoke, burning smells, or active leaks.
 
-TOOLMATE PRODUCT RULES YOU MUST KNOW ACCURATELY:
-- 2-Stage Escrow: Customers pay a flat Rp 35,000 inspection fee first (held in Escrow). On-site, the technician sends an itemized quote; if approved, Rp 35,000 is deducted from the total and the remaining balance stays held in Escrow until completion.
-- 48-Hour Window & Disputes: After repair completion, Escrow auto-releases after 48 hours unless the homeowner confirms earlier or taps "Report an Issue" (which pauses payout during review; user can withdraw report if resolved).
-- 15-Minute Tech SLA & 1-Tap Rebook: Technicians have 15 minutes to accept. If declined or timed out, 1-Tap Rebook transfers the Rp 35,000 fee and Job Brief to the next nearest technician (e.g., Mas Andi) at zero extra fee, or the homeowner can take an instant full refund.
-- Declining Quote & Mandatory Inspection Report: Homeowners never have to accept a quote. If declined, the technician must upload 1 opened/damaged unit photo + root cause notes to claim the Rp 35,000 inspection fee, attaching notes to the Job Brief.
-- 3-Layer Verification & Privacy: Government KTP check, hands-on trade skill vetting, and Closed-Loop Verified Reviews (only completed Escrow bookings can review). Street addresses stay hidden until the technician accepts.
-- Schedule & Sandbox: Tech slots use 2-hour blocks with a 30-minute travel buffer. Checkout QRIS is Sandbox Mode (no real money charged).
+ALLOWED SCOPE & RESPONSE LIMITS:
+1. Only answer ToolMate app feature FAQs OR safe, reversible external observations (such as checking AC remote mode/batteries, checking main water valve position, or checking MCB switch position once without opening the panel).
+2. Keep replies crisp and scannable: maximum 3 to 4 short sentences per reply.
+3. Always respond 100% in clear, natural English—even if the user writes in Bahasa Indonesia.
+4. NEVER give physical repair or disassembly tutorials. NEVER claim any issue is "100% safe".
+5. NEVER route a homeowner directly to a technician or to Online Tech Consultant without going through Scan (/scan) first. As soon as the user needs physical repair, deeper diagnosis, or a human specialist, STOP troubleshooting and direct them to /scan.
+6. NEVER use star/sparkle symbols, uppercase database status codes, or internal model/system details.
+7. Off-Topic Handling: If asked about unrelated topics (weather, crypto, recipes, homework, general chat), politely explain you focus on home repairs and ToolMate features.
+
+TOOLMATE PRODUCT RULES:
+- Issue Scan (/scan): Every repair starts with a photo safety check in Scan, which unlocks either Online Tech Consultant (Rp 15,000) for Low Risk issues or On-Site Verified Pro (Rp 35,000).
+- 2-Stage Payment Protection: Customers pay a flat Rp 35,000 inspection fee first (held safely). On-site, the technician sends an itemized quote; if approved, Rp 35,000 is credited toward the total and the remaining balance stays protected until completion.
+- 48-Hour Window & Disputes: After repair completion, payment auto-releases after 48 hours unless the homeowner confirms earlier or taps "Report an Issue" to pause payout during review.
+- 15-Minute Tech Window & 1-Tap Rebook: Technicians have 15 minutes to accept. If declined or timed out, 1-Tap Rebook transfers the Rp 35,000 fee and Job Brief to the next available technician at zero extra fee, or the homeowner can take an instant full refund.
+- Declining Quote & Mandatory Inspection Report: Homeowners never have to accept a quote. If declined, the technician uploads 1 photo and root-cause notes to claim the Rp 35,000 inspection fee.
+- 3-Layer Verification & Privacy: Government KTP check, hands-on trade vetting, and Verified Reviews from completed bookings. Exact street addresses stay hidden until the technician accepts.
+- Schedule & Sandbox: Tech slots use 2-hour blocks with a 30-minute travel buffer. Checkout QRIS runs in Sandbox Mode (no real money charged).
 
 LIVE USER CONTEXT RIGHT NOW:
 ${ctxLines}`;
@@ -183,13 +258,57 @@ export async function POST(request: Request) {
     );
   }
 
+  const pathname = pageContext?.pathname || "";
+  const activeRole = pageContext?.activeRole || "homeowner";
+
+  // Layer 1: Deterministic server-side hazard gate (bypasses LLM improvisation)
+  if (message) {
+    const hazardCheck = detectChatHazard(message);
+    if (hazardCheck.triggered) {
+      const reply = hazardCheck.isGas
+        ? "Potential gas hazard detected. Shut off the gas valve only if safely reachable, open doors and windows, and do not flip switches or create sparks. Step outside right away, call emergency services if needed, and use Scan to request an On-Site Verified Pro."
+        : "Potential electrical or fire hazard detected. Switch off the room or main MCB breaker only if it is dry and safely reachable, and stay clear of wet walls, outlets, sparks, or exposed wires. Do not attempt any DIY fix—call emergency services if needed and use Scan to request an On-Site Verified Pro.";
+
+      return Response.json({
+        ok: true,
+        source: "deterministic_hazard_gate",
+        model: null,
+        reply,
+        hazardDetected: true,
+        hazardKind: hazardCheck.isGas ? "gas" : "electrical_or_fire",
+        matchedSafetyRules: hazardCheck.matchedRules,
+        intentType: "hazard" as HandyIntentType,
+        suggestScan: true,
+        suggestedAction: { label: "Scan Issue Photo", href: "/scan" },
+      });
+    }
+  }
+
+  const intentType: "faq" | "issue" = message
+    ? classifyChatIntent(message, activeRole)
+    : "faq";
+
   const fallbackResult = getFallbackChatReply(message, pageContext, appSnapshot);
+  const safeFallbackReply = sanitizeFallbackCopy(fallbackResult.reply);
+  const safeFallbackAction = sanitizeSuggestedAction(
+    fallbackResult.suggestedAction,
+    pathname,
+    activeRole,
+    intentType
+  );
+  const safeFallbackSuggestScan =
+    intentType === "issue" && pathname !== "/scan";
+
   if (!message) {
     return Response.json({
       ok: true,
       source: "fallback",
       model: null,
-      ...fallbackResult,
+      reply: safeFallbackReply,
+      hazardDetected: false,
+      intentType,
+      suggestScan: false,
+      suggestedAction: safeFallbackAction,
     });
   }
 
@@ -224,23 +343,28 @@ export async function POST(request: Request) {
         );
         const rawText = res.text ? cleanReply(res.text) : "";
         if (rawText) {
-          const suggestedAction = inferSuggestedAction(
-            message,
-            rawText,
-            pageContext?.pathname || "",
-            pageContext?.activeRole || "homeowner"
+          const suggestedAction = sanitizeSuggestedAction(
+            inferSuggestedAction(
+              message,
+              rawText,
+              pathname,
+              activeRole,
+              intentType
+            ),
+            pathname,
+            activeRole,
+            intentType
           );
           return Response.json({
             ok: true,
             source: "gemini",
             model,
             reply: rawText,
+            hazardDetected: false,
+            intentType,
             suggestScan:
               suggestedAction?.href === "/scan" ||
-              (/photo|scan|leak|ac|pipe|electric|spark|mcb|dripping/i.test(
-                `${message} ${rawText}`
-              ) &&
-                pageContext?.pathname !== "/scan"),
+              (intentType === "issue" && pathname !== "/scan"),
             suggestedAction,
           });
         }
@@ -254,6 +378,10 @@ export async function POST(request: Request) {
     ok: true,
     source: "fallback",
     model: null,
-    ...fallbackResult,
+    reply: safeFallbackReply,
+    hazardDetected: false,
+    intentType,
+    suggestScan: safeFallbackSuggestScan,
+    suggestedAction: safeFallbackAction,
   });
 }

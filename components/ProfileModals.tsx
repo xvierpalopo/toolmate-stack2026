@@ -31,19 +31,19 @@ export type ProfileModalKey =
 const FAQ_ITEMS = [
   {
     q: "What if the technician cancels?",
-    a: "If your technician cancels or doesn't respond within 15 minutes, 1-Tap Rebook lets you switch to the next nearest verified technician with zero extra fee—or cancel for an instant full refund.",
+    a: "If your technician cancels or does not respond within 15 minutes, 1-Tap Rebook switches you to the next nearest verified pro at no extra fee, or you can cancel for a full refund.",
   },
   {
     q: "When is my Rp 35,000 fee released?",
-    a: "Your Rp 35,000 inspection fee stays held safely until the technician arrives and either completes an approved repair (where Rp 35,000 is deducted from the total) or submits a Verified Inspection Report.",
+    a: "Your Rp 35,000 on-site inspection fee stays protected until the pro completes an approved repair (with Rp 35,000 credited toward the total) or submits a Verified Handover Report.",
   },
   {
     q: "What if I decline the quote?",
-    a: "You are never forced to accept a repair quote. If you decline after on-site inspection, the technician must submit a photo + root-cause Verified Inspection Report so you keep the diagnosis for any future visit.",
+    a: "You never have to accept a repair quote. If you decline after inspection, the pro must submit a photo and root-cause Verified Handover Report so you keep the findings for any future visit.",
   },
   {
     q: "Is it safe to touch a leaking AC near a socket?",
-    a: "No—never touch wet walls, plugs, or breakers around electrical outlets. Turn off your room MCB switch from the main panel and wait for a KTP-verified technician.",
+    a: "Never touch wet walls, plugs, or breakers near electrical outlets. Turn off the room breaker from the main panel if safely reachable and wait for a skill-vetted on-site pro.",
   },
 ];
 
@@ -357,25 +357,25 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
   const layers = [
     {
       icon: UserCheck,
-      title: "1. Government KTP Identity Match",
-      desc: "Every technician verifies their national ID (KTP) and live selfie before appearing on Depok neighborhood maps.",
+      title: "1. KTP Legal Identity Check",
+      desc: "KTP checks confirm legal identity and live selfie match before listing. Identity verification alone never certifies technical skill.",
     },
     {
       icon: Award,
-      title: "2. Hands-On Skill & Portfolio Vetting",
-      desc: "Technicians pass trade checks (AC, plumbing, electrical) and submit documented past repair photos.",
+      title: "2. Trade Skill & Portfolio Vetting",
+      desc: "Operations reviewers check trade experience, tool kits, certifications, and community references across AC, plumbing, and electrical work.",
     },
     {
       icon: BadgeCheck,
-      title: "3. Closed-Loop Real Reviews",
-      desc: "Reviews can only be submitted after a completed booking finishes, eliminating fake or paid ratings.",
+      title: "3. Verified Handover Reports & Ratings",
+      desc: "Ratings and handover reports come only from completed bookings, building a traceable track record over time.",
     },
   ];
 
   return (
     <ModalShell
       title="ToolMate Verification Standard"
-      subtitle="3 layers of safety before anyone visits your home"
+      subtitle="Multi-tier identity, skill, and track-record checks"
       onClose={onClose}
       footer={
         <button
@@ -419,7 +419,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
     {
       num: "1",
       title: "Flat Rp 35,000 inspection fee held safely",
-      desc: "Your booking deposit is held safely—not transferred directly before service.",
+      desc: "Your booking deposit stays protected until the pro completes work or submits a handover report.",
     },
     {
       num: "2",
@@ -707,7 +707,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalShell
       title="Preferences & Notifications"
-      subtitle="Live controls synced across your ToolMate workspace"
+      subtitle="Saved on this device for your ToolMate session"
       hasUnsavedChanges={isDirty}
       onClose={onClose}
       footer={
@@ -735,7 +735,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
 
         <ToggleRow
           label="Show Floating Handy Assistant"
-          description="Display the quick Ask Handy mascot button across homeowner & tech pages."
+          description="Show the Ask Handy button across homeowner and technician pages."
           checked={draft.showFloatingHandy}
           onChange={(showFloatingHandy) =>
             setDraft((prev) => ({ ...prev, showFloatingHandy }))
@@ -744,7 +744,7 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
 
         <ToggleRow
           label="Subtle UI Animations"
-          description="Enable crisp sheet transitions (disable for strict reduced motion)."
+          description="Enable smooth transitions (turn off for reduced motion)."
           checked={draft.subtleAnimations}
           onChange={(subtleAnimations) =>
             setDraft((prev) => ({ ...prev, subtleAnimations }))
@@ -795,8 +795,9 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
               Electrical emergency? Turn off your MCB breaker first
             </div>
             <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--warning-title)]">
-              Keep away from pooled water near wall sockets or sparks until a
-              verified technician inspects the circuit.
+              Keep away from water near wall sockets or sparks. Call 112, 113,
+              or PLN 123 in an emergency, and wait for a skill-vetted on-site
+              pro.
             </p>
           </div>
         </div>

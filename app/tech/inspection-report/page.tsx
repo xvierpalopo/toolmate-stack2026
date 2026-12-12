@@ -257,7 +257,7 @@ export default function TechInspectionReportPage() {
   const isRefunded = dbStatus === "REFUNDED";
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
 
   return (
     <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">

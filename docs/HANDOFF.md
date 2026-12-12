@@ -1,3 +1,30 @@
+# ToolMate Session Handoff (Batch 11E-Final Wrap-Up, Guardrail G83 & Admin Auth Production)
+
+Status: Batch 11E is complete on `main` (above `97e24cc`) with 0 new SQL migrations, 0 new npm packages, and no git commit, push, reset, or checkout. All 36 zero-overlap Batch 11E files plus guardrail `G83` (`83/83` guardrails passing) are in the working tree.
+
+## Summary of Changes in Batch 11E & Final Wrap-Up
+- 1. Batch 11E scope (36 files + G83):
+  - `11E-Core` (8 files, including `components/HandyQuickChatSheet.tsx`), `11E-Flows` (13 files, including `components/MidtransPaymentSheet.tsx`), and `11E-Copy/Tests/Docs` (15 files).
+  - Handy AI enforces the 3-Zero Rule (Zero-Tool, Zero-Disassembly, Zero-Hazard) and a 3-layer guardrail reading `DESCRIPTION_HAZARD_RULES` and `evaluateDeterministicSafety` read-only from `lib/safetyRules.ts`.
+  - Added the `toolmate:open-handy-ai` event listener in `components/FloatingHandyFAB.tsx` and `components/HandyQuickChatSheet.tsx`, triggered by `"Not sure yet? Ask Handy AI"` on `/home`.
+  - Added the micro-disclaimer `"Quick guidance only — not a safety check"` and active `tel:112`, `tel:113`, and `tel:123` emergency buttons in `HandyQuickChatSheet.tsx` and High Risk `/diagnosis`.
+- 2. Guardrail `G83` & `README.md` finalization:
+  - Added `G83` in `tests/guardrails.test.ts` verifying the `/api/handy-chat` deterministic hazard gate (`DESCRIPTION_HAZARD_RULES` single source of truth, no direct bypass to `/technicians` or Online Tech Consultant, positive hazard cues `bau gas`, `gas leak`, `sparks`, and exact-word `api` intercepted without Gemini network calls, plus negative `exactWord: true` boundaries `terapi`, `kabelnya kurang rapi`, and mild FAQ offline). `app/api/handy-chat/route.ts` needed 0 edits.
+  - Updated `README.md` line 151 to `83/83 passing`, keeping 1 `[TBD]` placeholder on line 66 for final calibrated `τ*` and 45-photo evaluation metrics (0 stale `8s` references).
+- 3. Admin Auth Production setup (Vercel `toolmate-stack2026` + Supabase `toolmate-db`):
+  - Configured `ADMIN_ALLOWED_EMAILS` and `ADMIN_SESSION_SECRET` in Vercel Production and redeployed without Build Cache, clearing the HTTP `503` error.
+  - Activated `evanssmpk@gmail.com` and `toolmate.ui@gmail.com` in Supabase Auth and removed the old orphaned `evanssmpk@gmail.com` row from `public.profiles`.
+  - Synced both `ADMIN_ALLOWED_EMAILS` and `ADMIN_SESSION_SECRET` into `.env.local`. `GEMINI_MODEL` remains unset (defaults to `gemini-3.5-flash`).
+  - Confirmed `ADMIN_ACCESS_PIN` has 0 active code references (deprecated comment only in `.env.example:12`) and can be deleted manually from Vercel Production.
+
+## Remaining Items
+- Run Batch 11F Browser Visual QA using built-in Antigravity browser control.
+- Run a quick Incognito Production login check for both admin accounts (`evanssmpk@gmail.com` and `toolmate.ui@gmail.com`).
+- Integrate final `τ*` and 45-photo evaluation metrics from Farabi Azzam into `lib/safetyRules.ts` and the 1 remaining `[TBD]` in `README.md`.
+- Post-hackathon roadmap: add `ON DELETE CASCADE` and conflict handling to the `public.profiles` trigger.
+
+---
+
 # ToolMate Session Handoff (Batch 11D-Admin + 11D-Shell: 3-Channel Chat, Quick Chat Access, Admin Mediation Banner, Demo Panel Patches & Guardrails G75–G78)
 
 Status: Batch 11D (11D-Admin + 11D-Shell) is complete on `main` with 0 new SQL migrations, 0 new npm packages, and no git commit/push/checkout. All 4 CLI gates passed (`npm run test:guardrails` 78/78, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors, `npm run build` 55/55).

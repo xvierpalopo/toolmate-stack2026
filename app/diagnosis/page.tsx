@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   Lock,
   MessageSquare,
+  Phone,
   ShieldAlert,
   ShieldCheck,
   Wallet,
@@ -280,7 +281,7 @@ export default function DiagnosisPage() {
         setPayConfirmed(true);
       } else {
         setPayStatusMsg(
-          `Payment is still ${json.transactionStatus || "pending"}. Finish payment in the simulator, then check again.`
+          "Payment is not confirmed yet. Complete payment in the simulator, then check again."
         );
       }
     } finally {
@@ -451,6 +452,49 @@ export default function DiagnosisPage() {
                   ))}
                 </ul>
               )}
+              <div className="mt-3 border-t border-[#E63E32]/20 pt-3">
+                <div className="text-[11px] font-bold text-[var(--danger-title)]">
+                  Emergency hotlines
+                </div>
+                <div className="mt-1.5 grid grid-cols-3 gap-2">
+                  <a
+                    href="tel:112"
+                    className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/35 bg-[var(--bg-card)] px-2 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    <span className="inline-flex items-center gap-1 font-display text-[12.5px] font-extrabold text-[var(--accent-primary)]">
+                      <Phone size={12} strokeWidth={2.2} className="shrink-0" />
+                      <span>112</span>
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      Emergency
+                    </span>
+                  </a>
+                  <a
+                    href="tel:113"
+                    className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/35 bg-[var(--bg-card)] px-2 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    <span className="inline-flex items-center gap-1 font-display text-[12.5px] font-extrabold text-[var(--accent-primary)]">
+                      <Phone size={12} strokeWidth={2.2} className="shrink-0" />
+                      <span>113</span>
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      Fire Dept
+                    </span>
+                  </a>
+                  <a
+                    href="tel:123"
+                    className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/35 bg-[var(--bg-card)] px-2 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                  >
+                    <span className="inline-flex items-center gap-1 font-display text-[12.5px] font-extrabold text-[var(--accent-primary)]">
+                      <Phone size={12} strokeWidth={2.2} className="shrink-0" />
+                      <span>PLN 123</span>
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                      Electricity
+                    </span>
+                  </a>
+                </div>
+              </div>
             </section>
           ) : (
             <section className="space-y-2.5 rounded-2xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
@@ -471,8 +515,9 @@ export default function DiagnosisPage() {
                     </span>
                   </div>
                   <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-[var(--text-primary)]">
-                    No immediate electrical or flood hazard detected. Choose an
-                    online consultation or schedule an on-site visit below.
+                    No immediate electrical or flood hazard detected. Choose
+                    Online Tech Consultant (Rp 15,000) or book an On-Site
+                    Verified Pro (Rp 35,000) below.
                   </p>
                 </div>
               </div>
@@ -708,8 +753,8 @@ export default function DiagnosisPage() {
                     </span>
                   </div>
                   <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                    Live human chat with a verified specialist for safe DIY
-                    checks. Full Rp 15,000 credited if you book on-site.
+                    Live human chat with a verified specialist for safe checks.
+                    Full Rp 15,000 credited if you book an On-Site Verified Pro.
                   </p>
                 </div>
                 <div className="shrink-0 text-right">

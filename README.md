@@ -1,56 +1,97 @@
-# ToolMate — Verified Home Repairs (STACK 2026)
+# ToolMate: Safety-First Home Repairs (STACK 2026)
 
-Built by **Team Bibit Sawit** for **STACK 2026 (Case 2)**, ToolMate is a mobile-first home repair marketplace PWA for renters, boarding-house residents, and homeowners across Jabodetabek, Bandung, and Cianjur. It covers AC Repair, Plumbing, and Electrical jobs with safety-first triage, verified technicians, two-stage payment protection, and built-in dispute mediation.
+ToolMate is a mobile-first home repair marketplace PWA built by Team Bibit Sawit (Universitas Indonesia, Artificial Intelligence, Fasilkom '30) for Case 2: Stronger Communities and Everyday Services at STACK 2026 by GDGoC ITB.
 
-## Live Links & Documentation
+The platform connects renters, boarding-house residents, and homeowners across Jabodetabek, Bandung, and Cianjur with multi-tier verified AC, plumbing, and electrical technicians. It separates advisory AI triage from deterministic safety rules, backs every on-site booking with two-stage payment protection, and includes a stateless operations console for technician vetting and dispute mediation.
 
-- **Live Deployment:** https://toolmate-stack2026.vercel.app
-- **Repository:** https://github.com/xvierpalopo/toolmate-stack2026
-- **State Machine & Button Matrix:** [docs/FLOWCHART.md](docs/FLOWCHART.md)
-- **Verified Codebase Facts:** [docs/PITCH_FACTS.md](docs/PITCH_FACTS.md)
+## Links
 
-## Core Features
+- Live Deployment: https://toolmate-stack2026.vercel.app
+- Repository: https://github.com/xvierpalopo/toolmate-stack2026
+- User Flows & State Machine Diagrams: [docs/FLOWCHART.md](docs/FLOWCHART.md)
 
-- **AI Photo Triage & Deterministic Safety Rules:** Homeowners upload a photo and describe symptoms by text or voice (`/scan`). Gemini Flash returns an advisory summary and price estimate, while deterministic server rules (`lib/safetyRules.ts`) override the score on electrical, gas, or fire hazards (`OPTIMAL_HAZARD_THRESHOLD = 35`) and lock low-risk Online Pro Consult (`Rp 15,000`) whenever a hazard is detected.
-- **Spatial Matching & Enforced Service Radius:** PostGIS `ST_Distance` ranks nearby verified technicians within 25 km across 7 hubs (Depok, Bandung, Jakarta Selatan, Bogor, Tangerang, Bekasi, Cianjur). Technicians set a draggable GPS/pin base location, a private base address (masked under UU PDP), and a strict maximum service radius (`5`, `10`, `15`, or `25 km`) enforced on `GET /api/technicians`.
-- **Two-Stage Payment Protection (QRIS & Virtual Account):** Stage 1 holds the `Rp 35,000` flat inspection fee (`Rp 20,000` after Online Consult credit) via Midtrans Core API v2 Sandbox. Stage 2 automatically credits `-Rp 35,000` when the homeowner approves an itemized Parts/Labor quote, holding the remaining repair balance until completion proof is confirmed or the 48-hour auto-release window ends.
-- **Verified Inspection Handover Report (Anti-Asal):** If a homeowner declines a quote, the `Rp 35,000` fee stays held in escrow until the technician uploads a structured diagnostic report (fault photo, root cause, checked components, recommended parts) and the homeowner swipes to release it.
-- **Dynamic Ratings & 5-to-1 Star Distribution:** Completed orders accept a single verified review that updates the technician's live average score, total review count, 5-to-1 star distribution bars, and sortable review list (`Latest`, `Highest`, `Lowest`) inside `TechnicianTrustSheet`.
-- **Dedicated Cross-Role Order Chat:** Active bookings (`ACCEPTED` through `DISPUTED`) include a private order chat drawer (`GET/POST /api/bookings/chat`) with photo uploads and voice dictation, kept strictly separate from the Handy AI assistant FAB.
-- **Server-Gated Admin Console (`/admin`):** Desktop-first operations console (automatically stacking into mobile cards at `390px`) protected by server-side PIN verification and `HttpOnly` signed cookies for technician KTP verification (`Approve` / `Reject` with reason), side-by-side dispute mediation (`Send Mediation Note`, `Release to Technician`, `Refund to Homeowner`), and escrow transaction monitoring.
+## Team Bibit Sawit
 
-## Architecture & Tech Stack
+| Member | Role |
+| :--- | :--- |
+| Jessica Mayta | Project Lead & Data |
+| Grivinie Gwynneth | Product & Visual Designer |
+| Evans Kano | Full-Stack & UI Developer |
+| Farabi Azzam | Backend & AI Engineer |
 
-ToolMate uses a 4-tier architecture designed for strict server authority and zero client-side price or state tampering:
+## Architecture & Tech Stack (4-Tier)
 
-1. **Client PWA:** `next@16.4.6` (App Router), `react@19.3.0`, `typescript@5`, `tailwindcss@4.3.3`, `lucide-react@1.82.0`. One responsive mobile shell (`max-w-[430px]` framed on desktop, edge-to-edge on mobile) serves Homeowner and Technician flows with full Light and Dark Mode parity, while `/admin` breaks out into a desktop-first `max-w-6xl` workspace.
-2. **Application & API Layer (Next.js Route Handlers):** Server-enforced 14-state booking and escrow state machine, single-flight mutation locking, PostGIS spatial queries, server-side quote recalculation, UU PDP address masking, constant-time admin PIN verification (`crypto.timingSafeEqual`), and HMAC-SHA256 session cookies. Verified by **55 automated guardrails** (`vitest@3.2.7` in `tests/guardrails.test.ts`).
-3. **Data & Storage Layer:** `@supabase/supabase-js@2.119.2` backed by Supabase PostgreSQL, PostGIS (`get_technicians_nearby` RPC and partial unique slot lock `idx_bookings_active_slot`), Supabase Auth (6-digit email OTP), and Supabase Storage (`issue-photos` bucket for issue, proof, KTP verification, and profile avatar uploads).
-4. **External Services:**
-   - **AI:** `@google/genai@3.6.1` (`gemini-3.5-flash` with fallback chain) for advisory photo triage and Handy Q&A.
-   - **Maps & Routing:** `leaflet@1.9.4`, Esri/ArcGIS World Street Map tiles, OSRM road polylines, and OpenStreetMap Nominatim reverse geocoding.
-   - **Payments:** Midtrans Core API v2 Sandbox (QRIS and BCA, Mandiri, BNI, BRI Virtual Accounts) with SHA-512 webhook signature verification.
-   - **Email Delivery:** Custom SMTP via Supabase Auth for 6-digit signup OTP and password reset flows.
+1. Client PWA
+   - Next.js 16.4.6 (App Router), React 19.3, TypeScript 5, Tailwind CSS 4.3, `lucide-react`.
+   - Single responsive mobile shell (`max-w-[430px]` framed on desktop, edge-to-edge on mobile) for Homeowner and Technician flows with Light and Dark themes; `/admin` breaks out to a desktop-first workspace.
+   - Maps and location: Leaflet 1.9.4 (`ssr: false`) with ArcGIS World Street Tiles, OSRM Driving Route API (Haversine fallback), OpenStreetMap Nominatim (350 ms debounce, 4.5s timeout), and opt-in GPS.
+   - Capture and offline shell: Web Camera API, Web Speech API with `sttNameMatcher.ts`, and a network-only Service Worker (`public/sw.js`).
+   - Live sync: `lib/useLiveSync.ts` silent polling (3.5s active consult chat, 4.5s order/booking screens, 9s `/admin` console) with visibility refresh and exponential backoff up to 30s.
 
-## Local Setup Instructions
+2. Application & API Layer (Next.js Route Handlers)
+   - Server-enforced 14-state `BookingStatus` and 7-state `EscrowStatus` state machine, single-flight mutation locking, server-side quote recalculation, UU PDP address masking, and in-memory rate limiting (`lib/rateLimit.ts`).
+   - Stateless `/admin` authentication: server-side Supabase Auth Email+Password (`persistSession: false`), strict `ADMIN_ALLOWED_EMAILS` allowlist (fails closed with HTTP 503 if unconfigured), and a 12-hour `HttpOnly` HMAC-SHA256 signed session cookie.
+
+3. Data & Storage Layer (Supabase)
+   - PostgreSQL + PostGIS (`GEOGRAPHY(POINT, 4326)`, GIST spatial index, `get_technicians_nearby` RPC, partial unique slot index `idx_bookings_active_slot`).
+   - 6 core tables plus `booking_messages`, with non-destructive JSONB metadata for consultation sessions, handover reports, customer reviews, and 3-channel mediation chat.
+   - Supabase Storage bucket `issue-photos` with strict MIME allowlists (JPG, PNG, WebP) and size caps (max 5 MB for issue/proof/handover/dispute photos, max 3 MB for admin avatars).
+
+4. External Services
+   - AI runtime: Google Gemini API (`@google/genai`).
+   - Payments: Midtrans Core API v2 Sandbox for Dynamic QRIS and Bank Virtual Accounts (BCA, Mandiri e-channel, BNI, BRI), including `TM-CONS-...` order prefixes for Online Tech Consultant sessions and SHA-512 webhook signature verification (`timingSafeEqual`).
+   - Email: Resend and custom SMTP via Supabase Auth for 6-digit signup OTP and password recovery.
+
+## Core Flows, AI Separation & Safety Calibration
+
+### Entry Doors & Handy AI Guardrails
+Homeowners enter through two paths:
+- Primary entry (`/scan`): photo upload, symptom chips, and text or voice description routed to server-side triage.
+- Optional pre-triage link (`"Not sure yet? Ask Handy AI"`): governed by the 3-Zero Rule (Zero-Tool, Zero-Disassembly, Zero-Hazard) and a 3-layer guardrail reading `lib/safetyRules.ts` read-only. Handy AI handles app FAQ and safe external observation only, never claims an issue is 100% safe, exits strictly as Info Only, and never bypasses `/scan` to reach human technicians.
+
+### AI Advisory Chain & Deterministic Policy Engine
+The AI layer produces non-blocking advisory signals only (category, observations, local price range, and a numeric `hazard_score` on a 0 to 100 scale). It never locks slots, recalculates quotes, mutates escrow states, or blocks checkout directly.
+
+- Model chain: `[GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-3.1-flash-lite"]`.
+- Timeout: uniform 4.5s (`4500 ms`) per model call, degrading to a local deterministic keyword fallback on timeout or API error.
+- Deterministic policy engine (`lib/safetyRules.ts`): evaluates 15 critical symptom chip patterns, 24 description hazard keyword rules, and the calibrated threshold `τ*`. High-risk detections lock Online Tech Consultant on the server (`HTTP 403`) and surface one-tap emergency `tel:` links for `112` (Emergency), `113` (Fire Dept), and `PLN 123` (Electricity).
+
+### Cost-Sensitive Safety Threshold Calibration
+The hazard threshold `τ*` minimizes asymmetric safety cost:
+
+```text
+Total Cost(τ) = w_FP · FP(τ) + w_FN · FN(τ),  where w_FN >> w_FP
+```
+
+A False Negative risks physical harm by allowing a hazardous issue into remote chat. A False Positive creates bounded friction by routing a minor issue to an On-Site inspection (Rp 35,000). The evaluation script (`eval/run_eval.py`) sweeps `w_FN = 5` and `w_FN = 10` against `w_FP = 1`. The current code placeholder is `35` on a 0 to 100 scale. Final calibrated `τ*` and 45-photo evaluation metrics: `[TBD]`.
+
+### Online Tech Consultant (Rp 15,000)
+- 100% human-to-human live chat for Low-Risk issues only (zero AI auto-replies, Handy FAB hidden, 3.5s silent sync).
+- Open queue / broadcast dispatch to verified technicians who toggled `accepts_online_consult = ON`, with race-safe claim locking (`HTTP 409`).
+- Three explicit exit doors: `COMPLETED_DIY` (resolved remotely), `ESCALATED` (book on-site pro), or `HAZARD_FLAGGED` (technician catches a missed safety hazard, locks chat read-only, logs an AI False Negative Flag in `/admin`, and preserves the homeowner's credit).
+- Full Rp 15,000 credit is validated on the server toward On-Site Stage 1 (reducing Stage 1 from Rp 35,000 to Rp 20,000), while Stage 2 remains `total_quote - 35,000` so homeowners are never double-charged.
+
+### On-Site Multi-Tier Skill-Vetted Pro (Rp 35,000) & 2-Stage Escrow
+- Multi-tier verification: KTP verifies legal identity only and never serves as sole proof of technical skill. Technicians also pass trade skill, tool kit, and portfolio/reference vetting in `/admin`, backed by a traceable record of Verified Handover Reports and completed-booking ratings.
+- Scheduling: 7-day WIB weekly template and per-day overrides with a 3-layer anti double-booking guard (`idempotency_key`, 15-minute SLA lock + 30-minute travel buffer, and `idx_bookings_active_slot`). In Real Mode (authenticated Bearer JWT), Today slots within 30 minutes of start are hidden and rejected server-side with `409 SLOT_PASSED`.
+- Two-stage escrow and Anti-Asal Handover Report: Stage 1 holds Rp 35,000 (or Rp 20,000 with consult credit). Approving an itemized quote holds Stage 2 (`total_quote - 35,000`) until completion confirmation or a 48-hour review window. Declining a quote requires a structured Verified Handover Report (fault photo, root cause >= 10 chars, parts list) before the inspection fee can be released.
+- Dispute mediation: `/admin` provides side-by-side evidence and 3 isolated JSONB chat channels inside `bookings.issue_report.order_chat[]` (`order` read-only for Admin, `support_homeowner` blocking technicians with 403, `support_technician` blocking homeowners with 403).
+
+## Local Setup & Environment
 
 ### Prerequisites
+- Node.js LTS (20+) and npm
+- Supabase project with PostGIS enabled
 
-- Node.js 20+ and npm
-- A Supabase project with the PostGIS extension enabled
-
-### 1. Clone and install dependencies
-
+### 1. Install Dependencies
 ```bash
 git clone https://github.com/xvierpalopo/toolmate-stack2026.git
 cd toolmate-stack2026
 npm install
 ```
 
-### 2. Apply Supabase SQL migrations
-
-Open the Supabase SQL Editor and run the files inside `supabase/` in order:
-
+### 2. Apply Supabase SQL Migrations
+Run the SQL files in `supabase/` in order inside the Supabase SQL Editor:
 1. `supabase/schema.sql`
 2. `supabase/storage.sql`
 3. `supabase/seed.sql`
@@ -62,30 +103,30 @@ Open the Supabase SQL Editor and run the files inside `supabase/` in order:
 9. `supabase/migration_v7_chat_consult.sql`
 10. `supabase/migration_v8_multi_region_pros.sql`
 
-### 3. Configure environment variables
+### 3. Configure Environment Variables
+Copy `.env.example` to `.env.local` and supply your own credentials. Never commit `.env.local` or print live secrets.
 
-Copy `.env.example` to `.env.local` and populate your own project credentials. Never commit `.env.local` or real secrets to version control.
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `GEMINI_API_KEY`
+- `GEMINI_MODEL` (optional, defaults to `gemini-3.5-flash`)
+- `RESEND_API_KEY`
+- `MIDTRANS_IS_PRODUCTION` (set `false` for Sandbox)
+- `MIDTRANS_SERVER_KEY`
+- `MIDTRANS_CLIENT_KEY`
+- `MIDTRANS_SIGNATURE_SECRET_KEY`
+- `ADMIN_ALLOWED_EMAILS`
+- `ADMIN_SESSION_SECRET`
 
-| Variable | Required | Purpose |
-| :--- | :--- | :--- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase public anon key for client auth |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only service role key for Route Handlers and demo reset |
-| `ADMIN_ACCESS_PIN` | Recommended | Server-side PIN verified via `timingSafeEqual` for `/admin` access |
-| `GEMINI_API_KEY` | Optional | Enables live Gemini Flash photo triage and Handy assistant |
-| `RESEND_API_KEY` | Optional | Optional transactional email provider key |
-| `MIDTRANS_IS_PRODUCTION` | Optional | Set to `false` for Midtrans Sandbox |
-| `MIDTRANS_SERVER_KEY` | Optional | Midtrans Sandbox server key for QRIS and VA charges |
-| `MIDTRANS_SIGNATURE_SECRET_KEY` | Optional | Override key for Midtrans SHA-512 webhook verification |
+Note: `/admin` authentication fails closed with HTTP 503 if `ADMIN_ALLOWED_EMAILS` or `ADMIN_SESSION_SECRET` is unset.
 
-### 4. Start the development server and run checks
-
+### 4. Run Dev Server & Quality Gates
 ```bash
 npm run dev
 ```
 
-Run the full verification suite before building or deploying:
-
+Verify all 4 CLI quality gates:
 ```bash
 npm run test:guardrails
 npx tsc --noEmit
@@ -93,41 +134,48 @@ npx eslint app components lib types
 npm run build
 ```
 
-## Demo Access Guide
+## Demo Access
 
-### 1. Instant 1-Tap Demo (`/demo`)
+- Instant Demo (`/demo`): Launch directly as Homeowner or Verified Technician without email OTP, switch roles anytime via the top-right Demo drawer, jump to specific lifecycle stages, or reset pilot data.
+- Real Mode vs. Demo Mode scheduling: Authenticated real accounts enforce the 30-minute WIB past-slot cutoff (hiding passed Today slots and returning `409 SLOT_PASSED` on late submits). Unauthenticated Demo Mode keeps Today slots open so evaluators can test the booking flow at any hour.
+- Payments: All QRIS and Bank VA checkouts run on Midtrans Core API v2 Sandbox with no real money movement.
+- Admin Console (`/admin`): Accessed directly by URL (omitted from consumer navigation). Requires a Supabase Auth email+password account listed in `ADMIN_ALLOWED_EMAILS` on the deployment environment.
 
-No account creation is needed for judging or quick walkthroughs:
+## Development Progress (Semifinal 30 Nov 2026 to Final 18 Dec 2026)
 
-1. Open `/demo` (or tap **Try Instant Demo** on `/`).
-2. Optionally tap **Reset Demo Data** (`POST /api/demo/reset`) to restore a clean slate with all 24 verified technicians and 48 time slots.
-3. Choose **Rani (Homeowner)** or **Pak Budi (Technician)**.
-4. Use the top-right **Demo** button (`DemoToolsDrawer`) to switch roles, jump directly to any booking stage (Waiting for Match, 15m Timeout Fallback, Tech Accepted, Itemized Quote, Handover Review, Completion & Review), simulate instant payment on `/checkout` or `/bookings/quote`, or reset pilot data.
-5. Open the location pill on `/home` or `/technicians` to switch across 7 cities (`Kukusan, Depok`, `Dago, Bandung`, `Kemang, Jakarta Selatan`, `Pajajaran, Bogor`, `Bintaro, Tangerang`, `Galaxy, Bekasi`, `Solokpandan, Cianjur`) or drag the map pin.
+Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an offline pitching-only session without a live Build Session.
 
-### 2. Real Authentication & Technician Onboarding (`/signup`)
+| Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
+| :--- | :--- | :--- |
+| Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
+| Automated Server Guardrails | 14/14 passing | 83/83 passing |
+| Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
+| Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth + 3-channel JSONB dispute chat |
+| Online Tech Consultant | Concept only | End-to-end human-only Rp 15,000 consult + Rp 20,000 Stage 1 credit |
+| Missed Safety Hazard Loop | Not implemented | 2-sided Missed Safety Hazard Flag (homeowner override + tech flag) |
+| Scheduling | Fixed Today slots | Weekly template + 7-day WIB overrides + Real vs. Demo 30-min cutoff |
+| Handy AI Pre-Triage | Basic Q&A | 3-Zero Rule + 3-layer guardrail + one-tap `112` / `113` / `PLN 123` links |
 
-- **Homeowner Sign Up:** Register with name, email, password, and consent, then confirm the 6-digit OTP code at `/auth/verify-email`.
-- **Technician Sign Up:** Register with trade category, GPS/draggable pin base location, private base address, max service radius (`5`–`25 km`), WhatsApp number, experience, optional certification (`BNSP`, `BLK`, `AKLI`), KTP photo upload (`public/assets/demo-ktp/ktp-specimen-arman.jpg` is available for testing), and community recommender details.
-- New real technician accounts start with `is_verified: false` and remain gated at `/tech/pending-verification` (server-enforced `403 TECHNICIAN_NOT_VERIFIED` on job acceptance) until approved in `/admin`.
+## Simulated Data & Known Limitations
 
-### 3. Admin Operations & Mediation Console (`/admin`)
+- Synthetic pilot seed: The 25 profiles, 24 pilot technicians, and 48 initial slots across 7 cities (Depok 6, Bandung 6, South Jakarta 2, Tangerang 2, Bekasi 2, Bogor 3, Cianjur 3), along with demo avatars and the sample KTP specimen, are labeled synthetic data created for hackathon demonstration. No real person's identity or NIK is stored.
+- Sandbox payments: Midtrans runs on Core API v2 Sandbox; no real funds are debited or disbursed.
+- Local-only UI controls: Technician Online/Offline toggle, Profile / Payout Accounts / Preferences edits in `ProfileModals`, `NotificationCenter` read state, re-consent in `/profile`, `privacyHideAddress` toggle in `LocationPickerModal`, and in-memory sample records in `adminDemoStore.ts` are local UI state and are not persisted to PostgreSQL.
+- Polling instead of WebSockets: Live updates use `lib/useLiveSync.ts` silent polling with visibility refresh and max 30s backoff rather than Supabase Realtime or WebSockets.
+- In-memory rate limiting: `lib/rateLimit.ts` stores counters in process memory (suitable for single-instance demo; Redis/Upstash is planned for multi-region production).
+- Admin management roadmap: There is no Admin CRUD UI to add/remove staff accounts and no separate Login Audit Log table yet (planned for Q1 2027).
+- Online Tech Consultant automation roadmap: Automatic 15-minute queue SLA expiration, automatic Rp 15,000 refunds, and separate consultant payout disbursement are not yet automated and are planned for post-hackathon hardening.
+- Zero new SQL migrations in the final iteration: Admin/support mediation messages and consultation metadata are stored via non-destructive merges inside existing JSONB columns and Supabase Auth `user_metadata`.
 
-- Navigate directly to `/admin` (intentionally omitted from Homeowner and Technician bottom navigation).
-- Enter the PIN configured in the server-side `ADMIN_ACCESS_PIN` environment variable. Authentication issues an HMAC-SHA256 signed `HttpOnly` session cookie; all `/api/admin/**` endpoints return `HTTP 401` without a valid session.
-- Use **Tab 1 (Technician Verification)** to inspect KTP specimens, private addresses, and radius settings, then approve or reject applicants with a reason.
-- Use **Tab 2 (Dispute & Mediation)** to compare Homeowner and Technician evidence side by side, read Order Chat, post official Admin mediation notes (synced live to both parties), and resolve disputes by releasing payout or issuing a refund.
-- Use **Tab 3 (Escrow & Transactions)** to search and filter Stage 1 and Stage 2 escrow records.
+## Third-Party Resources & Material AI Assistance Disclosure
 
-## Known Limitations & Production Hardening Roadmap
+### Third-Party Libraries, APIs & Data Sources
+- Frameworks and UI: Next.js, React, TypeScript, Tailwind CSS, `lucide-react`, Vitest.
+- Backend and services: Supabase (PostgreSQL, PostGIS, Auth, Storage), Google Gemini API (`@google/genai`), Midtrans Core API v2 Sandbox, Resend.
+- Mapping and routing: Leaflet, Esri/ArcGIS World Street Map tiles, OSRM public driving route API, OpenStreetMap Nominatim.
+- Research references cited in product framing: BPS Statistik Perumahan (Aug 2026), BPS Ketenagakerjaan (Aug 2026), and UMN home-service trust study.
 
-- **Dual Auth & Instant Demo Trade-Off (`resolveOptionalAuth`):** API routes use `lib/authGuard.ts` (`resolveOptionalAuth`) so signed-in real users receive strict Bearer JWT and participant ownership checks (`401`/`403`), while unauthenticated Demo Mode requests continue working smoothly during live judging without login friction. **Production Hardening (Q1 2027):** Disable unauthenticated demo fallbacks behind a build-time feature flag, require mandatory JWT authentication on all write routes, and enforce full Supabase Row-Level Security (RLS) and role-based access control (RBAC) across every table.
-- **Midtrans Sandbox Pay-In Scope:** Midtrans Core API v2 Sandbox handles QRIS and Virtual Account pay-ins while ToolMate enforces escrow state transitions on the server. **Production Hardening (Q1 2027):** Connect `PAID_OUT` and `REFUNDED` transitions to a Bank Indonesia-licensed disbursement or split-payment provider (such as Midtrans Iris or Xendit xenPlatform) so ToolMate never custodies user balances directly.
-- **Seeded Regional Coverage:** The pilot seed covers 24 verified technicians across Jabodetabek, Bandung, and Cianjur. Coordinates outside active hubs fall back to the nearest service hub without drawing cross-city OSRM polylines.
-- **Browser Voice Input Support:** Voice symptom dictation and chat dictation rely on the browser Web Speech API (supported in Chrome, Edge, and Safari) and degrade cleanly to standard text input on unsupported browsers.
-
-## AI & Synthetic Asset Disclosure
-
-- **Synthetic Demo Portraits & KTP Specimen:** All demo user avatars (`public/assets/avatars/*`) and the technician KTP specimen (`public/assets/demo-ktp/ktp-specimen-arman.jpg`) included in this repository are **AI-generated synthetic assets** created solely for demonstration purposes. No real individual's face, NIK, or personal identity data is stored or displayed.
-- **Runtime AI Role:** ToolMate calls the Gemini Flash API (`@google/genai`) strictly in an advisory capacity for photo triage summaries, rough cost ranges, and the Handy Q&A assistant. Deterministic rules in `lib/safetyRules.ts` always override AI hazard scores on critical triggers, and AI never mutates booking states, schedule locks, or escrow balances.
-- **Development Tooling:** In line with the STACK 2026 Declaration of Originality, AI coding assistants were used to accelerate implementation, test scaffolding, and documentation drafting. Every architectural decision, SQL migration, security guardrail, and live browser QA check was reviewed, tested, and validated by Team Bibit Sawit.
+### Material AI Assistance Disclosure
+In accordance with STACK 2026 rules, we disclose two distinct uses of AI:
+1. Runtime AI inside the product: Google Gemini API (`@google/genai`) powers advisory photo triage and the Handy AI pre-triage assistant, bounded by deterministic server rules in `lib/safetyRules.ts`.
+2. Development AI coding assistants: Google Antigravity, Claude Code, and Google Gemini were used during development for code scaffolding, UI iteration, refactoring, guardrail test drafting, and documentation review. Team Bibit Sawit designed the architecture, reviewed every change, and tested and verified the entire codebase.

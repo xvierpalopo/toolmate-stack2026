@@ -28,21 +28,21 @@ interface TechTourStep {
 
 const TECH_TOUR_STEPS: readonly TechTourStep[] = [
   {
-    badge: "Step 1 · 15m SLA",
-    title: "Accept jobs within 15m SLA & unlock address",
-    body: "Confirm incoming Depok requests within 15 minutes to lock your 2-hour slot with a 30-minute travel buffer and unlock the homeowner's full street address.",
+    badge: "Step 1 · 15-Min Reply",
+    title: "Accept jobs within 15 minutes to unlock address",
+    body: "Confirm incoming nearby requests within 15 minutes to lock your 2-hour slot with a 30-minute travel buffer and reveal the homeowner's street address.",
     icon: Clock,
   },
   {
     badge: "Step 2 · Safety & Quotes",
-    title: "Send pre-arrival safety tips & itemized quotes",
-    body: "Use 1-tap safety chips before arrival so the area is safe, then send a clear Parts & Labor quote that automatically credits the Rp 35,000 inspection fee.",
+    title: "Share safety tips and itemized quotes",
+    body: "Send quick pre-arrival safety notes, then submit a clear parts and labor quote that automatically credits the Rp 35,000 inspection fee.",
     icon: MessageSquare,
   },
   {
     badge: "Step 3 · Fair Payout",
     title: "Upload completion proof or handover report",
-    body: "Attach a finished repair photo to release full payout, or submit a structured handover report if a quote is declined so your Rp 35,000 fee releases fairly.",
+    body: "Upload a finished repair photo to release full payout, or submit a Verified Handover Report if a quote is declined so your Rp 35,000 visit fee is protected.",
     icon: FileCheck2,
   },
 ];

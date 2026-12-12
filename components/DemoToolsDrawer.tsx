@@ -54,7 +54,7 @@ interface DemoShortcutItem {
 const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-online-consult",
-    label: "0. Online Tech Consult (Low Risk)",
+    label: "0. Online Tech Consultant (Low Risk)",
     routeHint: "/diagnosis",
     href: "/diagnosis",
     target: "online_consult",
@@ -68,7 +68,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   },
   {
     id: "ho-timeout",
-    label: "2. 15m Timeout Fallback",
+    label: "2. 15-Min Timeout Fallback",
     routeHint: "/bookings/fallback",
     href: "/bookings/fallback",
     target: "timeout_fallback",
@@ -266,7 +266,7 @@ export function DemoToolsDrawer() {
       });
       return;
     }
-    setFeedback({ type: "ok", text: "Depok pilot demo data reset." });
+    setFeedback({ type: "ok", text: "Demo data reset to starting state." });
     setTimeout(() => {
       setOpen(false);
       router.push("/home");
@@ -300,7 +300,7 @@ export function DemoToolsDrawer() {
         open={open}
         onClose={() => setOpen(false)}
         title="Demo Controls"
-        subtitle="Pilot simulation shortcuts, hidden for real accounts"
+        subtitle="Demo shortcuts, hidden when signed in"
         ariaLabel="Demo Controls Drawer"
         zIndexClass="z-[100]"
       >
@@ -445,7 +445,7 @@ export function DemoToolsDrawer() {
           {/* Group 3: Reset Pilot Data */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
             <div className="text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-              Reset Pilot Data
+              Reset Demo Data
             </div>
             <button
               type="button"
@@ -455,7 +455,7 @@ export function DemoToolsDrawer() {
             >
               <RotateCcw size={14} strokeWidth={1.9} />
               <span>
-                {busyAction === "reset" ? "Resetting Pilot Data..." : "Reset Demo Data"}
+                {busyAction === "reset" ? "Resetting Demo Data..." : "Reset Demo Data"}
               </span>
             </button>
           </section>

@@ -75,7 +75,7 @@ export function AdminMediationBanner({
       ? role === "homeowner"
         ? "ToolMate Admin resolved this dispute and refunded your held payment."
         : "ToolMate Admin reviewed both sides and issued a refund to the homeowner."
-      : "ToolMate Admin is reviewing this dispute. Funds remain safely held in escrow.";
+      : "ToolMate Admin is reviewing this dispute. Your payment stays safely protected.";
 
   const recentNotes = notes.slice(-3);
   const mediationRecord = mediation as

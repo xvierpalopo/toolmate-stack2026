@@ -161,10 +161,10 @@ function CheckoutPageInner() {
     paymentMethod === "qris" ? "QRIS" : "VA";
 
   const isInvoiceExpired =
-    Boolean(charge && charge.payment.method === "QRIS" && qrisSeconds <= 0) ||
+    Boolean(charge && !confirmed && qrisSeconds <= 0) ||
     Boolean(
       statusMessage &&
-        /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
+        /\b(expire|expired|ended|timed out|cancel|cancelled|deny|denied|fail|failed|could not be completed)\b/i.test(
           statusMessage
         )
     );
@@ -174,6 +174,15 @@ function CheckoutPageInner() {
   const storageKey = checkoutBookingId
     ? `toolmate_active_charge_${checkoutBookingId}_INSPECTION_FEE`
     : null;
+
+  useEffect(() => {
+    if (!storageKey || !isInvoiceExpired) return;
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [storageKey, isInvoiceExpired]);
 
   function persistCheckoutDraft(bookingId: string | null, nonce: string) {
     try {
@@ -415,7 +424,7 @@ function CheckoutPageInner() {
           return;
         }
         setChargeError(
-          chargeRes.error || "Unable to create Midtrans payment charge."
+          chargeRes.error || "Unable to start your payment right now. Please try again."
         );
         return;
       }
@@ -505,10 +514,26 @@ function CheckoutPageInner() {
         clearCheckoutDraft();
         setConfirmed(true);
       } else {
-        const txStatus = res.data.transactionStatus || "pending";
-        setStatusMessage(
-          `Current status: ${txStatus}. Complete payment in Midtrans Simulator, then check again.`
-        );
+        const txStatus = (res.data.transactionStatus || "pending").toLowerCase();
+        if (txStatus === "expire" || txStatus === "expired") {
+          clearPersistedCharge();
+          setStatusMessage(
+            "This payment window has ended. Create a new payment to continue."
+          );
+        } else if (
+          txStatus === "cancel" ||
+          txStatus === "deny" ||
+          txStatus === "failure"
+        ) {
+          clearPersistedCharge();
+          setStatusMessage(
+            "This payment could not be completed. Create a new payment to try again."
+          );
+        } else {
+          setStatusMessage(
+            "Payment has not arrived yet. Finish your payment, then check again."
+          );
+        }
       }
     } finally {
       checkingRef.current = false;
@@ -692,7 +717,7 @@ function CheckoutPageInner() {
             <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
             <div className="flex items-center justify-between text-[13px]">
-              <span className="text-[var(--text-secondary)]">Flat Inspection Fee</span>
+              <span className="text-[var(--text-secondary)]">On-Site Inspection Fee</span>
               <span className="font-semibold text-[var(--text-primary)]">Rp 35,000</span>
             </div>
             {stage1Pricing.consultCredit > 0 && (
@@ -702,7 +727,7 @@ function CheckoutPageInner() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
-                  <span>Online Consult Credit</span>
+                  <span>Online Tech Consultant Credit</span>
                 </span>
                 <span>-Rp 15,000</span>
               </div>
@@ -722,8 +747,8 @@ function CheckoutPageInner() {
               <EscrowLockBadge size="sm" />
               <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
                 {stage1Pricing.consultCredit > 0
-                  ? "Held safely with Payment Protection. Full Rp 35,000 credit still applies toward your repair quote if approved."
-                  : "Held safely with Payment Protection. Credited to your repair if you approve the quote."}
+                  ? "Your Rp 15,000 Online Tech Consultant fee is credited toward the Rp 35,000 inspection fee, so you pay Rp 20,000 now. If you approve the repair quote, the full Rp 35,000 still deducts from your repair total."
+                  : "Held safely with Payment Protection. Credited in full toward your repair quote if you approve."}
               </p>
             </div>
           </section>

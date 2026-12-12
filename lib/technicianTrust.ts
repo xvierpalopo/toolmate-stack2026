@@ -296,13 +296,13 @@ export function resolveTechnicianVerification(
     verification_profile: {
       tier1_identity: {
         ktp_verified: true,
-        domicile_area: fallbackArea?.trim() || "Depok",
+        domicile_area: fallbackArea?.trim() || "Local Service Area",
         verified_at: "2026-01-15T08:00:00Z",
       },
       tier2_competency: {
         tool_kit_verified: true,
         tool_kit_items: ["Standard Trade Tool Kit"],
-        local_vouch_source: "Verifikasi Komunitas Lokal Depok",
+        local_vouch_source: "Verified Trade Skill & Community Reference",
         trade_screening_score: 88,
         trade_screening_passed: true,
         bnsp_certified: false,

@@ -6,6 +6,7 @@ import {
   Camera,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Clock,
   MapPin,
   MessageSquare,
@@ -56,6 +57,13 @@ const SERVICES_LIST = [
   },
 ];
 
+function renderCategoryIcon(category?: string | null) {
+  if (category === "ac") return <Snowflake size={18} strokeWidth={1.75} />;
+  if (category === "plumbing") return <Wrench size={18} strokeWidth={1.75} />;
+  if (category === "electrical") return <Zap size={18} strokeWidth={1.75} />;
+  return <ClipboardList size={18} strokeWidth={1.75} />;
+}
+
 export default function HomeownerHomePage() {
   const {
     activeBookingId,
@@ -99,6 +107,10 @@ export default function HomeownerHomePage() {
         : dbStatus === "ACCEPTED"
           ? `${selectedTechName} accepted · Preparing visit`
           : getBookingStatusMeta(dbStatus).label;
+
+  const activeCategory =
+    liveBooking?.service_request?.ai_triage_json?.trade_category ??
+    triageResult.trade_category;
 
   const bookingHref =
     bookingStage === "idle" || !dbStatus
@@ -171,6 +183,16 @@ export default function HomeownerHomePage() {
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
               <span>Scan &amp; Consult Issue</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("toolmate:open-handy-ai"))
+              }
+              className="mt-2.5 flex w-full items-center justify-center py-1 text-center text-[12.5px] font-semibold text-[#E6E1DE] underline decoration-white/35 underline-offset-4 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            >
+              Not sure yet? Ask Handy AI
+            </button>
           </div>
         </div>
       </header>
@@ -230,7 +252,7 @@ export default function HomeownerHomePage() {
                     {bookingStage === "idle" ? (
                       <Camera size={18} strokeWidth={1.75} />
                     ) : (
-                      <Snowflake size={18} strokeWidth={1.75} />
+                      renderCategoryIcon(activeCategory)
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -281,7 +303,7 @@ export default function HomeownerHomePage() {
           </div>
 
           <p className="mt-6 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
-            Support: help@toolmate.id · Depok Service Area
+            Support: help@toolmate.id · {userLocation.area || "Verified Home Repairs"}
           </p>
         </div>
       </main>

@@ -20,17 +20,17 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: "scan-cta",
     title: "Start with a quick photo",
-    body: "Snap the leaking pipe, AC, or breaker. Handy checks safety risks and gives a fair price range.",
+    body: "Snap a photo of the leaking pipe, AC, or breaker. Handy screens for hazards and gives a local price range.",
   },
   {
     target: "verified-pros",
     title: "Pick a verified local pro",
-    body: "Browse verified AC, plumbing, and electrical pros in Depok with live 2-hour arrival slots.",
+    body: "Browse multi-tier verified AC, plumbing, and electrical pros near you with live 2-hour arrival slots.",
   },
   {
     target: "handy-fab",
     title: "Ask Handy anytime",
-    body: "Need quick safety tips or help checking a quote? Tap Handy from any screen.",
+    body: "Have an app question or need a safe external check before scanning? Tap Handy anytime.",
   },
 ];
 

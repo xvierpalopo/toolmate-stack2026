@@ -259,7 +259,7 @@ function TechnicianPickerInner() {
         setCategoryCache((prev) => ({ ...prev, [cacheKey]: categoryFallback }));
         setDisplayedCacheKey(cacheKey);
         setFetchError(
-          "Unable to reach technicians API. Showing saved directory."
+          "Live availability could not refresh right now. Showing saved technician directory."
         );
       })
       .finally(() => {
@@ -500,8 +500,16 @@ function TechnicianPickerInner() {
       {/* Top Row (leaves right clearance for Demo pill) */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
-          href={isRebookMode ? "/bookings/fallback" : carryReportMode ? "/bookings/handover" : "/diagnosis"}
-          aria-label="Back"
+          href={
+            isRebookMode
+              ? "/bookings/fallback"
+              : carryReportMode
+                ? "/bookings/handover"
+                : browseMode
+                  ? "/home"
+                  : "/diagnosis"
+          }
+          aria-label={browseMode ? "Back to home" : "Back"}
           className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -538,7 +546,7 @@ function TechnicianPickerInner() {
       {hasConsultCredit && (
         <div className="mt-2.5 space-y-1 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--success-fg)]">
           <div>
-            Online Consult Credit (-Rp 15,000) active · Pay only Rp 20,000 for on-site inspection.
+            Online Tech Consultant credit (-Rp 15,000) active · Pay Rp 20,000 for your Rp 35,000 on-site inspection.
           </div>
           {preferredConsultantOutOfRadius && (
             <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
@@ -776,6 +784,7 @@ function TechnicianPickerInner() {
         {/* Time Slot Picker & CTA */}
         {hasVisibleTechs && activeTech && (
           <div className="space-y-3.5">
+          {!browseMode && (
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center gap-2">
               <Clock size={15} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
@@ -895,6 +904,7 @@ function TechnicianPickerInner() {
               )}
             </div>
           </section>
+          )}
 
           {isRebookMode && (
             <div className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-left text-[12px] text-[var(--success-fg)]">

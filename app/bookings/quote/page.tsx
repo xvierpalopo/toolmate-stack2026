@@ -152,16 +152,38 @@ export default function QuoteApprovalPage() {
   });
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
+
+  const estMinRaw =
+    liveBooking?.service_request?.ai_triage_json?.estimated_price_min ??
+    triageResult.estimated_price_min;
+  const estMaxRaw =
+    liveBooking?.service_request?.ai_triage_json?.estimated_price_max ??
+    triageResult.estimated_price_max;
+  const estMin =
+    typeof estMinRaw === "number" && Number.isFinite(estMinRaw) && estMinRaw > 0
+      ? estMinRaw
+      : null;
+  const estMax =
+    typeof estMaxRaw === "number" && Number.isFinite(estMaxRaw) && estMaxRaw > 0
+      ? estMaxRaw
+      : null;
+  const hasEstimateRange = estMin !== null && estMax !== null && estMax >= estMin;
+  const estimateRangeLabel = hasEstimateRange
+    ? `Rp ${Math.round(estMin / 1000)}k – ${Math.round(estMax / 1000)}k`
+    : null;
+  const isAboveEstimate = hasEstimateRange && totalCost > estMax;
+  const isBelowEstimate =
+    hasEstimateRange && totalCost > 0 && totalCost < estMin;
 
   const gatewayMethod: PaymentGatewayMethod =
     paymentMethod === "qris" ? "QRIS" : "VA";
 
   const isInvoiceExpired =
-    Boolean(charge && charge.payment.method === "QRIS" && qrisSeconds <= 0) ||
+    Boolean(charge && !confirmed && qrisSeconds <= 0) ||
     Boolean(
       statusMessage &&
-        /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
+        /\b(expire|expired|ended|timed out|cancel|cancelled|deny|denied|fail|failed|could not be completed)\b/i.test(
           statusMessage
         )
     );
@@ -171,6 +193,15 @@ export default function QuoteApprovalPage() {
   const storageKey = activeBookingId
     ? `toolmate_active_charge_${activeBookingId}_REPAIR_BALANCE`
     : null;
+
+  useEffect(() => {
+    if (!storageKey || !isInvoiceExpired) return;
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [storageKey, isInvoiceExpired]);
 
   useEffect(() => {
     if (!storageKey || charge || confirmed || !isQuoteSent) return;
@@ -259,7 +290,7 @@ export default function QuoteApprovalPage() {
           return;
         }
         setChargeError(
-          chargeRes.error || "Unable to create Midtrans payment charge."
+          chargeRes.error || "Unable to start your payment right now. Please try again."
         );
         return;
       }
@@ -360,10 +391,26 @@ export default function QuoteApprovalPage() {
         clearPersistedCharge();
         setConfirmed(true);
       } else {
-        const txStatus = res.data.transactionStatus || "pending";
-        setStatusMessage(
-          `Current status: ${txStatus}. Complete payment in Midtrans Simulator, then check again.`
-        );
+        const txStatus = (res.data.transactionStatus || "pending").toLowerCase();
+        if (txStatus === "expire" || txStatus === "expired") {
+          clearPersistedCharge();
+          setStatusMessage(
+            "This payment window has ended. Create a new payment to continue."
+          );
+        } else if (
+          txStatus === "cancel" ||
+          txStatus === "deny" ||
+          txStatus === "failure"
+        ) {
+          clearPersistedCharge();
+          setStatusMessage(
+            "This payment could not be completed. Create a new payment to try again."
+          );
+        } else {
+          setStatusMessage(
+            "Payment has not arrived yet. Finish your payment, then check again."
+          );
+        }
       }
     } finally {
       checkingRef.current = false;
@@ -507,7 +554,7 @@ export default function QuoteApprovalPage() {
                 ITEMIZED REPAIR QUOTE
               </span>
               <span className="font-semibold text-[var(--text-secondary)]">
-                Server-Verified Total
+                Verified Total
               </span>
             </div>
 
@@ -568,18 +615,37 @@ export default function QuoteApprovalPage() {
               </span>
             </div>
 
-            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-bg)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--success-fg)]">
-              <CheckCircle2
-                size={13}
-                strokeWidth={1.65}
-                className="shrink-0"
-              />
-              <span>
-                Within Handy&apos;s estimate • Rp{" "}
-                {Math.round(triageResult.estimated_price_min / 1000)}k –{" "}
-                {Math.round(triageResult.estimated_price_max / 1000)}k
-              </span>
-            </div>
+            {!hasEstimateRange ? (
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                <span>
+                  Price estimate unavailable · Review itemized breakdown above
+                </span>
+              </div>
+            ) : isAboveEstimate ? (
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--warning-title)]">
+                <AlertTriangle
+                  size={13}
+                  strokeWidth={1.8}
+                  className="shrink-0 text-[var(--warning-fg)]"
+                />
+                <span>
+                  Above Handy&apos;s estimate (+{formatRupiah(totalCost - (estMax ?? 0))}) · Est. {estimateRangeLabel}
+                </span>
+              </div>
+            ) : (
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-bg)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--success-fg)]">
+                <CheckCircle2
+                  size={13}
+                  strokeWidth={1.65}
+                  className="shrink-0"
+                />
+                <span>
+                  {isBelowEstimate
+                    ? `Below Handy's estimate · Est. ${estimateRangeLabel}`
+                    : `Within Handy's estimate · ${estimateRangeLabel}`}
+                </span>
+              </div>
+            )}
           </section>
         </div>
 

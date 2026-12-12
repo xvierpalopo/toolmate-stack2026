@@ -2,11 +2,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Send, X } from "lucide-react";
+import { AlertTriangle, Camera, Phone, Send, X } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { WaitingDots } from "@/components/HandyMascot";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { getFallbackChatReply } from "@/lib/demoFallback";
+import {
+  DESCRIPTION_HAZARD_RULES,
+  evaluateDeterministicSafety,
+} from "@/lib/safetyRules";
 import {
   getHandyPageConfig,
   type HandyAppSnapshot,
@@ -14,12 +18,67 @@ import {
   type HandySuggestedAction,
 } from "@/lib/handyContext";
 
+type HandyIntentType = "faq" | "issue" | "hazard";
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   suggestScan?: boolean;
   suggestedAction?: HandySuggestedAction | null;
+  hazardDetected?: boolean;
+  hazardKind?: "gas" | "electrical_or_fire";
+  intentType?: HandyIntentType;
+  issueTurnCount?: number;
+}
+
+function sanitizeClientText(text: string): string {
+  return text
+    .replace(/✦/g, "")
+    .replace(
+      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|COMPLETED_DIY|HAZARD_FLAGGED)\b/g,
+      "in progress"
+    )
+    .replace(/\bPak Budi\b/g, "your technician")
+    .replace(/\bMas Andi\b/g, "the next available technician")
+    .replace(/\bHomeowner Rani\b/g, "Homeowner")
+    .replace(/\bTechnician Pak Budi\b/g, "Technician")
+    .replace(/\bRani\b/g, "Homeowner")
+    .replace(/\bDepok\b/g, "your area")
+    .trim();
+}
+
+function sanitizeClientAction(
+  action: HandySuggestedAction | null | undefined,
+  pathname: string,
+  intentType: HandyIntentType
+): HandySuggestedAction | null {
+  if (!action) return null;
+  if (action.href === pathname) return null;
+  if (
+    action.href.startsWith("/technicians") ||
+    action.href.includes("online_consult") ||
+    action.href.includes("online-consult")
+  ) {
+    return null;
+  }
+  if (intentType === "faq" && action.href === "/scan") {
+    return null;
+  }
+  return action;
+}
+
+function inferOfflineIntent(
+  message: string,
+  activeRole: string
+): "faq" | "issue" {
+  if (activeRole === "technician") return "faq";
+  const q = message.toLowerCase();
+  const hasIssueCue =
+    /\b(leak|leaking|drip|dripping|bocor|menetes|warm air|not cooling|tidak dingin|panas|noisy|berisik|clog|clogged|mampet|broken|rusak|mati|not working|won't turn on|tidak menyala|faucet|keran|pipe|pipa|sink|wastafel|pump|pompa|drain|saluran|smell|bau|outlet|socket|switch|saklar|lamp|lampu|breaker|mcb|trip|tripping|jeglek|fix|repair|perbaiki|bongkar|troubleshoot|consult|technician|teknisi|ac unit|my ac|ac saya)\b/.test(
+      q
+    );
+  return hasIssueCue ? "issue" : "faq";
 }
 
 export function HandyQuickChatSheet() {
@@ -28,6 +87,7 @@ export function HandyQuickChatSheet() {
   const {
     quickChatOpen,
     setQuickChatOpen,
+    onlineConsultOpen,
     activeRole,
     userLocation,
     triageResult,
@@ -65,6 +125,7 @@ export function HandyQuickChatSheet() {
       id: "m-welcome",
       role: "assistant",
       text: pageConfig.defaultWelcome,
+      intentType: "faq",
     },
   ]);
   const [input, setInput] = useState("");
@@ -73,6 +134,19 @@ export function HandyQuickChatSheet() {
   const nextIdRef = useRef(1);
 
   useBodyScrollLock(quickChatOpen);
+
+  useEffect(() => {
+    function handleOpenHandy() {
+      if (onlineConsultOpen || pathname === "/checkout") return;
+      if (!quickChatOpen) {
+        setQuickChatOpen(true);
+      }
+    }
+    window.addEventListener("toolmate:open-handy-ai", handleOpenHandy);
+    return () => {
+      window.removeEventListener("toolmate:open-handy-ai", handleOpenHandy);
+    };
+  }, [onlineConsultOpen, pathname, quickChatOpen, setQuickChatOpen]);
 
   useEffect(() => {
     if (quickChatOpen && scrollRef.current) {
@@ -117,6 +191,10 @@ export function HandyQuickChatSheet() {
     privacyHideAddress,
   };
 
+  const currentIssueTurns = messages.filter(
+    (m) => m.role === "assistant" && m.intentType === "issue"
+  ).length;
+
   async function sendMessage(textToSend: string) {
     const trimmed = textToSend.trim();
     if (!trimmed || loading) return;
@@ -157,38 +235,93 @@ export function HandyQuickChatSheet() {
         reply?: string;
         suggestScan?: boolean;
         suggestedAction?: HandySuggestedAction | null;
+        hazardDetected?: boolean;
+        hazardKind?: "gas" | "electrical_or_fire";
+        intentType?: HandyIntentType;
       };
       const fallback = getFallbackChatReply(trimmed, pageContext, appSnapshot);
+      const resolvedHazard = Boolean(data.hazardDetected);
+      const resolvedIntent: HandyIntentType = resolvedHazard
+        ? "hazard"
+        : data.intentType === "issue" || data.intentType === "faq"
+          ? data.intentType
+          : inferOfflineIntent(trimmed, activeRole);
+      const nextIssueTurnCount =
+        resolvedIntent === "issue" ? currentIssueTurns + 1 : currentIssueTurns;
+
       nextIdRef.current += 1;
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${nextIdRef.current}`,
           role: "assistant",
-          text: data.reply || fallback.reply,
+          text: sanitizeClientText(data.reply || fallback.reply),
+          hazardDetected: resolvedHazard,
+          hazardKind: data.hazardKind,
+          intentType: resolvedIntent,
+          issueTurnCount: nextIssueTurnCount,
           suggestScan:
-            typeof data.suggestScan === "boolean"
-              ? data.suggestScan
-              : fallback.suggestScan,
-          suggestedAction:
+            resolvedHazard ||
+            (resolvedIntent === "issue" &&
+              (typeof data.suggestScan === "boolean"
+                ? data.suggestScan
+                : pathname !== "/scan")),
+          suggestedAction: sanitizeClientAction(
             data.suggestedAction !== undefined
               ? data.suggestedAction
               : fallback.suggestedAction,
+            pathname,
+            resolvedIntent
+          ),
         },
       ]);
     } catch {
-      const fallback = getFallbackChatReply(trimmed, pageContext, appSnapshot);
-      nextIdRef.current += 1;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${nextIdRef.current}`,
-          role: "assistant",
-          text: fallback.reply,
-          suggestScan: fallback.suggestScan,
-          suggestedAction: fallback.suggestedAction,
-        },
-      ]);
+      const offlineSafety = evaluateDeterministicSafety([], trimmed);
+      if (offlineSafety.triggered) {
+        const isGas = DESCRIPTION_HAZARD_RULES.some(
+          (rule) => rule.isGas && rule.pattern.test(trimmed)
+        );
+        nextIdRef.current += 1;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${nextIdRef.current}`,
+            role: "assistant",
+            text: isGas
+              ? "Potential gas hazard detected. Shut off the gas valve only if safely reachable, open doors and windows, and do not flip switches or create sparks. Step outside right away, call emergency services if needed, and use Scan to request an On-Site Verified Pro."
+              : "Potential electrical or fire hazard detected. Switch off the room or main MCB breaker only if it is dry and safely reachable, and stay clear of wet walls, outlets, sparks, or exposed wires. Do not attempt any DIY fix—call emergency services if needed and use Scan to request an On-Site Verified Pro.",
+            hazardDetected: true,
+            hazardKind: isGas ? "gas" : "electrical_or_fire",
+            intentType: "hazard",
+            issueTurnCount: currentIssueTurns,
+            suggestScan: true,
+            suggestedAction: { label: "Scan Issue Photo", href: "/scan" },
+          },
+        ]);
+      } else {
+        const fallback = getFallbackChatReply(trimmed, pageContext, appSnapshot);
+        const offlineIntent = inferOfflineIntent(trimmed, activeRole);
+        const nextIssueTurnCount =
+          offlineIntent === "issue" ? currentIssueTurns + 1 : currentIssueTurns;
+        nextIdRef.current += 1;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${nextIdRef.current}`,
+            role: "assistant",
+            text: sanitizeClientText(fallback.reply),
+            hazardDetected: false,
+            intentType: offlineIntent,
+            issueTurnCount: nextIssueTurnCount,
+            suggestScan: offlineIntent === "issue" && pathname !== "/scan",
+            suggestedAction: sanitizeClientAction(
+              fallback.suggestedAction,
+              pathname,
+              offlineIntent
+            ),
+          },
+        ]);
+      }
     } finally {
       setLoading(false);
     }
@@ -218,7 +351,7 @@ export function HandyQuickChatSheet() {
           <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--bg-canvas)] p-1">
             <img
               src={loading ? "/mascot/handy-waiting.png" : "/mascot/handy-talking.png"}
-              alt="Handy 3D"
+              alt="Handy"
               width={40}
               height={40}
               className="h-full w-full object-contain pointer-events-none"
@@ -245,19 +378,27 @@ export function HandyQuickChatSheet() {
           </button>
         </div>
 
+        {/* Layer 2: Always-visible micro-disclaimer */}
+        <div className="shrink-0 border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] px-4 py-1.5 text-center text-[11px] font-medium text-[var(--text-secondary)]">
+          Quick guidance only — not a safety check
+        </div>
+
         {/* Dynamic Context Quick Chips */}
         <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-[var(--border-divider)] px-4 py-2.5 no-scrollbar">
-          {pageConfig.quickQuestions.map((chip) => (
-            <button
-              key={`${pathname}-${chip}`}
-              type="button"
-              disabled={loading}
-              onClick={() => void sendMessage(chip)}
-              className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
-            >
-              {chip}
-            </button>
-          ))}
+          {pageConfig.quickQuestions.map((chip) => {
+            const cleanChip = sanitizeClientText(chip);
+            return (
+              <button
+                key={`${pathname}-${chip}`}
+                type="button"
+                disabled={loading}
+                onClick={() => void sendMessage(cleanChip)}
+                className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
+              >
+                {cleanChip}
+              </button>
+            );
+          })}
         </div>
 
         {/* Conversation */}
@@ -268,34 +409,173 @@ export function HandyQuickChatSheet() {
           {messages.map((msg, idx) => {
             const displayText =
               idx === 0 && msg.id === "m-welcome"
-                ? pageConfig.defaultWelcome
+                ? sanitizeClientText(pageConfig.defaultWelcome)
                 : msg.text;
-            const actionBtn =
-              msg.suggestedAction ||
-              (msg.suggestScan && pathname !== "/scan"
-                ? { label: "Scan Issue Photo", href: "/scan" }
-                : null);
+            const intent: HandyIntentType = msg.hazardDetected
+              ? "hazard"
+              : msg.intentType || "faq";
+            const issueTurn = msg.issueTurnCount ?? 0;
 
-            return msg.role === "user" ? (
-              <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[80%] rounded-xl bg-[var(--accent-primary)] px-3.5 py-2.5 text-left text-[13px] leading-relaxed text-white">
-                  {displayText}
+            if (msg.role === "user") {
+              return (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[80%] rounded-xl bg-[var(--accent-primary)] px-3.5 py-2.5 text-left text-[13px] leading-relaxed text-white">
+                    {displayText}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div key={msg.id} className="flex justify-start">
-                <div className="max-w-[86%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[var(--text-primary)]">
-                  <p>{displayText}</p>
-                  {actionBtn && actionBtn.href !== pathname && (
+              );
+            }
+
+            // Layer 1: Deterministic Hazard Banner + Active Emergency Call CTAs + /scan CTA
+            if (msg.hazardDetected) {
+              return (
+                <div key={msg.id} className="flex justify-start">
+                  <div
+                    data-testid="handy-chat-hazard-banner"
+                    className="w-full max-w-[94%] rounded-2xl border-[1.5px] border-[#E63E32] bg-[var(--accent-tint)] p-3.5 text-left"
+                  >
+                    <div className="inline-flex items-center gap-1.5 rounded-md bg-[#E63E32] px-2 py-0.5 text-[11px] font-extrabold text-white">
+                      <AlertTriangle size={12} strokeWidth={2.2} />
+                      <span>Safety Hazard Detected</span>
+                    </div>
+
+                    <p className="mt-2 text-[13px] font-medium leading-relaxed text-[var(--text-primary)]">
+                      {displayText}
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-3 gap-1.5">
+                      <a
+                        href="tel:112"
+                        className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/40 bg-[var(--bg-card)] px-1.5 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      >
+                        <span className="inline-flex items-center gap-1 font-display text-[12px] font-extrabold text-[var(--accent-primary)]">
+                          <Phone size={11} strokeWidth={2.2} className="shrink-0" />
+                          <span>112</span>
+                        </span>
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Emergency
+                        </span>
+                      </a>
+                      <a
+                        href="tel:113"
+                        className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/40 bg-[var(--bg-card)] px-1.5 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      >
+                        <span className="inline-flex items-center gap-1 font-display text-[12px] font-extrabold text-[var(--accent-primary)]">
+                          <Phone size={11} strokeWidth={2.2} className="shrink-0" />
+                          <span>113</span>
+                        </span>
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Fire Dept
+                        </span>
+                      </a>
+                      <a
+                        href="tel:123"
+                        className="tm-tactile flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-[#E63E32]/40 bg-[var(--bg-card)] px-1.5 py-1.5 text-center transition-colors hover:border-[#E63E32] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      >
+                        <span className="inline-flex items-center gap-1 font-display text-[12px] font-extrabold text-[var(--accent-primary)]">
+                          <Phone size={11} strokeWidth={2.2} className="shrink-0" />
+                          <span>PLN 123</span>
+                        </span>
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                          Electricity
+                        </span>
+                      </a>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         setQuickChatOpen(false);
-                        router.push(actionBtn.href);
+                        if (pathname !== "/scan") {
+                          router.push("/scan");
+                        }
+                      }}
+                      className="tm-tactile mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#E63E32] px-3 font-display text-[12.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    >
+                      <Camera size={15} strokeWidth={2} className="shrink-0" />
+                      <span>
+                        {pathname !== "/scan"
+                          ? "Scan Issue for Safety Check"
+                          : "Continue to Safety Scan"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            // Layer 3: Progressive /scan escalation (FAQ -> no spam, Turn 1-2 -> subtle CTA, Turn 3+ -> firm card)
+            const showTurn3Card =
+              intent === "issue" && issueTurn >= 3 && pathname !== "/scan";
+            const showSubtleScanBtn =
+              intent === "issue" &&
+              issueTurn > 0 &&
+              issueTurn <= 2 &&
+              pathname !== "/scan";
+            const nonScanAction =
+              !showTurn3Card &&
+              !showSubtleScanBtn &&
+              msg.suggestedAction &&
+              msg.suggestedAction.href !== pathname &&
+              msg.suggestedAction.href !== "/scan"
+                ? msg.suggestedAction
+                : null;
+
+            return (
+              <div key={msg.id} className="flex justify-start">
+                <div className="max-w-[88%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-3 text-left text-[13px] leading-relaxed text-[var(--text-primary)]">
+                  <p>{displayText}</p>
+
+                  {showSubtleScanBtn && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickChatOpen(false);
+                        router.push("/scan");
                       }}
                       className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      {actionBtn.label} →
+                      Scan Issue Photo →
+                    </button>
+                  )}
+
+                  {showTurn3Card && (
+                    <div
+                      data-testid="handy-chat-escalation-card"
+                      className="mt-3 rounded-xl border border-[var(--accent-border)] bg-[var(--bg-card)] p-3"
+                    >
+                      <div className="font-display text-[12.5px] font-extrabold text-[var(--text-primary)]">
+                        Ready for a proper safety check?
+                      </div>
+                      <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
+                        Scan a photo of the issue to run a safety check and
+                        unlock Online Tech Consultant (Rp 15,000) or On-Site
+                        Verified Pro (Rp 35,000).
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickChatOpen(false);
+                          router.push("/scan");
+                        }}
+                        className="tm-tactile mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                      >
+                        <Camera size={14} strokeWidth={2} className="shrink-0" />
+                        <span>Scan Issue Photo</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {nonScanAction && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickChatOpen(false);
+                        router.push(nonScanAction.href);
+                      }}
+                      className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+                    >
+                      {nonScanAction.label} →
                     </button>
                   )}
                 </div>
@@ -313,7 +593,7 @@ export function HandyQuickChatSheet() {
           )}
         </div>
 
-        {/* Input Bar */}
+        {/* Input Bar (never hard-locked) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -325,7 +605,7 @@ export function HandyQuickChatSheet() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={`Ask about ${pageConfig.screenName.toLowerCase()}...`}
+            placeholder={`Ask about ${pageConfig.screenName.toLowerCase()}…`}
             className="h-11 flex-1 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
           <button

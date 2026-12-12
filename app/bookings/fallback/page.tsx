@@ -214,8 +214,8 @@ export default function BookingFallbackPage() {
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                 {selectedTechName} did not confirm in time or declined. Tap
-                1-Tap Rebook to transfer your protected booking to a verified
-                Depok specialist at zero extra charge.
+                1-Tap Rebook to transfer your protected booking to a nearby
+                verified technician at zero extra charge.
               </p>
             </div>
           </div>
@@ -416,7 +416,7 @@ export default function BookingFallbackPage() {
                     }
                     className="text-[12.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
                   >
-                    Browse All Verified Depok Technicians
+                    Browse All Verified Technicians
                   </Link>
                 </div>
               </div>

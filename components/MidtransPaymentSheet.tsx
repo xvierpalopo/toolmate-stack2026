@@ -160,7 +160,17 @@ export function MidtransPaymentSheet({
     !isQris && (activeBank === "MANDIRI" || Boolean(payment?.billerCode));
   const resolvedAmount = payment?.amount ?? amount;
   const busy = charging || checkingStatus || isChecking || backupSubmitting;
-  const isAwaitingPayment = !confirmed && (Boolean(payment) || charging);
+  const isStatusExpiredOrFailed = Boolean(
+    statusMessage &&
+      /\b(expire|expired|ended|timed out|cancel|cancelled|deny|denied|fail|failed|could not be completed)\b/i.test(
+        statusMessage
+      )
+  );
+  const isPaymentExpired = Boolean(
+    payment && !confirmed && (qrisSeconds <= 0 || isStatusExpiredOrFailed)
+  );
+  const isAwaitingPayment =
+    !confirmed && !isPaymentExpired && (Boolean(payment) || charging);
 
   const handleCheckStatusClick = useCallback(async () => {
     if (busy || isChecking || confirmed || hasSettledRef.current) return;
@@ -201,11 +211,13 @@ export function MidtransPaymentSheet({
     ? "Payment Confirmed"
     : !payment
       ? "Preparing Payment"
-      : isQris
-        ? "Scan QRIS"
-        : isMandiri
-          ? "Mandiri Bill Payment"
-          : `${activeBank} Virtual Account`;
+      : isPaymentExpired
+        ? "Payment Window Ended"
+        : isQris
+          ? "Scan QRIS"
+          : isMandiri
+            ? "Mandiri Bill Payment"
+            : `${activeBank} Virtual Account`;
 
   const methodDisplay = isQris
     ? "QRIS Instant"
@@ -250,7 +262,40 @@ export function MidtransPaymentSheet({
               {stage === "REPAIR_BALANCE" ? "Continue Now" : confirmedCtaLabel}
             </button>
           </div>
-        ) : !charge ? null : (
+        ) : !charge ? null : isPaymentExpired ? (
+          <div className="space-y-2">
+            <button
+              type="button"
+              data-testid="midtrans-retry-expired-btn"
+              disabled={charging}
+              onClick={onRetryCharge}
+              className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white disabled:opacity-60"
+            >
+              <RefreshCw
+                size={15}
+                strokeWidth={2}
+                className={charging ? "animate-spin" : ""}
+              />
+              <span>
+                {charging
+                  ? "Creating New Payment..."
+                  : isQris
+                    ? "Create New QRIS Payment"
+                    : "Create New Payment"}
+              </span>
+            </button>
+            {onSwitchPaymentMethod && (
+              <button
+                type="button"
+                disabled={charging}
+                onClick={onSwitchPaymentMethod}
+                className="flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+              >
+                Switch Payment Method
+              </button>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
             disabled={busy || confirmed}
@@ -324,6 +369,56 @@ export function MidtransPaymentSheet({
             <RefreshCw size={14} strokeWidth={2} />
             <span>Try Again</span>
           </button>
+        </div>
+      ) : payment && isPaymentExpired ? (
+        <div
+          data-testid="midtrans-payment-expired"
+          className="space-y-3 py-1 text-left"
+        >
+          <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-card)] text-[var(--warning-fg)]">
+                <Clock size={16} strokeWidth={2} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
+                  This payment window has ended
+                </div>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+                  {isQris
+                    ? "The payment timer reached 00:00, so this QRIS code is no longer active. Create a new payment below to get a fresh code, or switch your payment method."
+                    : "The payment timer reached 00:00, so this Virtual Account invoice is no longer active. Create a new payment below to continue, or switch your payment method."}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {isStatusExpiredOrFailed && qrisSeconds > 0 && statusMessage && (
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)]">
+              {statusMessage}
+            </div>
+          )}
+
+          <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Amount</span>
+              <span className="font-display font-extrabold text-[var(--text-primary)]">
+                {formatRupiah(resolvedAmount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Previous Method</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {methodDisplay}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">Order ID</span>
+              <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
+                {payment.orderId}
+              </span>
+            </div>
+          </div>
         </div>
       ) : payment ? (
         <div className="space-y-3">
@@ -400,7 +495,7 @@ export function MidtransPaymentSheet({
                     </button>
                   </div>
                   <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                    Each QRIS code can only be simulated once. If already paid,
+                    Each QRIS code can only be paid once. If already paid,
                     tap Check Payment Status.
                   </p>
                 </div>
@@ -544,6 +639,10 @@ export function MidtransPaymentSheet({
                   {formatRupiah(resolvedAmount)}
                 </span>
               </div>
+              <div className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--accent-tint)] px-3 text-[11.5px] font-bold text-[var(--accent-primary)]">
+                <Clock size={12} strokeWidth={1.65} className="shrink-0" />
+                <span>Expires in {formatCountdown(qrisSeconds)}</span>
+              </div>
             </div>
           )}
 
@@ -575,30 +674,6 @@ export function MidtransPaymentSheet({
             <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] px-3 py-2 text-left text-[11.5px] font-semibold text-[var(--warning-fg)]">
               {statusMessage}
             </div>
-          )}
-
-          {((isQris && qrisSeconds <= 0) ||
-            Boolean(
-              statusMessage &&
-                /\b(expire|expired|cancel|cancelled|deny|denied|fail|failed)\b/i.test(
-                  statusMessage
-                )
-            )) && (
-            <button
-              type="button"
-              disabled={charging}
-              onClick={onRetryCharge}
-              className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white transition-opacity disabled:opacity-60"
-            >
-              <RefreshCw size={14} strokeWidth={2} />
-              <span>
-                {charging
-                  ? "Generating new payment..."
-                  : isQris
-                    ? "Generate New QRIS / Try Again"
-                    : "Generate New Payment / Try Again"}
-              </span>
-            </button>
           )}
 
           {/* Secondary Reference: Order ID */}

@@ -96,9 +96,9 @@ export async function GET(request: Request) {
       const req = booking ? reqMap.get(booking.request_id) : undefined;
       const techUserId = booking ? techUserMap.get(booking.technician_id) : undefined;
       const homeownerName =
-        (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+        (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Homeowner";
       const technicianName =
-        (techUserId && profileMap.get(techUserId)) || "Pak Budi";
+        (techUserId && profileMap.get(techUserId)) || "Verified Pro";
       const orderCode = `TM-${tx.booking_id.slice(0, 6).toUpperCase()}`;
 
       return {
@@ -138,7 +138,7 @@ export async function GET(request: Request) {
         ? rawOrderId
         : `TM-CONS-${req.id.slice(0, 6).toUpperCase()}`;
       const homeownerName =
-        (req.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+        (req.homeowner_id && profileMap.get(req.homeowner_id)) || "Homeowner";
 
       const assignedTechId =
         typeof oc.assigned_technician_id === "string"
@@ -154,7 +154,7 @@ export async function GET(request: Request) {
           oc.assigned_technician_name.trim()) ||
         (typeof oc.technician_name === "string" && oc.technician_name.trim()) ||
         (assignedTechUserId && profileMap.get(assignedTechUserId)) ||
-        "Online Consultant";
+        "Online Tech Consultant";
 
       const rawAmount = Number(oc.fee_idr ?? oc.amount ?? 15000);
       const amount =
@@ -174,7 +174,7 @@ export async function GET(request: Request) {
         homeowner_name: homeownerName,
         technician_name: technicianName,
         stage_key: "ONLINE_CONSULT",
-        stage_label: "Online Tech Consult",
+        stage_label: "Online Tech Consultant",
         payment_method: formatMethodLabel(
           typeof oc.payment_method === "string" ? oc.payment_method : "QRIS"
         ),

@@ -111,11 +111,21 @@ export default function TechJobsPage() {
   );
 
   // Online Tech Consultant opt-in toggle & Open Queue state
+  const activeTechId =
+    authUser?.role === "technician" && authUser.technicianId
+      ? authUser.technicianId
+      : selectedTechId;
   const currentTechRecord =
-    liveTechnicians.find((t) => t.id === selectedTechId) ?? null;
+    liveTechnicians.find((t) => t.id === activeTechId) ?? null;
+  const resolvedTechName =
+    (authUser?.role === "technician" ? authUser.fullName : null) ||
+    currentTechRecord?.name ||
+    selectedTechName ||
+    technicianProfile.fullName ||
+    "Verified Technician";
   const [acceptsConsult, setAcceptsConsult] = useState<boolean>(() =>
     resolveAcceptsOnlineConsult(
-      selectedTechId,
+      activeTechId,
       currentTechRecord?.verification_profile,
       true
     )
@@ -151,13 +161,20 @@ export default function TechJobsPage() {
   const techArea =
     currentTechRecord?.area ||
     liveBooking?.technician?.area ||
-    "Depok, West Java";
-  const techJobsCount = currentTechRecord?.jobs_count ?? 42;
+    userLocation.area ||
+    "Service Area";
+  const techJobsCount =
+    typeof currentTechRecord?.jobs_count === "number"
+      ? currentTechRecord.jobs_count
+      : 0;
   const techRating =
-    currentTechRecord?.rating ??
-    liveBooking?.technician?.rating ??
-    selectedTechRating ??
-    4.9;
+    typeof currentTechRecord?.rating === "number"
+      ? currentTechRecord.rating
+      : typeof liveBooking?.technician?.rating === "number"
+        ? liveBooking.technician.rating
+        : !authUser && selectedTechRating > 0
+          ? selectedTechRating
+          : null;
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const dbStatus = liveBooking?.status ?? null;
   const statusMeta = getBookingStatusMeta(dbStatus);
@@ -295,7 +312,7 @@ export default function TechJobsPage() {
       } | null;
       if (!res.ok || !json?.ok) {
         setConsultNotice(
-          json?.error || "Already taken by another consultant."
+          json?.error || "Already taken by another Online Tech Consultant."
         );
         await fetchConsultQueue();
         return;
@@ -368,12 +385,12 @@ export default function TechJobsPage() {
     return <TechPendingVerificationGate />;
   }
 
-  const initials = getInitials(selectedTechName || technicianProfile.fullName);
+  const initials = getInitials(resolvedTechName);
   const techAvatarUrl =
     authUser?.role === "technician" && authUser.avatarUrl
       ? authUser.avatarUrl
       : technicianProfile.avatarUrl ||
-        resolveTechnicianAvatarUrl(selectedTechId, currentTechRecord?.avatar_url) ||
+        resolveTechnicianAvatarUrl(activeTechId, currentTechRecord?.avatar_url) ||
         DEMO_TECHNICIAN_AVATAR;
   const homeownerAvatarUrl =
     homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
@@ -382,7 +399,7 @@ export default function TechJobsPage() {
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
 
   const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
   const stage1Tx = techBooking?.escrow_transactions?.find(
@@ -403,7 +420,7 @@ export default function TechJobsPage() {
     (bookingStage === "waiting_confirmation" ||
       bookingStage === "fallback_rebook");
   const displayMaskedArea =
-    techBooking?.masked_area?.trim() || userLocation.area || "Kukusan, Depok";
+    techBooking?.masked_area?.trim() || userLocation.area || "Nearby Area";
   const displayFullAddress =
     !isAddressMasked && techBooking?.full_address?.trim()
       ? techBooking.full_address.trim()
@@ -413,23 +430,33 @@ export default function TechJobsPage() {
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
-    const res = await acceptIncomingJob();
-    setSubmitting(false);
-    if (!res.ok) {
-      setErrorMsg(res.error || "Unable to accept job right now.");
-      return;
+    try {
+      const res = await acceptIncomingJob();
+      if (!res.ok) {
+        setErrorMsg(res.error || "Unable to accept job right now.");
+        return;
+      }
+      router.push("/tech/active-job");
+    } catch {
+      setErrorMsg("Connection issue while accepting this job. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-    router.push("/tech/active-job");
   }
 
   async function handleDecline() {
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
-    const res = await declineIncomingJob();
-    setSubmitting(false);
-    if (!res.ok) {
-      setErrorMsg(res.error || "Unable to decline job right now.");
+    try {
+      const res = await declineIncomingJob();
+      if (!res.ok) {
+        setErrorMsg(res.error || "Unable to decline job right now.");
+      }
+    } catch {
+      setErrorMsg("Connection issue while declining this job. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -460,7 +487,7 @@ export default function TechJobsPage() {
           <div className="mt-4 flex items-center gap-3 text-left">
             <UserAvatar
               src={techAvatarUrl}
-              name={selectedTechName || technicianProfile.fullName}
+              name={resolvedTechName}
               initials={initials}
               size="lg"
               tone="dark"
@@ -469,7 +496,7 @@ export default function TechJobsPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <h1 className="truncate font-display text-[19px] font-extrabold text-white">
-                  {selectedTechName || technicianProfile.fullName}
+                  {resolvedTechName}
                 </h1>
                 <span
                   title="3-Tier Verified"
@@ -507,14 +534,25 @@ export default function TechJobsPage() {
               Verified Jobs Done
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
-              <span>
-                {techJobsCount} jobs · {techRating.toFixed(1)}
-              </span>
-              <Star
-                size={15}
-                strokeWidth={1.75}
-                className="fill-[#F59E0B] text-[#F59E0B]"
-              />
+              {techJobsCount > 0 && techRating !== null ? (
+                <>
+                  <span>
+                    {techJobsCount} job{techJobsCount === 1 ? "" : "s"} ·{" "}
+                    {techRating.toFixed(1)}
+                  </span>
+                  <Star
+                    size={15}
+                    strokeWidth={1.75}
+                    className="fill-[#F59E0B] text-[#F59E0B]"
+                  />
+                </>
+              ) : techJobsCount > 0 ? (
+                <span>
+                  {techJobsCount} job{techJobsCount === 1 ? "" : "s"}
+                </span>
+              ) : (
+                <span>0 jobs · New</span>
+              )}
             </div>
           </div>
         </section>
@@ -693,10 +731,10 @@ export default function TechJobsPage() {
                   <HandyMascot pose="idle" size={56} className="shrink-0" />
                   <div>
                     <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      Waiting for New Requests in Depok
+                      Waiting for New Requests
                     </h2>
                     <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                      No incoming jobs right now. Stay online and new Depok
+                      No incoming jobs right now. Stay online and new nearby
                       requests will appear here.
                     </p>
                   </div>

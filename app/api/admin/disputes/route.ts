@@ -271,7 +271,7 @@ export async function GET(request: Request) {
         const tech = techMap.get(b.technician_id) ?? null;
         const txs = txByBooking.get(b.id) ?? [];
         const homeownerName =
-          (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+          (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Homeowner";
         const techName =
           (tech?.user_id && profileMap.get(tech.user_id)) || "Technician";
 
@@ -309,7 +309,7 @@ export async function GET(request: Request) {
           homeowner: {
             name: homeownerName,
             avatar_url: homeownerAvatar,
-            area: b.masked_area || "Kukusan, Depok",
+            area: b.masked_area || "Service Area",
             issue_photo_url: req?.photo_url || "/demo/ac-leaking.jpg",
             issue_summary:
               req?.ai_triage_json?.issue_summary ||
@@ -393,7 +393,7 @@ export async function GET(request: Request) {
       if (hf && hf.flagged === true) {
         const req = reqMap.get(b.request_id) ?? null;
         const homeownerName =
-          (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Rani";
+          (req?.homeowner_id && profileMap.get(req.homeowner_id)) || "Homeowner";
         hazardFlags.push({
           id: `booking:${b.id}`,
           flag_type: "ai_false_negative",
@@ -432,7 +432,7 @@ export async function GET(request: Request) {
       const triage = r.ai_triage_json as Record<string, unknown> | null | undefined;
       if (!triage || typeof triage !== "object") continue;
       const homeownerName =
-        (r.homeowner_id && profileMap.get(r.homeowner_id)) || "Rani";
+        (r.homeowner_id && profileMap.get(r.homeowner_id)) || "Homeowner";
       const issueSummary =
         (typeof triage.issue_summary === "string" && triage.issue_summary.trim()) ||
         r.description ||
@@ -471,12 +471,12 @@ export async function GET(request: Request) {
             typeof ocHf.stabilization_note === "string" &&
             ocHf.stabilization_note.trim()
               ? ocHf.stabilization_note.trim()
-              : "Consultant escalated this case to on-site inspection for safety.",
+              : "Online Tech Consultant escalated this case to an on-site inspection for safety.",
           flagged_by_name:
             typeof ocHf.flagged_by_name === "string" &&
             ocHf.flagged_by_name.trim()
               ? ocHf.flagged_by_name.trim()
-              : "Online Consultant",
+              : "Online Tech Consultant",
           flagged_at:
             typeof ocHf.flagged_at === "string" && ocHf.flagged_at
               ? ocHf.flagged_at

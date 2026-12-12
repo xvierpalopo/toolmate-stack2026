@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
@@ -11,6 +11,19 @@ export function FloatingHandyFAB({
 }) {
   const pathname = usePathname();
   const { quickChatOpen, setQuickChatOpen, onlineConsultOpen } = useDemoApp();
+
+  useEffect(() => {
+    function handleOpenHandy() {
+      if (onlineConsultOpen || pathname === "/checkout") return;
+      if (!quickChatOpen) {
+        setQuickChatOpen(true);
+      }
+    }
+    window.addEventListener("toolmate:open-handy-ai", handleOpenHandy);
+    return () => {
+      window.removeEventListener("toolmate:open-handy-ai", handleOpenHandy);
+    };
+  }, [onlineConsultOpen, pathname, quickChatOpen, setQuickChatOpen]);
 
   if (quickChatOpen || onlineConsultOpen || pathname === "/checkout") {
     return null;
@@ -34,7 +47,7 @@ export function FloatingHandyFAB({
         <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">
           <img
             src="/mascot/handy-idle.png"
-            alt="Ask Handy 3D"
+            alt="Ask Handy"
             width={48}
             height={48}
             className="h-full w-full object-contain pointer-events-none"

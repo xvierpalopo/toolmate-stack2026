@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "ToolMate — Verified Home Repairs",
     short_name: "ToolMate",
     description:
-      "Verified home repairs in Depok with AI photo triage and payment protection.",
+      "Safety-first home repairs with photo triage, multi-tier verified pros, and two-stage payment protection.",
     start_url: "/",
     scope: "/",
     display: "standalone",

@@ -53,7 +53,7 @@ function cleanText(input: string): string {
   return input
     .replace(/✦/g, "")
     .replace(
-      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED)\b/g,
+      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|COMPLETED_DIY|HAZARD_FLAGGED)\b/g,
       "in progress"
     )
     .trim();
@@ -135,7 +135,7 @@ function sanitizeTriage(
 
   if (sanitizedReasons.length === 0 && ruleResult.triggered) {
     sanitizedReasons.push(
-      `Deterministic safety rule matched: ${ruleResult.matchedRules.slice(0, 2).join(", ")}`
+      "Immediate safety hazard indicators were detected in your description or selected symptoms."
     );
   }
 
@@ -170,17 +170,17 @@ function sanitizeTriage(
   };
 }
 
-const TRIAGE_SYSTEM_INSTRUCTION = `You are Handy, ToolMate's home repair safety & triage specialist in Depok/Jakarta, Indonesia.
+const TRIAGE_SYSTEM_INSTRUCTION = `You are Handy, ToolMate's home repair safety & triage specialist in Indonesia.
 Return strict JSON matching the schema for any home repair scenario:
 - AC Repair: indoor water leak near socket (HIGH electrical alert: turn off room MCB breaker), AC blowing warm air / musty odor, noisy outdoor unit.
 - Plumbing: leaking pipes, clogged sink/drain, broken faucet, water pump issue (advise shutting water valve if leaking).
 - Electrical: tripping MCB breaker, burning smell / sparks at outlet (CRITICAL safety_alert: turn off room/main MCB immediately, do not touch), dead switch/lamp.
-- Unclear photo/note: still provide safe first-step guidance, closest trade_category (ac, plumbing, or electrical), and fair Depok estimate.
+- Unclear photo/note: still provide safe first-step guidance, closest trade_category (ac, plumbing, or electrical), and fair local estimate.
 
 Rules:
 - Output 100% in clear, concise English (even if user input is in Indonesian).
 - Never include sparkle/star characters or uppercase database enum names.
-- Provide realistic Depok repair reference price integers in Indonesian Rupiah (e.g. 120000 to 350000).
+- Provide realistic local repair reference price integers in Indonesian Rupiah (e.g. 120000 to 350000).
 - Set hazard_score as an integer from 0 to 100 estimating immediate safety hazard likelihood/severity (electrical shock, short circuit, water near live outlet/wiring, sparks, burning smell, smoke, fire, tripping MCB, gas leak).
 - Safety-biased calibration: missing a real hazard is far more dangerous than a false alarm. If uncertain between safe and hazardous, assign hazard_score >= 45.
 - Provide hazard_reasons as an array of up to 3 concise visual or contextual reasons explaining the score (empty array [] only if clearly routine and safe).

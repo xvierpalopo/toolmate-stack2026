@@ -114,7 +114,7 @@ export default function BookingsTrackingPage() {
   const mapTechs = mapSource;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
 
   const dbStatus = liveBooking?.status ?? null;
 
@@ -358,7 +358,7 @@ export default function BookingsTrackingPage() {
             No Active Booking Yet
           </h2>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Scan a home repair issue or choose a verified Depok technician to
+            Scan a home repair issue or choose a verified nearby technician to
             lock a protected slot.
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
@@ -719,7 +719,9 @@ export default function BookingsTrackingPage() {
                     <div className="text-[13px] font-bold text-[var(--text-primary)]">
                       {isAwaitingInspectionPayment
                         ? "Awaiting inspection payment"
-                        : "Inspection fee paid (Rp 35,000)"}
+                        : stage1Tx?.amount && stage1Tx.amount < 35000
+                          ? "Inspection fee paid (Rp 20,000 + Rp 15,000 consult credit)"
+                          : "Inspection fee paid (Rp 35,000)"}
                     </div>
                     <div
                       className={`text-[11.5px] font-medium ${

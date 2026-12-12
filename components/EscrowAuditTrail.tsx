@@ -42,6 +42,7 @@ function formatPaymentStatus(status: EscrowStatus, amount?: number): string {
 
 const EVENT_LABELS: Record<string, string> = {
   midtrans_charge_created: "Payment created",
+  midtrans_recharge_created: "New payment created",
   midtrans_webhook_settled: "Payment confirmed",
   midtrans_status_poll: "Payment confirmed",
   pay_inspection: "Inspection fee held",
@@ -57,8 +58,40 @@ const EVENT_LABELS: Record<string, string> = {
   accept_refund: "Refund approved by technician",
   escalate_cs: "Escalated to ToolMate Support",
   cancel_refund: "Booking cancelled — full refund",
+  cancel_unpaid: "Unpaid booking request cancelled",
+  expire_sla: "Response window ended — rebook unlocked",
+  sla_expired: "Response window ended — rebook unlocked",
+  rebook_technician: "Booking transferred to replacement technician",
+  rebook: "Booking transferred to replacement technician",
   refund: "Payment refunded",
+  admin_release_to_technician: "Dispute resolved — payment released to technician",
+  release_to_technician: "Dispute resolved — payment released to technician",
+  admin_refund_to_homeowner: "Dispute resolved — refunded to homeowner",
+  refund_to_homeowner: "Dispute resolved — refunded to homeowner",
+  admin_send_note: "Support mediation note added",
+  send_note: "Support mediation note added",
+  admin_escalate_cs: "Escalated to ToolMate Support",
+  admin_resolve_dispute: "Dispute resolved by ToolMate Support",
+  admin_approve_technician: "Technician verified by ToolMate",
+  approve_technician: "Technician verified by ToolMate",
+  admin_revoke_technician: "Technician verification updated",
+  revoke_technician: "Technician verification updated",
 };
+
+function formatActorRole(role?: string | null): string {
+  switch ((role || "").trim().toLowerCase()) {
+    case "homeowner":
+      return "Homeowner";
+    case "technician":
+      return "Technician";
+    case "admin":
+      return "ToolMate Support";
+    case "gateway":
+      return "Payment Partner";
+    default:
+      return "ToolMate";
+  }
+}
 
 function formatEventLabel(raw: string, txStatus?: string): string {
   const key = raw.trim().toLowerCase();
@@ -75,8 +108,8 @@ function formatEventLabel(raw: string, txStatus?: string): string {
     return "Payment update";
   }
   if (EVENT_LABELS[key]) return EVENT_LABELS[key];
-  const cleaned = raw.replace(/_/g, " ").trim();
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  if (key.startsWith("admin_")) return "ToolMate Support update";
+  return "Payment update";
 }
 
 function formatAuditTime(iso: string): string {
@@ -206,7 +239,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                       onClick={() =>
                         handleCopyOrderId(tx.gateway_order_id as string)
                       }
-                      aria-label="Copy gateway order ID"
+                      aria-label="Copy payment reference ID"
                       className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       {copiedId === tx.gateway_order_id ? (
@@ -236,7 +269,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                             {formatEventLabel(ev.event, ev.transaction_status)}
                           </span>
                           <span className="ml-1.5 text-[var(--text-secondary)]">
-                            · {ev.actor_role}
+                            · {formatActorRole(ev.actor_role)}
                           </span>
                         </div>
                         <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)]">

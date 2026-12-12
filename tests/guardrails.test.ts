@@ -22,7 +22,14 @@ import {
 import { POST as postEscrow } from "@/app/api/escrow/route";
 import { POST as postMidtransCharge } from "@/app/api/payments/midtrans/charge/route";
 import { GET as getMidtransStatus } from "@/app/api/payments/midtrans/status/route";
-import { PATCH as patchSchedule } from "@/app/api/schedule/route";
+import {
+  GET as getSchedule,
+  PATCH as patchSchedule,
+} from "@/app/api/schedule/route";
+import {
+  getNextWibDates,
+  wibBlockToIsoRange,
+} from "@/lib/scheduleConfig";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
 import { POST as postSyncProfile } from "@/app/api/auth/sync-profile/route";
 import { GET as getChat, POST as postChat } from "@/app/api/chat/route";
@@ -7047,5 +7054,569 @@ describe("Batch 11C Live Human-Only Online Tech Consultant, Hazard Flag & gemini
     expect(FALLBACK_TECHNICIANS.every((t) => isValidUuid(t.id))).toBe(true);
     const pakBudi = FALLBACK_TECHNICIANS.find((t) => t.name === "Pak Budi");
     expect(pakBudi?.area).toContain("Margonda");
+  });
+});
+
+describe("Batch 11D Schedule Guardrails (G79-G82)", () => {
+  it("G79: Pending (unverified) technician is rejected with 403 on GET and PATCH /api/schedule", async () => {
+    const pendingUserId = "11111111-1111-4111-8111-111111111979";
+    const pendingTechId = "22222222-2222-4222-8222-222222222979";
+    const pendingSlotId = "33333333-3333-4333-8333-333333333979";
+    const todayKey = getNextWibDates(7)[0].dateKey;
+    const range = wibBlockToIsoRange(todayKey, "10:00-12:00")!;
+
+    seedDb({
+      technicians: [
+        {
+          id: pendingTechId,
+          user_id: pendingUserId,
+          trade_category: "ac",
+          is_verified: false,
+        },
+      ],
+      availability_slots: [
+        {
+          id: pendingSlotId,
+          technician_id: pendingTechId,
+          slot_start: range.slot_start,
+          slot_end: range.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+    });
+
+    mockDb.setMockAuthUser({
+      id: pendingUserId,
+      email: "pending.pro@example.com",
+    });
+    const authHeaders = {
+      "Content-Type": "application/json",
+      Authorization: "Bearer pending-tech-token",
+    };
+
+    const getRes = await getSchedule(
+      new Request(
+        `http://localhost/api/schedule?technicianId=${pendingTechId}`,
+        { headers: { Authorization: "Bearer pending-tech-token" } }
+      )
+    );
+    const getJson = await getRes.json();
+    expect(getRes.status).toBe(403);
+    expect(getJson.code).toBe("TECHNICIAN_NOT_VERIFIED");
+
+    const weeklyRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "save_weekly_template",
+          technician_id: pendingTechId,
+          working_hours: {
+            mode: "same_every_day",
+            timezone: "Asia/Jakarta",
+            days: {
+              mon: { enabled: true, blocks: ["08:00-10:00"] },
+              tue: { enabled: true, blocks: ["08:00-10:00"] },
+              wed: { enabled: true, blocks: ["08:00-10:00"] },
+              thu: { enabled: true, blocks: ["08:00-10:00"] },
+              fri: { enabled: true, blocks: ["08:00-10:00"] },
+              sat: { enabled: false, blocks: [] },
+              sun: { enabled: false, blocks: [] },
+            },
+          },
+        }),
+      })
+    );
+    const weeklyJson = await weeklyRes.json();
+    expect(weeklyRes.status).toBe(403);
+    expect(weeklyJson.code).toBe("TECHNICIAN_NOT_VERIFIED");
+
+    const overrideRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "save_day_override",
+          technician_id: pendingTechId,
+          date: todayKey,
+          day_off: true,
+          blocks: [],
+        }),
+      })
+    );
+    const overrideJson = await overrideRes.json();
+    expect(overrideRes.status).toBe(403);
+    expect(overrideJson.code).toBe("TECHNICIAN_NOT_VERIFIED");
+
+    const legacyToggleRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          slot_id: pendingSlotId,
+          is_locked: true,
+        }),
+      })
+    );
+    const legacyToggleJson = await legacyToggleRes.json();
+    expect(legacyToggleRes.status).toBe(403);
+    expect(legacyToggleJson.code).toBe("TECHNICIAN_NOT_VERIFIED");
+  });
+
+  it("G80: save_day_override rejects 409 when removing or disabling a slot with an active booking", async () => {
+    const targetDate = getNextWibDates(7)[1].dateKey;
+    const bookedRange = wibBlockToIsoRange(targetDate, "10:00-12:00")!;
+    const openRange = wibBlockToIsoRange(targetDate, "13:00-15:00")!;
+
+    seedDb({
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: bookedRange.slot_start,
+          slot_end: bookedRange.slot_end,
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotAdjacent,
+          technician_id: IDS.techA,
+          slot_start: openRange.slot_start,
+          slot_end: openRange.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g80-booked-slot",
+        },
+      ],
+    });
+
+    mockDb.setMockAuthUser({
+      id: IDS.techAUser,
+      email: "tech.verified@example.com",
+    });
+    const authHeaders = {
+      "Content-Type": "application/json",
+      Authorization: "Bearer verified-tech-token",
+    };
+
+    // 1. Marking day_off=true must be rejected 409
+    const dayOffRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "save_day_override",
+          technician_id: IDS.techA,
+          date: targetDate,
+          day_off: true,
+          blocks: [],
+        }),
+      })
+    );
+    const dayOffJson = await dayOffRes.json();
+    expect(dayOffRes.status).toBe(409);
+    expect(dayOffJson.code).toBe("SLOT_HAS_ACTIVE_BOOKING");
+
+    // 2. Omitting the booked 10:00-12:00 block must be rejected 409
+    const omitBookedRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "save_day_override",
+          technician_id: IDS.techA,
+          date: targetDate,
+          day_off: false,
+          blocks: ["13:00-15:00"],
+        }),
+      })
+    );
+    const omitBookedJson = await omitBookedRes.json();
+    expect(omitBookedRes.status).toBe(409);
+    expect(omitBookedJson.code).toBe("SLOT_HAS_ACTIVE_BOOKING");
+    expect(
+      mockDb.store.availability_slots.some((s) => s.id === IDS.slot1)
+    ).toBe(true);
+
+    // 3. Keeping the booked block succeeds 200
+    const keepBookedRes = await patchSchedule(
+      new Request("http://localhost/api/schedule", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "save_day_override",
+          technician_id: IDS.techA,
+          date: targetDate,
+          day_off: false,
+          blocks: ["10:00-12:00", "15:00-17:00"],
+        }),
+      })
+    );
+    expect(keepBookedRes.status).toBe(200);
+  });
+
+  it("G81: POST /api/bookings rejects 409 SLOT_PASSED for real Bearer user within <=30m WIB cutoff, but allows Demo Mode", async () => {
+    const passedStart = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const passedEnd = new Date(Date.now() + 130 * 60 * 1000).toISOString();
+
+    seedDb({
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: passedStart,
+          slot_end: passedEnd,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC tidak dingin",
+          photo_url: null,
+          ai_triage_json: null,
+        },
+      ],
+    });
+
+    // 1. Real Mode (Bearer real user) -> 409 SLOT_PASSED
+    mockDb.setMockAuthUser({
+      id: IDS.homeowner,
+      email: "real.homeowner@example.com",
+    });
+    const realRes = await createBooking(
+      new Request("http://localhost/api/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer real-ho-token",
+        },
+        body: JSON.stringify({
+          idempotency_key: "idem-g81-real-passed",
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          request_id: IDS.request1,
+          full_address: "Jl. Dago No. 10, Bandung",
+        }),
+      })
+    );
+    const realJson = await realRes.json();
+    expect(realRes.status).toBe(409);
+    expect(realJson.code).toBe("SLOT_PASSED");
+    expect(realJson.error?.code).toBe("SLOT_PASSED");
+    expect(mockDb.store.bookings).toHaveLength(0);
+
+    // 2. Demo Mode (unauthenticated fixture) -> 201 allowed
+    mockDb.setMockAuthUser(null);
+    const demoRes = await createBooking(
+      jsonReq("http://localhost/api/bookings", "POST", {
+        idempotency_key: "idem-g81-demo-passed",
+        technician_id: IDS.techA,
+        slot_id: IDS.slot1,
+        request_id: IDS.request1,
+        full_address: "Jl. Kukusan Teknik No. 12, Kukusan, Depok",
+      })
+    );
+    const demoJson = await demoRes.json();
+    expect(demoRes.status).toBe(201);
+    expect(demoJson.ok).toBe(true);
+    expect(demoJson.data.status).toBe("WAITING_TECH");
+  });
+
+  it("G82: GET /api/technicians hides passed Today WIB slots (<=30m cutoff) in Real Mode and keeps them in Demo Mode", async () => {
+    vi.useFakeTimers();
+    try {
+      // 2026-12-13 12:00:00 WIB (05:00:00 UTC)
+      vi.setSystemTime(new Date("2026-12-13T05:00:00.000Z"));
+
+      const pastSlotId = "33333333-3333-4333-8333-333333333821";
+      const cutoffSlotId = "33333333-3333-4333-8333-333333333822";
+      const futureSlotId = "33333333-3333-4333-8333-333333333823";
+
+      seedDb({
+        profiles: [
+          {
+            id: IDS.techAUser,
+            full_name: "Pak Budi",
+            email: "budi@toolmate.demo",
+            phone: "+6281210000002",
+          },
+        ],
+        technicians: [
+          {
+            id: IDS.techA,
+            user_id: IDS.techAUser,
+            trade_category: "ac",
+            is_verified: true,
+            rating: 4.9,
+            base_inspection_fee: 35000,
+            area: "Margonda, Depok",
+            location: "SRID=4326;POINT(106.8240 -6.3645)",
+          },
+        ],
+        availability_slots: [
+          {
+            id: pastSlotId,
+            technician_id: IDS.techA,
+            slot_start: "2026-12-13T10:00:00+07:00",
+            slot_end: "2026-12-13T12:00:00+07:00",
+            is_locked: false,
+            travel_buffer_minutes: 30,
+          },
+          {
+            id: cutoffSlotId,
+            technician_id: IDS.techA,
+            slot_start: "2026-12-13T12:20:00+07:00",
+            slot_end: "2026-12-13T14:20:00+07:00",
+            is_locked: false,
+            travel_buffer_minutes: 30,
+          },
+          {
+            id: futureSlotId,
+            technician_id: IDS.techA,
+            slot_start: "2026-12-13T15:00:00+07:00",
+            slot_end: "2026-12-13T17:00:00+07:00",
+            is_locked: false,
+            travel_buffer_minutes: 30,
+          },
+        ],
+      });
+
+      // 1. Real Mode (Bearer real user) -> hides past & <=30m cutoff Today slots
+      mockDb.setMockAuthUser({
+        id: IDS.homeowner,
+        email: "real.customer@example.com",
+      });
+      const realRes = await getTechnicians(
+        new Request(
+          "http://localhost/api/technicians?lat=-6.3645&lng=106.824&category=ac",
+          { headers: { Authorization: "Bearer real-user-token" } }
+        )
+      );
+      const realJson = await realRes.json();
+      expect(realRes.status).toBe(200);
+      expect(realJson.meta.real_mode).toBe(true);
+      const realTodaySlots = (
+        realJson.data[0].slots as Array<{
+          id: string;
+          date_key: string;
+          is_passed: boolean;
+          is_available: boolean;
+        }>
+      ).filter((s) => s.date_key === "2026-12-13");
+      expect(realTodaySlots.map((s) => s.id)).not.toContain(pastSlotId);
+      expect(realTodaySlots.map((s) => s.id)).not.toContain(cutoffSlotId);
+      expect(realTodaySlots.map((s) => s.id)).toContain(futureSlotId);
+      expect(
+        realTodaySlots.find((s) => s.id === futureSlotId)?.is_available
+      ).toBe(true);
+
+      // 2. Demo Mode (unauthenticated) -> keeps all Today slots open
+      mockDb.setMockAuthUser(null);
+      const demoRes = await getTechnicians(
+        new Request(
+          "http://localhost/api/technicians?lat=-6.3645&lng=106.824&category=ac"
+        )
+      );
+      const demoJson = await demoRes.json();
+      expect(demoRes.status).toBe(200);
+      expect(demoJson.meta.real_mode).toBe(false);
+      const demoTodaySlots = (
+        demoJson.data[0].slots as Array<{
+          id: string;
+          date_key: string;
+          is_passed: boolean;
+          is_available: boolean;
+        }>
+      ).filter((s) => s.date_key === "2026-12-13");
+      expect(demoTodaySlots.map((s) => s.id)).toContain(pastSlotId);
+      expect(demoTodaySlots.map((s) => s.id)).toContain(cutoffSlotId);
+      expect(demoTodaySlots.map((s) => s.id)).toContain(futureSlotId);
+      expect(
+        demoTodaySlots.find((s) => s.id === pastSlotId)?.is_available
+      ).toBe(true);
+      expect(
+        demoTodaySlots.find((s) => s.id === cutoffSlotId)?.is_available
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Batch 11E Handy AI Deterministic Hazard Gate (G83)", () => {
+  it("G83: /api/handy-chat enforces deterministic hazard gate from lib/safetyRules.ts, blocks direct consult/tech bypass, and respects exactWord boundary for api", async () => {
+    // 1. Single source of truth & no-bypass static contract
+    const routeSrc = readFileSync(
+      resolve(process.cwd(), "app/api/handy-chat/route.ts"),
+      "utf8"
+    );
+    expect(routeSrc).toMatch(
+      /import\s*\{[\s\S]*DESCRIPTION_HAZARD_RULES[\s\S]*\}\s*from\s*["']@\/lib\/safetyRules["']/
+    );
+    expect(routeSrc).toContain("evaluateDeterministicSafety");
+    expect(routeSrc).toContain('action.href.startsWith("/technicians")');
+    expect(routeSrc).toContain('action.href.includes("online_consult")');
+    expect(routeSrc).toContain('action.href.includes("online-consult")');
+
+    const sendHandy = async (message: string, ipSuffix: number) => {
+      const res = await postHandyChat(
+        new Request("http://localhost/api/handy-chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": `10.0.83.${ipSuffix}`,
+          },
+          body: JSON.stringify({
+            message,
+            pageContext: { pathname: "/home", activeRole: "homeowner" },
+          }),
+        })
+      );
+      const json = (await res.json()) as {
+        ok: boolean;
+        source: string;
+        model: string | null;
+        reply: string;
+        hazardDetected: boolean;
+        hazardKind?: string;
+        matchedSafetyRules?: string[];
+        intentType: string;
+        suggestScan: boolean;
+        suggestedAction: { label: string; href: string } | null;
+      };
+      return { res, json };
+    };
+
+    // 2. Positive hazard cues intercepted deterministically without Gemini / network
+    process.env.GEMINI_API_KEY = "test-key-must-not-be-called";
+    const fetchSpy = vi.fn(() => {
+      throw new Error("Gemini network must not be called for deterministic hazards");
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const positiveCases: Array<{
+      message: string;
+      expectedKind: "gas" | "electrical_or_fire";
+      expectedRule: string;
+      expectedReplyMatches: RegExp[];
+    }> = [
+      {
+        message: "Saya mencium bau gas di dapur dekat kompor",
+        expectedKind: "gas",
+        expectedRule: "keyword:bau gas",
+        expectedReplyMatches: [/gas valve/i, /open doors and windows/i],
+      },
+      {
+        message: "There is a gas leak behind the stove",
+        expectedKind: "gas",
+        expectedRule: "keyword:gas leak",
+        expectedReplyMatches: [/gas valve/i],
+      },
+      {
+        message: "There are sparks coming from the wall switch",
+        expectedKind: "electrical_or_fire",
+        expectedRule: "keyword:spark",
+        expectedReplyMatches: [/mcb breaker/i, /do not attempt any diy fix/i],
+      },
+      {
+        message: "ada api keluar dari kabel AC",
+        expectedKind: "electrical_or_fire",
+        expectedRule: "keyword:api",
+        expectedReplyMatches: [/mcb breaker/i, /do not attempt any diy fix/i],
+      },
+    ];
+
+    for (let i = 0; i < positiveCases.length; i += 1) {
+      const tc = positiveCases[i];
+      const { res, json } = await sendHandy(tc.message, i + 1);
+      expect(res.status).toBe(200);
+      expect(json.ok).toBe(true);
+      expect(json.source).toBe("deterministic_hazard_gate");
+      expect(json.model).toBeNull();
+      expect(json.hazardDetected).toBe(true);
+      expect(json.hazardKind).toBe(tc.expectedKind);
+      expect(json.intentType).toBe("hazard");
+      expect(json.matchedSafetyRules).toContain(tc.expectedRule);
+      expect(json.suggestScan).toBe(true);
+      expect(json.suggestedAction).toEqual({
+        label: "Scan Issue Photo",
+        href: "/scan",
+      });
+      expect(json.suggestedAction?.href).not.toMatch(
+        /^\/technicians|online[_-]consult/i
+      );
+      expect(json.reply).not.toMatch(
+        /screwdriver|pliers|disassemble|bongkar|open the panel/i
+      );
+      for (const pattern of tc.expectedReplyMatches) {
+        expect(json.reply).toMatch(pattern);
+      }
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 3. Negative exactWord:true boundary, mild FAQ, and no-bypass (offline fallback)
+    delete process.env.GEMINI_API_KEY;
+
+    const terapi = await sendHandy(
+      "Saya baru selesai terapi, mau tanya cara kerja escrow",
+      11
+    );
+    expect(terapi.res.status).toBe(200);
+    expect(terapi.json.ok).toBe(true);
+    expect(terapi.json.hazardDetected).toBe(false);
+    expect(terapi.json.source).toBe("fallback");
+    expect(terapi.json.intentType).not.toBe("hazard");
+
+    const rapi = await sendHandy("kabelnya kurang rapi di pojok ruangan", 12);
+    expect(rapi.res.status).toBe(200);
+    expect(rapi.json.ok).toBe(true);
+    expect(rapi.json.hazardDetected).toBe(false);
+    expect(rapi.json.source).toBe("fallback");
+    expect(rapi.json.intentType).not.toBe("hazard");
+
+    const faq = await sendHandy("How does payment protection work?", 13);
+    expect(faq.res.status).toBe(200);
+    expect(faq.json.ok).toBe(true);
+    expect(faq.json.hazardDetected).toBe(false);
+    expect(faq.json.source).toBe("fallback");
+    expect(faq.json.intentType).toBe("faq");
+    expect(faq.json.suggestScan).toBe(false);
+
+    const bypassAttempt = await sendHandy(
+      "Can I book an online tech consultant directly for my leaking AC?",
+      14
+    );
+    expect(bypassAttempt.res.status).toBe(200);
+    expect(bypassAttempt.json.ok).toBe(true);
+    expect(bypassAttempt.json.hazardDetected).toBe(false);
+    expect(bypassAttempt.json.source).toBe("fallback");
+    expect(bypassAttempt.json.suggestScan).toBe(true);
+    if (bypassAttempt.json.suggestedAction) {
+      expect(bypassAttempt.json.suggestedAction.href).toBe("/scan");
+      expect(bypassAttempt.json.suggestedAction.href).not.toMatch(
+        /^\/technicians|online[_-]consult/i
+      );
+    }
   });
 });

@@ -984,7 +984,7 @@ export default function AdminDashboardPage() {
               {kpis.pending_verifications}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
-              Applicants awaiting KTP &amp; reference check
+              Applicants awaiting ID, skill &amp; reference vetting
             </p>
           </div>
 
@@ -1368,7 +1368,7 @@ export default function AdminDashboardPage() {
                     {/* KTP Preview (Click to Zoom) */}
                     <div>
                       <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
-                        <span>KTP Identity Document</span>
+                        <span>KTP Identity Check (Legal ID Only)</span>
                         {selectedTech.ktp_photo_url && (
                           <button
                             type="button"
@@ -1403,7 +1403,7 @@ export default function AdminDashboardPage() {
                           </button>
                           {showSampleKtpCaption && (
                             <p className="mt-1 text-[11px] text-[var(--text-subtle)]">
-                              Synthetic sample KTP specimen — no real ID stored for demo profiles.
+                              Sample KTP specimen for demo profiles. No real ID is stored.
                             </p>
                           )}
                         </>
@@ -1761,7 +1761,7 @@ export default function AdminDashboardPage() {
                   </span>
                 </div>
                 <span className="text-[11px] text-[var(--text-secondary)]">
-                  Tracks missed safety hazards and homeowner overrides
+                  Tracks technician-flagged hazards and homeowner safety overrides
                 </span>
               </div>
 

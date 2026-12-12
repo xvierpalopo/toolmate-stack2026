@@ -40,6 +40,7 @@ import { TechPendingVerificationGate } from "@/components/TechPendingVerificatio
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { UserAvatar } from "@/components/UserAvatar";
 import { isTechnicianPendingVerification } from "@/lib/auth";
+import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import { useLiveSync } from "@/lib/useLiveSync";
 import {
   DEMO_HOMEOWNER_AVATAR,
@@ -82,6 +83,9 @@ export default function TechActiveJobPage() {
   const [newSection, setNewSection] = useState<"parts" | "labor">("parts");
   const [sendingQuote, setSendingQuote] = useState(false);
   const [markingComplete, setMarkingComplete] = useState(false);
+  const [incomingAction, setIncomingAction] = useState<"accept" | "decline" | null>(
+    null
+  );
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
   const [proofUrl, setProofUrl] = useState(
     () => completionPhotoUrl || "/demo/ac-fixed.jpg"
@@ -112,7 +116,11 @@ export default function TechActiveJobPage() {
   const homeownerInitials = getInitials(homeownerName);
   const homeownerAvatarUrl =
     homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
-  const techDisplayName = selectedTechName || technicianProfile.fullName || "Pak Budi";
+  const techDisplayName =
+    (authUser?.role === "technician" ? authUser.fullName : null) ||
+    selectedTechName ||
+    technicianProfile.fullName ||
+    "Verified Technician";
   const techAvatarUrl =
     authUser?.role === "technician" && authUser.avatarUrl
       ? authUser.avatarUrl
@@ -150,6 +158,42 @@ export default function TechActiveJobPage() {
     );
     setResolving(null);
     if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+  }
+
+  async function handleAcceptIncomingJob() {
+    if (incomingAction !== null || isMutating || isWaitingUnpaidPayment) return;
+    setErrorMsg(null);
+    setIncomingAction("accept");
+    try {
+      const res = await acceptIncomingJob();
+      if (!res.ok) {
+        setErrorMsg(
+          res.error || "Could not accept this job right now. Please try again."
+        );
+      }
+    } catch {
+      setErrorMsg("Connection issue while accepting this job. Please try again.");
+    } finally {
+      setIncomingAction(null);
+    }
+  }
+
+  async function handleDeclineIncomingJob() {
+    if (incomingAction !== null || isMutating) return;
+    setErrorMsg(null);
+    setIncomingAction("decline");
+    try {
+      const res = await declineIncomingJob();
+      if (!res.ok) {
+        setErrorMsg(
+          res.error || "Could not decline this job right now. Please try again."
+        );
+      }
+    } catch {
+      setErrorMsg("Connection issue while declining this job. Please try again.");
+    } finally {
+      setIncomingAction(null);
+    }
   }
 
   const proofFileRef = useRef<HTMLInputElement>(null);
@@ -193,9 +237,20 @@ export default function TechActiveJobPage() {
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const { totalQuote: subtotal, inspectionCredit, remainingAmount: customerRemaining } =
     calculateQuoteTotals(items);
+  const sentItems =
+    liveBooking?.quote_items && liveBooking.quote_items.length > 0
+      ? liveBooking.quote_items
+      : items;
+  const sentTotals = calculateQuoteTotals(sentItems);
+  const sentTotalQuote =
+    liveBooking?.total_quote ?? serverTotalQuote ?? sentTotals.totalQuote;
+  const sentRemaining =
+    liveBooking?.remaining_amount ??
+    serverRemainingAmount ??
+    sentTotals.remainingAmount;
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
 
   function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
@@ -349,8 +404,17 @@ export default function TechActiveJobPage() {
     !triageResult.is_hazard &&
     !bookingHazardFlag?.flagged;
   const isAddressMasked = techBooking?.address_masked ?? false;
+  const hasHandoverReport = Boolean(
+    liveBooking?.escrow_transactions?.some((tx) =>
+      hasRealHandoverReport(tx.diagnostic_handover_report)
+    )
+  );
+  const showStandaloneHandoverLink =
+    dbStatus === "HANDOVER_COMPLETED" ||
+    ((dbStatus === "DISPUTED" || dbStatus === "UNDER_CS_REVIEW") &&
+      hasHandoverReport);
   const displayArea =
-    techBooking?.masked_area?.trim() || userLocation.area || "Kukusan, Depok";
+    techBooking?.masked_area?.trim() || userLocation.area || "Nearby Area";
   const displayAddress = isAddressMasked
     ? `${displayArea} (Exact address locked until accepted)`
     : techBooking?.full_address?.trim() || userLocation.address;
@@ -386,60 +450,6 @@ export default function TechActiveJobPage() {
           tone="dark"
         />
       </div>
-
-      {dbStatus === "DISPUTED" && (
-        <section
-          data-testid="tech-dispute-under-review-banner"
-          className="mt-3.5 space-y-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left"
-        >
-          <div className="flex items-start gap-2">
-            <AlertTriangle
-              size={16}
-              strokeWidth={2}
-              className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
-                Dispute Under Review
-              </div>
-              <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-primary)]">
-                <span className="font-bold">
-                  {issueReport?.category ||
-                    liveBooking?.issue_report?.category ||
-                    "Homeowner Complaint"}
-                  :
-                </span>{" "}
-                {issueReport?.description ||
-                  liveBooking?.issue_report?.reason ||
-                  "Homeowner requested review before payout release."}
-              </p>
-            </div>
-          </div>
-
-          {existingClarification && (
-            <div className="rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] text-[var(--success-fg)]">
-              <span className="font-bold">Previous clarification on file:</span>{" "}
-              <span className="text-[var(--text-primary)]">
-                {existingClarification}
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            data-testid="tech-send-clarification-btn"
-            onClick={() => openChat("support")}
-            className="tm-tactile flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-          >
-            <MessageSquare
-              size={14}
-              strokeWidth={2}
-              className="text-[var(--accent-primary)]"
-            />
-            <span>Send Clarification via Admin Support</span>
-          </button>
-        </section>
-      )}
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         <AdminMediationBanner
@@ -609,13 +619,15 @@ export default function TechActiveJobPage() {
             )}
           </section>
 
-          <Link
-            href="/tech/inspection-report"
-            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-          >
-            <FileText size={14} strokeWidth={1.75} />
-            <span>Open Diagnostic Handover Report</span>
-          </Link>
+          {showStandaloneHandoverLink && (
+            <Link
+              href="/tech/inspection-report"
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <FileText size={14} strokeWidth={1.75} />
+              <span>View Diagnostic Handover Report</span>
+            </Link>
+          )}
         </div>
 
         {/* Quote Builder OR Completion Proof */}
@@ -703,20 +715,58 @@ export default function TechActiveJobPage() {
               )}
             </section>
           ) : dbStatus === "DISPUTED" ? (
-            <section className="space-y-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 text-left">
-              <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--danger-title)]">
-                <AlertTriangle size={18} strokeWidth={1.75} />
-                <span>Issue Reported · Payout Paused</span>
+            <section
+              data-testid="tech-dispute-under-review-banner"
+              className="space-y-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-4 text-left"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  size={18}
+                  strokeWidth={1.85}
+                  className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[15px] font-extrabold text-[var(--danger-title)]">
+                    Dispute Under Review · Payout Paused
+                  </div>
+                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
+                    <span className="font-bold">
+                      {issueReport?.category ||
+                        liveBooking?.issue_report?.category ||
+                        "Homeowner Complaint"}
+                      :
+                    </span>{" "}
+                    {issueReport?.description ||
+                      liveBooking?.issue_report?.reason ||
+                      "Homeowner requested review before payout release."}
+                  </p>
+                </div>
               </div>
-              <p className="text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-                {homeownerName} flagged an issue:{" "}
-                <span className="font-semibold">
-                  {issueReport?.description ||
-                    liveBooking?.issue_report?.reason ||
-                    "Review requested before payout release."}
-                </span>
-              </p>
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+
+              {existingClarification && (
+                <div className="rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] text-[var(--success-fg)]">
+                  <span className="font-bold">Previous clarification on file:</span>{" "}
+                  <span className="text-[var(--text-primary)]">
+                    {existingClarification}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="tech-send-clarification-btn"
+                onClick={() => openChat("support")}
+                className="tm-tactile flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <MessageSquare
+                  size={14}
+                  strokeWidth={2}
+                  className="text-[var(--accent-primary)]"
+                />
+                <span>Send Clarification via Admin Support</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                 <button
                   type="button"
                   disabled={resolving !== null || isMutating}
@@ -826,7 +876,7 @@ export default function TechActiveJobPage() {
                 <span>Itemized Quote Sent</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                Total {formatRupiah(serverTotalQuote ?? subtotal)} ({formatRupiah(serverRemainingAmount ?? customerRemaining)} remaining after Rp 35,000 credit). Waiting for {homeownerName} to approve or decline.
+                Total {formatRupiah(sentTotalQuote)} ({formatRupiah(sentRemaining)} remaining after Rp 35,000 credit). Waiting for {homeownerName} to approve or decline.
               </p>
             </section>
           ) : dbStatus === "WAITING_TECH" ? (
@@ -840,19 +890,27 @@ export default function TechActiveJobPage() {
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={isMutating}
-                  onClick={() => void declineIncomingJob()}
+                  disabled={isMutating || incomingAction !== null}
+                  onClick={() => void handleDeclineIncomingJob()}
                   className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[13px] font-bold text-[var(--text-primary)] disabled:opacity-60"
                 >
-                  Decline
+                  {incomingAction === "decline" ? "Declining..." : "Decline"}
                 </button>
                 <button
                   type="button"
-                  disabled={isMutating || isWaitingUnpaidPayment}
-                  onClick={() => void acceptIncomingJob()}
+                  disabled={
+                    isMutating ||
+                    incomingAction !== null ||
+                    isWaitingUnpaidPayment
+                  }
+                  onClick={() => void handleAcceptIncomingJob()}
                   className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 text-[13px] font-bold text-white disabled:opacity-50"
                 >
-                  {isWaitingUnpaidPayment ? "Awaiting Payment" : "Accept Job"}
+                  {incomingAction === "accept"
+                    ? "Accepting..."
+                    : isWaitingUnpaidPayment
+                      ? "Awaiting Payment"
+                      : "Accept Job"}
                 </button>
               </div>
             </section>
@@ -973,7 +1031,7 @@ export default function TechActiveJobPage() {
                   <div className="flex items-center justify-between text-[var(--text-secondary)]">
                     <span>Quote Subtotal</span>
                     <span className="font-semibold text-[var(--text-primary)]">
-                      {formatRupiah(serverTotalQuote ?? subtotal)}
+                      {formatRupiah(subtotal)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[var(--success-fg)]">
@@ -985,7 +1043,7 @@ export default function TechActiveJobPage() {
                   <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[14px] font-extrabold text-[var(--text-primary)]">
                     <span>Remaining Customer Balance</span>
                     <span>
-                      {formatRupiah(serverRemainingAmount ?? customerRemaining)}
+                      {formatRupiah(customerRemaining)}
                     </span>
                   </div>
                 </div>
@@ -996,8 +1054,8 @@ export default function TechActiveJobPage() {
                   <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--success-fg)]">
                     <CheckCircle2 size={16} strokeWidth={1.75} />
                     <span>
-                      Quote sent ({formatRupiah(serverTotalQuote ?? subtotal)} total ·{" "}
-                      {formatRupiah(serverRemainingAmount ?? customerRemaining)}{" "}
+                      Quote sent ({formatRupiah(sentTotalQuote)} total ·{" "}
+                      {formatRupiah(sentRemaining)}{" "}
                       remaining). Waiting for homeowner approval.
                     </span>
                   </div>

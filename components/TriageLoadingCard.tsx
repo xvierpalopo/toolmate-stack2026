@@ -4,9 +4,9 @@ import React, { useEffect, useState } from "react";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 
 const DEFAULT_MESSAGES = [
-  "Checking photo for electrical and water hazards...",
-  "Matching Depok trade category and required tools...",
-  "Estimating fair local repair price range...",
+  "Checking photo for electrical and water hazards…",
+  "Matching service category and required tools…",
+  "Estimating fair local repair price range…",
 ];
 
 export function TriageLoadingCard({

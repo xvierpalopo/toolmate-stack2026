@@ -316,7 +316,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     role: "homeowner",
     icon: "escrow",
     title: "ToolMate Pilot Ready",
-    body: "Scan an issue or choose a 3-Tier Verified technician in Depok. Rp 35,000 fee is payment-protected.",
+    body: "Scan an issue or choose a multi-tier verified on-site pro near you. Your Rp 35,000 inspection fee stays protected.",
     timeLabel: "Now",
     href: "/home",
     read: false,
@@ -325,7 +325,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     id: "n-2",
     role: "technician",
     icon: "job",
-    title: "Connected to Depok Dispatch",
+    title: "Ready for Nearby Requests",
     body: "Stay online to receive live homeowner bookings and quote approvals.",
     timeLabel: "Now",
     href: "/tech/jobs",
@@ -1221,7 +1221,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           ? meta.area_label.trim()
           : typeof meta.service_area === "string" && meta.service_area.trim()
             ? meta.service_area.trim()
-            : pending?.serviceArea || "Kukusan, Depok");
+            : pending?.serviceArea || "Service Area");
       const privateBaseAddress =
         typeof meta.private_base_address === "string" &&
         meta.private_base_address.trim()
@@ -2358,7 +2358,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                   role: "homeowner",
                   icon: "escrow",
                   title: "Inspection Payment Protected",
-                  body: `Rp 35,000 held safely (${orderId}). Waiting for ${prev.selectedTechName}.`,
+                  body: `Inspection fee held safely. Waiting for ${prev.selectedTechName} to confirm.`,
                   timeLabel: "Just now",
                   href: "/bookings",
                   read: false,
@@ -2925,7 +2925,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             id: nextNotifId(),
             role: "technician",
             icon: "alert",
-            title: "Quote Declined — Handover Report Needed",
+            title: "Quote Declined: Handover Report Needed",
             body: "Submit your structured handover report for homeowner review to release the Rp 35,000 fee.",
             timeLabel: "Just now",
             href: "/tech/inspection-report",
@@ -3180,7 +3180,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
               id: nextNotifId(),
               role: "both",
               icon: "alert",
-              title: "Payout Paused — Issue Reported",
+              title: "Payout Paused: Issue Reported",
               body: `Issue reported (${report.category}). Funds are held safely while resolved.`,
               timeLabel: "Just now",
               href: fromHandoverOrQuote
@@ -3681,7 +3681,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
 
     if (authUser?.role === "technician") {
       return {
-        areaLabel: authUser.serviceArea || "Kukusan, Depok",
+        areaLabel: authUser.serviceArea || "Service Area",
         privateBaseAddress:
           authUser.privateBaseAddress ||
           "Private base address on file for admin verification",

@@ -40,26 +40,6 @@ import {
   validateReviewSubmission,
 } from "@/lib/completionProof";
 
-const DEFAULT_PILOT_QUOTE_ITEMS: {
-  id: string;
-  section: "parts" | "labor";
-  label: string;
-  amount: number;
-}[] = [
-  {
-    id: "pilot-part",
-    section: "parts",
-    label: "Drain Hose Replacement",
-    amount: 65000,
-  },
-  {
-    id: "pilot-labor",
-    section: "labor",
-    label: "AC Drain Flush & Service Labor",
-    amount: 120000,
-  },
-];
-
 function inferItemSection(
   section: "parts" | "labor" | undefined,
   label: string
@@ -179,23 +159,46 @@ export default function BookingCompletePage() {
     void refreshBookings("homeowner");
   }, [refreshBookings]);
 
+  const fallbackQuoteAmount = liveBooking?.total_quote ?? serverTotalQuote ?? 0;
   const rawSummaryItems =
     liveBooking?.quote_items && liveBooking.quote_items.length > 0
       ? liveBooking.quote_items
       : quoteItems.length > 0
         ? quoteItems
-        : DEFAULT_PILOT_QUOTE_ITEMS;
+        : fallbackQuoteAmount > 0
+          ? [
+              {
+                id: "summary-repair-total",
+                section: "labor" as const,
+                label:
+                  liveBooking?.service_request?.ai_triage_json?.issue_summary ||
+                  triageResult.issue_summary ||
+                  "Approved Repair",
+                amount: Number(fallbackQuoteAmount),
+              },
+            ]
+          : [];
 
   const summaryItems = rawSummaryItems.map((item, idx) => ({
     id: item.id || `summary-item-${idx}`,
     section: inferItemSection(item.section, item.label),
     label: item.label,
-    amount: item.amount,
+    amount: Number(item.amount) || 0,
   }));
 
-  const summarySubtotal = summaryItems.reduce((sum, i) => sum + i.amount, 0);
-  const totalPaid = serverTotalQuote ?? Math.max(summarySubtotal, 185000);
-  const balanceAfterCredit = Math.max(0, totalPaid - 35000);
+  const summarySubtotal = summaryItems.reduce(
+    (sum, i) => sum + (Number.isFinite(i.amount) ? i.amount : 0),
+    0
+  );
+  const resolvedTotalQuote =
+    liveBooking?.total_quote ??
+    serverTotalQuote ??
+    (summarySubtotal > 0 ? summarySubtotal : 0);
+  const totalPaid = Math.max(0, Number(resolvedTotalQuote) || 0);
+  const balanceAfterCredit =
+    liveBooking?.remaining_amount ??
+    serverRemainingAmount ??
+    Math.max(0, totalPaid - 35000);
 
   const category = resolveBookingCategory({
     techCategory: liveBooking?.technician?.trade_category,
@@ -265,7 +268,7 @@ export default function BookingCompletePage() {
 
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
-    : "TM-PILOT";
+    : "TM-ORDER";
 
   const proofStatusLabel = isCompleted
     ? "Repair confirmed"
@@ -408,10 +411,15 @@ export default function BookingCompletePage() {
                 Itemized Repair Summary
               </h2>
               <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                {summaryItems.length} item{summaryItems.length > 1 ? "s" : ""}
+                {summaryItems.length} item{summaryItems.length === 1 ? "" : "s"}
               </span>
             </div>
 
+            {summaryItems.length === 0 ? (
+              <p className="mt-3 text-[12px] text-[var(--text-secondary)]">
+                Itemized breakdown will appear once the repair quote is finalized.
+              </p>
+            ) : (
             <div className="mt-3 space-y-2 text-[12.5px]">
               {summaryItems.map((item) => (
                 <div
@@ -438,6 +446,7 @@ export default function BookingCompletePage() {
                 </div>
               ))}
             </div>
+            )}
 
             <div className="my-3 h-px bg-[var(--bg-muted)]" />
 

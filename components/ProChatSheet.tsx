@@ -287,6 +287,40 @@ interface ProChatSheetProps {
   onConsultEscalateToTech?: () => void;
 }
 
+function getReadOnlyNotice(
+  status: BookingStatus | null,
+  isSupportTab: boolean
+): string {
+  if (isSupportTab) {
+    switch (status) {
+      case "REFUNDED":
+        return "Admin Support chat is closed because this booking was refunded.";
+      case "CANCELLED":
+        return "Admin Support chat is closed because this booking was cancelled.";
+      case "HANDOVER_COMPLETED":
+        return "Admin Support chat is closed because diagnostic handover is complete.";
+      case "COMPLETED":
+        return "Admin Support chat is closed for completed bookings.";
+      default:
+        return "Admin Support chat is currently read-only.";
+    }
+  }
+  switch (status) {
+    case "UNDER_CS_REVIEW":
+      return "Direct order chat is paused during ToolMate Support review. Switch to Admin Support above to message our team.";
+    case "REFUNDED":
+      return "Order chat is closed because this booking was refunded.";
+    case "CANCELLED":
+      return "Order chat is closed because this booking was cancelled.";
+    case "HANDOVER_COMPLETED":
+      return "Order chat is closed because diagnostic handover is complete.";
+    case "COMPLETED":
+      return "Order chat is closed for completed bookings.";
+    default:
+      return "This order chat is currently read-only.";
+  }
+}
+
 function formatMessageTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -326,7 +360,10 @@ export function ProChatSheet({
   } = useDemoApp();
 
   const [messages, setMessages] = useState<BookingChatMessage[]>([]);
-  const [serverReadOnly, setServerReadOnly] = useState(false);
+  const [consultServerReadOnly, setConsultServerReadOnly] = useState(false);
+  const [serverReadOnlyByChannel, setServerReadOnlyByChannel] = useState<
+    Partial<Record<OrderChatApiChannel, boolean>>
+  >({});
   const [serverStatus, setServerStatus] = useState<BookingStatus | null>(null);
   const [serverHasHazard, setServerHasHazard] = useState(false);
   const [activeTab, setActiveTab] = useState<"order" | "support">("order");
@@ -430,9 +467,17 @@ export function ProChatSheet({
   const isTerminalStatus = Boolean(
     resolvedStatus && TERMINAL_CHAT_STATUSES.has(resolvedStatus)
   );
-  const effectiveReadOnly = isSupportTab
-    ? isTerminalStatus || serverReadOnly
-    : readOnly || serverReadOnly;
+  const isUnderCsReview = resolvedStatus === "UNDER_CS_REVIEW";
+  const channelServerReadOnly = Boolean(serverReadOnlyByChannel[apiChannel]);
+  const effectiveReadOnly =
+    mode === "online_consult"
+      ? readOnly || consultServerReadOnly
+      : isSupportTab
+        ? isTerminalStatus || channelServerReadOnly
+        : readOnly ||
+          isTerminalStatus ||
+          isUnderCsReview ||
+          channelServerReadOnly;
 
   const fetchMessages = useCallback(async () => {
     if (!open) return;
@@ -467,7 +512,10 @@ export function ProChatSheet({
           saveLocalOrderChat(bookingId, merged, apiChannel);
           markOrderChatSeen(bookingId, senderRole);
           if (typeof json.data.read_only === "boolean") {
-            setServerReadOnly(json.data.read_only);
+            setServerReadOnlyByChannel((prev) => ({
+              ...prev,
+              [apiChannel]: json.data?.read_only,
+            }));
           }
           if (json.data.booking_status) {
             setServerStatus(json.data.booking_status);
@@ -499,7 +547,7 @@ export function ProChatSheet({
           setMessages(json.data.messages);
         }
         if (typeof json.data.read_only === "boolean") {
-          setServerReadOnly(json.data.read_only);
+          setConsultServerReadOnly(json.data.read_only);
         }
       }
     } catch {
@@ -716,10 +764,10 @@ export function ProChatSheet({
       ? "Guided low-risk troubleshooting with a verified specialist"
       : isSupportTab
         ? "Private mediation thread with ToolMate Support"
-        : "Encrypted in transit (TLS) · Private order chat");
+        : "Private, protected order chat");
   const statusBadge =
     mode === "online_consult"
-      ? "Rp 15,000 · Low-Risk Consult"
+      ? "Online Tech Consultant · Rp 15,000"
       : effectiveReadOnly
         ? "Read-Only"
         : undefined;
@@ -767,9 +815,9 @@ export function ProChatSheet({
           )}
 
           {effectiveReadOnly ? (
-            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-              <Lock size={13} strokeWidth={1.85} />
-              <span>Order chat is closed for completed bookings.</span>
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-center text-[12px] font-semibold text-[var(--text-secondary)]">
+              <Lock size={13} strokeWidth={1.85} className="shrink-0" />
+              <span>{getReadOnlyNotice(resolvedStatus, isSupportTab)}</span>
             </div>
           ) : (
             <form
@@ -923,7 +971,7 @@ export function ProChatSheet({
                     strokeWidth={2}
                     className="text-[var(--success-fg)]"
                   />
-                  <span>Senior Pro On-Call</span>
+                  <span>Online Tech Consultant</span>
                 </div>
               )}
               <p>{welcomeMessage}</p>
@@ -995,7 +1043,7 @@ export function ProChatSheet({
             <div className="flex justify-start">
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
                 {mode === "online_consult"
-                  ? "Senior Pro is replying..."
+                  ? "Sending message..."
                   : "Sending message..."}
               </div>
             </div>
@@ -1006,7 +1054,7 @@ export function ProChatSheet({
         {mode === "online_consult" && ratingMode && !solvedDone && (
           <div className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
             <div className="font-display text-[13.5px] font-extrabold text-[var(--success-fg)]">
-              Glad it&apos;s fixed! Rate your Senior Pro
+              Glad it&apos;s fixed! Rate your Online Tech Consultant
             </div>
             <div className="flex items-center gap-1.5">
               {[1, 2, 3, 4, 5].map((star) => (

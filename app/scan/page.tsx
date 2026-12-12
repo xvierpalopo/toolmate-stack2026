@@ -261,36 +261,6 @@ function ScanIssueInner() {
   }, [cameraOpen]);
 
   useEffect(() => {
-    const namesFromContext = liveTechnicians
-      .map((t) => t.full_name || t.name)
-      .filter(Boolean);
-    sttDictionaryRef.current = buildSttNameDictionary({
-      userName: homeownerProfile.fullName,
-      technicianNames: namesFromContext,
-    });
-
-    if (namesFromContext.length > 0) return;
-    let active = true;
-    fetch("/api/technicians", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { data?: Array<{ full_name?: string; name?: string }> } | null) => {
-        if (!active || !json || !Array.isArray(json.data)) return;
-        const fetchedNames = json.data
-          .map((t) => t.full_name || t.name || "")
-          .filter(Boolean);
-        sttDictionaryRef.current = buildSttNameDictionary({
-          userName: homeownerProfile.fullName,
-          technicianNames: fetchedNames,
-        });
-      })
-      .catch(() => undefined);
-
-    return () => {
-      active = false;
-    };
-  }, [homeownerProfile.fullName, liveTechnicians]);
-
-  useEffect(() => {
     return () => {
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
@@ -793,7 +763,7 @@ function ScanIssueInner() {
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-[var(--text-subtle)]">
               {listening ? (
-                <span className="font-bold text-[var(--accent-primary)]">Listening...</span>
+                <span className="font-bold text-[var(--accent-primary)]">Listening…</span>
               ) : (
                 `${triageInput.description.length} / 300`
               )}
