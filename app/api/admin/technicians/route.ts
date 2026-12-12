@@ -20,8 +20,15 @@ import {
 } from "@/lib/technicianLocation";
 import {
   getTechnicianCertificationBadge,
+  normalizeCertificationLabel,
   resolveTechnicianVerification,
 } from "@/lib/technicianTrust";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
+import { isRealUploadedKtpUrl } from "@/lib/ktpSpecimen";
+import {
+  buildDemoRecommenderPhone,
+  formatIndonesianPhone,
+} from "@/lib/phoneFormat";
 import type { TradeCategory, VerificationProfile } from "@/types/database";
 
 type StatusFilter = "pending" | "verified" | "rejected" | "all";
@@ -252,18 +259,23 @@ export async function GET(request: Request) {
           : null);
 
       const coords = parsePostgisPoint(row.location);
-      const certLabel =
+      const rawCertLabel =
         (typeof meta.certification === "string" && meta.certification.trim()) ||
         (typeof rawVp?.certification === "string" &&
           rawVp.certification.trim()) ||
         getTechnicianCertificationBadge(trust.verification_profile) ||
         "None";
+      const certLabel = normalizeCertificationLabel(rawCertLabel);
 
       const ktpUrl =
         (typeof meta.ktp_photo_url === "string" && meta.ktp_photo_url.trim()) ||
         (typeof rawVp?.ktp_photo_url === "string" &&
           rawVp.ktp_photo_url.trim()) ||
-        "/assets/demo-ktp/ktp-specimen-arman.jpg";
+        null;
+
+      const isDemoSample =
+        !isRealUploadedKtpUrl(ktpUrl) ||
+        (profile?.email || "").toLowerCase().endsWith("@toolmate.demo");
 
       const privateAddress =
         (typeof meta.private_base_address === "string" &&
@@ -280,19 +292,39 @@ export async function GET(request: Request) {
         trust.verification_profile.tier2_competency.local_vouch_source ||
         "Community reference on file";
 
-      const recommenderPhone =
+      const rawRecommenderPhone =
         (typeof meta.recommender_phone === "string" &&
           meta.recommender_phone.trim()) ||
         (typeof rawVp?.recommender_phone === "string" &&
           rawVp.recommender_phone.trim()) ||
-        "+62 812-0000-0000";
+        "";
+      const recommenderPhone = rawRecommenderPhone
+        ? formatIndonesianPhone(rawRecommenderPhone)
+        : buildDemoRecommenderPhone(id);
+
+      const rawPhone =
+        profile?.phone ?? (typeof meta.phone === "string" ? meta.phone : null);
+      const formattedPhone = rawPhone ? formatIndonesianPhone(rawPhone) : null;
+
+      const rawExperience =
+        (typeof meta.experience_years === "string" &&
+          meta.experience_years.trim()) ||
+        (typeof rawVp?.experience_years === "string" &&
+          rawVp.experience_years.trim()) ||
+        null;
+      const experienceYears = resolveTechnicianExperienceYears(
+        id,
+        row.verification_profile,
+        rawExperience,
+        isDemoSample
+      );
 
       return {
         id,
         user_id: userId,
         full_name: profile?.full_name || "Technician",
         email: profile?.email || "",
-        phone: profile?.phone ?? (typeof meta.phone === "string" ? meta.phone : null),
+        phone: formattedPhone,
         avatar_url:
           resolveTechnicianAvatarUrl(
             id,
@@ -302,12 +334,7 @@ export async function GET(request: Request) {
           ) ?? null,
         trade_category: tradeCategory,
         specialty: String(row.specialty || "Specialist"),
-        experience_years:
-          (typeof meta.experience_years === "string" &&
-            meta.experience_years.trim()) ||
-          (typeof rawVp?.experience_years === "string" &&
-            rawVp.experience_years.trim()) ||
-          "3–5 years",
+        experience_years: experienceYears,
         certification: certLabel,
         ktp_photo_url: ktpUrl,
         private_base_address: privateAddress,
@@ -324,9 +351,7 @@ export async function GET(request: Request) {
         rejection_reason: rejectionReason,
         rating: Number(row.rating ?? 5),
         jobs_count: Number(row.jobs_count ?? 0),
-        is_demo_sample:
-          ktpUrl.includes("/assets/demo-ktp/") ||
-          (profile?.email || "").toLowerCase().endsWith("@toolmate.demo"),
+        is_demo_sample: isDemoSample,
         ...(revokedReason ? { revoked_reason: revokedReason } : {}),
         ...(rawVp?.reviewed_by ? { reviewed_by: rawVp.reviewed_by } : {}),
         ...(typeof rawVp?.reviewed_at === "string"

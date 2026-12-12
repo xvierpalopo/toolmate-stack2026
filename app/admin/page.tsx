@@ -40,6 +40,9 @@ import {
   AdminProfileModal,
   type AdminProfileSession,
 } from "@/components/AdminProfileModal";
+import { DynamicKtpSpecimenCard } from "@/components/DynamicKtpSpecimenCard";
+import { isRealUploadedKtpUrl } from "@/lib/ktpSpecimen";
+import { buildSafeWhatsAppUrl, formatIndonesianPhone } from "@/lib/phoneFormat";
 import { useLiveSync } from "@/lib/useLiveSync";
 import type {
   AdminDisputeItem,
@@ -161,18 +164,6 @@ function formatOriginLabel(origin?: string): string {
   return "Completion";
 }
 
-function buildWhatsAppUrl(rawPhone?: string | null): string | null {
-  if (!rawPhone) return null;
-  let digits = rawPhone.replace(/\D/g, "");
-  if (digits.length < 8) return null;
-  if (digits.startsWith("0")) {
-    digits = `62${digits.slice(1)}`;
-  } else if (digits.startsWith("8")) {
-    digits = `62${digits}`;
-  }
-  return `https://wa.me/${digits}`;
-}
-
 function extractCityFromArea(area: string): string {
   const parts = area
     .split(",")
@@ -251,7 +242,7 @@ export default function AdminDashboardPage() {
   const [revokeFormOpen, setRevokeFormOpen] = useState(false);
   const [revokeReason, setRevokeReason] = useState("");
   const [actingTech, setActingTech] = useState(false);
-  const [ktpZoomUrl, setKtpZoomUrl] = useState<string | null>(null);
+  const [ktpZoomOpen, setKtpZoomOpen] = useState(false);
 
   // Tab 2: Disputes filters & 3-channel chat
   const [disputeFilter, setDisputeFilter] = useState<DisputeFilter>("active");
@@ -383,7 +374,7 @@ export default function AdminDashboardPage() {
   const liveSyncEnabled =
     authenticated &&
     !profileModalOpen &&
-    !ktpZoomUrl &&
+    !ktpZoomOpen &&
     !rejectFormOpen &&
     !revokeFormOpen &&
     !actingTech &&
@@ -442,8 +433,10 @@ export default function AdminDashboardPage() {
         return false;
       }
       if (q) {
+        const formattedPhone = formatIndonesianPhone(t.phone);
+        const rawDigits = (t.phone || "").replace(/\D/g, "");
         const hay =
-          `${t.full_name} ${t.phone || ""} ${t.email} ${t.area} ${t.specialty} ${t.certification}`.toLowerCase();
+          `${t.full_name} ${t.phone || ""} ${formattedPhone} ${rawDigits} ${t.email} ${t.area} ${t.specialty} ${t.certification}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -854,15 +847,23 @@ export default function AdminDashboardPage() {
   }
 
   const activeChannelMessages = disputeChannelMessages[activeChatTab];
-  const selectedTechPhoneWa = buildWhatsAppUrl(selectedTech?.phone);
-  const selectedRecommenderWa = buildWhatsAppUrl(
+  const selectedTechHasRealKtp = isRealUploadedKtpUrl(
+    selectedTech?.ktp_photo_url
+  );
+  const selectedTechPhoneFormatted = formatIndonesianPhone(selectedTech?.phone);
+  const selectedRecommenderPhoneFormatted = formatIndonesianPhone(
     selectedTech?.recommender_phone
   );
-  const showSampleKtpCaption = Boolean(
-    selectedTech &&
-      (selectedTech.is_demo_sample ||
-        selectedTech.ktp_photo_url?.includes("/assets/demo-ktp/") ||
-        selectedTech.email.toLowerCase().endsWith("@toolmate.demo"))
+  const selectedTechPhoneWa = buildSafeWhatsAppUrl(selectedTech?.phone, {
+    isDemoSample: selectedTech?.is_demo_sample,
+    email: selectedTech?.email,
+  });
+  const selectedRecommenderWa = buildSafeWhatsAppUrl(
+    selectedTech?.recommender_phone,
+    {
+      isDemoSample: selectedTech?.is_demo_sample,
+      email: selectedTech?.email,
+    }
   );
 
   return (
@@ -1226,7 +1227,8 @@ export default function AdminDashboardPage() {
                                         {tech.full_name}
                                       </div>
                                       <div className="truncate text-[11px] text-[var(--text-secondary)]">
-                                        {tech.phone || tech.email}
+                                        {formatIndonesianPhone(tech.phone) ||
+                                          tech.email}
                                       </div>
                                     </div>
                                   </div>
@@ -1369,48 +1371,55 @@ export default function AdminDashboardPage() {
                     <div>
                       <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
                         <span>KTP Identity Check (Legal ID Only)</span>
-                        {selectedTech.ktp_photo_url && (
-                          <button
-                            type="button"
-                            data-testid="admin-ktp-zoom-btn"
-                            onClick={() =>
-                              setKtpZoomUrl(selectedTech.ktp_photo_url)
-                            }
-                            className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
-                          >
-                            <ZoomIn size={12} />
-                            <span>Inspect Full Size</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          data-testid="admin-ktp-zoom-btn"
+                          onClick={() => setKtpZoomOpen(true)}
+                          className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
+                        >
+                          <ZoomIn size={12} />
+                          <span>Inspect Full Size</span>
+                        </button>
                       </div>
-                      {selectedTech.ktp_photo_url ? (
+                      {selectedTechHasRealKtp && selectedTech.ktp_photo_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setKtpZoomOpen(true)}
+                          aria-label={`Inspect uploaded KTP for ${selectedTech.full_name}`}
+                          className="relative mt-1.5 block aspect-[1.586/1] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                        >
+                          <Image
+                            src={selectedTech.ktp_photo_url}
+                            alt={`KTP photo for ${selectedTech.full_name}`}
+                            fill
+                            unoptimized
+                            sizes="(max-width: 1024px) 100vw, 480px"
+                            className="object-contain"
+                          />
+                        </button>
+                      ) : (
                         <>
                           <button
                             type="button"
-                            onClick={() =>
-                              setKtpZoomUrl(selectedTech.ktp_photo_url)
-                            }
-                            className="relative mt-1.5 block h-44 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                            onClick={() => setKtpZoomOpen(true)}
+                            aria-label={`Inspect sample KTP for ${selectedTech.full_name}`}
+                            className="mt-1.5 block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                           >
-                            <Image
-                              src={selectedTech.ktp_photo_url}
-                              alt={`KTP photo for ${selectedTech.full_name}`}
-                              fill
-                              unoptimized
-                              sizes="(max-width: 1024px) 100vw, 480px"
-                              className="object-cover"
+                            <DynamicKtpSpecimenCard
+                              technicianId={selectedTech.id}
+                              fullName={selectedTech.full_name}
+                              area={selectedTech.area}
+                              experienceYears={selectedTech.experience_years}
+                              tradeCategory={selectedTech.trade_category}
+                              avatarUrl={selectedTech.avatar_url}
+                              variant="compact"
+                              showCaption={false}
                             />
                           </button>
-                          {showSampleKtpCaption && (
-                            <p className="mt-1 text-[11px] text-[var(--text-subtle)]">
-                              Sample KTP specimen for demo profiles. No real ID is stored.
-                            </p>
-                          )}
+                          <p className="mt-1.5 text-[11px] text-[var(--text-subtle)]">
+                            Sample ID card generated for demo verification review.
+                          </p>
                         </>
-                      ) : (
-                        <div className="mt-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-secondary)]">
-                          No KTP photo uploaded yet.
-                        </div>
                       )}
                     </div>
 
@@ -1422,18 +1431,18 @@ export default function AdminDashboardPage() {
                           <span>Phone / WhatsApp</span>
                         </dt>
                         <dd className="font-bold text-[var(--text-primary)]">
-                          {selectedTechPhoneWa && selectedTech.phone ? (
+                          {selectedTechPhoneWa && selectedTechPhoneFormatted ? (
                             <a
                               href={selectedTechPhoneWa}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
                             >
-                              <span>{selectedTech.phone}</span>
+                              <span>{selectedTechPhoneFormatted}</span>
                               <ExternalLink size={11} />
                             </a>
                           ) : (
-                            selectedTech.phone || "—"
+                            <span>{selectedTechPhoneFormatted || "—"}</span>
                           )}
                         </dd>
                       </div>
@@ -1488,18 +1497,21 @@ export default function AdminDashboardPage() {
                         <dd className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-semibold text-[var(--text-primary)]">
                           <span>{selectedTech.recommender_name}</span>
                           <span className="text-[var(--text-subtle)]">·</span>
-                          {selectedRecommenderWa ? (
+                          {selectedRecommenderWa &&
+                          selectedRecommenderPhoneFormatted ? (
                             <a
                               href={selectedRecommenderWa}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
                             >
-                              <span>{selectedTech.recommender_phone}</span>
+                              <span>{selectedRecommenderPhoneFormatted}</span>
                               <ExternalLink size={11} />
                             </a>
                           ) : (
-                            <span>{selectedTech.recommender_phone}</span>
+                            <span>
+                              {selectedRecommenderPhoneFormatted || "—"}
+                            </span>
                           )}
                         </dd>
                       </div>
@@ -2516,41 +2528,54 @@ export default function AdminDashboardPage() {
       )}
 
       {/* KTP Lightbox Zoom Modal */}
-      {ktpZoomUrl && (
+      {ktpZoomOpen && selectedTech && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="KTP Full Size Preview"
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4"
-          onClick={() => setKtpZoomUrl(null)}
+          onClick={() => setKtpZoomOpen(false)}
         >
           <div
-            className="relative max-h-[90dvh] w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3"
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <span className="font-display text-[14px] font-bold text-[var(--text-primary)]">
                 KTP Identity Document Inspection
               </span>
               <button
                 type="button"
                 aria-label="Close KTP preview"
-                onClick={() => setKtpZoomUrl(null)}
+                onClick={() => setKtpZoomOpen(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
               >
                 <X size={15} />
               </button>
             </div>
-            <div className="relative h-[70dvh] w-full">
-              <Image
-                src={ktpZoomUrl}
-                alt="Full-size KTP preview"
-                fill
-                unoptimized
-                sizes="(max-width: 768px) 100vw, 672px"
-                className="rounded-xl object-contain"
+            {selectedTechHasRealKtp && selectedTech.ktp_photo_url ? (
+              <div className="relative aspect-[1.586/1] max-h-[72dvh] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                <Image
+                  src={selectedTech.ktp_photo_url}
+                  alt={`Full-size KTP preview for ${selectedTech.full_name}`}
+                  fill
+                  unoptimized
+                  sizes="(max-width: 768px) 100vw, 672px"
+                  className="object-contain"
+                />
+              </div>
+            ) : (
+              <DynamicKtpSpecimenCard
+                technicianId={selectedTech.id}
+                fullName={selectedTech.full_name}
+                area={selectedTech.area}
+                experienceYears={selectedTech.experience_years}
+                tradeCategory={selectedTech.trade_category}
+                avatarUrl={selectedTech.avatar_url}
+                variant="full"
+                showCaption
               />
-            </div>
+            )}
           </div>
         </div>
       )}

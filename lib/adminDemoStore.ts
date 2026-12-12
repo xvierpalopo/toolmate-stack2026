@@ -4,6 +4,7 @@ import type {
   QuoteLineItem,
   TradeCategory,
 } from "@/types/database";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
 
 export interface AdminTechnicianItem {
   id: string;
@@ -85,20 +86,25 @@ function createInitialDemoStore(): AdminDemoStoreState {
       user_id: "demo-applicant-arman-user",
       full_name: "Arman Pratama",
       email: "arman.pratama@toolmate.demo",
-      phone: "+62 812-8840-2190",
-      avatar_url: "/assets/avatars/tech-pool-4.webp",
+      phone: "+62 812-5550-0101",
+      avatar_url: "/assets/avatars/tech-pool-6.webp",
       trade_category: "ac",
       specialty: "AC Specialist",
-      experience_years: "3–5 years",
-      certification: "BNSP",
-      ktp_photo_url: "/assets/demo-ktp/ktp-specimen-arman.jpg",
+      experience_years: resolveTechnicianExperienceYears(
+        "demo-applicant-arman",
+        null,
+        null,
+        true
+      ),
+      certification: "BNSP Certified",
+      ktp_photo_url: null,
       private_base_address:
         "Jl. Margonda Raya Gang Sawo No. 14, Kel. Pondok Cina, Beji, Depok (sebelah mushola)",
       area: "Beji, Depok",
       coords: { lat: -6.3724, lng: 106.8248 },
       service_radius_km: 10,
       recommender_name: "Pak Hendra (Ketua RT 04 / RW 07)",
-      recommender_phone: "+62 813-8820-4411",
+      recommender_phone: "+62 812-5550-0201",
       is_verified: false,
       verification_status: "PENDING_REVIEW",
       rejection_reason: null,

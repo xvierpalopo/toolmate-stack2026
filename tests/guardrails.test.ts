@@ -7612,11 +7612,140 @@ describe("Batch 11E Handy AI Deterministic Hazard Gate (G83)", () => {
     expect(bypassAttempt.json.hazardDetected).toBe(false);
     expect(bypassAttempt.json.source).toBe("fallback");
     expect(bypassAttempt.json.suggestScan).toBe(true);
-    if (bypassAttempt.json.suggestedAction) {
+      if (bypassAttempt.json.suggestedAction) {
       expect(bypassAttempt.json.suggestedAction.href).toBe("/scan");
       expect(bypassAttempt.json.suggestedAction.href).not.toMatch(
         /^\/technicians|online[_-]consult/i
       );
     }
+  });
+
+  it("G84: Admin KTP detection (real upload vs dynamic specimen), experience variation, cert normalization, safe phone formatting, and Arman avatar hygiene", async () => {
+    const { isRealUploadedKtpUrl, buildKtpSpecimenData } = await import(
+      "@/lib/ktpSpecimen"
+    );
+    const { resolveTechnicianExperienceYears } = await import(
+      "@/lib/technicianExperience"
+    );
+    const { normalizeCertificationLabel } = await import(
+      "@/lib/technicianTrust"
+    );
+    const {
+      formatIndonesianPhone,
+      buildDemoRecommenderPhone,
+      buildSafeWhatsAppUrl,
+    } = await import("@/lib/phoneFormat");
+    const { getAdminDemoStore, resetAdminDemoStore } = await import(
+      "@/lib/adminDemoStore"
+    );
+
+    // 1. Real uploaded KTP vs Demo Specimen detection
+    expect(
+      isRealUploadedKtpUrl(
+        "https://xyz.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/12345-abc.jpg"
+      )
+    ).toBe(true);
+    expect(isRealUploadedKtpUrl(null)).toBe(false);
+    expect(isRealUploadedKtpUrl("")).toBe(false);
+    expect(isRealUploadedKtpUrl("/assets/demo-ktp/ktp-specimen-arman.jpg")).toBe(
+      false
+    );
+    expect(isRealUploadedKtpUrl("/demo/ac-leaking.jpg")).toBe(false);
+    expect(
+      isRealUploadedKtpUrl("storage://issue-photos/ktp-verification/12345.jpg")
+    ).toBe(false);
+
+    // 2. Deterministic KTP specimen data: region prefix, 16-digit NIK, uppercase name, age aligned with experience
+    const regionCases = [
+      { area: "Beji, Depok", prefix: "3276", city: "KOTA DEPOK" },
+      { area: "Dago, Bandung", prefix: "3273", city: "KOTA BANDUNG" },
+      { area: "Kemang, Jakarta Selatan", prefix: "3174", city: "KOTA JAKARTA SELATAN" },
+      { area: "BSD City, Tangerang", prefix: "3674", city: "KOTA TANGERANG SELATAN" },
+      { area: "Galaxy, Bekasi", prefix: "3275", city: "KOTA BEKASI" },
+      { area: "Pajajaran, Bogor", prefix: "3271", city: "KOTA BOGOR" },
+      { area: "Solokpandan, Cianjur", prefix: "3203", city: "KABUPATEN CIANJUR" },
+    ];
+    for (const rc of regionCases) {
+      const card = buildKtpSpecimenData({
+        id: `test-${rc.prefix}`,
+        fullName: "Kang Dadan",
+        area: rc.area,
+        experienceYears: "7–9 years",
+        tradeCategory: "ac",
+      });
+      expect(card.nik).toMatch(/^\d{16}$/);
+      expect(card.nik.startsWith(rc.prefix)).toBe(true);
+      expect(card.cityHeader).toBe(rc.city);
+      expect(card.fullName).toBe("KANG DADAN");
+      expect(card.addressLine).toContain("(DEMO SPECIMEN)");
+    }
+
+    const seniorCard = buildKtpSpecimenData({
+      id: "senior-id",
+      fullName: "Rizal Hidayat",
+      area: "Cinere, Depok",
+      experienceYears: "10+ years",
+    });
+    const juniorCard = buildKtpSpecimenData({
+      id: "junior-id",
+      fullName: "Dedi Kurniawan",
+      area: "Kukusan, Depok",
+      experienceYears: "2–3 years",
+    });
+    const seniorBirthYear = Number(seniorCard.birthDateFormatted.split("-")[2]);
+    const juniorBirthYear = Number(juniorCard.birthDateFormatted.split("-")[2]);
+    expect(seniorBirthYear).toBeLessThan(juniorBirthYear);
+
+    // 3. Shared deterministic experience helper
+    const pilotIds = [
+      "22222222-2222-4222-8222-222222222201",
+      "22222222-2222-4222-8222-222222222202",
+      "22222222-2222-4222-8222-222222222204",
+      "22222222-2222-4222-8222-222222222205",
+      "22222222-2222-4222-8222-222222222206",
+    ];
+    const pilotExps = new Set(
+      pilotIds.map((id) => resolveTechnicianExperienceYears(id, null, "3–5 years", true))
+    );
+    expect(pilotExps.size).toBeGreaterThanOrEqual(4);
+    expect(
+      resolveTechnicianExperienceYears("99999999-9999-4999-8999-999999999999", null, "1–3 years", false)
+    ).toBe("1–3 years");
+    expect(
+      resolveTechnicianExperienceYears("99999999-9999-4999-8999-999999999999", null, "3–5 years", false)
+    ).toBe("3–5 years");
+
+    // 4. Certification normalization
+    expect(normalizeCertificationLabel("BNSP")).toBe("BNSP Certified");
+    expect(normalizeCertificationLabel("BNSP Certified")).toBe("BNSP Certified");
+    expect(normalizeCertificationLabel("None")).toBe("None");
+
+    // 5. Phone formatting & safe WhatsApp guard
+    expect(formatIndonesianPhone("+6281220000011")).toBe("+62 812-2000-0011");
+    expect(buildDemoRecommenderPhone("22222222-2222-4222-8222-222222222201")).not.toContain(
+      "0000-0000"
+    );
+    expect(
+      buildSafeWhatsAppUrl("+62 812-5550-0101", { isDemoSample: true })
+    ).toBeNull();
+    expect(
+      buildSafeWhatsAppUrl("+6281220000011", { email: "dadan.bdg@toolmate.demo" })
+    ).toBeNull();
+    expect(
+      buildSafeWhatsAppUrl("081234567890", {
+        isDemoSample: false,
+        email: "real.tech@gmail.com",
+      })
+    ).toBe("https://wa.me/6281234567890");
+
+    // 6. Arman Pratama demo applicant hygiene
+    resetAdminDemoStore();
+    const arman = getAdminDemoStore().sampleApplicant;
+    expect(arman.avatar_url).not.toBe(
+      TECH_AVATAR_BY_ID["22222222-2222-4222-8222-222222222207"]
+    );
+    expect(arman.certification).toBe("BNSP Certified");
+    expect(arman.phone).not.toContain("0000-0000");
+    expect(arman.recommender_phone).not.toContain("0000-0000");
   });
 });

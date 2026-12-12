@@ -1,3 +1,23 @@
+# ToolMate Session Handoff (Batch 11E-Admin-Polish: Dynamic KTP Specimen Card & Pilot Data Consistency)
+
+Status: Batch 11E-Admin-Polish is complete on `main` with 0 new SQL migrations, 0 new npm packages, 0 new image assets, and no git commit, push, reset, or checkout. All 4 CLI gates passed (`npm run test:guardrails` 84/84, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors, `npm run build` 55/55).
+
+## Summary of Changes in Batch 11E-Admin-Polish
+- **1. Real KTP Upload vs Dynamic KTP Specimen (`lib/ktpSpecimen.ts`, `components/DynamicKtpSpecimenCard.tsx`, `app/admin/page.tsx`, `app/api/admin/technicians/route.ts`):**
+  - Left `/signup` and `/api/auth/upload-ktp` untouched. Added `isRealUploadedKtpUrl` to distinguish real uploaded KTP images (e.g. Supabase Storage public URLs) from empty values, unrenderable `storage://` references, or static demo specimen paths (`/assets/...`, `/demo/...`, `ktp-specimen`).
+  - Real uploaded KTPs render with `object-contain` inside an `aspect-[1.586/1]` frame in both the `/admin` detail card and the *Inspect Full Size* modal.
+  - Demo/pilot profiles render `DynamicKtpSpecimenCard` (`compact` and `full` variants, pure HTML/Tailwind + inline SVG, `aspect-[1.586/1]`, Light/Dark contrast-safe) with deterministic province/city headers, 16-digit synthetic NIKs, uppercase names, experience-aligned DOBs, `(DEMO SPECIMEN)` addresses, matching `avatar_url` pas foto over red background (`object-cover object-top`), and diagonal `SPECIMEN • DEMO ONLY` watermark.
+- **2. Shared Deterministic Experience (`lib/technicianExperience.ts`, `app/api/admin/technicians/route.ts`, `app/api/technicians/route.ts`, `app/technicians/page.tsx`, `components/TechnicianTrustSheet.tsx`, `lib/demoFallback.ts`):**
+  - Mapped pilot technicians deterministically across `2–3 years`, `3–5 years`, `5–7 years`, `7–9 years`, and `10+ years` while preserving custom experience values for real signed-up technicians and leaving `service_radius_km` untouched.
+- **3. `/admin` Pilot Data Hygiene (`lib/adminDemoStore.ts`, `lib/technicianTrust.ts`, `lib/phoneFormat.ts`, `app/admin/page.tsx`):**
+  - Switched Arman Pratama's avatar to `/assets/avatars/tech-pool-6.webp` (distinct from Kang Dadan's `tech-pool-1.webp` and Depok pros).
+  - Normalized `BNSP` -> `BNSP Certified` via `normalizeCertificationLabel` while keeping `None` for uncertified profiles.
+  - Formatted all phone and recommender numbers as `+62 812-XXXX-XXXX`, replaced `0000-0000` fallback recommender phones with deterministic synthetic `+62 812-5550-02XX` numbers, and blocked external `wa.me` links on demo/pilot/synthetic accounts via `buildSafeWhatsAppUrl`.
+- **4. Guardrail `G84` (`tests/guardrails.test.ts`):**
+  - Added `G84` covering real vs specimen KTP detection, 16-digit regional NIK & age alignment, experience variation, certification normalization, phone formatting/WhatsApp safety, and Arman Pratama avatar hygiene (**84/84 passing**).
+
+---
+
 # ToolMate Session Handoff (Batch 11E-Final Wrap-Up, Guardrail G83 & Admin Auth Production)
 
 Status: Batch 11E is complete on `main` (above `97e24cc`) with 0 new SQL migrations, 0 new npm packages, and no git commit, push, reset, or checkout. All 36 zero-overlap Batch 11E files plus guardrail `G83` (`83/83` guardrails passing) are in the working tree.

@@ -41,6 +41,27 @@ export function getTechnicianCertificationBadge(
   return null;
 }
 
+/**
+ * Normalizes stored or badge certification labels consistently across /admin
+ * (e.g. "BNSP" -> "BNSP Certified") while preserving "None" for uncertified profiles.
+ */
+export function normalizeCertificationLabel(raw?: string | null): string {
+  const cleaned = (raw || "").trim();
+  if (!cleaned || /^none$/i.test(cleaned)) {
+    return "None";
+  }
+  if (/^bnsp(\s+certified)?$/i.test(cleaned)) {
+    return "BNSP Certified";
+  }
+  if (/^blk(\s+certified)?$/i.test(cleaned)) {
+    return "BLK Certified";
+  }
+  if (/^akli(\s+certified)?$/i.test(cleaned)) {
+    return "AKLI Certified";
+  }
+  return cleaned;
+}
+
 export const PILOT_VERIFICATION_BY_TECH_ID: Record<string, TechnicianTrustBundle> = {
   "22222222-2222-4222-8222-222222222201": {
     verification_tier: 3,

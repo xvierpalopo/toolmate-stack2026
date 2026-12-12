@@ -33,6 +33,7 @@ import {
   isWithinTechnicianRadius,
 } from "@/lib/technicianLocation";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
 import { getTechnicianCertificationBadge } from "@/lib/technicianTrust";
 import {
   getFallbackTechniciansForCoords,
@@ -649,6 +650,13 @@ function TechnicianPickerInner() {
                 tech.id,
                 tech.avatar_url
               );
+              const experienceYears = resolveTechnicianExperienceYears(
+                tech.id,
+                tech.verification_profile,
+                tech.experience_years,
+                !tech.email ||
+                  tech.email.toLowerCase().endsWith("@toolmate.demo")
+              );
               const submittedForTech = [
                 ...dynamicReviews.filter((r) => r.technician_id === tech.id),
                 ...(tech.recent_reviews ?? []),
@@ -752,6 +760,10 @@ function TechnicianPickerInner() {
                         {browseMode
                           ? `~${tech.distance_km.toFixed(1)} km area`
                           : `${tech.distance_km.toFixed(1)} km`}
+                      </span>
+                      <span className="text-[var(--text-secondary)]">·</span>
+                      <span className="text-[var(--text-secondary)]">
+                        {experienceYears}
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span

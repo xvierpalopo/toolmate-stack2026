@@ -20,6 +20,7 @@ import {
   getTechnicianCertificationBadge,
   resolveTechnicianVerification,
 } from "@/lib/technicianTrust";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
 import {
   computeTechnicianReviewSummary,
   formatRelativeReviewDate,
@@ -69,6 +70,15 @@ export function TechnicianTrustSheet({
     : undefined;
   const serviceRadiusKm =
     technician?.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM;
+  const experienceYears = technician
+    ? resolveTechnicianExperienceYears(
+        technician.id,
+        technician.verification_profile,
+        technician.experience_years,
+        !technician.email ||
+          technician.email.toLowerCase().endsWith("@toolmate.demo")
+      )
+    : null;
 
   const reviewSummary = useMemo(() => {
     if (!technician) return null;
@@ -104,7 +114,9 @@ export function TechnicianTrustSheet({
       }}
       title={technician ? technician.name : "Technician Profile"}
       subtitle={
-        technician ? `${technician.specialty} · ${technician.area}` : undefined
+        technician
+          ? `${technician.specialty}${experienceYears ? ` · ${experienceYears}` : ""}`
+          : undefined
       }
       ariaLabel="Technician profile, verification, and reviews"
       footer={
@@ -159,7 +171,9 @@ export function TechnicianTrustSheet({
                 )}
               </div>
               <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                {technician.specialty} · {technician.area}
+                {technician.specialty}
+                {experienceYears ? ` · ${experienceYears}` : ""} ·{" "}
+                {technician.area}
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
                 <span className="inline-flex items-center gap-1 text-[var(--text-primary)]">

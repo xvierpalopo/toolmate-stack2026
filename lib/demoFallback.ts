@@ -16,6 +16,7 @@ import {
   type TechnicianBaseLocation,
 } from "@/lib/technicianLocation";
 import { PILOT_VERIFICATION_BY_TECH_ID } from "@/lib/technicianTrust";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
 import { MULTI_REGION_TECHNICIANS } from "@/lib/multiRegionPros";
 import {
   DEPOK_PILOT_CENTER,
@@ -82,6 +83,7 @@ export interface TechnicianDirectoryItem {
   phone?: string | null;
   trade_category: TradeCategory;
   specialty: string;
+  experience_years?: string;
   is_verified: boolean;
   verification_tier?: number;
   verification_profile?: VerificationProfile;
@@ -518,6 +520,12 @@ export const FALLBACK_TECHNICIANS: TechnicianDirectoryItem[] =
     ...t,
     avatar_url: t.avatar_url ?? TECH_AVATAR_BY_ID[t.id],
     service_radius_km: t.service_radius_km ?? DEFAULT_PILOT_TECH_RADIUS_KM,
+    experience_years: resolveTechnicianExperienceYears(
+      t.id,
+      t.verification_profile,
+      t.experience_years,
+      true
+    ),
   }));
 
 export function getFallbackTechniciansForCoords(

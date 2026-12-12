@@ -27,6 +27,7 @@ import {
   type WorkingHoursConfig,
 } from "@/lib/scheduleConfig";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import { resolveTechnicianExperienceYears } from "@/lib/technicianExperience";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
 import {
@@ -453,6 +454,7 @@ export async function GET(request: Request) {
 
     const technicians: (TechnicianDirectoryRecord & {
       accepts_online_consult: boolean;
+      experience_years: string;
       available_dates: string[];
       working_hours: WorkingHoursConfig;
       slots: ExtendedSlotView[];
@@ -535,6 +537,12 @@ export async function GET(request: Request) {
           row.verification_profile,
           Boolean(row.is_verified)
         );
+        const experienceYears = resolveTechnicianExperienceYears(
+          row.id,
+          row.verification_profile,
+          null,
+          (row.email || "").toLowerCase().endsWith("@toolmate.demo")
+        );
         const mergedVerificationProfile = {
           ...trust.verification_profile,
           accepts_online_consult: acceptsOnlineConsult,
@@ -552,6 +560,7 @@ export async function GET(request: Request) {
           trade_category: row.trade_category,
           specialty:
             row.specialty || DEFAULT_SPECIALTY_BY_CATEGORY[row.trade_category],
+          experience_years: experienceYears,
           is_verified: Boolean(row.is_verified),
           accepts_online_consult: acceptsOnlineConsult,
           verification_tier: trust.verification_tier,
