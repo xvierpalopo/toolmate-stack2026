@@ -36,6 +36,7 @@ import {
   formatRupiah,
   useDemoApp,
 } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   getBookingStatusMeta,
   getHomeownerBookingRoute,
@@ -45,6 +46,7 @@ import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function BookingsTrackingPage() {
   const router = useRouter();
+  const { locale } = useLanguage();
   const {
     authUser,
     activeRole,
@@ -155,7 +157,7 @@ export default function BookingsTrackingPage() {
       hasRealHandoverReport(tx.diagnostic_handover_report)
     )
   );
-  const statusMeta = getBookingStatusMeta(dbStatus);
+  const statusMeta = getBookingStatusMeta(dbStatus, locale);
   const primaryRoute = getHomeownerBookingRoute(dbStatus, {
     disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,

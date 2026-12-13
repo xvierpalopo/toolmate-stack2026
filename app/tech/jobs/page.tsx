@@ -61,7 +61,7 @@ import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function TechJobsPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -179,7 +179,7 @@ export default function TechJobsPage() {
           : null;
   const homeownerName = homeownerProfile.fullName || "Homeowner";
   const dbStatus = liveBooking?.status ?? null;
-  const statusMeta = getBookingStatusMeta(dbStatus);
+  const statusMeta = getBookingStatusMeta(dbStatus, locale);
   const activeJobHref = dbStatus
     ? getTechBookingRoute(dbStatus)
     : bookingStage === "declined_report_required"

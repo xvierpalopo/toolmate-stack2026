@@ -142,97 +142,99 @@ export interface StatusLabelMeta {
 
 /** Human-readable status labels with zero raw DB enum leaks. */
 export function getBookingStatusMeta(
-  dbStatus?: BookingStatus | null
+  dbStatus?: BookingStatus | null,
+  locale: "en" | "id" = "en"
 ): StatusLabelMeta {
+  const isId = locale === "id";
   switch (dbStatus) {
     case "WAITING_TECH":
       return {
-        label: "Waiting for technician",
-        shortLabel: "Pending",
+        label: isId ? "Menunggu teknisi" : "Waiting for technician",
+        shortLabel: isId ? "Menunggu" : "Pending",
         tone: "warning",
       };
     case "REBOOK_REQUIRED":
       return {
-        label: "Choose a replacement pro",
-        shortLabel: "Rebook needed",
+        label: isId ? "Pilih teknisi pengganti" : "Choose a replacement pro",
+        shortLabel: isId ? "Perlu pindah" : "Rebook needed",
         tone: "warning",
       };
     case "ACCEPTED":
       return {
-        label: "Technician confirmed",
-        shortLabel: "On the way",
+        label: isId ? "Teknisi dikonfirmasi" : "Technician confirmed",
+        shortLabel: isId ? "Menuju lokasi" : "On the way",
         tone: "info",
       };
     case "QUOTE_SENT":
       return {
-        label: "Itemized quote ready",
-        shortLabel: "Review quote",
+        label: isId ? "Penawaran rinci siap" : "Itemized quote ready",
+        shortLabel: isId ? "Tinjau biaya" : "Review quote",
         tone: "info",
       };
     case "DECLINED_PENDING_REPORT":
       return {
-        label: "Waiting for handover report",
-        shortLabel: "Report pending",
+        label: isId ? "Menunggu laporan pemeriksaan" : "Waiting for handover report",
+        shortLabel: isId ? "Menunggu laporan" : "Report pending",
         tone: "warning",
       };
     case "HANDOVER_REVIEW":
       return {
-        label: "Handover report ready for review",
-        shortLabel: "Review report",
+        label: isId ? "Laporan pemeriksaan siap ditinjau" : "Handover report ready for review",
+        shortLabel: isId ? "Tinjau laporan" : "Review report",
         tone: "info",
       };
     case "HANDOVER_COMPLETED":
       return {
-        label: "Handover report approved",
-        shortLabel: "Report saved",
+        label: isId ? "Laporan pemeriksaan disetujui" : "Handover report approved",
+        shortLabel: isId ? "Laporan tersimpan" : "Report saved",
         tone: "success",
       };
     case "IN_PROGRESS":
       return {
-        label: "Repair in progress",
-        shortLabel: "In progress",
+        label: isId ? "Perbaikan sedang berlangsung" : "Repair in progress",
+        shortLabel: isId ? "Berlangsung" : "In progress",
         tone: "info",
       };
     case "PENDING_CONFIRMATION":
       return {
-        label: "Ready for your confirmation",
-        shortLabel: "Confirm repair",
+        label: isId ? "Siap untuk konfirmasi Anda" : "Ready for your confirmation",
+        shortLabel: isId ? "Konfirmasi selesai" : "Confirm repair",
         tone: "warning",
       };
     case "COMPLETED":
       return {
-        label: "Repair completed",
-        shortLabel: "Completed",
+        label: isId ? "Perbaikan selesai" : "Repair completed",
+        shortLabel: isId ? "Selesai" : "Completed",
         tone: "success",
       };
     case "DISPUTED":
       return {
-        label: "Issue reported — funds paused",
-        shortLabel: "Issue open",
+        label: isId ? "Kendala dilaporkan — dana ditahan" : "Issue reported — funds paused",
+        shortLabel: isId ? "Kendala aktif" : "Issue open",
         tone: "danger",
       };
     case "UNDER_CS_REVIEW":
       return {
-        label: "Under support review",
-        shortLabel: "Support review",
+        label: isId ? "Dalam peninjauan tim bantuan" : "Under support review",
+        shortLabel: isId ? "Ditinjau" : "Support review",
         tone: "warning",
       };
     case "REFUNDED":
       return {
-        label: "Refunded to your account",
-        shortLabel: "Refunded",
+        label: isId ? "Dikembalikan ke metode bayar asal" : "Refunded to your account",
+        shortLabel: isId ? "Dikembalikan" : "Refunded",
         tone: "neutral",
       };
     case "CANCELLED":
       return {
-        label: "Booking cancelled",
-        shortLabel: "Cancelled",
+        label: isId ? "Pesanan dibatalkan" : "Booking cancelled",
+        shortLabel: isId ? "Dibatalkan" : "Cancelled",
         tone: "neutral",
       };
     default:
       return {
-        label: "No active booking",
-        shortLabel: "Ready",
+        label: isId ? "Belum ada pesanan aktif" : "No active booking",
+        shortLabel: isId ? "Siap" : "Ready",
         tone: "neutral",
       };
   }

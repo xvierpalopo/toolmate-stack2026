@@ -2,9 +2,11 @@
 
 import React from "react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function LightSwitchToggle({ className = "" }: { className?: string }) {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const isLight = theme === "light";
 
   return (
@@ -13,10 +15,10 @@ export function LightSwitchToggle({ className = "" }: { className?: string }) {
       className={`flex flex-col items-center py-4 text-center ${className}`}
     >
       <p className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-        Light or dark mode?
+        {t("theme.question")}
       </p>
       <p className="mt-1 text-[12.5px] font-normal text-[var(--text-secondary)]">
-        Flip the switch anytime
+        {t("theme.subtitle")}
       </p>
 
       {/* Ultra-Clean GoPay-Style Matte Wall Switch */}

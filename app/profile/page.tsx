@@ -628,7 +628,9 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                {isTech ? "Payout Accounts" : "Payment & Refunds"}
+                {isTech
+                  ? t("profile.payoutAccounts")
+                  : t("profile.paymentRefunds")}
               </div>
               <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
                 {isTech
@@ -710,7 +712,9 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                {isTech ? "Replay Technician Tour" : "Replay Welcome & Tour"}
+                {isTech
+                  ? t("profile.replayTechTour")
+                  : t("profile.replayHomeTour")}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
                 {isTech

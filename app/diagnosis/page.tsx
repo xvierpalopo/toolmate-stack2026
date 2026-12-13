@@ -633,7 +633,7 @@ export default function DiagnosisPage() {
 
             <div className="mt-3 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--success-fg)]">
               <CheckCircle2 size={13} strokeWidth={1.85} className="shrink-0" />
-              <span>Auto-attached to technician dispatch</span>
+              <span>{t("diagnosis.autoAttached")}</span>
             </div>
           </section>
         </div>
@@ -674,7 +674,7 @@ export default function DiagnosisPage() {
                   </span>
                   {isHazard && (
                     <span className="rounded-md bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-extrabold text-white">
-                      Recommended
+                      {t("diagnosis.recommended")}
                     </span>
                   )}
                 </div>
@@ -688,7 +688,7 @@ export default function DiagnosisPage() {
                   Rp 35,000
                 </div>
                 <div className="text-[10.5px] font-semibold text-[var(--success-fg)]">
-                  Credited to repair
+                  {t("diagnosis.creditedToRepair")}
                 </div>
               </div>
             </div>
@@ -729,7 +729,7 @@ export default function DiagnosisPage() {
                   </span>
                 </div>
                 <span className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
-                  Locked
+                  {t("diagnosis.locked")}
                 </span>
               </div>
               <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
@@ -763,7 +763,7 @@ export default function DiagnosisPage() {
                     Rp 15,000
                   </div>
                   <div className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                    Live human pro
+                    {t("diagnosis.liveHumanPro")}
                   </div>
                 </div>
               </div>

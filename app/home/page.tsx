@@ -105,12 +105,15 @@ export default function HomeownerHomePage() {
   );
   const stageLabel =
     bookingStage === "idle" || !dbStatus
-      ? "No active booking yet — scan an issue"
+      ? t("home.noActiveBooking")
       : dbStatus === "WAITING_TECH"
-        ? `Waiting for ${selectedTechName} · ${formatCountdown(countdownSeconds)} left`
+        ? t("home.waitingTech", {
+            name: selectedTechName,
+            time: formatCountdown(countdownSeconds),
+          })
         : dbStatus === "ACCEPTED"
-          ? `${selectedTechName} accepted · Preparing visit`
-          : getBookingStatusMeta(dbStatus).label;
+          ? t("home.acceptedVisit", { name: selectedTechName })
+          : getBookingStatusMeta(dbStatus, locale).label;
 
   const activeCategory =
     liveBooking?.service_request?.ai_triage_json?.trade_category ??
@@ -287,8 +290,13 @@ export default function HomeownerHomePage() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-display text-[14px] font-bold text-[var(--text-primary)]">
                       {bookingStage === "idle"
-                        ? "Start a New Home Repair"
-                        : `${triageResult.issue_summary.replace("Indoor Unit ", "")} · ${selectedTechName}`}
+                        ? t("home.startNewRepair")
+                        : `${
+                            locale === "id" &&
+                            /ac.*leak|leaking.*ac/i.test(triageResult.issue_summary)
+                              ? "Unit Indoor AC Bocor Air"
+                              : triageResult.issue_summary.replace("Indoor Unit ", "")
+                          } · ${selectedTechName}`}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                       <Clock

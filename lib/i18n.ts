@@ -65,6 +65,11 @@ const EN_DICT = {
   "home.services": "Services",
   "home.activeBooking": "Active Booking",
   "home.noActiveBooking": "No active booking yet — scan an issue",
+  "home.startNewRepair": "Start a New Home Repair",
+  "home.waitingTech": "Waiting for {name} · {time} left",
+  "home.acceptedVisit": "{name} accepted · Preparing visit",
+  "theme.question": "Light or dark mode?",
+  "theme.subtitle": "Flip the switch anytime",
 
   // Signup (/signup) & 4-Step Wizard
   "signup.title": "Create Account",
@@ -134,6 +139,11 @@ const EN_DICT = {
   "diagnosis.resumeOnlineConsult": "Resume Online Tech Consultant",
   "diagnosis.lockedForSafety":
     "Locked for your safety. High-risk issues require an On-Site Verified Pro so you stay safe.",
+  "diagnosis.creditedToRepair": "Credited to repair",
+  "diagnosis.recommended": "Recommended",
+  "diagnosis.liveHumanPro": "Live human pro",
+  "diagnosis.locked": "Locked",
+  "diagnosis.autoAttached": "Auto-attached to technician dispatch",
 
   // Handy Quick Chat
   "handy.title": "Ask Handy",
@@ -162,6 +172,10 @@ const EN_DICT = {
   "profile.underVerificationTitle": "Under Verification",
   "profile.underVerificationBody":
     "Our verification team is reviewing your documents and will notify you once your partner account is active.",
+  "profile.paymentRefunds": "Payment & Refunds",
+  "profile.payoutAccounts": "Payout Accounts",
+  "profile.replayHomeTour": "Replay Welcome & Tour",
+  "profile.replayTechTour": "Replay Technician Tour",
 
   // Refund & Payment Protection Clarity (No E-Wallet / Original Payment Method)
   "refund.originalMethodBanner":
@@ -184,6 +198,9 @@ const EN_DICT = {
   "techJobs.title": "Technician Dashboard",
   "techJobs.onsiteTab": "On-Site Verified Pro",
   "techJobs.consultTab": "Online Tech Consultant",
+  "techJobs.onlineTaking": "Online · Taking Jobs",
+  "techJobs.offlineNotTaking": "Offline · Not Taking Jobs",
+  "techJobs.protectedEarnings": "Protected Earnings",
   "proChat.orderChannel": "Order Chat",
   "proChat.supportChannel": "Support Mediation",
   "proChat.placeholder": "Write a message...",
@@ -204,11 +221,11 @@ const ID_DICT: Record<TranslationKey, string> = {
 
   // Services & Service Separation (Strict)
   "service.ac": "Servis AC",
-  "service.acDesc": "Bocor, kurang dingin, cuci AC",
+  "service.acDesc": "Bocor, cuci, kurang dingin",
   "service.plumbing": "Saluran & Pipa",
-  "service.plumbingDesc": "Pipa bocor, mampet, pompa air",
+  "service.plumbingDesc": "Bocor, mampet, pompa",
   "service.electrical": "Kelistrikan",
-  "service.electricalDesc": "MCB jeglek, stop kontak, kabel",
+  "service.electricalDesc": "MCB jeglek, saklar, kabel",
   "service.onlineConsultName": "Konsultan Teknis Online",
   "service.onlineConsultPrice": "Rp 15.000",
   "service.onSiteProName": "Teknisi Kunjungan Terverifikasi",
@@ -246,6 +263,11 @@ const ID_DICT: Record<TranslationKey, string> = {
   "home.services": "Layanan",
   "home.activeBooking": "Pesanan Aktif",
   "home.noActiveBooking": "Belum ada pesanan aktif — pindai masalah dulu",
+  "home.startNewRepair": "Mulai Perbaikan Rumah Baru",
+  "home.waitingTech": "Menunggu {name} · sisa {time}",
+  "home.acceptedVisit": "{name} menerima · Menyiapkan kunjungan",
+  "theme.question": "Mode terang atau gelap?",
+  "theme.subtitle": "Geser saklar kapan saja",
 
   // Signup (/signup) & 4-Step Wizard
   "signup.title": "Buat Akun",
@@ -315,6 +337,11 @@ const ID_DICT: Record<TranslationKey, string> = {
   "diagnosis.resumeOnlineConsult": "Lanjutkan Konsultan Teknis Online",
   "diagnosis.lockedForSafety":
     "Dikunci demi keselamatan Anda. Masalah berisiko tinggi memerlukan Teknisi Kunjungan Terverifikasi.",
+  "diagnosis.creditedToRepair": "Dipotong dari perbaikan",
+  "diagnosis.recommended": "Disarankan",
+  "diagnosis.liveHumanPro": "Spesialis langsung",
+  "diagnosis.locked": "Terkunci",
+  "diagnosis.autoAttached": "Otomatis terlampir ke teknisi",
 
   // Handy Quick Chat
   "handy.title": "Tanya Handy",
@@ -343,6 +370,10 @@ const ID_DICT: Record<TranslationKey, string> = {
   "profile.underVerificationTitle": "Sedang Dalam Verifikasi",
   "profile.underVerificationBody":
     "Tim kami sedang meninjau dokumen Anda dan akan menghubungi segera setelah akun mitra aktif.",
+  "profile.paymentRefunds": "Pembayaran & Pengembalian Dana",
+  "profile.payoutAccounts": "Rekening Pencairan",
+  "profile.replayHomeTour": "Ulangi Panduan Awal",
+  "profile.replayTechTour": "Ulangi Panduan Teknisi",
 
   // Refund & Payment Protection Clarity (No E-Wallet / Original Payment Method)
   "refund.originalMethodBanner":
@@ -365,6 +396,9 @@ const ID_DICT: Record<TranslationKey, string> = {
   "techJobs.title": "Dasbor Teknisi",
   "techJobs.onsiteTab": "Teknisi Kunjungan Terverifikasi",
   "techJobs.consultTab": "Konsultan Teknis Online",
+  "techJobs.onlineTaking": "Online · Menerima Tugas",
+  "techJobs.offlineNotTaking": "Offline · Tidak Menerima Tugas",
+  "techJobs.protectedEarnings": "Pendapatan Terlindungi",
   "proChat.orderChannel": "Chat Pesanan",
   "proChat.supportChannel": "Mediasi Bantuan",
   "proChat.placeholder": "Tulis pesan...",
