@@ -24,6 +24,7 @@ import {
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   isTriageHighRisk,
   type OnlineConsultRecord,
@@ -40,6 +41,7 @@ const TRADE_LABELS: Record<string, string> = {
 
 export default function DiagnosisPage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const {
     authUser,
     triageInput,
@@ -395,7 +397,7 @@ export default function DiagnosisPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <h1 className="font-display text-[20px] font-extrabold text-[var(--text-primary)]">
-          Safety &amp; Job Brief
+          {t("diagnosis.title")}
         </h1>
       </div>
 
@@ -417,10 +419,10 @@ export default function DiagnosisPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <div className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-primary)] px-2 py-0.5 text-[11px] font-extrabold text-white">
                       <AlertTriangle size={12} strokeWidth={2} />
-                      <span>Safety Alert</span>
+                      <span>{t("diagnosis.safetyAlert")}</span>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#E63E32]/30 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--danger-fg)]">
-                      <span>Safety Risk Score: {resolvedScore}/100</span>
+                      <span>{t("diagnosis.riskScore", { score: resolvedScore })}</span>
                     </span>
                     {decisionSource === "deterministic_rule_override" && (
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#302421]/20 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-primary)]">
@@ -454,7 +456,7 @@ export default function DiagnosisPage() {
               )}
               <div className="mt-3 border-t border-[#E63E32]/20 pt-3">
                 <div className="text-[11px] font-bold text-[var(--danger-title)]">
-                  Emergency hotlines
+                  {t("diagnosis.emergencyHotlines")}
                 </div>
                 <div className="mt-1.5 grid grid-cols-3 gap-2">
                   <a
@@ -508,16 +510,14 @@ export default function DiagnosisPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <div className="inline-flex items-center gap-1 rounded-md bg-[#15803D] px-2 py-0.5 text-[11px] font-extrabold text-white">
                       <CheckCircle2 size={12} strokeWidth={2} />
-                      <span>Low Safety Risk</span>
+                      <span>{t("diagnosis.lowRisk")}</span>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
-                      <span>Safety Risk Score: {resolvedScore}/100</span>
+                      <span>{t("diagnosis.riskScore", { score: resolvedScore })}</span>
                     </span>
                   </div>
                   <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-[var(--text-primary)]">
-                    No immediate electrical or flood hazard detected. Choose
-                    Online Tech Consultant (Rp 15,000) or book an On-Site
-                    Verified Pro (Rp 35,000) below.
+                    {t("diagnosis.lowRiskBody")}
                   </p>
                 </div>
               </div>
@@ -661,7 +661,7 @@ export default function DiagnosisPage() {
         {/* 2-Branch Comparison Cards */}
         <section className="space-y-2.5 text-left">
           <div className="text-[11px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
-            CHOOSE HOW TO FIX THIS
+            {t("diagnosis.chooseHow")}
           </div>
 
           {/* Branch 1: On-Site Verified Pro (Rp 35,000) */}
@@ -670,7 +670,7 @@ export default function DiagnosisPage() {
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    On-Site Verified Pro
+                    {t("service.onSiteProName")}
                   </span>
                   {isHazard && (
                     <span className="rounded-md bg-[var(--accent-primary)] px-2 py-0.5 text-[10px] font-extrabold text-white">
@@ -709,7 +709,7 @@ export default function DiagnosisPage() {
               }
               className="tm-tactile mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              <span>Book On-Site Verified Pro (Rp 35,000)</span>
+              <span>{t("diagnosis.bookOnSite")}</span>
               <ArrowRight size={16} strokeWidth={2} />
             </Link>
           </div>
@@ -724,15 +724,16 @@ export default function DiagnosisPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 font-display text-[14.5px] font-extrabold text-[var(--text-secondary)]">
                   <Lock size={14} strokeWidth={2} className="shrink-0" />
-                  <span>Online Tech Consultant (Rp 15,000)</span>
+                  <span>
+                    {t("service.onlineConsultName")} ({t("service.onlineConsultPrice")})
+                  </span>
                 </div>
                 <span className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
                   Locked
                 </span>
               </div>
               <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
-                Locked for your safety. High-risk issues require an On-Site
-                Verified Pro so you stay safe.
+                {t("diagnosis.lockedForSafety")}
               </p>
             </div>
           ) : (
@@ -746,7 +747,7 @@ export default function DiagnosisPage() {
                       className="shrink-0 text-[var(--accent-primary)]"
                     />
                     <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      Online Tech Consultant
+                      {t("service.onlineConsultName")}
                     </span>
                     <span className="rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
                       Low Risk
@@ -791,8 +792,8 @@ export default function DiagnosisPage() {
                   {checkingAvailability
                     ? "Checking available specialists..."
                     : activeConsult?.payment_status === "PAID"
-                      ? "Resume Online Tech Consultant"
-                      : "Start Online Tech Consultant (Rp 15,000)"}
+                      ? t("diagnosis.resumeOnlineConsult")
+                      : t("diagnosis.startOnlineConsult")}
                 </span>
               </button>
             </div>

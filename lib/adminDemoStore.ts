@@ -18,6 +18,15 @@ export interface AdminTechnicianItem {
   experience_years: string;
   certification: string;
   ktp_photo_url: string | null;
+  selfie_ktp_url?: string | null;
+  domicile_doc_url?: string | null;
+  skck_doc_url?: string | null;
+  certification_photo_url?: string | null;
+  open_to_partner_training?: boolean;
+  payout_bank_name?: string | null;
+  payout_account_number?: string | null;
+  payout_account_holder?: string | null;
+  bank_book_url?: string | null;
   private_base_address: string;
   area: string;
   coords: { lat: number; lng: number } | null;

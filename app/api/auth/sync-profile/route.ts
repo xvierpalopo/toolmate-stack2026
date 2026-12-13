@@ -185,6 +185,84 @@ export async function POST(request: Request) {
             ? meta.avatar_url.trim()
             : undefined;
 
+      const pickStr = (
+        bodyVal: unknown,
+        metaVal: unknown,
+        maxLen = 300
+      ): string | undefined => {
+        if (typeof bodyVal === "string" && bodyVal.trim()) {
+          return bodyVal.trim().slice(0, maxLen);
+        }
+        if (typeof metaVal === "string" && metaVal.trim()) {
+          return metaVal.trim().slice(0, maxLen);
+        }
+        return undefined;
+      };
+
+      const partnerMetaPatch: Record<string, unknown> = {};
+      const ktpPhotoUrl = pickStr(body.ktp_photo_url, meta.ktp_photo_url, 600);
+      const selfieKtpUrl = pickStr(body.selfie_ktp_url, meta.selfie_ktp_url, 600);
+      const domicileDocUrl = pickStr(body.domicile_doc_url, meta.domicile_doc_url, 600);
+      const skckDocUrl = pickStr(body.skck_doc_url, meta.skck_doc_url, 600);
+      const certificationPhotoUrl = pickStr(
+        body.certification_photo_url,
+        meta.certification_photo_url,
+        600
+      );
+      const bankBookUrl = pickStr(body.bank_book_url, meta.bank_book_url, 600);
+      const payoutBankName = pickStr(body.payout_bank_name, meta.payout_bank_name, 60);
+      const payoutAccountNumber = pickStr(
+        body.payout_account_number,
+        meta.payout_account_number,
+        40
+      );
+      const payoutAccountHolder = pickStr(
+        body.payout_account_holder,
+        meta.payout_account_holder,
+        100
+      );
+      const experienceYears = pickStr(body.experience_years, meta.experience_years, 32);
+      const certification = pickStr(body.certification, meta.certification, 80);
+      const privateBaseAddress = pickStr(
+        body.private_base_address,
+        meta.private_base_address,
+        240
+      );
+      const recommenderName = pickStr(body.recommender_name, meta.recommender_name, 100);
+      const recommenderPhone = pickStr(body.recommender_phone, meta.recommender_phone, 32);
+      const openToPartnerTraining =
+        typeof body.open_to_partner_training === "boolean"
+          ? body.open_to_partner_training
+          : typeof meta.open_to_partner_training === "boolean"
+            ? meta.open_to_partner_training
+            : undefined;
+
+      if (ktpPhotoUrl) partnerMetaPatch.ktp_photo_url = ktpPhotoUrl;
+      if (selfieKtpUrl) partnerMetaPatch.selfie_ktp_url = selfieKtpUrl;
+      if (domicileDocUrl) partnerMetaPatch.domicile_doc_url = domicileDocUrl;
+      if (skckDocUrl) partnerMetaPatch.skck_doc_url = skckDocUrl;
+      if (certificationPhotoUrl) {
+        partnerMetaPatch.certification_photo_url = certificationPhotoUrl;
+      }
+      if (bankBookUrl) partnerMetaPatch.bank_book_url = bankBookUrl;
+      if (payoutBankName) partnerMetaPatch.payout_bank_name = payoutBankName;
+      if (payoutAccountNumber) {
+        partnerMetaPatch.payout_account_number = payoutAccountNumber;
+      }
+      if (payoutAccountHolder) {
+        partnerMetaPatch.payout_account_holder = payoutAccountHolder;
+      }
+      if (experienceYears) partnerMetaPatch.experience_years = experienceYears;
+      if (certification) partnerMetaPatch.certification = certification;
+      if (privateBaseAddress) {
+        partnerMetaPatch.private_base_address = privateBaseAddress;
+      }
+      if (recommenderName) partnerMetaPatch.recommender_name = recommenderName;
+      if (recommenderPhone) partnerMetaPatch.recommender_phone = recommenderPhone;
+      if (typeof openToPartnerTraining === "boolean") {
+        partnerMetaPatch.open_to_partner_training = openToPartnerTraining;
+      }
+
       const { data: existingTech } = await admin
         .from("technicians")
         .select(
@@ -198,7 +276,8 @@ export async function POST(request: Request) {
           Boolean(explicitCoords) ||
           body.service_radius_km !== undefined ||
           body.area_label !== undefined ||
-          body.avatar_url !== undefined;
+          body.avatar_url !== undefined ||
+          Object.keys(partnerMetaPatch).length > 0;
 
         if (shouldPatchBase) {
           const existingProfile =
@@ -217,6 +296,7 @@ export async function POST(request: Request) {
                 : {}),
               verification_profile: {
                 ...existingProfile,
+                ...partnerMetaPatch,
                 service_radius_km: serviceRadiusKm,
                 ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
               },
@@ -267,6 +347,7 @@ export async function POST(request: Request) {
             jobs_count: 0,
             weekly_hours: "Mon–Sat · 08:00 – 18:00",
             verification_profile: {
+              ...partnerMetaPatch,
               service_radius_km: serviceRadiusKm,
               ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
             },

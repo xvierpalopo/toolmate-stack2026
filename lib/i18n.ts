@@ -1,0 +1,309 @@
+export type Locale = "en" | "id";
+
+export const DEFAULT_LOCALE: Locale = "en";
+export const LOCALE_STORAGE_KEY = "toolmate_locale";
+
+export function sanitizeLocale(raw: unknown): Locale {
+  if (typeof raw === "string" && raw.trim().toLowerCase() === "id") {
+    return "id";
+  }
+  return "en";
+}
+
+const EN_DICT = {
+  // Navigation
+  "nav.home": "Home",
+  "nav.techs": "Techs",
+  "nav.scan": "Scan",
+  "nav.bookings": "Bookings",
+  "nav.profile": "Profile",
+  "nav.jobs": "Jobs",
+  "nav.activeJob": "Active Job",
+  "nav.schedule": "Schedule",
+
+  // Services & Service Separation (Strict)
+  "service.ac": "AC Repair",
+  "service.acDesc": "Leaks, weak cooling, wash",
+  "service.plumbing": "Plumbing",
+  "service.plumbingDesc": "Pipe leaks, clogs, pump fix",
+  "service.electrical": "Electrical",
+  "service.electricalDesc": "Tripping MCB, outlets, wiring",
+  "service.onlineConsultName": "Online Tech Consultant",
+  "service.onlineConsultPrice": "Rp 15,000",
+  "service.onSiteProName": "On-Site Verified Pro",
+  "service.onSiteProPrice": "Rp 35,000",
+
+  // Login / Entry (/)
+  "login.heroTitle": "Verified Home Repairs, Made Simple.",
+  "login.welcomeBack": "Welcome back",
+  "login.subtitle": "Sign in to book verified home repair technicians.",
+  "login.email": "Email",
+  "login.password": "Password",
+  "login.passwordPlaceholder": "Enter your password",
+  "login.forgotPassword": "Forgot password?",
+  "login.signIn": "Sign In",
+  "login.signingIn": "Signing In...",
+  "login.noAccount": "Don't have an account?",
+  "login.signUp": "Sign Up",
+  "login.tryDemo": "Try Instant Demo →",
+  "login.support": "Support: help@toolmate.id",
+
+  // Demo Selector (/demo)
+  "demo.title": "Instant Demo",
+  "demo.subtitle": "Choose a role to preview ToolMate.",
+  "demo.homeowner": "Homeowner",
+  "demo.technician": "Technician",
+  "demo.reset": "Reset Demo Data",
+  "demo.resetting": "Resetting...",
+
+  // Home (/home)
+  "home.hi": "Hi, {name}",
+  "home.heroTitle": "Safe, verified\nhome repairs.",
+  "home.heroSubtitle": "Rp 35,000 flat inspection. Pay repair after approval.",
+  "home.scanCta": "Scan & Consult Issue",
+  "home.askHandy": "Not sure yet? Ask Handy AI",
+  "home.services": "Services",
+  "home.activeBooking": "Active Booking",
+  "home.noActiveBooking": "No active booking yet — scan an issue",
+
+  // Signup (/signup) & 4-Step Wizard
+  "signup.title": "Create Account",
+  "signup.subtitleHomeowner": "Join ToolMate for verified home repairs.",
+  "signup.subtitleTech": "Apply as an Individual Partner in 4 quick steps.",
+  "signup.roleHomeowner": "Homeowner",
+  "signup.roleTech": "Technician",
+  "signup.stepOf": "Step {step} of 4",
+  "signup.step1Short": "Profile",
+  "signup.step1Title": "Profile & Trade",
+  "signup.step2Short": "Identity",
+  "signup.step2Title": "Identity & Background",
+  "signup.step3Short": "Skills",
+  "signup.step3Title": "Competency & Certification",
+  "signup.step4Short": "Payout",
+  "signup.step4Title": "Payout Account & Consent",
+  "signup.fullName": "Full Name",
+  "signup.phone": "Active Phone / WhatsApp",
+  "signup.tradeCategory": "Trade Category",
+  "signup.experience": "Years of Experience",
+  "signup.ktpLabel": "ID Card (KTP) Photo",
+  "signup.selfieKtpLabel": "Selfie Holding ID Card (Selfie + KTP)",
+  "signup.domicileLabel": "Proof of Residence (Surat Domisili)",
+  "signup.skckLabel": "Police Clearance (SKCK)",
+  "signup.recommendedBadge": "Recommended — speeds up review",
+  "signup.requiredBadge": "Required",
+  "signup.optionalBadge": "Optional",
+  "signup.certPhotoLabel": "Professional Certificate Photo (BNSP or equivalent)",
+  "signup.partnerTrainingLabel":
+    "I don't have a formal certificate yet — I'm interested in joining ToolMate's partner training & competency assessment.",
+  "signup.payoutBank": "Payout Bank",
+  "signup.bcaPreferred": "BCA preferred for faster payouts",
+  "signup.accountNumber": "Account Number",
+  "signup.accountHolder": "Account Holder Name",
+  "signup.bankBookLabel": "Bank Passbook / Savings Book Photo",
+  "signup.back": "Back",
+  "signup.nextPrefix": "Next: {step}",
+  "signup.submitHomeowner": "Create Account",
+  "signup.submitTech": "Submit Technician Application",
+  "signup.alreadyHaveAccount": "Already have an account?",
+
+  // Diagnosis (/diagnosis)
+  "diagnosis.title": "Safety & Job Brief",
+  "diagnosis.safetyAlert": "Safety Alert",
+  "diagnosis.lowRisk": "Low Safety Risk",
+  "diagnosis.riskScore": "Safety Risk Score: {score}/100",
+  "diagnosis.emergencyHotlines": "Emergency hotlines",
+  "diagnosis.lowRiskBody":
+    "No immediate electrical or flood hazard detected. Handy shares possible causes and safe precautions only—never step-by-step repair instructions. Choose Online Tech Consultant (Rp 15,000) or book an On-Site Verified Pro (Rp 35,000) below.",
+  "diagnosis.jobBriefHeader": "PRE-VISIT JOB BRIEF",
+  "diagnosis.marketPrice": "Estimated Market Price Range",
+  "diagnosis.chooseHow": "CHOOSE HOW TO FIX THIS",
+  "diagnosis.bookOnSite": "Book On-Site Verified Pro (Rp 35,000)",
+  "diagnosis.startOnlineConsult": "Start Online Tech Consultant (Rp 15,000)",
+  "diagnosis.resumeOnlineConsult": "Resume Online Tech Consultant",
+  "diagnosis.lockedForSafety":
+    "Locked for your safety. High-risk issues require an On-Site Verified Pro so you stay safe.",
+
+  // Handy Quick Chat
+  "handy.title": "Ask Handy",
+  "handy.helpingWith": "Helping with: {screen}",
+  "handy.disclaimer":
+    "Possible causes & safe precautions only — no DIY repair steps",
+  "handy.hazardBanner": "Safety Hazard Detected",
+  "handy.scanForSafety": "Scan Issue for Safety Check",
+  "handy.scanPhoto": "Scan Issue Photo",
+  "handy.checking": "Handy is checking",
+  "handy.readyForSafety": "Ready for a proper safety check?",
+  "handy.escalationBody":
+    "Scan a photo of the issue to run a safety check and unlock Online Tech Consultant (Rp 15,000) or On-Site Verified Pro (Rp 35,000).",
+
+  // Profile (/profile)
+  "profile.title": "Profile",
+  "profile.languageTitle": "Language / Bahasa",
+  "profile.languageSubtitle": "Switch app and Handy AI language anytime",
+  "profile.english": "English",
+  "profile.indonesian": "Bahasa Indonesia",
+  "profile.languageSaved": "Language updated to English.",
+  "profile.signOut": "Sign Out",
+  "profile.resetDemo": "Reset Demo Data",
+  "profile.privacyTitle": "Privacy & Data Ethics",
+  "profile.helpTitle": "Help & Safety",
+} as const;
+
+export type TranslationKey = keyof typeof EN_DICT;
+
+const ID_DICT: Record<TranslationKey, string> = {
+  // Navigation
+  "nav.home": "Beranda",
+  "nav.techs": "Teknisi",
+  "nav.scan": "Pindai",
+  "nav.bookings": "Pesanan",
+  "nav.profile": "Profil",
+  "nav.jobs": "Tugas",
+  "nav.activeJob": "Tugas Aktif",
+  "nav.schedule": "Jadwal",
+
+  // Services & Service Separation (Strict)
+  "service.ac": "Servis AC",
+  "service.acDesc": "Bocor, kurang dingin, cuci AC",
+  "service.plumbing": "Saluran & Pipa",
+  "service.plumbingDesc": "Pipa bocor, mampet, pompa air",
+  "service.electrical": "Kelistrikan",
+  "service.electricalDesc": "MCB jeglek, stop kontak, kabel",
+  "service.onlineConsultName": "Konsultan Teknis Online",
+  "service.onlineConsultPrice": "Rp 15.000",
+  "service.onSiteProName": "Teknisi Kunjungan Terverifikasi",
+  "service.onSiteProPrice": "Rp 35.000",
+
+  // Login / Entry (/)
+  "login.heroTitle": "Perbaikan Rumah Terverifikasi, Lebih Praktis.",
+  "login.welcomeBack": "Selamat datang kembali",
+  "login.subtitle": "Masuk untuk memesan teknisi perbaikan rumah terverifikasi.",
+  "login.email": "Email",
+  "login.password": "Kata Sandi",
+  "login.passwordPlaceholder": "Masukkan kata sandi Anda",
+  "login.forgotPassword": "Lupa kata sandi?",
+  "login.signIn": "Masuk",
+  "login.signingIn": "Sedang masuk...",
+  "login.noAccount": "Belum punya akun?",
+  "login.signUp": "Daftar",
+  "login.tryDemo": "Coba Demo Instan →",
+  "login.support": "Bantuan: help@toolmate.id",
+
+  // Demo Selector (/demo)
+  "demo.title": "Demo Instan",
+  "demo.subtitle": "Pilih peran untuk mencoba ToolMate.",
+  "demo.homeowner": "Pemilik Rumah",
+  "demo.technician": "Teknisi",
+  "demo.reset": "Atur Ulang Data Demo",
+  "demo.resetting": "Mengatur ulang...",
+
+  // Home (/home)
+  "home.hi": "Halo, {name}",
+  "home.heroTitle": "Perbaikan rumah\naman & terverifikasi.",
+  "home.heroSubtitle": "Biaya survei tetap Rp 35.000. Bayar perbaikan setelah setuju.",
+  "home.scanCta": "Pindai & Konsultasi Masalah",
+  "home.askHandy": "Belum yakin? Tanya Handy AI",
+  "home.services": "Layanan",
+  "home.activeBooking": "Pesanan Aktif",
+  "home.noActiveBooking": "Belum ada pesanan aktif — pindai masalah dulu",
+
+  // Signup (/signup) & 4-Step Wizard
+  "signup.title": "Buat Akun",
+  "signup.subtitleHomeowner": "Gabung ToolMate untuk perbaikan rumah terverifikasi.",
+  "signup.subtitleTech": "Daftar sebagai Mitra Perseorangan dalam 4 langkah singkat.",
+  "signup.roleHomeowner": "Pemilik Rumah",
+  "signup.roleTech": "Teknisi",
+  "signup.stepOf": "Langkah {step} dari 4",
+  "signup.step1Short": "Profil",
+  "signup.step1Title": "Profil & Keahlian",
+  "signup.step2Short": "Identitas",
+  "signup.step2Title": "Identitas & Latar Belakang",
+  "signup.step3Short": "Sertifikasi",
+  "signup.step3Title": "Kompetensi & Sertifikasi",
+  "signup.step4Short": "Rekening",
+  "signup.step4Title": "Rekening Pencairan & Persetujuan",
+  "signup.fullName": "Nama Lengkap",
+  "signup.phone": "Nomor HP / WhatsApp Aktif",
+  "signup.tradeCategory": "Kategori Keahlian",
+  "signup.experience": "Pengalaman Kerja",
+  "signup.ktpLabel": "Foto KTP",
+  "signup.selfieKtpLabel": "Selfie Memegang KTP (Selfie + KTP)",
+  "signup.domicileLabel": "Surat Domisili",
+  "signup.skckLabel": "SKCK",
+  "signup.recommendedBadge": "Disarankan — mempercepat peninjauan",
+  "signup.requiredBadge": "Wajib",
+  "signup.optionalBadge": "Opsional",
+  "signup.certPhotoLabel": "Foto Sertifikat Profesi (BNSP atau setara)",
+  "signup.partnerTrainingLabel":
+    "Saya belum memiliki sertifikat resmi — saya bersedia mengikuti pelatihan mitra & asesmen kompetensi ToolMate.",
+  "signup.payoutBank": "Bank Pencairan",
+  "signup.bcaPreferred": "BCA diutamakan agar pencairan lebih cepat",
+  "signup.accountNumber": "Nomor Rekening",
+  "signup.accountHolder": "Nama Pemilik Rekening",
+  "signup.bankBookLabel": "Foto Buku Tabungan",
+  "signup.back": "Kembali",
+  "signup.nextPrefix": "Lanjut: {step}",
+  "signup.submitHomeowner": "Buat Akun",
+  "signup.submitTech": "Kirim Pendaftaran Teknisi",
+  "signup.alreadyHaveAccount": "Sudah punya akun?",
+
+  // Diagnosis (/diagnosis)
+  "diagnosis.title": "Ringkasan Keamanan & Pekerjaan",
+  "diagnosis.safetyAlert": "Peringatan Keamanan",
+  "diagnosis.lowRisk": "Risiko Keamanan Rendah",
+  "diagnosis.riskScore": "Skor Risiko Keamanan: {score}/100",
+  "diagnosis.emergencyHotlines": "Nomor darurat",
+  "diagnosis.lowRiskBody":
+    "Tidak terdeteksi bahaya listrik atau banjir langsung. Handy hanya memberikan kemungkinan penyebab dan langkah pengamanan sementara—bukan panduan perbaikan teknis. Pilih Konsultan Teknis Online (Rp 15.000) atau pesan Teknisi Kunjungan Terverifikasi (Rp 35.000) di bawah.",
+  "diagnosis.jobBriefHeader": "RINGKASAN SEBELUM KUNJUNGAN",
+  "diagnosis.marketPrice": "Perkiraan Rentang Harga Pasar",
+  "diagnosis.chooseHow": "PILIH CARA PENANGANAN",
+  "diagnosis.bookOnSite": "Pesan Teknisi Kunjungan Terverifikasi (Rp 35.000)",
+  "diagnosis.startOnlineConsult": "Mulai Konsultan Teknis Online (Rp 15.000)",
+  "diagnosis.resumeOnlineConsult": "Lanjutkan Konsultan Teknis Online",
+  "diagnosis.lockedForSafety":
+    "Dikunci demi keselamatan Anda. Masalah berisiko tinggi memerlukan Teknisi Kunjungan Terverifikasi.",
+
+  // Handy Quick Chat
+  "handy.title": "Tanya Handy",
+  "handy.helpingWith": "Membantu di: {screen}",
+  "handy.disclaimer":
+    "Hanya kemungkinan penyebab & pengamanan awal — tanpa langkah perbaikan mandiri",
+  "handy.hazardBanner": "Potensi Bahaya Terdeteksi",
+  "handy.scanForSafety": "Pindai Masalah untuk Cek Keamanan",
+  "handy.scanPhoto": "Pindai Foto Masalah",
+  "handy.checking": "Handy sedang memeriksa",
+  "handy.readyForSafety": "Siap cek keamanan lebih menyeluruh?",
+  "handy.escalationBody":
+    "Pindai foto masalah untuk cek keamanan dan membuka Konsultan Teknis Online (Rp 15.000) atau Teknisi Kunjungan Terverifikasi (Rp 35.000).",
+
+  // Profile (/profile)
+  "profile.title": "Profil",
+  "profile.languageTitle": "Bahasa / Language",
+  "profile.languageSubtitle": "Ubah bahasa aplikasi dan Handy AI kapan saja",
+  "profile.english": "English",
+  "profile.indonesian": "Bahasa Indonesia",
+  "profile.languageSaved": "Bahasa diubah ke Bahasa Indonesia.",
+  "profile.signOut": "Keluar",
+  "profile.resetDemo": "Atur Ulang Data Demo",
+  "profile.privacyTitle": "Privasi & Etika Data",
+  "profile.helpTitle": "Bantuan & Keamanan",
+};
+
+export const DICTIONARY: Record<Locale, Record<TranslationKey, string>> = {
+  en: EN_DICT,
+  id: ID_DICT,
+};
+
+export function translate(
+  locale: Locale,
+  key: TranslationKey,
+  params?: Record<string, string | number>
+): string {
+  const safeLocale = sanitizeLocale(locale);
+  const template = DICTIONARY[safeLocale]?.[key] || DICTIONARY.en[key] || "";
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (_match, token: string) =>
+    params[token] !== undefined ? String(params[token]) : ""
+  );
+}

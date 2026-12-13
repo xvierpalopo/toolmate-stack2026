@@ -13,6 +13,33 @@ import {
 const KTP_UPLOAD_RATE_LIMIT = 10;
 const KTP_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
+export const ALLOWED_PARTNER_DOC_TYPES = [
+  "ktp",
+  "selfie_ktp",
+  "domicile",
+  "skck",
+  "bank_book",
+  "certification",
+] as const;
+
+export type PartnerDocType = (typeof ALLOWED_PARTNER_DOC_TYPES)[number];
+
+function resolveDocType(
+  raw: FormDataEntryValue | null
+): { ok: true; docType: PartnerDocType } | { ok: false } {
+  if (raw === null || raw === undefined) {
+    return { ok: true, docType: "ktp" };
+  }
+  const normalized = String(raw).trim().toLowerCase();
+  if (!normalized) {
+    return { ok: true, docType: "ktp" };
+  }
+  if ((ALLOWED_PARTNER_DOC_TYPES as readonly string[]).includes(normalized)) {
+    return { ok: true, docType: normalized as PartnerDocType };
+  }
+  return { ok: false };
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
@@ -47,10 +74,20 @@ export async function POST(request: Request) {
     }
 
     const formData = await request.formData();
+    const docTypeCheck = resolveDocType(formData.get("doc_type"));
+    if (!docTypeCheck.ok) {
+      return apiError(
+        "Unsupported document type. Choose a valid verification document.",
+        "INVALID_DOC_TYPE",
+        400
+      );
+    }
+    const docType = docTypeCheck.docType;
+
     const file = formData.get("photo");
     if (!(file instanceof File)) {
       return apiError(
-        "Please select a KTP photo to upload.",
+        "Please select a verification document photo to upload.",
         "MISSING_PHOTO",
         400
       );
@@ -62,7 +99,7 @@ export async function POST(request: Request) {
     });
     if (!validation.ok) {
       return apiError(
-        validation.error || "Invalid KTP photo file.",
+        validation.error || "Invalid document photo file.",
         "INVALID_KTP_FILE",
         400
       );
@@ -76,7 +113,7 @@ export async function POST(request: Request) {
     );
     if (!imgCheck.ok) {
       return apiError(
-        imgCheck.error || "Invalid KTP photo file.",
+        imgCheck.error || "Invalid document photo file.",
         "INVALID_KTP_FILE",
         400
       );
@@ -84,7 +121,7 @@ export async function POST(request: Request) {
 
     const mime = imgCheck.mime;
     const ext = imgCheck.ext;
-    const objectPath = `ktp-verification/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+    const objectPath = `ktp-verification/${docType}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
     const hasLiveSupabase =
@@ -110,6 +147,7 @@ export async function POST(request: Request) {
               {
                 url: pubData.publicUrl,
                 path: objectPath,
+                doc_type: docType,
                 storage: "supabase_storage",
               },
               201
@@ -125,6 +163,7 @@ export async function POST(request: Request) {
       {
         url: `storage://issue-photos/${objectPath}`,
         path: objectPath,
+        doc_type: docType,
         storage: "local_reference",
       },
       201

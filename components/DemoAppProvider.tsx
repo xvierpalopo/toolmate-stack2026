@@ -472,6 +472,15 @@ interface DemoAppContextValue extends PersistedDemoState {
     experienceYears?: string;
     certification?: string;
     ktpPhotoUrl?: string;
+    selfieKtpUrl?: string;
+    domicileDocUrl?: string;
+    skckDocUrl?: string;
+    certificationPhotoUrl?: string;
+    openToPartnerTraining?: boolean;
+    payoutBankName?: string;
+    payoutAccountNumber?: string;
+    payoutAccountHolder?: string;
+    bankBookUrl?: string;
     recommenderName?: string;
     recommenderPhone?: string;
     agreedTerms: boolean;
@@ -4108,6 +4117,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       experienceYears,
       certification,
       ktpPhotoUrl,
+      selfieKtpUrl,
+      domicileDocUrl,
+      skckDocUrl,
+      certificationPhotoUrl,
+      openToPartnerTraining,
+      payoutBankName,
+      payoutAccountNumber,
+      payoutAccountHolder,
+      bankBookUrl,
       recommenderName,
       recommenderPhone,
       agreedTerms,
@@ -4127,6 +4145,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       experienceYears?: string;
       certification?: string;
       ktpPhotoUrl?: string;
+      selfieKtpUrl?: string;
+      domicileDocUrl?: string;
+      skckDocUrl?: string;
+      certificationPhotoUrl?: string;
+      openToPartnerTraining?: boolean;
+      payoutBankName?: string;
+      payoutAccountNumber?: string;
+      payoutAccountHolder?: string;
+      bankBookUrl?: string;
       recommenderName?: string;
       recommenderPhone?: string;
       agreedTerms: boolean;
@@ -4160,6 +4187,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           experienceYears,
           certification,
           ktpPhotoUrl,
+          selfieKtpUrl,
+          domicileDocUrl,
+          skckDocUrl,
+          certificationPhotoUrl,
+          openToPartnerTraining,
+          payoutBankName,
+          payoutAccountNumber,
+          payoutAccountHolder,
+          bankBookUrl,
           recommenderName,
           recommenderPhone,
         });
@@ -4193,6 +4229,43 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                       ? { certification: techFields.certification }
                       : {}),
                     ktp_photo_url: techFields.ktpPhotoUrl,
+                    ...(techFields.selfieKtpUrl
+                      ? { selfie_ktp_url: techFields.selfieKtpUrl }
+                      : {}),
+                    ...(techFields.domicileDocUrl
+                      ? { domicile_doc_url: techFields.domicileDocUrl }
+                      : {}),
+                    ...(techFields.skckDocUrl
+                      ? { skck_doc_url: techFields.skckDocUrl }
+                      : {}),
+                    ...(techFields.certificationPhotoUrl
+                      ? {
+                          certification_photo_url:
+                            techFields.certificationPhotoUrl,
+                        }
+                      : {}),
+                    ...(typeof techFields.openToPartnerTraining === "boolean"
+                      ? {
+                          open_to_partner_training:
+                            techFields.openToPartnerTraining,
+                        }
+                      : {}),
+                    ...(techFields.payoutBankName
+                      ? { payout_bank_name: techFields.payoutBankName }
+                      : {}),
+                    ...(techFields.payoutAccountNumber
+                      ? {
+                          payout_account_number: techFields.payoutAccountNumber,
+                        }
+                      : {}),
+                    ...(techFields.payoutAccountHolder
+                      ? {
+                          payout_account_holder: techFields.payoutAccountHolder,
+                        }
+                      : {}),
+                    ...(techFields.bankBookUrl
+                      ? { bank_book_url: techFields.bankBookUrl }
+                      : {}),
                     recommender_name: techFields.recommenderName,
                     recommender_phone: techFields.recommenderPhone,
                     verification_status: "PENDING_REVIEW",
@@ -4242,7 +4315,58 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             body: JSON.stringify({
               role: validation.data.role,
               full_name: validation.data.fullName,
-              ...(techFields ? { phone: techFields.phone } : {}),
+              ...(techFields
+                ? {
+                    phone: techFields.phone,
+                    experience_years: techFields.experienceYears,
+                    ...(techFields.certification
+                      ? { certification: techFields.certification }
+                      : {}),
+                    ktp_photo_url: techFields.ktpPhotoUrl,
+                    ...(techFields.selfieKtpUrl
+                      ? { selfie_ktp_url: techFields.selfieKtpUrl }
+                      : {}),
+                    ...(techFields.domicileDocUrl
+                      ? { domicile_doc_url: techFields.domicileDocUrl }
+                      : {}),
+                    ...(techFields.skckDocUrl
+                      ? { skck_doc_url: techFields.skckDocUrl }
+                      : {}),
+                    ...(techFields.certificationPhotoUrl
+                      ? {
+                          certification_photo_url:
+                            techFields.certificationPhotoUrl,
+                        }
+                      : {}),
+                    ...(typeof techFields.openToPartnerTraining === "boolean"
+                      ? {
+                          open_to_partner_training:
+                            techFields.openToPartnerTraining,
+                        }
+                      : {}),
+                    ...(techFields.payoutBankName
+                      ? { payout_bank_name: techFields.payoutBankName }
+                      : {}),
+                    ...(techFields.payoutAccountNumber
+                      ? {
+                          payout_account_number: techFields.payoutAccountNumber,
+                        }
+                      : {}),
+                    ...(techFields.payoutAccountHolder
+                      ? {
+                          payout_account_holder: techFields.payoutAccountHolder,
+                        }
+                      : {}),
+                    ...(techFields.bankBookUrl
+                      ? { bank_book_url: techFields.bankBookUrl }
+                      : {}),
+                    recommender_name: techFields.recommenderName,
+                    recommender_phone: techFields.recommenderPhone,
+                  }
+                : {}),
+              ...(privateBaseAddress?.trim()
+                ? { private_base_address: privateBaseAddress.trim() }
+                : {}),
               ...(specialty?.trim() ? { specialty: specialty.trim() } : {}),
               ...(tradeCategory ? { trade_category: tradeCategory } : {}),
               ...(serviceArea?.trim()
@@ -4327,6 +4451,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           experienceYears: techFields?.experienceYears,
           certification: techFields?.certification || undefined,
           ktpPhotoUrl: techFields?.ktpPhotoUrl,
+          selfieKtpUrl: techFields?.selfieKtpUrl,
+          domicileDocUrl: techFields?.domicileDocUrl,
+          skckDocUrl: techFields?.skckDocUrl,
+          certificationPhotoUrl: techFields?.certificationPhotoUrl,
+          openToPartnerTraining: techFields?.openToPartnerTraining,
+          payoutBankName: techFields?.payoutBankName,
+          payoutAccountNumber: techFields?.payoutAccountNumber,
+          payoutAccountHolder: techFields?.payoutAccountHolder,
+          bankBookUrl: techFields?.bankBookUrl,
           recommenderName: techFields?.recommenderName,
           recommenderPhone: techFields?.recommenderPhone,
           consentAt: recordedConsent,

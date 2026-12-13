@@ -1,6 +1,8 @@
 # ToolMate Architecture and User Flowcharts
 
-Status: synced with the code after Batch 12B (96 of 96 automated guardrails in `tests/guardrails.test.ts`).
+Status: synced with the code after Batch 13B (101 of 101 automated guardrails in `tests/guardrails.test.ts`).
+
+Bilingual preference: UI and Handy AI (`/api/triage`, `/api/handy-chat`) default to English (`en`) and support Bahasa Indonesia (`id`) via the `EN | ID` toggle on entry screens and `/profile` settings. Service names stay distinct in both languages: **Online Tech Consultant** / **Konsultan Teknis Online** (Rp 15,000) vs **On-Site Verified Pro** / **Teknisi Kunjungan Terverifikasi** (Rp 35,000).
 
 ToolMate sells two different human services. Keep the names apart everywhere:
 
@@ -89,13 +91,13 @@ Security boundaries (verified in code):
 
 ```mermaid
 flowchart TD
-    START(["Homeowner opens /home"]) --> SCAN["Primary path: /scan<br/>Photo + symptom chips + description<br/>Target under 2 min"]
+    START(["Homeowner opens /home<br/>EN default or ID via toggle"]) --> SCAN["Primary path: /scan<br/>Photo + symptom chips + description + locale<br/>Target under 2 min"]
     START -->|"Secondary link"| HANDY_OPEN["Not sure yet? Ask Handy AI<br/>CustomEvent toolmate:open-handy-ai"]
 
-    subgraph SG_HANDY["Handy AI - Zero Bypass"]
+    subgraph SG_HANDY["Handy AI - Zero Bypass & No-DIY-Steps Guard"]
         HANDY_OPEN --> H_RULE{"Layer 1: deterministic<br/>keyword screen<br/>before any LLM call"}
         H_RULE -->|"Hazard cue"| H_EMERG["Passive stabilization notice<br/>Active Emergency CTAs<br/>tel:112, tel:113, tel:123<br/>Prominent Scan CTA"]
-        H_RULE -->|"FAQ or minor external check"| H_LLM["Layer 2: LLM prompt rules<br/>3-Zero Rule: Zero-Tool,<br/>Zero-Disassembly, Zero-Hazard<br/>Max 4 short sentences"]
+        H_RULE -->|"FAQ or initial guidance"| H_LLM["Layer 2: LLM prompt rules<br/>3-Zero Rule + No-DIY-Steps Guard<br/>Only: possible causes, what NOT to do,<br/>and safe stabilization precautions<br/>Bilingual EN or ID"]
         H_LLM --> H_CTA["Layer 3: CTA sanitizer<br/>Only /scan is offered for repair intent<br/>Never a direct link to a technician<br/>or Online Tech Consultant"]
     end
 
@@ -289,14 +291,14 @@ Server rules that the diagrams rely on:
 
 ```mermaid
 flowchart TD
-    subgraph SG_REAL["Real signup (KTP)"]
-        R1["/signup as technician"] --> R2["POST /api/auth/upload-ktp<br/>Rate limited, 5 MB cap<br/>JPG, PNG, WebP magic bytes"]
+    subgraph SG_REAL["Real signup (4-Step Individual Partner Wizard)"]
+        R1["/signup Step 1: Profile & Trade<br/>Step 2: KTP + Selfie + Domicile/SKCK<br/>Step 3: Optional Cert or Training Opt-In<br/>Step 4: Payout Bank (BCA preferred) + Passbook"] --> R2["POST /api/auth/upload-ktp<br/>doc_type whitelist: ktp, selfie_ktp,<br/>domicile, skck, bank_book, certification<br/>Rate limited, 5 MB, magic bytes"]
         R2 --> R3["service_role upload<br/>issue-photos / ktp-verification /"]
-        R3 --> R4["Profile with tier 1 identity<br/>status pending"]
+        R3 --> R4["Profile + verification_profile JSONB<br/>status PENDING_REVIEW"]
     end
 
-    subgraph SG_PILOT["Pilot demo specimen"]
-        P1["Seeded pilot technicians<br/>24 across 7 cities, synthetic data"] --> P2["DynamicKtpSpecimenCard<br/>labelled specimen, no real ID"]
+    subgraph SG_PILOT["Pilot demo specimens"]
+        P1["Seeded pilot technicians<br/>24 across 7 cities, synthetic data"] --> P2["DynamicKtpSpecimenCard +<br/>DynamicCertSpecimenCard<br/>SPECIMEN DEMO ONLY"]
     end
 
     R4 --> ADMIN_GATE
@@ -304,11 +306,11 @@ flowchart TD
 
     ADMIN_GATE{"/admin access<br/>Email on allowlist<br/>HMAC HttpOnly cookie valid<br/>allowlist rechecked each request?"}
     ADMIN_GATE -->|"No"| A401["401 ADMIN_UNAUTHORIZED"]
-    ADMIN_GATE -->|"Yes"| REVIEW["/api/admin/technicians<br/>Tier 2 trade skill and portfolio review"]
+    ADMIN_GATE -->|"Yes"| REVIEW["/api/admin/technicians<br/>Full document & certification gallery<br/>object-contain + zoom lightbox<br/>training opt-in & payout check"]
     REVIEW -->|"approve"| VERIFIED["is_verified = true<br/>Appears in public directory"]
     REVIEW -->|"reject or revoke<br/>reason at least 5 chars"| HIDDEN["Hidden from directory"]
 
-    VERIFIED --> DIR["GET /api/technicians<br/>Only is_verified = true<br/>verification_profile whitelisted<br/>tier1, tier2, tier3, accepts_online_consult<br/>Raw email and phone not returned"]
+    VERIFIED --> DIR["GET /api/technicians<br/>Only is_verified = true<br/>verification_profile whitelisted<br/>All document URLs & payout details stripped"]
 
     subgraph SG_MED["3-Channel chat privacy"]
         D0["Dispute opened<br/>DISPUTED or UNDER_CS_REVIEW"] --> CH_ORDER["order<br/>Homeowner and technician<br/>Admin read-only"]
@@ -345,4 +347,4 @@ Facts behind the diagram:
 | KTP storage | `supabase/storage.sql` makes `issue-photos` public-read. Hiding the `ktp-verification/` prefix from public listing is not defined in the repo SQL. Apply and check it in the Supabase project before real signups. |
 | Pilot data | The seeded technicians and reviews are synthetic and labelled as such. |
 
-Automated guardrails: 96 of 96 pass (`tests/guardrails.test.ts`, last case G96).
+Automated guardrails: 101 of 101 pass (`tests/guardrails.test.ts`, last case G101).

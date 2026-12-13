@@ -27,6 +27,7 @@ import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   applySttNameCorrections,
   buildSttNameDictionary,
@@ -140,6 +141,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 
 function ScanIssueInner() {
   const router = useRouter();
+  const { locale } = useLanguage();
   const searchParams = useSearchParams();
   const queryCategory = parseQueryCategory(searchParams.get("category"));
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
@@ -515,6 +517,7 @@ function ScanIssueInner() {
       const formData = new FormData();
       formData.append("description", triageInput.description);
       formData.append("symptoms", JSON.stringify(triageInput.symptoms));
+      formData.append("locale", locale);
 
       if (selectedFileRef.current) {
         formData.append("photo", selectedFileRef.current);

@@ -23,7 +23,7 @@ The platform connects renters, boarding-house residents, and homeowners across J
 
 1. Client PWA
    - Next.js 16.4.6 (App Router), React 19.3, TypeScript 5, Tailwind CSS 4.3, `lucide-react`.
-   - Single responsive mobile shell (`max-w-[430px]` framed on desktop, edge-to-edge on mobile) for Homeowner and Technician flows with Light and Dark themes; `/admin` breaks out to a desktop-first workspace.
+   - Single responsive mobile shell (`max-w-[430px]` framed on desktop, edge-to-edge on mobile) for Homeowner and Technician flows with Light and Dark themes, plus instant bilingual EN/ID switching (English default) from entry screens and `/profile` settings (stored in `localStorage` and synced to Supabase Auth `user_metadata.preferred_language`); `/admin` breaks out to a desktop-first workspace.
    - Maps and location: Leaflet 1.9.4 (`ssr: false`) with ArcGIS World Street Tiles, OSRM Driving Route API (Haversine fallback), OpenStreetMap Nominatim (350 ms debounce, 4.5s timeout), and opt-in GPS.
    - Capture and offline shell: Web Camera API, Web Speech API with `sttNameMatcher.ts`, and a network-only Service Worker (`public/sw.js`).
    - Live sync: `lib/useLiveSync.ts` silent polling (3.5s active consult chat, 4.5s order/booking screens, 9s `/admin` console) with visibility refresh and exponential backoff up to 30s.
@@ -47,7 +47,8 @@ The platform connects renters, boarding-house residents, and homeowners across J
 ### Entry Doors & Handy AI Guardrails
 Homeowners enter through two paths:
 - Primary entry (`/scan`): photo upload, symptom chips, and text or voice description routed to server-side triage.
-- Optional pre-triage link (`"Not sure yet? Ask Handy AI"`): governed by the 3-Zero Rule (Zero-Tool, Zero-Disassembly, Zero-Hazard) and a 3-layer guardrail reading `lib/safetyRules.ts` read-only. Handy AI handles app FAQ and safe external observation only, never claims an issue is 100% safe, exits strictly as Info Only, and never bypasses `/scan` to reach human technicians.
+- Optional pre-triage link (`"Not sure yet? Ask Handy AI"`): governed by the 3-Zero Rule (Zero-Tool, Zero-Disassembly, Zero-Hazard), a strict No-DIY-Steps Guard, and a 3-layer guardrail reading `lib/safetyRules.ts` read-only. Handy AI handles app FAQs and initial guidance limited strictly to possible surface-level causes, what NOT to do, and safe stabilization precautions without tools or disassembly. It never gives step-by-step repair tutorials, never claims an issue is 100% safe, exits strictly as Info Only, and never bypasses `/scan` to reach human technicians.
+- Bilingual AI responses: `/api/triage` and `/api/handy-chat` accept an optional sanitized `locale` (`"en"` default or `"id"`), returning natural English or Bahasa Indonesia guidance while keeping machine contract fields (`trade_category`, `hazard_score`, `is_hazard`, error codes) in standard format.
 
 ### AI Advisory Chain & Deterministic Policy Engine
 The AI layer produces non-blocking advisory signals only (category, observations, local price range, and a numeric `hazard_score` on a 0 to 100 scale). It never locks slots, recalculates quotes, mutates escrow states, or blocks checkout directly.
@@ -72,7 +73,7 @@ A False Negative risks physical harm by allowing a hazardous issue into remote c
 - Full Rp 15,000 credit is validated on the server toward On-Site Stage 1 (reducing Stage 1 from Rp 35,000 to Rp 20,000), while Stage 2 remains `total_quote - 35,000` so homeowners are never double-charged.
 
 ### On-Site Multi-Tier Skill-Vetted Pro (Rp 35,000) & 2-Stage Escrow
-- Multi-tier verification: KTP verifies legal identity only and never serves as sole proof of technical skill. Technicians also pass trade skill, tool kit, and portfolio/reference vetting in `/admin`, backed by a traceable record of Verified Handover Reports and completed-booking ratings.
+- Multi-tier verification & 4-Step Individual Partner signup: Technicians register via a 4-step wizard covering Profile & Trade, Tier 1 Identity & Background documents (required KTP + Selfie with KTP, optional recommended Surat Domisili & SKCK, plus community reference), optional Tier 2 Competency & Certification (certificate photo or partner training opt-in), and Payout Account (BCA preferred + required bank passbook photo) with UU PDP consent. All partner documents upload via `service_role` under `issue-photos/ktp-verification/` with magic-byte checks and appear in the `/admin` full-size document & certification gallery (with `DynamicKtpSpecimenCard` and `DynamicCertSpecimenCard` for demo profiles), while public `GET /api/technicians` strips all document URLs and payout details.
 - Scheduling: 7-day WIB weekly template and per-day overrides with a 3-layer anti double-booking guard (`idempotency_key`, 15-minute SLA lock + 30-minute travel buffer, and `idx_bookings_active_slot`). In Real Mode (authenticated Bearer JWT), Today slots within 30 minutes of start are hidden and rejected server-side with `409 SLOT_PASSED`.
 - Two-stage escrow and Anti-Asal Handover Report: Stage 1 holds Rp 35,000 (or Rp 20,000 with consult credit). Approving an itemized quote holds Stage 2 (`total_quote - 35,000`) until completion confirmation or a 48-hour review window. Declining a quote requires a structured Verified Handover Report (fault photo, root cause >= 10 chars, parts list) before the inspection fee can be released.
 - Dispute mediation: `/admin` provides side-by-side evidence and 3 isolated JSONB chat channels inside `bookings.issue_report.order_chat[]` (`order` read-only for Admin, `support_homeowner` blocking technicians with 403, `support_technician` blocking homeowners with 403).
@@ -148,9 +149,10 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
 | :--- | :--- | :--- |
 | Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
-| Automated Server Guardrails | 14/14 passing | 96/96 passing |
+| Automated Server Guardrails | 14/14 passing | 101/101 passing |
 | Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
-| Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, Dynamic KTP Specimen for demo profiles, and 3-channel JSONB dispute chat |
+| Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, full partner document & certification gallery (with KTP & BNSP specimens for demo profiles), and 3-channel JSONB dispute chat |
+| Partner Onboarding & Language | Single-page form, English only | 4-Step Individual Partner signup wizard + bilingual EN/ID switcher (`en` default) across UI and Handy AI |
 | Online Tech Consultant | Concept only | End-to-end human-only Rp 15,000 consult + Rp 20,000 Stage 1 credit |
 | Missed Safety Hazard Loop | Not implemented | 2-sided Missed Safety Hazard Flag (homeowner override + tech flag) |
 | Scheduling | Fixed Today slots | Weekly template + 7-day WIB overrides + Real vs. Demo 30-min cutoff |

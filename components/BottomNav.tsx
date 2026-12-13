@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   getHomeownerBookingRoute,
   getTechBookingRoute,
@@ -24,6 +25,7 @@ import { isTechnicianPendingVerification } from "@/lib/auth";
 export function BottomNav() {
   const pathname = usePathname();
   const { activeRole, authUser, setActiveRole, liveBooking } = useDemoApp();
+  const { t } = useLanguage();
 
   const isTechRoute = pathname === "/tech" || pathname.startsWith("/tech/");
   if (isTechRoute && isTechnicianPendingVerification(authUser)) {
@@ -49,13 +51,13 @@ export function BottomNav() {
   if (showTechNav) {
     const techTabs = [
       {
-        label: "Jobs",
+        label: t("nav.jobs"),
         href: "/tech/jobs",
         icon: Briefcase,
         active: pathname.startsWith("/tech/jobs"),
       },
       {
-        label: "Active Job",
+        label: t("nav.activeJob"),
         href: activeTechHref === "/tech/jobs" ? "/tech/active-job" : activeTechHref,
         icon: ClipboardList,
         active:
@@ -65,13 +67,13 @@ export function BottomNav() {
           pathname.startsWith("/tech/inspection-report"),
       },
       {
-        label: "Schedule",
+        label: t("nav.schedule"),
         href: "/tech/schedule",
         icon: Calendar,
         active: pathname.startsWith("/tech/schedule"),
       },
       {
-        label: "Profile",
+        label: t("nav.profile"),
         href: "/profile",
         icon: User,
         active: pathname === "/profile",
@@ -115,35 +117,35 @@ export function BottomNav() {
 
   const homeownerTabs = [
     {
-      label: "Home",
+      label: t("nav.home"),
       href: "/home",
       icon: Home,
       isScan: false,
       active: pathname === "/home",
     },
     {
-      label: "Techs",
+      label: t("nav.techs"),
       href: "/technicians",
       icon: Wrench,
       isScan: false,
       active: pathname.startsWith("/technicians"),
     },
     {
-      label: "Scan",
+      label: t("nav.scan"),
       href: "/scan",
       icon: ScanLine,
       isScan: true,
       active: pathname.startsWith("/scan") || pathname.startsWith("/diagnosis"),
     },
     {
-      label: "Bookings",
+      label: t("nav.bookings"),
       href: activeHomeownerBookingHref,
       icon: CalendarCheck,
       isScan: false,
       active: pathname.startsWith("/bookings"),
     },
     {
-      label: "Profile",
+      label: t("nav.profile"),
       href: "/profile",
       icon: User,
       isScan: false,

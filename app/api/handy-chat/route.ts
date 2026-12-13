@@ -15,6 +15,7 @@ import type {
   HandyPageContextPayload,
   HandySuggestedAction,
 } from "@/lib/handyContext";
+import { sanitizeLocale, type Locale } from "@/lib/i18n";
 
 const HANDY_CHAT_RATE_LIMIT = 20;
 const HANDY_CHAT_WINDOW_MS = 10 * 60 * 1000;
@@ -187,7 +188,8 @@ function inferSuggestedAction(
 
 function buildSystemInstruction(
   pageContext?: Partial<HandyPageContextPayload>,
-  appSnapshot?: Partial<HandyAppSnapshot>
+  appSnapshot?: Partial<HandyAppSnapshot>,
+  locale: Locale = "en"
 ): string {
   const safeScreen = sanitizeContextField(
     pageContext?.screenName,
@@ -243,17 +245,22 @@ function buildSystemInstruction(
 
   return `You are Handy, ToolMate's warm, concise, safety-first home repair assistant (AC, Plumbing, Electrical).
 
-STRICT 3-ZERO SAFETY RULE (NEVER VIOLATE):
+STRICT 3-ZERO SAFETY RULE & NO-DIY-STEPS GUARD (NEVER VIOLATE):
 - Zero-Tool: Never suggest using screwdrivers, pliers, ladders, multimeters, or chemical cleaners.
 - Zero-Disassembly: Never suggest opening appliance casings, electrical panels, outlets, or plumbing pipes.
 - Zero-Hazard: Never suggest touching exposed wires, water near electricity, gas smells, sparks, smoke, burning smells, or active leaks.
+- Zero How-To-Fix Steps (even for Low or Medium Risk): NEVER give step-by-step repair instructions, troubleshooting procedures, or DIY fix tutorials. Limit issue guidance strictly to 3 things only: (1) possible surface-level causes, (2) what NOT to do, and (3) safe stabilization precautions without tools or disassembly (such as turning off the room MCB breaker, closing the water valve, wiping standing water, or keeping away from outlets).
 
 ALLOWED SCOPE & RESPONSE LIMITS:
-1. Only answer ToolMate app feature FAQs OR safe, reversible external observations (such as checking AC remote mode/batteries, checking main water valve position, or checking MCB switch position once without opening the panel).
+1. Only answer ToolMate app feature FAQs OR share initial issue guidance limited strictly to possible causes, what NOT to do, and safe stabilization precautions without tools or disassembly.
 2. Keep replies crisp and scannable: maximum 3 to 4 short sentences per reply.
-3. Always respond 100% in clear, natural English—even if the user writes in Bahasa Indonesia.
-4. NEVER give physical repair or disassembly tutorials. NEVER claim any issue is "100% safe".
-5. NEVER route a homeowner directly to a technician or to Online Tech Consultant without going through Scan (/scan) first. As soon as the user needs physical repair, deeper diagnosis, or a human specialist, STOP troubleshooting and direct them to /scan.
+3. ${
+    locale === "id"
+      ? "Always respond 100% in clear, natural Bahasa Indonesia. Keep the two services distinct: Konsultan Teknis Online (Rp 15.000) vs Teknisi Kunjungan Terverifikasi (Rp 35.000)."
+      : "Always respond 100% in clear, natural English—even if the user writes in Bahasa Indonesia."
+  }
+4. NEVER give physical repair, DIY fix, or disassembly tutorials—even for Low Risk issues. NEVER claim any issue is "100% safe".
+5. NEVER route a homeowner directly to a technician or to Online Tech Consultant without going through Scan (/scan) first. For guided checks or repair, direct them to /scan to run a safety check and unlock Online Tech Consultant (Rp 15,000) or On-Site Verified Pro (Rp 35,000).
 6. NEVER use markdown formatting (no **bold** asterisks or bullet symbols), star/sparkle symbols, uppercase database status codes, or internal model/system details. Respond in plain text only.
 7. Off-Topic Handling: If asked about unrelated topics (weather, crypto, recipes, homework, general chat), politely explain you focus on home repairs and ToolMate features.
 
@@ -288,6 +295,7 @@ export async function POST(request: Request) {
   let history: Array<{ role: string; text: string }> = [];
   let pageContext: Partial<HandyPageContextPayload> | undefined;
   let appSnapshot: Partial<HandyAppSnapshot> | undefined;
+  let locale: Locale = "en";
 
   try {
     const body = (await request.json()) as {
@@ -296,7 +304,9 @@ export async function POST(request: Request) {
       messages?: Array<{ role: string; text: string }>;
       pageContext?: Partial<HandyPageContextPayload>;
       appSnapshot?: Partial<HandyAppSnapshot>;
+      locale?: unknown;
     };
+    locale = sanitizeLocale(body.locale);
     message = (body.message || "").trim();
     if (message.length > HANDY_CHAT_MAX_MESSAGE_LENGTH) {
       return Response.json(
@@ -335,21 +345,30 @@ export async function POST(request: Request) {
   if (message) {
     const hazardCheck = detectChatHazard(message);
     if (hazardCheck.triggered) {
-      const reply = hazardCheck.isGas
-        ? "Potential gas hazard detected. Shut off the gas valve only if safely reachable, open doors and windows, and do not flip switches or create sparks. Step outside right away, call emergency services if needed, and use Scan to request an On-Site Verified Pro."
-        : "Potential electrical or fire hazard detected. Switch off the room or main MCB breaker only if it is dry and safely reachable, and stay clear of wet walls, outlets, sparks, or exposed wires. Do not attempt any DIY fix—call emergency services if needed and use Scan to request an On-Site Verified Pro.";
+      const reply =
+        locale === "id"
+          ? hazardCheck.isGas
+            ? "Terdeteksi potensi bahaya gas. Tutup katup tabung gas hanya jika aman dijangkau, buka pintu dan jendela, dan jangan menyalakan saklar atau api. Segera keluar ruangan, hubungi layanan darurat bila perlu, lalu gunakan Pindai untuk memesan Teknisi Kunjungan Terverifikasi."
+            : "Terdeteksi potensi bahaya listrik atau kebakaran. Matikan MCB ruangan atau utama hanya jika kering dan aman dijangkau, dan jauhi dinding basah, stop kontak, percikan, atau kabel terbuka. Jangan memperbaiki sendiri—hubungi layanan darurat bila perlu dan gunakan Pindai untuk memesan Teknisi Kunjungan Terverifikasi."
+          : hazardCheck.isGas
+            ? "Potential gas hazard detected. Shut off the gas valve only if safely reachable, open doors and windows, and do not flip switches or create sparks. Step outside right away, call emergency services if needed, and use Scan to request an On-Site Verified Pro."
+            : "Potential electrical or fire hazard detected. Switch off the room or main MCB breaker only if it is dry and safely reachable, and stay clear of wet walls, outlets, sparks, or exposed wires. Do not attempt any DIY fix—call emergency services if needed and use Scan to request an On-Site Verified Pro.";
 
       return Response.json({
         ok: true,
         source: "deterministic_hazard_gate",
         model: null,
+        locale,
         reply,
         hazardDetected: true,
         hazardKind: hazardCheck.isGas ? "gas" : "electrical_or_fire",
         matchedSafetyRules: hazardCheck.matchedRules,
         intentType: "hazard" as HandyIntentType,
         suggestScan: true,
-        suggestedAction: { label: "Scan Issue Photo", href: "/scan" },
+        suggestedAction: {
+          label: locale === "id" ? "Pindai Foto Masalah" : "Scan Issue Photo",
+          href: "/scan",
+        },
       });
     }
   }
@@ -358,7 +377,12 @@ export async function POST(request: Request) {
     ? classifyChatIntent(message, activeRole, history)
     : "faq";
 
-  const fallbackResult = getFallbackChatReply(message, pageContext, appSnapshot);
+  const fallbackResult = getFallbackChatReply(
+    message,
+    pageContext,
+    appSnapshot,
+    locale
+  );
   const safeFallbackReply = sanitizeFallbackCopy(fallbackResult.reply);
   const safeFallbackAction = sanitizeSuggestedAction(
     fallbackResult.suggestedAction,
@@ -403,7 +427,8 @@ export async function POST(request: Request) {
             config: {
               systemInstruction: buildSystemInstruction(
                 pageContext,
-                appSnapshot
+                appSnapshot,
+                locale
               ),
               temperature: 0.35,
               maxOutputTokens: 1200,
@@ -429,6 +454,7 @@ export async function POST(request: Request) {
             ok: true,
             source: "gemini",
             model,
+            locale,
             reply: rawText,
             hazardDetected: false,
             intentType,
@@ -448,6 +474,7 @@ export async function POST(request: Request) {
     ok: true,
     source: "fallback",
     model: null,
+    locale,
     reply: safeFallbackReply,
     hazardDetected: false,
     intentType,

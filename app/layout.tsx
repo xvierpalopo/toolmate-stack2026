@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { DemoAppProvider } from "@/components/DemoAppProvider";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AppShell } from "@/components/AppShell";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -67,9 +68,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <PwaRegister />
         <ThemeProvider>
-          <DemoAppProvider>
-            <AppShell>{children}</AppShell>
-          </DemoAppProvider>
+          <LanguageProvider>
+            <DemoAppProvider>
+              <AppShell>{children}</AppShell>
+            </DemoAppProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

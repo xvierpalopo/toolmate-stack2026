@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, Camera, Phone, Send, X } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { WaitingDots } from "@/components/HandyMascot";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { getFallbackChatReply } from "@/lib/demoFallback";
@@ -87,6 +88,7 @@ function inferOfflineIntent(
 export function HandyQuickChatSheet() {
   const pathname = usePathname();
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const {
     quickChatOpen,
     setQuickChatOpen,
@@ -227,6 +229,7 @@ export function HandyQuickChatSheet() {
           })),
           pageContext,
           appSnapshot,
+          locale,
         }),
         signal: controller.signal,
       });
@@ -242,7 +245,12 @@ export function HandyQuickChatSheet() {
         hazardKind?: "gas" | "electrical_or_fire";
         intentType?: HandyIntentType;
       };
-      const fallback = getFallbackChatReply(trimmed, pageContext, appSnapshot);
+      const fallback = getFallbackChatReply(
+        trimmed,
+        pageContext,
+        appSnapshot,
+        locale
+      );
       const resolvedHazard = Boolean(data.hazardDetected);
       const resolvedIntent: HandyIntentType = resolvedHazard
         ? "hazard"
@@ -302,7 +310,12 @@ export function HandyQuickChatSheet() {
           },
         ]);
       } else {
-        const fallback = getFallbackChatReply(trimmed, pageContext, appSnapshot);
+        const fallback = getFallbackChatReply(
+        trimmed,
+        pageContext,
+        appSnapshot,
+        locale
+      );
         const offlineIntent = inferOfflineIntent(trimmed, activeRole);
         const nextIssueTurnCount =
           offlineIntent === "issue" ? currentIssueTurns + 1 : currentIssueTurns;
@@ -364,12 +377,12 @@ export function HandyQuickChatSheet() {
           <div className="flex-1 min-w-0 text-left">
             <div className="flex items-center gap-2">
               <h2 className="font-display text-[16px] font-bold leading-tight text-[var(--text-primary)]">
-                Ask Handy
+                {t("handy.title")}
               </h2>
               {loading && <WaitingDots />}
             </div>
             <p className="truncate text-[11.5px] font-medium text-[var(--accent-primary)]">
-              Helping with: {pageConfig.screenName}
+              {t("handy.helpingWith", { screen: pageConfig.screenName })}
             </p>
           </div>
           <button
@@ -384,7 +397,7 @@ export function HandyQuickChatSheet() {
 
         {/* Layer 2: Always-visible micro-disclaimer */}
         <div className="shrink-0 border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] px-4 py-1.5 text-center text-[11px] font-medium text-[var(--text-secondary)]">
-          Quick guidance only — not a safety check
+          {t("handy.disclaimer")}
         </div>
 
         {/* Dynamic Context Quick Chips */}
@@ -440,7 +453,7 @@ export function HandyQuickChatSheet() {
                   >
                     <div className="inline-flex items-center gap-1.5 rounded-md bg-[#E63E32] px-2 py-0.5 text-[11px] font-extrabold text-white">
                       <AlertTriangle size={12} strokeWidth={2.2} />
-                      <span>Safety Hazard Detected</span>
+                      <span>{t("handy.hazardBanner")}</span>
                     </div>
 
                     <p className="mt-2 text-[13px] font-medium leading-relaxed text-[var(--text-primary)]">
@@ -549,12 +562,10 @@ export function HandyQuickChatSheet() {
                       className="mt-3 rounded-xl border border-[var(--accent-border)] bg-[var(--bg-card)] p-3"
                     >
                       <div className="font-display text-[12.5px] font-extrabold text-[var(--text-primary)]">
-                        Ready for a proper safety check?
+                        {t("handy.readyForSafety")}
                       </div>
                       <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
-                        Scan a photo of the issue to run a safety check and
-                        unlock Online Tech Consultant (Rp 15,000) or On-Site
-                        Verified Pro (Rp 35,000).
+                        {t("handy.escalationBody")}
                       </p>
                       <button
                         type="button"
@@ -590,7 +601,7 @@ export function HandyQuickChatSheet() {
           {loading && (
             <div className="flex justify-start">
               <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[12px] text-[var(--text-secondary)]">
-                <span>Handy is checking</span>
+                <span>{t("handy.checking")}</span>
                 <WaitingDots />
               </div>
             </div>

@@ -25,6 +25,16 @@ export const TECH_CERTIFICATION_OPTIONS = [
   "Other",
 ] as const;
 
+export const TECH_PAYOUT_BANK_OPTIONS = [
+  "BCA",
+  "Mandiri",
+  "BNI",
+  "BRI",
+  "BSI",
+  "CIMB Niaga",
+  "Other Bank",
+] as const;
+
 export type TechnicianVerificationStatus =
   | "PENDING_REVIEW"
   | "APPROVED"
@@ -48,6 +58,15 @@ export interface AuthUserView {
   experienceYears?: string | null;
   certification?: string | null;
   ktpPhotoUrl?: string | null;
+  selfieKtpUrl?: string | null;
+  domicileDocUrl?: string | null;
+  skckDocUrl?: string | null;
+  certificationPhotoUrl?: string | null;
+  openToPartnerTraining?: boolean;
+  payoutBankName?: string | null;
+  payoutAccountNumber?: string | null;
+  payoutAccountHolder?: string | null;
+  bankBookUrl?: string | null;
   recommenderName?: string | null;
   recommenderPhone?: string | null;
   isVerified?: boolean;
@@ -70,6 +89,15 @@ export interface PendingVerificationPayload {
   experienceYears?: string;
   certification?: string;
   ktpPhotoUrl?: string;
+  selfieKtpUrl?: string;
+  domicileDocUrl?: string;
+  skckDocUrl?: string;
+  certificationPhotoUrl?: string;
+  openToPartnerTraining?: boolean;
+  payoutBankName?: string;
+  payoutAccountNumber?: string;
+  payoutAccountHolder?: string;
+  bankBookUrl?: string;
   recommenderName?: string;
   recommenderPhone?: string;
   consentAt?: string;
@@ -80,6 +108,15 @@ export interface TechnicianSignupFields {
   experienceYears: string;
   certification?: string;
   ktpPhotoUrl: string;
+  selfieKtpUrl?: string;
+  domicileDocUrl?: string;
+  skckDocUrl?: string;
+  certificationPhotoUrl?: string;
+  openToPartnerTraining?: boolean;
+  payoutBankName?: string;
+  payoutAccountNumber?: string;
+  payoutAccountHolder?: string;
+  bankBookUrl?: string;
   recommenderName: string;
   recommenderPhone: string;
   serviceArea?: string;
@@ -292,6 +329,33 @@ export function validateTechnicianSignupFields(
       experienceYears: experienceYears.slice(0, 32),
       certification,
       ktpPhotoUrl,
+      ...(input.selfieKtpUrl?.trim()
+        ? { selfieKtpUrl: input.selfieKtpUrl.trim() }
+        : {}),
+      ...(input.domicileDocUrl?.trim()
+        ? { domicileDocUrl: input.domicileDocUrl.trim() }
+        : {}),
+      ...(input.skckDocUrl?.trim()
+        ? { skckDocUrl: input.skckDocUrl.trim() }
+        : {}),
+      ...(input.certificationPhotoUrl?.trim()
+        ? { certificationPhotoUrl: input.certificationPhotoUrl.trim() }
+        : {}),
+      ...(typeof input.openToPartnerTraining === "boolean"
+        ? { openToPartnerTraining: input.openToPartnerTraining }
+        : {}),
+      ...(input.payoutBankName?.trim()
+        ? { payoutBankName: input.payoutBankName.trim().slice(0, 60) }
+        : {}),
+      ...(input.payoutAccountNumber?.trim()
+        ? { payoutAccountNumber: input.payoutAccountNumber.trim().slice(0, 40) }
+        : {}),
+      ...(input.payoutAccountHolder?.trim()
+        ? { payoutAccountHolder: input.payoutAccountHolder.trim().slice(0, 100) }
+        : {}),
+      ...(input.bankBookUrl?.trim()
+        ? { bankBookUrl: input.bankBookUrl.trim() }
+        : {}),
       recommenderName: recommenderName.slice(0, 100),
       recommenderPhone: recPhoneCheck.data,
     },
@@ -513,6 +577,45 @@ export function readPendingVerification(
       ktpPhotoUrl:
         typeof parsed.ktpPhotoUrl === "string" && parsed.ktpPhotoUrl.trim()
           ? parsed.ktpPhotoUrl.trim()
+          : undefined,
+      selfieKtpUrl:
+        typeof parsed.selfieKtpUrl === "string" && parsed.selfieKtpUrl.trim()
+          ? parsed.selfieKtpUrl.trim()
+          : undefined,
+      domicileDocUrl:
+        typeof parsed.domicileDocUrl === "string" && parsed.domicileDocUrl.trim()
+          ? parsed.domicileDocUrl.trim()
+          : undefined,
+      skckDocUrl:
+        typeof parsed.skckDocUrl === "string" && parsed.skckDocUrl.trim()
+          ? parsed.skckDocUrl.trim()
+          : undefined,
+      certificationPhotoUrl:
+        typeof parsed.certificationPhotoUrl === "string" &&
+        parsed.certificationPhotoUrl.trim()
+          ? parsed.certificationPhotoUrl.trim()
+          : undefined,
+      openToPartnerTraining:
+        typeof parsed.openToPartnerTraining === "boolean"
+          ? parsed.openToPartnerTraining
+          : undefined,
+      payoutBankName:
+        typeof parsed.payoutBankName === "string" && parsed.payoutBankName.trim()
+          ? parsed.payoutBankName.trim()
+          : undefined,
+      payoutAccountNumber:
+        typeof parsed.payoutAccountNumber === "string" &&
+        parsed.payoutAccountNumber.trim()
+          ? parsed.payoutAccountNumber.trim()
+          : undefined,
+      payoutAccountHolder:
+        typeof parsed.payoutAccountHolder === "string" &&
+        parsed.payoutAccountHolder.trim()
+          ? parsed.payoutAccountHolder.trim()
+          : undefined,
+      bankBookUrl:
+        typeof parsed.bankBookUrl === "string" && parsed.bankBookUrl.trim()
+          ? parsed.bankBookUrl.trim()
           : undefined,
       recommenderName:
         typeof parsed.recommenderName === "string" &&

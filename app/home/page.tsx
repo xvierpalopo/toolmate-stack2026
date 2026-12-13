@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
+import { LanguageTogglePill } from "@/components/LanguageTogglePill";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -80,6 +82,7 @@ export default function HomeownerHomePage() {
     refreshBookings,
   } = useDemoApp();
   const [chatOpen, setChatOpen] = useState(false);
+  const { t, locale } = useLanguage();
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -147,7 +150,8 @@ export default function HomeownerHomePage() {
               <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
             </button>
 
-            <div className="shrink-0">
+            <div className="flex shrink-0 items-center gap-2">
+              <LanguageTogglePill variant="dark" />
               <NotificationBell darkSurface />
             </div>
           </div>
@@ -156,13 +160,13 @@ export default function HomeownerHomePage() {
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] font-semibold text-[#D6CFCB]">
-                  Hi, {homeownerProfile.fullName}
+                  {t("home.hi", { name: homeownerProfile.fullName })}
                 </p>
                 <h1 className="mt-1 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
-                  {"Safe, verified\nhome repairs."}
+                  {t("home.heroTitle")}
                 </h1>
                 <p className="mt-1.5 text-[13px] leading-snug text-[#E6E1DE]">
-                  Rp 35,000 flat inspection. Pay repair after approval.
+                  {t("home.heroSubtitle")}
                 </p>
               </div>
               <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] p-1.5">
@@ -185,7 +189,13 @@ export default function HomeownerHomePage() {
               className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-primary)] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
-              <span>Scan &amp; Consult Issue</span>
+              <span>
+                {locale === "id" ? (
+                  t("home.scanCta")
+                ) : (
+                  <>Scan &amp; Consult Issue</>
+                )}
+              </span>
             </Link>
 
             <button
@@ -195,7 +205,7 @@ export default function HomeownerHomePage() {
               }
               className="mt-2.5 flex w-full items-center justify-center py-1 text-center text-[12.5px] font-semibold text-[#E6E1DE] underline decoration-white/35 underline-offset-4 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
             >
-              Not sure yet? Ask Handy AI
+              {t("home.askHandy")}
             </button>
           </div>
         </div>
@@ -208,11 +218,24 @@ export default function HomeownerHomePage() {
             {/* Services: 1 vertical card with 3 flat rows */}
             <section data-tour="verified-pros">
               <h2 className="text-left font-display text-[15px] font-bold text-[var(--text-primary)]">
-                Services
+                {t("home.services")}
               </h2>
               <div className="mt-2 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] divide-y divide-[var(--border-divider)]">
                 {SERVICES_LIST.map((svc, idx) => {
                   const Icon = svc.icon;
+                  const svcLabel =
+                    svc.category === "ac"
+                      ? t("service.ac")
+                      : svc.category === "plumbing"
+                        ? t("service.plumbing")
+                        : t("service.electrical");
+                  const svcDesc =
+                    svc.category === "ac"
+                      ? t("service.acDesc")
+                      : svc.category === "plumbing"
+                        ? t("service.plumbingDesc")
+                        : t("service.electricalDesc");
+                  const svcFee = locale === "id" ? "Rp 35.000" : svc.fee;
                   return (
                     <Link
                       key={svc.category}
@@ -225,10 +248,10 @@ export default function HomeownerHomePage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="font-display text-[14.5px] font-bold text-[var(--text-primary)]">
-                          {svc.label}
+                          {svcLabel}
                         </div>
                         <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                          {svc.desc} · {svc.fee}
+                          {svcDesc} · {svcFee}
                         </p>
                       </div>
                       <ChevronRight
@@ -245,7 +268,7 @@ export default function HomeownerHomePage() {
             {/* Active Booking */}
             <section>
               <h2 className="text-left font-display text-[15px] font-bold text-[var(--text-primary)]">
-                Active Booking
+                {t("home.activeBooking")}
               </h2>
               <div className="mt-2 flex min-h-[74px] items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3 text-left">
                 <Link

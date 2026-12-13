@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Landmark,
   Loader2,
   Lock,
   LogOut,
@@ -41,6 +42,7 @@ import {
   type AdminProfileSession,
 } from "@/components/AdminProfileModal";
 import { DynamicKtpSpecimenCard } from "@/components/DynamicKtpSpecimenCard";
+import { DynamicCertSpecimenCard } from "@/components/DynamicCertSpecimenCard";
 import { isRealUploadedKtpUrl } from "@/lib/ktpSpecimen";
 import { buildSafeWhatsAppUrl, formatIndonesianPhone } from "@/lib/phoneFormat";
 import { useLiveSync } from "@/lib/useLiveSync";
@@ -243,6 +245,11 @@ export default function AdminDashboardPage() {
   const [revokeReason, setRevokeReason] = useState("");
   const [actingTech, setActingTech] = useState(false);
   const [ktpZoomOpen, setKtpZoomOpen] = useState(false);
+  const [docLightbox, setDocLightbox] = useState<{
+    title: string;
+    url?: string | null;
+    kind: "image" | "cert_specimen";
+  } | null>(null);
 
   // Tab 2: Disputes filters & 3-channel chat
   const [disputeFilter, setDisputeFilter] = useState<DisputeFilter>("active");
@@ -375,6 +382,7 @@ export default function AdminDashboardPage() {
     authenticated &&
     !profileModalOpen &&
     !ktpZoomOpen &&
+    !docLightbox &&
     !rejectFormOpen &&
     !revokeFormOpen &&
     !actingTech &&
@@ -1422,6 +1430,229 @@ export default function AdminDashboardPage() {
                         </>
                       )}
                     </div>
+
+                    {/* Partner Verification Documents & Certification Gallery */}
+                    {(() => {
+                      const extraDocs: Array<{
+                        key: string;
+                        title: string;
+                        url: string;
+                      }> = [];
+                      if (
+                        selectedTech.selfie_ktp_url &&
+                        isRealUploadedKtpUrl(selectedTech.selfie_ktp_url)
+                      ) {
+                        extraDocs.push({
+                          key: "selfie_ktp",
+                          title: "Selfie Holding ID Card (Selfie + KTP)",
+                          url: selectedTech.selfie_ktp_url,
+                        });
+                      }
+                      if (
+                        selectedTech.domicile_doc_url &&
+                        isRealUploadedKtpUrl(selectedTech.domicile_doc_url)
+                      ) {
+                        extraDocs.push({
+                          key: "domicile",
+                          title: "Proof of Residence (Surat Domisili)",
+                          url: selectedTech.domicile_doc_url,
+                        });
+                      }
+                      if (
+                        selectedTech.skck_doc_url &&
+                        isRealUploadedKtpUrl(selectedTech.skck_doc_url)
+                      ) {
+                        extraDocs.push({
+                          key: "skck",
+                          title: "Police Clearance (SKCK)",
+                          url: selectedTech.skck_doc_url,
+                        });
+                      }
+                      if (
+                        selectedTech.bank_book_url &&
+                        isRealUploadedKtpUrl(selectedTech.bank_book_url)
+                      ) {
+                        extraDocs.push({
+                          key: "bank_book",
+                          title: "Bank Passbook / Savings Book",
+                          url: selectedTech.bank_book_url,
+                        });
+                      }
+
+                      const hasRealCertPhoto =
+                        Boolean(selectedTech.certification_photo_url) &&
+                        isRealUploadedKtpUrl(selectedTech.certification_photo_url);
+                      const showDemoCertSpecimen =
+                        !hasRealCertPhoto &&
+                        Boolean(selectedTech.is_demo_sample) &&
+                        selectedTech.certification !== "None";
+
+                      return (
+                        <div
+                          data-testid="admin-partner-documents-gallery"
+                          className="space-y-3"
+                        >
+                          {extraDocs.length > 0 && (
+                            <div>
+                              <div className="text-[11px] font-bold text-[var(--text-secondary)]">
+                                Uploaded Verification Documents
+                              </div>
+                              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                                {extraDocs.map((doc) => (
+                                  <button
+                                    key={doc.key}
+                                    type="button"
+                                    data-testid={`admin-doc-thumb-${doc.key}`}
+                                    onClick={() =>
+                                      setDocLightbox({
+                                        title: doc.title,
+                                        url: doc.url,
+                                        kind: "image",
+                                      })
+                                    }
+                                    className="group flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-left transition-colors hover:border-[var(--accent-primary)]"
+                                  >
+                                    <div className="relative aspect-[1.586/1] w-full bg-[var(--bg-subtle)]">
+                                      <Image
+                                        src={doc.url}
+                                        alt={`${doc.title} for ${selectedTech.full_name}`}
+                                        fill
+                                        unoptimized
+                                        sizes="(max-width: 1024px) 50vw, 240px"
+                                        className="object-contain"
+                                      />
+                                    </div>
+                                    <div className="flex items-center justify-between gap-1 px-2 py-1.5">
+                                      <span className="truncate text-[10.5px] font-bold text-[var(--text-primary)]">
+                                        {doc.title}
+                                      </span>
+                                      <ZoomIn
+                                        size={11}
+                                        className="shrink-0 text-[var(--accent-primary)]"
+                                      />
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Certification Photo / Specimen / Training Status */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+                              <span>Competency &amp; Certification</span>
+                              {(hasRealCertPhoto || showDemoCertSpecimen) && (
+                                <button
+                                  type="button"
+                                  data-testid="admin-cert-zoom-btn"
+                                  onClick={() =>
+                                    setDocLightbox(
+                                      hasRealCertPhoto
+                                        ? {
+                                            title: "Professional Certificate Photo",
+                                            url: selectedTech.certification_photo_url,
+                                            kind: "image",
+                                          }
+                                        : {
+                                            title: "Professional Certificate (Specimen)",
+                                            kind: "cert_specimen",
+                                          }
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
+                                >
+                                  <ZoomIn size={12} />
+                                  <span>Inspect Full Size</span>
+                                </button>
+                              )}
+                            </div>
+
+                            {hasRealCertPhoto && selectedTech.certification_photo_url ? (
+                              <button
+                                type="button"
+                                data-testid="admin-cert-real-photo"
+                                onClick={() =>
+                                  setDocLightbox({
+                                    title: "Professional Certificate Photo",
+                                    url: selectedTech.certification_photo_url,
+                                    kind: "image",
+                                  })
+                                }
+                                className="relative mt-1.5 block aspect-[1.42/1] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                              >
+                                <Image
+                                  src={selectedTech.certification_photo_url}
+                                  alt={`Certificate photo for ${selectedTech.full_name}`}
+                                  fill
+                                  unoptimized
+                                  sizes="(max-width: 1024px) 100vw, 480px"
+                                  className="object-contain"
+                                />
+                              </button>
+                            ) : selectedTech.open_to_partner_training ? (
+                              <div
+                                data-testid="admin-partner-training-notice"
+                                className="mt-1.5 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-[11.5px] font-semibold text-[var(--warning-title)]"
+                              >
+                                No certificate uploaded — open to partner training
+                              </div>
+                            ) : showDemoCertSpecimen ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDocLightbox({
+                                    title: "Professional Certificate (Specimen)",
+                                    kind: "cert_specimen",
+                                  })
+                                }
+                                aria-label={`Inspect sample certificate for ${selectedTech.full_name}`}
+                                className="mt-1.5 block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
+                              >
+                                <DynamicCertSpecimenCard
+                                  technicianId={selectedTech.id}
+                                  fullName={selectedTech.full_name}
+                                  certificationLabel={selectedTech.certification}
+                                  tradeCategory={selectedTech.trade_category}
+                                  variant="compact"
+                                />
+                              </button>
+                            ) : (
+                              <p className="mt-1 text-[11.5px] text-[var(--text-subtle)]">
+                                No formal certificate uploaded.
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Payout Account Info (Staff Only) */}
+                          {(selectedTech.payout_bank_name ||
+                            selectedTech.payout_account_number ||
+                            selectedTech.payout_account_holder) && (
+                            <div
+                              data-testid="admin-payout-account-box"
+                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-[12px]"
+                            >
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                                <Landmark
+                                  size={12}
+                                  className="text-[var(--accent-primary)]"
+                                />
+                                <span>Payout Account (Staff Only)</span>
+                              </div>
+                              <div className="mt-1 font-bold text-[var(--text-primary)]">
+                                {selectedTech.payout_bank_name || "Bank"} ·{" "}
+                                {selectedTech.payout_account_number || "—"}
+                              </div>
+                              {selectedTech.payout_account_holder && (
+                                <div className="text-[11px] text-[var(--text-secondary)]">
+                                  Account Holder:{" "}
+                                  {selectedTech.payout_account_holder}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Structured Credentials & Private Base Info */}
                     <dl className="divide-y divide-[var(--border-divider)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12px]">
@@ -2525,6 +2756,56 @@ export default function AdminDashboardPage() {
           onClose={() => setProfileModalOpen(false)}
           onUpdated={(updated) => setAdminUser(updated)}
         />
+      )}
+
+      {/* Partner Document & Certificate Lightbox Modal */}
+      {docLightbox && selectedTech && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={docLightbox.title}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setDocLightbox(null)}
+        >
+          <div
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="font-display text-[14px] font-bold text-[var(--text-primary)]">
+                {docLightbox.title}
+              </span>
+              <button
+                type="button"
+                aria-label="Close document preview"
+                onClick={() => setDocLightbox(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {docLightbox.kind === "image" && docLightbox.url ? (
+              <div className="relative aspect-[1.42/1] max-h-[72dvh] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                <Image
+                  src={docLightbox.url}
+                  alt={`${docLightbox.title} for ${selectedTech.full_name}`}
+                  fill
+                  unoptimized
+                  sizes="(max-width: 768px) 100vw, 672px"
+                  className="object-contain"
+                />
+              </div>
+            ) : (
+              <DynamicCertSpecimenCard
+                technicianId={selectedTech.id}
+                fullName={selectedTech.full_name}
+                certificationLabel={selectedTech.certification}
+                tradeCategory={selectedTech.trade_category}
+                variant="full"
+              />
+            )}
+          </div>
+        </div>
       )}
 
       {/* KTP Lightbox Zoom Modal */}

@@ -35,6 +35,7 @@ import type {
   HandyPageContextPayload,
   HandySuggestedAction,
 } from "@/lib/handyContext";
+import type { Locale } from "@/lib/i18n";
 
 export const DEMO_USERS = {
   homeowner: {
@@ -614,8 +615,10 @@ export const DEFAULT_TRIAGE_RESULT: TriageWithSafety = {
 
 export function getFallbackTriageResult(
   description: string,
-  symptoms: string[] = []
+  symptoms: string[] = [],
+  locale: Locale = "en"
 ): TriageWithSafety {
+  const isId = locale === "id";
   const combined = `${description} ${symptoms.join(" ")}`.toLowerCase();
   const ruleResult = evaluateDeterministicSafety(symptoms, description);
 
@@ -633,12 +636,20 @@ export function getFallbackTriageResult(
     const reasons = heuristicReasons.filter(Boolean).slice(0, 3);
     if (reasons.length === 0 && ruleResult.triggered) {
       reasons.push(
-        `Matched deterministic safety rule: ${ruleResult.matchedRules.slice(0, 2).join(", ")}`
+        isId
+          ? "Terdeteksi indikator potensi bahaya dari catatan atau gejala yang Anda pilih."
+          : `Matched deterministic safety rule: ${ruleResult.matchedRules.slice(0, 2).join(", ")}`
       );
     }
+    const localizedAlert =
+      isId && decision.is_hazard && base.safety_alert
+        ? base.safety_alert
+        : isId && decision.is_hazard
+          ? "Terdeteksi potensi bahaya keamanan. Matikan MCB ruangan jika aman dijangkau, jauhi area basah atau colokan, dan jangan membongkar unit sendiri."
+          : decision.safety_alert;
     return {
       ...base,
-      safety_alert: decision.safety_alert,
+      safety_alert: localizedAlert,
       hazard_score: ruleResult.triggered
         ? Math.max(heuristicScore, 85)
         : heuristicScore,
@@ -674,33 +685,56 @@ export function getFallbackTriageResult(
     return finalizeFallbackTriage(
       {
         trade_category: "electrical",
-        issue_summary: hasSparkOrBurning
-          ? "Electrical Socket & Spark Hazard"
-          : "Tripping MCB & Circuit Fault",
-        safety_alert:
-          "Switch off the affected room MCB breaker immediately. Do not touch warm, wet, or sparking outlets before a verified electrician inspects.",
+        issue_summary: isId
+          ? hasSparkOrBurning
+            ? "Potensi Bahaya Percikan & Stop Kontak"
+            : "Gangguan MCB Jeglek & Jalur Listrik"
+          : hasSparkOrBurning
+            ? "Electrical Socket & Spark Hazard"
+            : "Tripping MCB & Circuit Fault",
+        safety_alert: isId
+          ? "Matikan MCB ruangan yang terdampak sekarang juga jika kering dan aman dijangkau. Jangan menyentuh stop kontak yang panas, basah, atau memercik sebelum Teknisi Kunjungan Terverifikasi memeriksa."
+          : "Switch off the affected room MCB breaker immediately. Do not touch warm, wet, or sparking outlets before a verified electrician inspects.",
         symptom_checklist:
           symptoms.length > 0
             ? symptoms
-            : hasSparkOrBurning
-              ? ["Burning smell or sparks near outlet", "Unsafe branch circuit"]
-              : ["Breaker trips under load", "Outlet or switch failure"],
+            : isId
+              ? hasSparkOrBurning
+                ? ["Bau gosong atau percikan di stop kontak", "Jalur listrik berisiko"]
+                : ["MCB sering turun saat beban menyala", "Stop kontak atau saklar bermasalah"]
+              : hasSparkOrBurning
+                ? ["Burning smell or sparks near outlet", "Unsafe branch circuit"]
+                : ["Breaker trips under load", "Outlet or switch failure"],
         estimated_price_min: 150000,
         estimated_price_max: 350000,
-        job_brief: hasSparkOrBurning
-          ? "Critical outlet arcing or overheating risk. Needs immediate circuit isolation, terminal replacement, and insulation resistance check."
-          : "Likely overloaded branch circuit, worn breaker, or loose socket terminal. Needs multimeter load test and component check.",
+        job_brief: isId
+          ? hasSparkOrBurning
+            ? "Kemungkinan penyebab: sambungan stop kontak longgar atau beban berlebih. Jangan menyentuh colokan atau membongkar panel; matikan MCB dan tunggu Teknisi Kunjungan Terverifikasi."
+            : "Kemungkinan penyebab: beban jalur listrik berlebih, MCB aus, atau terminal longgar. Jangan membuka panel listrik sendiri; biarkan teknisi terverifikasi memeriksa."
+          : hasSparkOrBurning
+            ? "Critical outlet arcing or overheating risk. Needs immediate circuit isolation, terminal replacement, and insulation resistance check."
+            : "Likely overloaded branch circuit, worn breaker, or loose socket terminal. Needs multimeter load test and component check.",
       },
       hasSparkOrBurning ? 95 : 75,
-      hasSparkOrBurning
-        ? [
-            "Reported burning smell, smoke, or sparks near electrical fixture",
-            "Immediate fire and electric shock risk",
-          ]
-        : [
-            "Reported circuit fault or tripping MCB breaker",
-            "Potential overload or loose electrical terminal",
-          ]
+      isId
+        ? hasSparkOrBurning
+          ? [
+              "Terlaporkan bau gosong, asap, atau percikan di dekat instalasi listrik",
+              "Risiko langsung sengatan listrik dan kebakaran",
+            ]
+          : [
+              "Terlaporkan gangguan jalur listrik atau MCB sering turun",
+              "Potensi beban berlebih atau sambungan listrik longgar",
+            ]
+        : hasSparkOrBurning
+          ? [
+              "Reported burning smell, smoke, or sparks near electrical fixture",
+              "Immediate fire and electric shock risk",
+            ]
+          : [
+              "Reported circuit fault or tripping MCB breaker",
+              "Potential overload or loose electrical terminal",
+            ]
     );
   }
 
@@ -711,35 +745,57 @@ export function getFallbackTriageResult(
     return finalizeFallbackTriage(
       {
         trade_category: "plumbing",
-        issue_summary: isPump
-          ? "Water Pump Pressure & Motor Issue"
-          : isClog
-            ? "Clogged Sink & Drain Line"
-            : "Leaking Pipe & Faucet Joint",
+        issue_summary: isId
+          ? isPump
+            ? "Gangguan Tekanan & Motor Pompa Air"
+            : isClog
+              ? "Saluran Wastafel & Pembuangan Mampet"
+              : "Kebocoran Pipa & Sambungan Keran"
+          : isPump
+            ? "Water Pump Pressure & Motor Issue"
+            : isClog
+              ? "Clogged Sink & Drain Line"
+              : "Leaking Pipe & Faucet Joint",
         safety_alert: isClog
           ? null
-          : "Close the nearest angle stop valve or main water supply before clearing pooled water around electrical appliances.",
+          : isId
+            ? "Tutup katup air terdekat atau kran utama dan lap genangan air agar menjauh dari perangkat listrik."
+            : "Close the nearest angle stop valve or main water supply before clearing pooled water around electrical appliances.",
         symptom_checklist:
           symptoms.length > 0
             ? symptoms
-            : isClog
-              ? ["Standing water in sink/drain", "Slow drainage or odor"]
-              : ["Steady drip at pipe joint or faucet", "Damp under-sink area"],
+            : isId
+              ? isClog
+                ? ["Air menggenang di wastafel atau saluran", "Aliran pembuangan lambat atau berbau"]
+                : ["Tetesan terus-menerus di sambungan pipa atau keran", "Area bawah wastafel lembap"]
+              : isClog
+                ? ["Standing water in sink/drain", "Slow drainage or odor"]
+                : ["Steady drip at pipe joint or faucet", "Damp under-sink area"],
         estimated_price_min: 120000,
         estimated_price_max: isPump ? 350000 : 250000,
-        job_brief: isPump
-          ? "Suspected faulty pressure switch, capacitor, or air lock in household water pump. Recommend pressure & impeller check."
-          : isClog
-            ? "Suspected grease/debris blockage in P-trap or branch drain. Recommend mechanical snaking and seal inspection."
-            : "Likely worn P-trap gasket, broken faucet cartridge, or loose PVC joint. Recommend seal replacement and leak test.",
+        job_brief: isId
+          ? isPump
+            ? "Kemungkinan penyebab: saklar tekanan, kapasitor, atau udara terjebak di pompa air. Jangan membongkar motor pompa; matikan daya pompa dan tunggu pemeriksaan teknisi."
+            : isClog
+              ? "Kemungkinan penyebab: penumpukan lemak atau kotoran di saluran pembuangan. Jangan menuang cairan kimia keras; hindari memakai saluran sampai diperiksa spesialis."
+              : "Kemungkinan penyebab: karet seal aus, cartridge keran rusak, atau sambungan PVC longgar. Tutup katup air dan lap genangan untuk mencegah kerusakan."
+          : isPump
+            ? "Suspected faulty pressure switch, capacitor, or air lock in household water pump. Recommend pressure & impeller check."
+            : isClog
+              ? "Suspected grease/debris blockage in P-trap or branch drain. Recommend mechanical snaking and seal inspection."
+              : "Likely worn P-trap gasket, broken faucet cartridge, or loose PVC joint. Recommend seal replacement and leak test.",
       },
       isClog ? 20 : 45,
       isClog
         ? []
         : [
-            isPump
-              ? "Water pump motor and pressurized water proximity"
-              : "Active water leak may pool near household electrical appliances",
+            isId
+              ? isPump
+                ? "Kedekatan motor pompa air listrik dengan air bertekanan"
+                : "Kebocoran air aktif berpotensi menggenang dekat perangkat listrik"
+              : isPump
+                ? "Water pump motor and pressurized water proximity"
+                : "Active water leak may pool near household electrical appliances",
           ]
     );
   }
@@ -755,21 +811,33 @@ export function getFallbackTriageResult(
     return finalizeFallbackTriage(
       {
         trade_category: "ac",
-        issue_summary: isNoisy
-          ? "Noisy AC Fan & Outdoor Unit"
-          : "AC Blowing Warm Air & Musty Odor",
+        issue_summary: isId
+          ? isNoisy
+            ? "Kipas AC & Unit Outdoor Berisik"
+            : "AC Mengembuskan Angin Hangat & Bau Apek"
+          : isNoisy
+            ? "Noisy AC Fan & Outdoor Unit"
+            : "AC Blowing Warm Air & Musty Odor",
         safety_alert: null,
         symptom_checklist:
           symptoms.length > 0
             ? symptoms
-            : isNoisy
-              ? ["Loud vibration from outdoor fan", "Unbalanced mounting/bearing"]
-              : ["Unit blows warm air", "Musty odor from indoor vents"],
+            : isId
+              ? isNoisy
+                ? ["Getaran keras dari kipas unit outdoor", "Dudukan atau bearing terasa tidak seimbang"]
+                : ["AC mengeluarkan angin hangat", "Bau apek dari hembusan unit indoor"]
+              : isNoisy
+                ? ["Loud vibration from outdoor fan", "Unbalanced mounting/bearing"]
+                : ["Unit blows warm air", "Musty odor from indoor vents"],
         estimated_price_min: 120000,
         estimated_price_max: 280000,
-        job_brief: isNoisy
-          ? "Likely worn fan bearing, loose bracket, or obstructed outdoor condenser blade. Recommend bracket tightening and fan check."
-          : "Likely dusty evaporator coils, clogged filter, or low refrigerant pressure. Recommend chemical wash and pressure check.",
+        job_brief: isId
+          ? isNoisy
+            ? "Kemungkinan penyebab: bearing kipas aus, braket longgar, atau benda menghalangi baling-baling outdoor. Jangan membuka casing unit; matikan AC sementara hingga diperiksa spesialis."
+            : "Kemungkinan penyebab: koil evaporator berdebu, filter kotor, atau tekanan refrigeran berkurang. Jangan membongkar unit sendiri; matikan AC dan pilih Konsultan Teknis Online atau Teknisi Kunjungan Terverifikasi."
+          : isNoisy
+            ? "Likely worn fan bearing, loose bracket, or obstructed outdoor condenser blade. Recommend bracket tightening and fan check."
+            : "Likely dusty evaporator coils, clogged filter, or low refrigerant pressure. Recommend chemical wash and pressure check.",
       },
       15,
       []
@@ -785,21 +853,33 @@ export function getFallbackTriageResult(
     return finalizeFallbackTriage(
       {
         trade_category: "ac",
-        issue_summary: "Home Repair Pre-Visit Assessment",
+        issue_summary: isId
+          ? "Penilaian Awal Perbaikan Rumah"
+          : "Home Repair Pre-Visit Assessment",
         safety_alert: hasWaterOrSpark
-          ? "Keep water away from power outlets and turn off the nearby MCB breaker before any hands-on inspection."
+          ? isId
+            ? "Jauhkan air dari stop kontak dan matikan MCB terdekat sebelum pemeriksaan langsung."
+            : "Keep water away from power outlets and turn off the nearby MCB breaker before any hands-on inspection."
           : null,
         symptom_checklist:
           symptoms.length > 0
             ? symptoms
-            : ["Visual inspection required on-site", "Pre-visit photo attached"],
+            : isId
+              ? ["Memerlukan pemeriksaan langsung di lokasi", "Foto pra-kunjungan terlampir"]
+              : ["Visual inspection required on-site", "Pre-visit photo attached"],
         estimated_price_min: 120000,
         estimated_price_max: 280000,
-        job_brief: `Homeowner note: "${description.trim().slice(0, 140)}". Recommended verified on-site inspection (Rp 35,000 flat fee deducted from approved quote).`,
+        job_brief: isId
+          ? `Catatan pemilik rumah: "${description.trim().slice(0, 140)}". Disarankan pemeriksaan oleh Teknisi Kunjungan Terverifikasi (biaya survei tetap Rp 35.000, dipotong dari penawaran yang disetujui).`
+          : `Homeowner note: "${description.trim().slice(0, 140)}". Recommended verified on-site inspection (Rp 35,000 flat fee deducted from approved quote).`,
       },
       hasWaterOrSpark ? 50 : 20,
       hasWaterOrSpark
-        ? ["Unclear repair context involving water or potential electrical risk"]
+        ? [
+            isId
+              ? "Konteks perbaikan melibatkan air atau potensi risiko listrik"
+              : "Unclear repair context involving water or potential electrical risk",
+          ]
         : []
     );
   }
@@ -812,25 +892,34 @@ export function getFallbackTriageResult(
   return finalizeFallbackTriage(
     {
       trade_category: "ac",
-      issue_summary: "AC Indoor Unit Leaking",
+      issue_summary: isId ? "Unit Indoor AC Bocor Air" : "AC Indoor Unit Leaking",
       safety_alert: hasElectricalHazard
-        ? "Water is leaking near a wall outlet. Turn off the room MCB breaker immediately. Do not open the AC unit yourself."
+        ? isId
+          ? "Air menetes dekat stop kontak dinding. Matikan MCB ruangan segera. Jangan membongkar unit AC sendiri."
+          : "Water is leaking near a wall outlet. Turn off the room MCB breaker immediately. Do not open the AC unit yourself."
         : null,
       symptom_checklist:
         symptoms.length > 0
           ? symptoms
-          : [
-              "Water dripping from indoor unit",
-              "Near electrical outlet / socket",
-            ],
+          : isId
+            ? ["Air menetes dari unit indoor", "Dekat stop kontak / colokan listrik"]
+            : [
+                "Water dripping from indoor unit",
+                "Near electrical outlet / socket",
+              ],
       estimated_price_min: 150000,
       estimated_price_max: 300000,
-      job_brief:
-        "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.",
+      job_brief: isId
+        ? "Kemungkinan penyebab: saluran pembuangan AC tersumbat atau koil membeku. Jangan membongkar unit sendiri; matikan MCB, lap genangan air, dan pesan Teknisi Kunjungan Terverifikasi."
+        : "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.",
     },
     hasElectricalHazard ? 85 : 25,
     hasElectricalHazard
-      ? ["Water leaking near electrical outlet or unverified indoor AC leak"]
+      ? [
+          isId
+            ? "Air menetes dekat stop kontak listrik atau kebocoran AC indoor yang belum aman"
+            : "Water leaking near electrical outlet or unverified indoor AC leak",
+        ]
       : []
   );
 }
@@ -842,12 +931,14 @@ function formatShortRp(amount: number): string {
 export function getFallbackChatReply(
   message: string,
   pageContext?: Partial<HandyPageContextPayload>,
-  appSnapshot?: Partial<HandyAppSnapshot>
+  appSnapshot?: Partial<HandyAppSnapshot>,
+  locale: Locale = "en"
 ): {
   reply: string;
   suggestScan: boolean;
   suggestedAction?: HandySuggestedAction | null;
 } {
+  const isId = locale === "id";
   const q = message.toLowerCase().trim();
   const pathname = pageContext?.pathname || "";
   const techName = appSnapshot?.technicianName || "Pak Budi";
@@ -860,6 +951,48 @@ export function getFallbackChatReply(
 
   const actionIfOther = (label: string, href: string): HandySuggestedAction | null =>
     pathname === href ? null : { label, href };
+
+  if (isId) {
+    if (/weather|cuaca|crypto|bitcoin|recipe|resep|homework|pr matematika|movie|film|football|politik|joke/.test(q)) {
+      return {
+        reply:
+          "Saya Handy, fokus membantu perbaikan rumah dan fitur ToolMate (AC, saluran air, kelistrikan, cek keamanan, dan perlindungan pembayaran). Ceritakan kendala di rumah Anda atau pindai foto di menu Pindai.",
+        suggestScan: pathname !== "/scan",
+        suggestedAction: actionIfOther("Pindai Foto Masalah", "/scan"),
+      };
+    }
+    if (/plumb|pipe|pipa|sink|faucet|mampet|keran|pompa/.test(q)) {
+      return {
+        reply:
+          "Kemungkinan penyebabnya meliputi karet seal aus, sambungan longgar, atau saluran tersumbat. Jangan memaksa sambungan atau menuang bahan kimia keras; tutup katup air terdekat dan lap genangan agar aman. Pindai foto di Pindai untuk cek keamanan dan memilih Konsultan Teknis Online (Rp 15.000) atau Teknisi Kunjungan Terverifikasi (Rp 35.000).",
+        suggestScan: pathname !== "/scan",
+        suggestedAction: actionIfOther("Pindai Foto Masalah", "/scan"),
+      };
+    }
+    if (/warm air|not cooling|kurang dingin|tidak dingin|leaking|bocor|dripping|menetes|noisy|berisik|ac unit|my ac|ac saya|ac kamar/.test(q)) {
+      return {
+        reply:
+          "Kemungkinan penyebabnya meliputi saluran pembuangan tersumbat, koil berdebu, atau komponen kipas yang aus. Jangan membongkar casing atau memperbaiki sendiri; matikan unit dan lap genangan air dari colokan, lalu pindai foto di Pindai untuk memilih Konsultan Teknis Online (Rp 15.000) atau Teknisi Kunjungan Terverifikasi (Rp 35.000).",
+        suggestScan: pathname !== "/scan",
+        suggestedAction: actionIfOther("Pindai Foto Masalah", "/scan"),
+      };
+    }
+    if (/escrow|rp 35|35,000|35\.000|35k|protected|perlindungan|cara kerja/.test(q)) {
+      return {
+        reply:
+          "ToolMate memakai perlindungan pembayaran 2 tahap: biaya survei tetap Rp 35.000 dibayar di awal, lalu Anda meninjau penawaran rinci di lokasi (Rp 35.000 dipotong bila disetujui) dan dana baru diteruskan setelah perbaikan selesai dengan jaminan 48 jam.",
+        suggestScan: pathname === "/home",
+        suggestedAction: actionIfOther("Pindai Foto Masalah", "/scan"),
+      };
+    }
+    return {
+      reply:
+        "Saya dapat membantu mengenali kemungkinan penyebab awal, hal yang dilarang dilakukan, dan langkah pengamanan sementara, serta menjelaskan fitur ToolMate. Pindai foto masalah untuk cek keamanan sebelum memilih Konsultan Teknis Online (Rp 15.000) atau Teknisi Kunjungan Terverifikasi (Rp 35.000).",
+      suggestScan: pathname === "/home",
+      suggestedAction:
+        pathname === "/home" ? actionIfOther("Pindai Foto Masalah", "/scan") : null,
+    };
+  }
 
   // 1. Polite off-topic guardrail
   if (
@@ -1058,9 +1191,18 @@ export function getFallbackChatReply(
   if (/plumb|pipe|pipa|sink|faucet|mampet|keran|pompa/.test(q)) {
     return {
       reply:
-        "For common plumbing issues (leaking pipes, clogged drains, or faucets), typical repairs range around Rp 120,000 – Rp 250,000. Snap a quick photo in Scan so I can check water hazards and attach a Job Brief for nearby plumbers!",
+        "Possible causes include a worn seal, loose joint, or drain blockage. Do not force fittings or pour harsh chemicals; shut the nearest water valve and wipe pooled water to keep the area safe. Typical repairs range around Rp 120,000 – Rp 250,000—scan a photo in Scan to check safety and connect with a specialist.",
       suggestScan: pathname !== "/scan",
       suggestedAction: actionIfOther("Scan Plumbing Issue", "/scan"),
+    };
+  }
+
+  if (/warm air|not cooling|kurang dingin|tidak dingin|leaking|bocor|dripping|menetes|noisy|berisik|ac unit|my ac|ac saya/.test(q)) {
+    return {
+      reply:
+        "Possible causes include a clogged drain line, dusty coils, or worn fan parts. Do not open the casing or attempt a DIY repair; switch off the unit, wipe standing water away from outlets, and scan a photo in Scan to unlock Online Tech Consultant (Rp 15,000) or On-Site Verified Pro (Rp 35,000).",
+      suggestScan: pathname !== "/scan",
+      suggestedAction: actionIfOther("Scan Issue Photo", "/scan"),
     };
   }
 

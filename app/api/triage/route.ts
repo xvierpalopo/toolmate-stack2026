@@ -5,6 +5,7 @@ import {
   validateImageBuffer,
 } from "@/lib/imageValidation";
 import { resolveOptionalAuth } from "@/lib/authGuard";
+import { sanitizeLocale, type Locale } from "@/lib/i18n";
 import { DEMO_USERS, getFallbackTriageResult } from "@/lib/demoFallback";
 import {
   buildRateLimitResponse,
@@ -188,22 +189,36 @@ function sanitizeTriage(
   };
 }
 
-const TRIAGE_SYSTEM_INSTRUCTION = `You are Handy, ToolMate's home repair safety & triage specialist in Indonesia.
+function buildTriageSystemInstruction(locale: Locale): string {
+  const langRule =
+    locale === "id"
+      ? `- Output all human-facing text fields (issue_summary, safety_alert, symptom_checklist, job_brief, hazard_reasons) in natural, clear Bahasa Indonesia. Keep trade_category strictly as "ac", "plumbing", or "electrical" and hazard_score as an integer.`
+      : `- Output 100% in clear, concise English (even if user input is in Indonesian).`;
+
+  return `You are Handy, ToolMate's home repair safety & triage specialist in Indonesia.
 Return strict JSON matching the schema for any home repair scenario:
 - AC Repair: indoor water leak near socket (HIGH electrical alert: turn off room MCB breaker), AC blowing warm air / musty odor, noisy outdoor unit.
 - Plumbing: leaking pipes, clogged sink/drain, broken faucet, water pump issue (advise shutting water valve if leaking).
 - Electrical: tripping MCB breaker, burning smell / sparks at outlet (CRITICAL safety_alert: turn off room/main MCB immediately, do not touch), dead switch/lamp.
-- Unclear photo/note: still provide safe first-step guidance, closest trade_category (ac, plumbing, or electrical), and fair local estimate.
+- Unclear photo/note: still provide safe initial guidance, closest trade_category (ac, plumbing, or electrical), and fair local estimate.
+
+STRICT NO-DIY-STEPS GUARD (NEVER VIOLATE, EVEN FOR LOW OR MEDIUM RISK):
+- NEVER give technical repair steps, how-to-fix instructions, or DIY tutorials in issue_summary, job_brief, safety_alert, or symptom_checklist. Paid guided checks belong to Online Tech Consultant / Konsultan Teknis Online (Rp 15,000) and physical repairs belong to On-Site Verified Pro / Teknisi Kunjungan Terverifikasi (Rp 35,000).
+- Restrict Handy initial guidance strictly to 3 things only:
+  1. Possible surface-level causes (e.g. likely clogged drain line, worn seal, or dusty filter).
+  2. What NOT to do (e.g. do not open the casing, do not touch wet outlets, do not use chemical drain cleaners).
+  3. Safe stabilization precautions without tools or disassembly (e.g. turn off the room MCB breaker if dry and reachable, close the shut-off valve, wipe standing water, keep away from outlets).
 
 Rules:
-- Output 100% in clear, concise English (even if user input is in Indonesian).
+${langRule}
 - Never include sparkle/star characters or uppercase database enum names.
 - Provide realistic local repair reference price integers in Indonesian Rupiah (e.g. 120000 to 350000).
 - Set hazard_score as an integer from 0 to 100 estimating immediate safety hazard likelihood/severity (electrical shock, short circuit, water near live outlet/wiring, sparks, burning smell, smoke, fire, tripping MCB, gas leak).
 - Safety-biased calibration: missing a real hazard is far more dangerous than a false alarm. If uncertain between safe and hazardous, assign hazard_score >= 45.
 - Provide hazard_reasons as an array of up to 3 concise visual or contextual reasons explaining the score (empty array [] only if clearly routine and safe).
-- Keep safety_alert focused on immediate stabilization only (turn off breaker/valve if safely reachable, stay clear, wait for a verified technician) with no risky DIY repair instructions.
+- Keep safety_alert focused on immediate stabilization and what NOT to do only (turn off breaker/valve if safely reachable, stay clear, wait for a verified technician) with zero DIY repair instructions.
 - Set safety_alert to null only if clearly safe (hazard_score < ${OPTIMAL_HAZARD_THRESHOLD} and no immediate electrical/water/fire/gas hazard).`;
+}
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);
@@ -232,11 +247,13 @@ export async function POST(request: Request) {
   let photoUrl = "/demo/ac-leaking.jpg";
   let imageBase64: string | null = null;
   let imageMimeType = "image/jpeg";
+  let locale: Locale = "en";
 
   try {
     const contentType = request.headers.get("content-type") || "";
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
+      locale = sanitizeLocale(formData.get("locale"));
       description = String(formData.get("description") || "")
         .trim()
         .slice(0, 300);
@@ -323,7 +340,9 @@ export async function POST(request: Request) {
         photoBase64?: string;
         photoDataUrl?: string;
         mimeType?: string;
+        locale?: unknown;
       };
+      locale = sanitizeLocale(body.locale);
       description =
         typeof body.description === "string"
           ? body.description.trim().slice(0, 300)
@@ -354,7 +373,7 @@ export async function POST(request: Request) {
   symptoms = normalizeSymptoms(symptoms);
 
   const ruleResult = evaluateDeterministicSafety(symptoms, description);
-  const fallback = getFallbackTriageResult(description, symptoms);
+  const fallback = getFallbackTriageResult(description, symptoms, locale);
   let triage: TriageWithSafety = fallback;
   let source: "gemini" | "fallback" = "fallback";
   let modelUsed: string | null = null;
@@ -381,7 +400,7 @@ export async function POST(request: Request) {
             model,
             contents,
             config: {
-              systemInstruction: TRIAGE_SYSTEM_INSTRUCTION,
+              systemInstruction: buildTriageSystemInstruction(locale),
               responseMimeType: "application/json",
               responseSchema: TRIAGE_RESPONSE_SCHEMA,
               temperature: 0,
@@ -431,6 +450,7 @@ export async function POST(request: Request) {
     ok: true,
     source,
     model: modelUsed,
+    locale,
     triage,
     photoUrl,
     requestId,

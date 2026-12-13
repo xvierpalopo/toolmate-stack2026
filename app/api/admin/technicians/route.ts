@@ -205,6 +205,15 @@ export async function GET(request: Request) {
             reviewed_at?: string | null;
             private_base_address?: string;
             ktp_photo_url?: string;
+            selfie_ktp_url?: string;
+            domicile_doc_url?: string;
+            skck_doc_url?: string;
+            certification_photo_url?: string;
+            open_to_partner_training?: boolean;
+            payout_bank_name?: string;
+            payout_account_number?: string;
+            payout_account_holder?: string;
+            bank_book_url?: string;
             experience_years?: string;
             certification?: string;
             recommender_name?: string;
@@ -273,6 +282,65 @@ export async function GET(request: Request) {
           rawVp.ktp_photo_url.trim()) ||
         null;
 
+      const selfieKtpUrl =
+        (typeof meta.selfie_ktp_url === "string" && meta.selfie_ktp_url.trim()) ||
+        (typeof rawVp?.selfie_ktp_url === "string" &&
+          rawVp.selfie_ktp_url.trim()) ||
+        null;
+
+      const domicileDocUrl =
+        (typeof meta.domicile_doc_url === "string" &&
+          meta.domicile_doc_url.trim()) ||
+        (typeof rawVp?.domicile_doc_url === "string" &&
+          rawVp.domicile_doc_url.trim()) ||
+        null;
+
+      const skckDocUrl =
+        (typeof meta.skck_doc_url === "string" && meta.skck_doc_url.trim()) ||
+        (typeof rawVp?.skck_doc_url === "string" && rawVp.skck_doc_url.trim()) ||
+        null;
+
+      const certificationPhotoUrl =
+        (typeof meta.certification_photo_url === "string" &&
+          meta.certification_photo_url.trim()) ||
+        (typeof rawVp?.certification_photo_url === "string" &&
+          rawVp.certification_photo_url.trim()) ||
+        null;
+
+      const bankBookUrl =
+        (typeof meta.bank_book_url === "string" && meta.bank_book_url.trim()) ||
+        (typeof rawVp?.bank_book_url === "string" &&
+          rawVp.bank_book_url.trim()) ||
+        null;
+
+      const openToPartnerTraining =
+        typeof meta.open_to_partner_training === "boolean"
+          ? meta.open_to_partner_training
+          : typeof rawVp?.open_to_partner_training === "boolean"
+            ? rawVp.open_to_partner_training
+            : false;
+
+      const payoutBankName =
+        (typeof meta.payout_bank_name === "string" &&
+          meta.payout_bank_name.trim()) ||
+        (typeof rawVp?.payout_bank_name === "string" &&
+          rawVp.payout_bank_name.trim()) ||
+        null;
+
+      const payoutAccountNumber =
+        (typeof meta.payout_account_number === "string" &&
+          meta.payout_account_number.trim()) ||
+        (typeof rawVp?.payout_account_number === "string" &&
+          rawVp.payout_account_number.trim()) ||
+        null;
+
+      const payoutAccountHolder =
+        (typeof meta.payout_account_holder === "string" &&
+          meta.payout_account_holder.trim()) ||
+        (typeof rawVp?.payout_account_holder === "string" &&
+          rawVp.payout_account_holder.trim()) ||
+        null;
+
       const isDemoSample =
         !isRealUploadedKtpUrl(ktpUrl) ||
         (profile?.email || "").toLowerCase().endsWith("@toolmate.demo");
@@ -337,6 +405,15 @@ export async function GET(request: Request) {
         experience_years: experienceYears,
         certification: certLabel,
         ktp_photo_url: ktpUrl,
+        selfie_ktp_url: selfieKtpUrl,
+        domicile_doc_url: domicileDocUrl,
+        skck_doc_url: skckDocUrl,
+        certification_photo_url: certificationPhotoUrl,
+        open_to_partner_training: openToPartnerTraining,
+        payout_bank_name: payoutBankName,
+        payout_account_number: payoutAccountNumber,
+        payout_account_holder: payoutAccountHolder,
+        bank_book_url: bankBookUrl,
         private_base_address: privateAddress,
         area: String(row.area || "Depok"),
         coords,

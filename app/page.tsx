@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
 import { HandyOrbitHero } from "@/components/HandyOrbitHero";
+import { LanguageTogglePill } from "@/components/LanguageTogglePill";
+import { useLanguage } from "@/components/LanguageProvider";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { savePendingVerification } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
   const { signInWithPassword, authLoading } = useDemoApp();
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -38,14 +41,15 @@ export default function LoginPage() {
     <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
       {/* Dark Cocoa Header with Grok-Style Orbiting Handy Hero */}
       <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-11 text-white">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <LogoLockup variant="dark" size="md" />
+          <LanguageTogglePill variant="dark" />
         </div>
 
         <div className="mt-2 flex flex-col items-center text-center">
           <HandyOrbitHero variant="login" pose="idle" />
           <h1 className="mt-1 font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
-            Verified Home Repairs, Made Simple.
+            {t("login.heroTitle")}
           </h1>
         </div>
       </header>
@@ -53,10 +57,10 @@ export default function LoginPage() {
       {/* Overlapping White Form Card */}
       <section className="relative z-10 mx-4 -mt-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
         <h2 className="font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
-          Welcome back
+          {t("login.welcomeBack")}
         </h2>
         <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-          Sign in to book verified home repair technicians.
+          {t("login.subtitle")}
         </p>
 
         <form onSubmit={handleLogin} className="mt-4 space-y-3">
@@ -96,13 +100,13 @@ export default function LoginPage() {
                 htmlFor="login-password"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                Password
+                {t("login.password")}
               </label>
               <Link
                 href="/auth/forgot-password"
                 className="text-[11.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
               >
-                Forgot password?
+                {t("login.forgotPassword")}
               </Link>
             </div>
             <div className="relative mt-1">
@@ -174,7 +178,7 @@ export default function LoginPage() {
             disabled={authLoading}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
           >
-            {authLoading ? "Signing In..." : "Sign In"}
+            {authLoading ? t("login.signingIn") : t("login.signIn")}
           </button>
         </form>
       </section>
@@ -183,16 +187,16 @@ export default function LoginPage() {
       <div className="flex flex-1 flex-col justify-between gap-4 px-4 pt-5 pb-8">
         <div className="space-y-1.5 text-center">
           <p className="text-[12.5px] text-[var(--text-secondary)]">
-            Don&apos;t have an account?{" "}
+            {t("login.noAccount")}{" "}
             <Link
               href="/signup"
               className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
             >
-              Sign Up
+              {t("login.signUp")}
             </Link>
           </p>
           <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-            Support: help@toolmate.id
+            {t("login.support")}
           </p>
         </div>
 
@@ -200,7 +204,7 @@ export default function LoginPage() {
           href="/demo"
           className="flex h-12 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-center font-display text-[14px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
-          Try Instant Demo →
+          {t("login.tryDemo")}
         </Link>
       </div>
     </div>

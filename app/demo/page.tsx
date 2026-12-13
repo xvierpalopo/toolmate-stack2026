@@ -13,12 +13,15 @@ import {
   Wrench,
 } from "lucide-react";
 import { LogoLockup } from "@/components/LogoLockup";
+import { LanguageTogglePill } from "@/components/LanguageTogglePill";
+import { useLanguage } from "@/components/LanguageProvider";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
   const { authUser, signOut, setActiveRole, resetDemo, consentAt, recordConsent } =
     useDemoApp();
+  const { t } = useLanguage();
   const [resetting, setResetting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -85,15 +88,18 @@ export default function DemoRoleSelectorPage() {
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <LogoLockup variant="light" size="sm" />
+        <div className="absolute right-0">
+          <LanguageTogglePill variant="light" />
+        </div>
       </header>
 
       {/* Title */}
       <div className="mt-6 text-left">
         <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
-          Instant Demo
+          {t("demo.title")}
         </h1>
         <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-          Choose a role to preview ToolMate.
+          {t("demo.subtitle")}
         </p>
       </div>
 
@@ -120,7 +126,7 @@ export default function DemoRoleSelectorPage() {
             </span>
             <div className="min-w-0">
               <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
-                Homeowner
+                {t("demo.homeowner")}
               </div>
               <div className="truncate text-[12.5px] text-[var(--text-secondary)]">
                 Rani · Kukusan, Depok
@@ -143,7 +149,7 @@ export default function DemoRoleSelectorPage() {
             </span>
             <div className="min-w-0">
               <div className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
-                Technician
+                {t("demo.technician")}
               </div>
               <div className="truncate text-[12.5px] text-[var(--text-secondary)]">
                 Pak Budi · AC Specialist
@@ -178,7 +184,7 @@ export default function DemoRoleSelectorPage() {
           className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
         >
           <RotateCcw size={13} strokeWidth={1.75} className="shrink-0" />
-          <span>{resetting ? "Resetting..." : "Reset Demo Data"}</span>
+          <span>{resetting ? t("demo.resetting") : t("demo.reset")}</span>
         </button>
         <p className="text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
           Support: help@toolmate.id

@@ -10431,3 +10431,477 @@ describe("Batch 12B Upload Magic Bytes, Input Bounds, Admin & Demo Shielding (G9
     }
   });
 });
+
+describe("Batch 13A Handy No-DIY Guard, 4-Step Partner Signup & Admin Doc Gallery (G97-G99)", () => {
+  it("G97: Handy Initial Guidance forbids how-to-fix DIY steps in triage & handy-chat prompts/fallbacks while keeping High-Risk online consult 403", async () => {
+    delete process.env.GEMINI_API_KEY;
+    const rootDir = process.cwd();
+    const triageSrc = readFileSync(
+      resolve(rootDir, "app/api/triage/route.ts"),
+      "utf8"
+    );
+    const handySrc = readFileSync(
+      resolve(rootDir, "app/api/handy-chat/route.ts"),
+      "utf8"
+    );
+
+    // System prompts explicitly enforce No-DIY-Steps Guard & 3-part scope
+    expect(triageSrc).toContain("STRICT NO-DIY-STEPS GUARD");
+    expect(triageSrc).toMatch(/Possible surface-level causes/i);
+    expect(triageSrc).toMatch(/What NOT to do/i);
+    expect(triageSrc).toMatch(/Safe stabilization precautions/i);
+    expect(handySrc).toContain("NO-DIY-STEPS GUARD");
+    expect(handySrc).toMatch(/NEVER give step-by-step repair instructions/i);
+
+    // Fallback triage for Low-Risk AC issue returns no DIY step-by-step tutorial
+    const lowTriageRes = await postTriage(
+      new Request("http://localhost/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.0.1",
+        },
+        body: JSON.stringify({
+          description: "My AC is blowing warm air and smells musty",
+          symptoms: ["Unit blows warm air"],
+        }),
+      })
+    );
+    expect(lowTriageRes.status).toBe(200);
+    const lowTriageJson = await lowTriageRes.json();
+    expect(lowTriageJson.ok).toBe(true);
+    expect(lowTriageJson.triage.is_hazard).toBe(false);
+    expect(lowTriageJson.triage.job_brief).not.toMatch(
+      /step 1|unscrew|disassemble|open the cover/i
+    );
+
+    // Fallback handy-chat for Low-Risk AC issue gives possible causes, what NOT to do, and safe precautions only
+    const chatRes = await postHandyChat(
+      new Request("http://localhost/api/handy-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.0.2",
+        },
+        body: JSON.stringify({
+          message: "My AC is blowing warm air, how do I fix it?",
+          pageContext: { pathname: "/home", activeRole: "homeowner" },
+        }),
+      })
+    );
+    expect(chatRes.status).toBe(200);
+    const chatJson = await chatRes.json();
+    expect(chatJson.ok).toBe(true);
+    expect(chatJson.reply).toMatch(/possible causes/i);
+    expect(chatJson.reply).toMatch(/do not open/i);
+    expect(chatJson.reply).not.toMatch(/step 1|use a screwdriver|take apart/i);
+
+    // High-Risk issue still returns 403 when attempting to init Online Tech Consultant
+    seedDb({
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "Sparks and burning smell at wall socket",
+          ai_triage_json: {
+            trade_category: "electrical",
+            issue_summary: "Electrical Socket & Spark Hazard",
+            safety_alert: "Turn off room MCB immediately.",
+            symptom_checklist: ["Sparks near outlet"],
+            estimated_price_min: 150000,
+            estimated_price_max: 350000,
+            job_brief: "Electrical hazard",
+            hazard_score: 95,
+            is_hazard: true,
+          },
+        },
+      ],
+    });
+    const blockedConsult = await postOnlineConsult(
+      new Request("http://localhost/api/online-consult", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "init",
+          request_id: IDS.request1,
+          trade_category: "electrical",
+          triage_result: {
+            trade_category: "electrical",
+            issue_summary: "Sparks at outlet",
+            safety_alert: "Turn off room MCB immediately.",
+            symptom_checklist: ["Sparks near outlet"],
+            estimated_price_min: 150000,
+            estimated_price_max: 350000,
+            job_brief: "Hazard",
+            hazard_score: 95,
+            is_hazard: true,
+          },
+        }),
+      })
+    );
+    expect(blockedConsult.status).toBe(403);
+  });
+
+  it("G98: Multi-document upload in /api/auth/upload-ktp enforces ktp-verification/ prefix, rejects invalid doc_type & fake magic bytes, and keeps rate limit active", async () => {
+    const allowedDocTypes = [
+      "selfie_ktp",
+      "domicile",
+      "skck",
+      "bank_book",
+      "certification",
+    ] as const;
+
+    for (const docType of allowedDocTypes) {
+      const form = new FormData();
+      form.append(
+        "photo",
+        new File([VALID_JPEG_BYTES], `${docType}.jpg`, { type: "image/jpeg" })
+      );
+      form.append("doc_type", docType);
+      const res = await postUploadKtp(
+        new Request("http://localhost/api/auth/upload-ktp", {
+          method: "POST",
+          headers: { "x-forwarded-for": "10.13.1.1" },
+          body: form,
+        })
+      );
+      expect(res.status).toBe(201);
+      const json = await res.json();
+      expect(json.ok).toBe(true);
+      expect(json.data.doc_type).toBe(docType);
+      expect(String(json.data.path)).toMatch(
+        new RegExp(`^ktp-verification/${docType}-.*\\.jpg$`)
+      );
+    }
+
+    // Unknown doc_type rejected with 400 INVALID_DOC_TYPE
+    const badDocForm = new FormData();
+    badDocForm.append(
+      "photo",
+      new File([VALID_JPEG_BYTES], "evil.jpg", { type: "image/jpeg" })
+    );
+    badDocForm.append("doc_type", "../avatars");
+    const badDocRes = await postUploadKtp(
+      new Request("http://localhost/api/auth/upload-ktp", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.13.1.2" },
+        body: badDocForm,
+      })
+    );
+    expect(badDocRes.status).toBe(400);
+    const badDocJson = await badDocRes.json();
+    expect(badDocJson.code).toBe("INVALID_DOC_TYPE");
+
+    // Fake magic bytes rejected with 400
+    const fakeForm = new FormData();
+    fakeForm.append(
+      "photo",
+      new File([new TextEncoder().encode("not-a-real-image")], "cert.jpg", {
+        type: "image/jpeg",
+      })
+    );
+    fakeForm.append("doc_type", "certification");
+    const fakeRes = await postUploadKtp(
+      new Request("http://localhost/api/auth/upload-ktp", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.13.1.3" },
+        body: fakeForm,
+      })
+    );
+    expect(fakeRes.status).toBe(400);
+    expect((await fakeRes.json()).code).toBe("INVALID_KTP_FILE");
+
+    // Rate limit still blocks 11th request from same IP (429 + Retry-After)
+    for (let i = 0; i < 10; i += 1) {
+      const f = new FormData();
+      f.append(
+        "photo",
+        new File([VALID_JPEG_BYTES], "doc.jpg", { type: "image/jpeg" })
+      );
+      f.append("doc_type", "ktp");
+      const okRes = await postUploadKtp(
+        new Request("http://localhost/api/auth/upload-ktp", {
+          method: "POST",
+          headers: { "x-forwarded-for": "10.13.1.9" },
+          body: f,
+        })
+      );
+      expect(okRes.status).toBe(201);
+    }
+    const rlForm = new FormData();
+    rlForm.append(
+      "photo",
+      new File([VALID_JPEG_BYTES], "doc.jpg", { type: "image/jpeg" })
+    );
+    rlForm.append("doc_type", "bank_book");
+    const rlRes = await postUploadKtp(
+      new Request("http://localhost/api/auth/upload-ktp", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.13.1.9" },
+        body: rlForm,
+      })
+    );
+    expect(rlRes.status).toBe(429);
+    expect(Number(rlRes.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("G99: Admin technician detail exposes real partner documents & certification photo, while public GET /api/technicians strips all sensitive document URLs and bank payout details", async () => {
+    const realTechId = "99999999-9999-4999-8999-999999999913";
+    const realUserId = "88888888-8888-4888-8888-888888888913";
+    const sensitiveVp = {
+      ktp_photo_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/ktp-13a.jpg",
+      selfie_ktp_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/selfie_ktp-13a.jpg",
+      domicile_doc_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/domicile-13a.jpg",
+      skck_doc_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/skck-13a.jpg",
+      bank_book_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/bank_book-13a.jpg",
+      certification_photo_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/certification-13a.jpg",
+      open_to_partner_training: false,
+      payout_bank_name: "BCA",
+      payout_account_number: "5420998877",
+      payout_account_holder: "Hendra Wijaya",
+      private_base_address: "Jl. Rahasia No. 99, Beji, Depok",
+      certification: "BNSP Certified",
+      experience_years: "5+ years",
+      verification_status: "APPROVED",
+    };
+
+    seedDb({
+      profiles: [
+        {
+          id: realUserId,
+          role: "technician",
+          full_name: "Hendra Wijaya",
+          email: "hendra.real@example.com",
+          phone: "+6281234567890",
+        },
+      ],
+      technicians: [
+        {
+          id: realTechId,
+          user_id: realUserId,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          location: "POINT(106.827 -6.370)",
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Beji, Depok",
+          jobs_count: 12,
+          verification_profile: sensitiveVp,
+        },
+      ],
+    });
+
+    // 1. Admin GET /api/admin/technicians returns all partner verification docs & payout details
+    const prevSecret = process.env.ADMIN_SESSION_SECRET;
+    process.env.ADMIN_SESSION_SECRET = "test-admin-secret-g99";
+    try {
+      const adminToken = createAdminSessionToken({
+        sub: "admin-g99",
+        email: "ops@toolmate.id",
+        name: "Ops Admin",
+        avatar_url: null,
+      });
+      const adminRes = await getAdminTechnicians(
+        new Request("http://localhost/api/admin/technicians?status=all", {
+          headers: {
+            Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+          },
+        })
+      );
+      expect(adminRes.status).toBe(200);
+      const adminJson = await adminRes.json();
+      const foundAdmin = (adminJson.data.technicians as Array<Record<string, unknown>>).find(
+        (t) => t.id === realTechId
+      );
+      expect(foundAdmin).toBeDefined();
+      expect(foundAdmin?.ktp_photo_url).toBe(sensitiveVp.ktp_photo_url);
+      expect(foundAdmin?.selfie_ktp_url).toBe(sensitiveVp.selfie_ktp_url);
+      expect(foundAdmin?.domicile_doc_url).toBe(sensitiveVp.domicile_doc_url);
+      expect(foundAdmin?.skck_doc_url).toBe(sensitiveVp.skck_doc_url);
+      expect(foundAdmin?.bank_book_url).toBe(sensitiveVp.bank_book_url);
+      expect(foundAdmin?.certification_photo_url).toBe(
+        sensitiveVp.certification_photo_url
+      );
+      expect(foundAdmin?.payout_bank_name).toBe("BCA");
+      expect(foundAdmin?.payout_account_number).toBe("5420998877");
+      expect(foundAdmin?.payout_account_holder).toBe("Hendra Wijaya");
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
+      else process.env.ADMIN_SESSION_SECRET = prevSecret;
+    }
+
+    // 2. Public GET /api/technicians strips EVERY sensitive document URL and payout detail
+    const pubRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?scope=all")
+    );
+    expect(pubRes.status).toBe(200);
+    const pubJson = await pubRes.json();
+    const serialized = JSON.stringify(pubJson);
+    expect(serialized).not.toContain("ktp-13a.jpg");
+    expect(serialized).not.toContain("selfie_ktp-13a.jpg");
+    expect(serialized).not.toContain("domicile-13a.jpg");
+    expect(serialized).not.toContain("skck-13a.jpg");
+    expect(serialized).not.toContain("bank_book-13a.jpg");
+    expect(serialized).not.toContain("certification-13a.jpg");
+    expect(serialized).not.toContain("5420998877");
+    expect(serialized).not.toContain("payout_account_number");
+    expect(serialized).not.toContain("payout_bank_name");
+    expect(serialized).not.toContain("Jl. Rahasia No. 99");
+  });
+});
+
+describe("Batch 13B Bilingual EN/ID i18n & AI Locale Support (G100-G101)", () => {
+  it("G100: Default locale is 'en', unknown locale sanitizes to 'en', all EN keys have non-empty ID translations with strict service separation and zero forbidden jargon", async () => {
+    const { DEFAULT_LOCALE, DICTIONARY, sanitizeLocale, translate } =
+      await import("@/lib/i18n");
+
+    expect(DEFAULT_LOCALE).toBe("en");
+    expect(sanitizeLocale(undefined)).toBe("en");
+    expect(sanitizeLocale(null)).toBe("en");
+    expect(sanitizeLocale("")).toBe("en");
+    expect(sanitizeLocale("fr")).toBe("en");
+    expect(sanitizeLocale("en")).toBe("en");
+    expect(sanitizeLocale("id")).toBe("id");
+    expect(sanitizeLocale("ID")).toBe("id");
+
+    const enKeys = Object.keys(DICTIONARY.en) as Array<
+      keyof typeof DICTIONARY.en
+    >;
+    expect(enKeys.length).toBeGreaterThanOrEqual(40);
+
+    const forbiddenJargon =
+      /Production PIN|HTTP-only|\bHMAC\b|\bJSONB\b|fail-closed|gemini-3\.5-flash|gemini-2\.0-flash|Sandbox Mode/i;
+
+    for (const key of enKeys) {
+      const enVal = DICTIONARY.en[key];
+      const idVal = DICTIONARY.id[key];
+      expect(typeof enVal).toBe("string");
+      expect(enVal.trim().length, `Empty EN translation for ${key}`).toBeGreaterThan(0);
+      expect(typeof idVal).toBe("string");
+      expect(idVal.trim().length, `Empty ID translation for ${key}`).toBeGreaterThan(0);
+      expect(enVal).not.toMatch(forbiddenJargon);
+      expect(idVal).not.toMatch(forbiddenJargon);
+    }
+
+    // Strict service separation in both EN and ID
+    expect(translate("en", "service.onlineConsultName")).toBe(
+      "Online Tech Consultant"
+    );
+    expect(translate("en", "service.onSiteProName")).toBe(
+      "On-Site Verified Pro"
+    );
+    expect(translate("id", "service.onlineConsultName")).toBe(
+      "Konsultan Teknis Online"
+    );
+    expect(translate("id", "service.onSiteProName")).toBe(
+      "Teknisi Kunjungan Terverifikasi"
+    );
+    expect(
+      translate("id", "service.onSiteProName").toLowerCase()
+    ).not.toContain("konsultan");
+  });
+
+  it("G101: POST /api/triage and POST /api/handy-chat with locale='id' return natural Indonesian guidance while preserving machine contract fields and blocking DIY steps", async () => {
+    delete process.env.GEMINI_API_KEY;
+
+    // 1. POST /api/triage with locale="id" (Low Risk AC)
+    const triageIdRes = await postTriage(
+      new Request("http://localhost/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.2.1",
+        },
+        body: JSON.stringify({
+          description: "AC kamar saya tidak dingin dan bau apek",
+          symptoms: ["AC mengeluarkan angin hangat"],
+          locale: "id",
+        }),
+      })
+    );
+    expect(triageIdRes.status).toBe(200);
+    const triageIdJson = await triageIdRes.json();
+    expect(triageIdJson.ok).toBe(true);
+    expect(triageIdJson.locale).toBe("id");
+    // Machine contract fields stay standard English/numeric
+    expect(triageIdJson.triage.trade_category).toBe("ac");
+    expect(typeof triageIdJson.triage.hazard_score).toBe("number");
+    expect(triageIdJson.triage.is_hazard).toBe(false);
+    // Human guidance is in natural Indonesian & forbids DIY steps
+    expect(triageIdJson.triage.issue_summary).toMatch(/AC|Angin Hangat|Bau Apek/i);
+    expect(triageIdJson.triage.job_brief).toMatch(/Kemungkinan penyebab/i);
+    expect(triageIdJson.triage.job_brief).toMatch(/Jangan membongkar/i);
+
+    // 2. POST /api/triage with unknown locale falls back to "en"
+    const triageUnknownRes = await postTriage(
+      new Request("http://localhost/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.2.2",
+        },
+        body: JSON.stringify({
+          description: "AC blowing warm air",
+          symptoms: [],
+          locale: "jp",
+        }),
+      })
+    );
+    expect(triageUnknownRes.status).toBe(200);
+    const triageUnknownJson = await triageUnknownRes.json();
+    expect(triageUnknownJson.locale).toBe("en");
+
+    // 3. POST /api/handy-chat with locale="id" (Low Risk issue)
+    const chatIdRes = await postHandyChat(
+      new Request("http://localhost/api/handy-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.2.3",
+        },
+        body: JSON.stringify({
+          message: "AC kamar saya kurang dingin, bagaimana cara perbaikinya?",
+          locale: "id",
+          pageContext: { pathname: "/home", activeRole: "homeowner" },
+        }),
+      })
+    );
+    expect(chatIdRes.status).toBe(200);
+    const chatIdJson = await chatIdRes.json();
+    expect(chatIdJson.ok).toBe(true);
+    expect(chatIdJson.locale).toBe("id");
+    expect(chatIdJson.reply).toMatch(/Kemungkinan penyebab/i);
+    expect(chatIdJson.reply).toMatch(/Jangan membongkar/i);
+    expect(chatIdJson.reply).toContain("Konsultan Teknis Online");
+    expect(chatIdJson.reply).toContain("Teknisi Kunjungan Terverifikasi");
+
+    // 4. POST /api/handy-chat deterministic hazard gate with locale="id"
+    const hazardIdRes = await postHandyChat(
+      new Request("http://localhost/api/handy-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "10.13.2.4",
+        },
+        body: JSON.stringify({
+          message: "Stop kontak bau gosong dan keluar percikan api",
+          locale: "id",
+          pageContext: { pathname: "/home", activeRole: "homeowner" },
+        }),
+      })
+    );
+    expect(hazardIdRes.status).toBe(200);
+    const hazardIdJson = await hazardIdRes.json();
+    expect(hazardIdJson.hazardDetected).toBe(true);
+    expect(hazardIdJson.locale).toBe("id");
+    expect(hazardIdJson.reply).toMatch(/Matikan MCB/i);
+    expect(hazardIdJson.reply).toContain("Teknisi Kunjungan Terverifikasi");
+  });
+});

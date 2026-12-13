@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Compass,
+  Globe,
   HelpCircle,
   Loader2,
   Lock,
@@ -21,6 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getInitials, useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { UserAvatar } from "@/components/UserAvatar";
 import { TechnicianBasePicker } from "@/components/TechnicianBasePicker";
 import {
@@ -42,6 +44,7 @@ import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
 
 export default function ProfilePage() {
   const router = useRouter();
+  const { locale, setLocale, t } = useLanguage();
   const {
     authUser,
     activeRole,
@@ -215,7 +218,7 @@ export default function ProfilePage() {
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
-          Profile
+          {t("profile.title")}
         </h1>
         <button
           type="button"
@@ -702,6 +705,60 @@ export default function ProfilePage() {
           </button>
         </section>
 
+        {/* Language / Bahasa Settings Card */}
+        <section
+          data-testid="profile-language-card"
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-canvas)] text-[var(--accent-primary)]">
+              <Globe size={18} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
+                {t("profile.languageTitle")}
+              </div>
+              <div className="text-[11.5px] text-[var(--text-secondary)]">
+                {t("profile.languageSubtitle")}
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+            <button
+              type="button"
+              data-testid="profile-lang-en"
+              aria-pressed={locale === "en"}
+              onClick={() => {
+                setLocale("en");
+                showBanner("Language updated to English.");
+              }}
+              className={`flex h-9 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
+                locale === "en"
+                  ? "bg-[var(--bg-header)] text-white"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              data-testid="profile-lang-id"
+              aria-pressed={locale === "id"}
+              onClick={() => {
+                setLocale("id");
+                showBanner("Bahasa diubah ke Bahasa Indonesia.");
+              }}
+              className={`flex h-9 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
+                locale === "id"
+                  ? "bg-[var(--bg-header)] text-white"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Bahasa Indonesia
+            </button>
+          </div>
+        </section>
+
         {/* Bottom Action Row */}
         <div className={authUser ? "grid grid-cols-1 gap-2.5" : "grid grid-cols-2 gap-2.5"}>
           {!authUser && (
@@ -715,7 +772,7 @@ export default function ProfilePage() {
                 strokeWidth={1.75}
                 className="shrink-0 text-[var(--text-secondary)]"
               />
-              <span>Reset Demo Data</span>
+              <span>{t("profile.resetDemo")}</span>
             </button>
           )}
           <button
@@ -727,7 +784,7 @@ export default function ProfilePage() {
             className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center font-display text-[13px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <LogOut size={14} strokeWidth={1.75} className="shrink-0" />
-            <span>Sign Out</span>
+            <span>{t("profile.signOut")}</span>
           </button>
         </div>
       </div>
