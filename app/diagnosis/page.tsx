@@ -580,7 +580,7 @@ export default function DiagnosisPage() {
           {/* Attached Job Brief */}
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
-              PRE-VISIT JOB BRIEF
+              {t("diagnosis.jobBriefHeader")}
             </div>
 
             <div className="mt-2.5 flex items-start gap-3.5">
@@ -646,7 +646,7 @@ export default function DiagnosisPage() {
               strokeWidth={1.65}
               className="text-[var(--accent-primary)]"
             />
-            <span>Estimated Market Price Range</span>
+            <span>{t("diagnosis.marketPrice")}</span>
           </div>
           <div className="mt-1.5 font-display text-[20px] font-extrabold text-[var(--text-primary)]">
             {formatRupiah(triageResult.estimated_price_min)} –{" "}

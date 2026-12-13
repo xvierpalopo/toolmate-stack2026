@@ -187,7 +187,7 @@ export default function DemoRoleSelectorPage() {
           <span>{resetting ? t("demo.resetting") : t("demo.reset")}</span>
         </button>
         <p className="text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
-          Support: help@toolmate.id
+          {t("login.support")}
         </p>
       </footer>
     </div>

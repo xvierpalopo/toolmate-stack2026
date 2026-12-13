@@ -580,6 +580,14 @@ function TechnicianPickerInner() {
       <div className="mt-3 flex flex-wrap gap-1.5">
         {FILTER_OPTIONS.map((opt) => {
           const active = category === opt.id;
+          const optLabel =
+            opt.id === "all"
+              ? t("technicians.allPros")
+              : opt.id === "ac"
+                ? t("service.ac")
+                : opt.id === "plumbing"
+                  ? t("service.plumbing")
+                  : t("service.electrical");
           return (
             <button
               key={opt.id}
@@ -591,7 +599,7 @@ function TechnicianPickerInner() {
                   : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
-              {opt.label}
+              {optLabel}
             </button>
           );
         })}

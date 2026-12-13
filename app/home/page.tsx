@@ -150,8 +150,7 @@ export default function HomeownerHomePage() {
               <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
             </button>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <LanguageTogglePill variant="dark" />
+            <div className="shrink-0">
               <NotificationBell darkSurface />
             </div>
           </div>
@@ -159,9 +158,12 @@ export default function HomeownerHomePage() {
           <div className="mt-5 text-left">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold text-[#D6CFCB]">
-                  {t("home.hi", { name: homeownerProfile.fullName })}
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-[12px] font-semibold text-[#D6CFCB]">
+                    {t("home.hi", { name: homeownerProfile.fullName })}
+                  </p>
+                  <LanguageTogglePill variant="dark" className="shrink-0" />
+                </div>
                 <h1 className="mt-1 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">
                   {t("home.heroTitle")}
                 </h1>
@@ -330,7 +332,7 @@ export default function HomeownerHomePage() {
           </div>
 
           <p className="mt-6 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
-            Support: help@toolmate.id · {userLocation.area || "Verified Home Repairs"}
+            {t("login.support")} · {userLocation.area || "Verified Home Repairs"}
           </p>
         </div>
       </main>

@@ -653,7 +653,7 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Privacy &amp; Data Ethics
+                {t("profile.privacyTitle")}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
                 {consentAt
@@ -678,7 +678,7 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Help &amp; Safety
+                {t("profile.helpTitle")}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
                 Report an issue or contact support
@@ -811,7 +811,7 @@ export default function ProfilePage() {
       </div>
 
       <p className="mt-5 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
-        Support: help@toolmate.id
+        {t("login.support")}
       </p>
 
       <ProfileModals

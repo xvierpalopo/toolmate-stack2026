@@ -875,7 +875,7 @@ export default function SignUpPage() {
                       htmlFor="signup-name"
                       className="block text-[12px] font-bold text-[var(--text-primary)]"
                     >
-                      Full Name
+                      {t("signup.fullName")}
                     </label>
                     <div className="relative mt-1">
                       <User
@@ -971,7 +971,7 @@ export default function SignUpPage() {
                       htmlFor="signup-tech-phone"
                       className="block text-[12px] font-bold text-[var(--text-primary)]"
                     >
-                      Active Phone / WhatsApp
+                      {t("signup.phone")}
                     </label>
                     <div className="relative mt-1">
                       <Phone
@@ -1001,7 +1001,7 @@ export default function SignUpPage() {
                         strokeWidth={1.85}
                         className="text-[var(--accent-primary)]"
                       />
-                      <span>Trade Category</span>
+                      <span>{t("signup.tradeCategory")}</span>
                     </span>
                     <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                       {TECH_TRADE_OPTIONS.map((opt) => {
@@ -1026,7 +1026,7 @@ export default function SignUpPage() {
 
                   <div>
                     <span className="block text-[12px] font-bold text-[var(--text-primary)]">
-                      Years of Experience
+                      {t("signup.experience")}
                     </span>
                     <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                       {TECH_EXPERIENCE_OPTIONS.map((exp) => {
@@ -1080,7 +1080,7 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-ktp-upload"
                     docType="ktp"
-                    label="ID Card (KTP) Photo"
+                    label={t("signup.ktpLabel")}
                     helper="Clear, uncropped photo of your original Indonesian ID card."
                     required
                     slot={docs.ktp}
@@ -1091,7 +1091,7 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-selfie-ktp-upload"
                     docType="selfie_ktp"
-                    label="Selfie Holding ID Card (Selfie + KTP)"
+                    label={t("signup.selfieKtpLabel")}
                     helper="Hold your KTP next to your face in good lighting so both are clearly readable."
                     required
                     slot={docs.selfie_ktp}
@@ -1294,10 +1294,10 @@ export default function SignUpPage() {
                           strokeWidth={1.85}
                           className="text-[var(--accent-primary)]"
                         />
-                        <span>Payout Bank</span>
+                        <span>{t("signup.payoutBank")}</span>
                       </span>
                       <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
-                        BCA preferred for faster payouts
+                        {t("signup.bcaPreferred")}
                       </span>
                     </div>
 
@@ -1344,7 +1344,7 @@ export default function SignUpPage() {
                         htmlFor="signup-account-number"
                         className="block text-[12px] font-bold text-[var(--text-primary)]"
                       >
-                        Account Number
+                        {t("signup.accountNumber")}
                       </label>
                       <input
                         id="signup-account-number"
@@ -1367,7 +1367,7 @@ export default function SignUpPage() {
                         htmlFor="signup-account-holder"
                         className="block text-[12px] font-bold text-[var(--text-primary)]"
                       >
-                        Account Holder Name
+                        {t("signup.accountHolder")}
                       </label>
                       <input
                         id="signup-account-holder"
@@ -1386,7 +1386,7 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-bank-book-upload"
                     docType="bank_book"
-                    label="Bank Passbook / Savings Book Photo"
+                    label={t("signup.bankBookLabel")}
                     helper="Clear photo of the first page showing your bank name, account number, and holder name."
                     required
                     slot={docs.bank_book}
@@ -1475,7 +1475,7 @@ export default function SignUpPage() {
                     className="tm-tactile flex h-12 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                   >
                     <ArrowLeft size={15} strokeWidth={2} />
-                    <span>Back</span>
+                    <span>{t("signup.back")}</span>
                   </button>
                 )}
 
