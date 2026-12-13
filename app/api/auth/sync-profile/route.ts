@@ -204,6 +204,13 @@ export async function POST(request: Request) {
       const selfieKtpUrl = pickStr(body.selfie_ktp_url, meta.selfie_ktp_url, 600);
       const domicileDocUrl = pickStr(body.domicile_doc_url, meta.domicile_doc_url, 600);
       const skckDocUrl = pickStr(body.skck_doc_url, meta.skck_doc_url, 600);
+      const kkDocUrl = pickStr(body.kk_doc_url, meta.kk_doc_url, 600);
+      const workToolsUrl = pickStr(body.work_tools_url, meta.work_tools_url, 600);
+      const portfolioRatingUrl = pickStr(
+        body.portfolio_rating_url,
+        meta.portfolio_rating_url,
+        600
+      );
       const certificationPhotoUrl = pickStr(
         body.certification_photo_url,
         meta.certification_photo_url,
@@ -241,6 +248,11 @@ export async function POST(request: Request) {
       if (selfieKtpUrl) partnerMetaPatch.selfie_ktp_url = selfieKtpUrl;
       if (domicileDocUrl) partnerMetaPatch.domicile_doc_url = domicileDocUrl;
       if (skckDocUrl) partnerMetaPatch.skck_doc_url = skckDocUrl;
+      if (kkDocUrl) partnerMetaPatch.kk_doc_url = kkDocUrl;
+      if (workToolsUrl) partnerMetaPatch.work_tools_url = workToolsUrl;
+      if (portfolioRatingUrl) {
+        partnerMetaPatch.portfolio_rating_url = portfolioRatingUrl;
+      }
       if (certificationPhotoUrl) {
         partnerMetaPatch.certification_photo_url = certificationPhotoUrl;
       }

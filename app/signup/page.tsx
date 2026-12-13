@@ -56,6 +56,9 @@ type PartnerDocKey =
   | "selfie_ktp"
   | "domicile"
   | "skck"
+  | "kk"
+  | "work_tools"
+  | "portfolio_rating"
   | "certification"
   | "bank_book";
 
@@ -250,6 +253,9 @@ export default function SignUpPage() {
     selfie_ktp: { ...EMPTY_DOC_SLOT },
     domicile: { ...EMPTY_DOC_SLOT },
     skck: { ...EMPTY_DOC_SLOT },
+    kk: { ...EMPTY_DOC_SLOT },
+    work_tools: { ...EMPTY_DOC_SLOT },
+    portfolio_rating: { ...EMPTY_DOC_SLOT },
     certification: { ...EMPTY_DOC_SLOT },
     bank_book: { ...EMPTY_DOC_SLOT },
   });
@@ -512,6 +518,16 @@ export default function SignUpPage() {
           : undefined,
       skckDocUrl:
         role === "technician" && docs.skck.url ? docs.skck.url : undefined,
+      kkDocUrl:
+        role === "technician" && docs.kk.url ? docs.kk.url : undefined,
+      workToolsUrl:
+        role === "technician" && docs.work_tools.url
+          ? docs.work_tools.url
+          : undefined,
+      portfolioRatingUrl:
+        role === "technician" && docs.portfolio_rating.url
+          ? docs.portfolio_rating.url
+          : undefined,
       certificationPhotoUrl:
         role === "technician" && docs.certification.url
           ? docs.certification.url
@@ -1086,9 +1102,9 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-domicile-upload"
                     docType="domicile"
-                    label="Proof of Residence (Surat Domisili)"
-                    helper="RT/RW residence letter or utility bill matching your service area."
-                    recommendedBadge="Recommended — speeds up review"
+                    label={t("signup.domicileLabel")}
+                    helper={t("signup.skckDomicileNote")}
+                    recommendedBadge={t("signup.recommendedBadge")}
                     slot={docs.domicile}
                     onSelectFile={handleDocFileSelect}
                     onRemove={handleRemoveDoc}
@@ -1097,10 +1113,20 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-skck-upload"
                     docType="skck"
-                    label="Police Clearance (SKCK)"
-                    helper="Valid SKCK document to strengthen your trust profile."
-                    recommendedBadge="Recommended — speeds up review"
+                    label={t("signup.skckLabel")}
+                    helper={t("signup.skckDomicileNote")}
+                    recommendedBadge={t("signup.recommendedBadge")}
                     slot={docs.skck}
+                    onSelectFile={handleDocFileSelect}
+                    onRemove={handleRemoveDoc}
+                  />
+
+                  <DocumentUploadField
+                    id="signup-kk-upload"
+                    docType="kk"
+                    label={t("signup.kkLabel")}
+                    helper={t("signup.kkHelper")}
+                    slot={docs.kk}
                     onSelectFile={handleDocFileSelect}
                     onRemove={handleRemoveDoc}
                   />
@@ -1198,9 +1224,31 @@ export default function SignUpPage() {
                   <DocumentUploadField
                     id="signup-cert-upload"
                     docType="certification"
-                    label="Professional Certificate Photo (BNSP or equivalent)"
+                    label={t("signup.certPhotoLabel")}
                     helper="Upload your BNSP, BLK, AKLI, or brand technician certificate if you have one."
                     slot={docs.certification}
+                    onSelectFile={handleDocFileSelect}
+                    onRemove={handleRemoveDoc}
+                  />
+
+                  <DocumentUploadField
+                    id="signup-work-tools-upload"
+                    docType="work_tools"
+                    label={t("signup.workToolsLabel")}
+                    helper={t("signup.workToolsHelper")}
+                    recommendedBadge={t("signup.skipOptionalBadge")}
+                    slot={docs.work_tools}
+                    onSelectFile={handleDocFileSelect}
+                    onRemove={handleRemoveDoc}
+                  />
+
+                  <DocumentUploadField
+                    id="signup-portfolio-rating-upload"
+                    docType="portfolio_rating"
+                    label={t("signup.portfolioRatingLabel")}
+                    helper={t("signup.portfolioRatingHelper")}
+                    recommendedBadge={t("signup.skipOptionalBadge")}
+                    slot={docs.portfolio_rating}
                     onSelectFile={handleDocFileSelect}
                     onRemove={handleRemoveDoc}
                   />

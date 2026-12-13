@@ -21,6 +21,9 @@ export interface AdminTechnicianItem {
   selfie_ktp_url?: string | null;
   domicile_doc_url?: string | null;
   skck_doc_url?: string | null;
+  kk_doc_url?: string | null;
+  work_tools_url?: string | null;
+  portfolio_rating_url?: string | null;
   certification_photo_url?: string | null;
   open_to_partner_training?: boolean;
   payout_bank_name?: string | null;

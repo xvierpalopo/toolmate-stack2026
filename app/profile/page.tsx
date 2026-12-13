@@ -242,6 +242,27 @@ export default function ProfilePage() {
       )}
 
       <div className="mt-4 space-y-3.5">
+        {authUser?.role === "technician" && authUser.isVerified === false && (
+          <section
+            data-testid="tech-under-verification-banner"
+            className="flex items-start gap-2.5 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left"
+          >
+            <ShieldCheck
+              size={18}
+              strokeWidth={1.85}
+              className="mt-0.5 shrink-0 text-[var(--warning-fg)]"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-[13.5px] font-extrabold text-[var(--warning-title)]">
+                {t("profile.underVerificationTitle")}
+              </div>
+              <p className="mt-0.5 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
+                {t("profile.underVerificationBody")}
+              </p>
+            </div>
+          </section>
+        )}
+
         {/* Merged User + Dark Switch Role Card */}
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
           <section className="p-4">

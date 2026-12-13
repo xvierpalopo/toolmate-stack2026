@@ -21,6 +21,7 @@ import {
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ONLINE_CONSULT_QUICK_CHIPS,
   buildSeniorProWelcome,
@@ -351,6 +352,7 @@ export function ProChatSheet({
   onConsultEscalateToTech,
 }: ProChatSheetProps) {
   const pathname = usePathname();
+  const { t } = useLanguage();
   const {
     activeRole,
     homeownerProfile,
@@ -894,7 +896,7 @@ export function ProChatSheet({
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
-                Order Chat
+                {t("proChat.orderChannel")}
               </button>
               <button
                 type="button"
@@ -906,7 +908,7 @@ export function ProChatSheet({
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
-                Admin Support
+                {t("proChat.supportChannel")}
               </button>
             </div>
             {isSupportTab && (

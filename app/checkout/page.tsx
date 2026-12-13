@@ -11,6 +11,7 @@ import {
   FileText,
 } from "lucide-react";
 import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -38,6 +39,7 @@ interface CheckoutDraftRecord {
 function CheckoutPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
   const queryRequestId = searchParams.get("requestId")?.trim() || null;
@@ -752,7 +754,7 @@ function CheckoutPageInner() {
               <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
                 {stage1Pricing.consultCredit > 0
                   ? "Your Rp 15,000 Online Tech Consultant fee is credited toward the Rp 35,000 inspection fee, so you pay Rp 20,000 now. If you approve the repair quote, the full Rp 35,000 still deducts from your repair total."
-                  : "Held safely with Payment Protection. Credited in full toward your repair quote if you approve."}
+                  : `Held safely with Payment Protection. Credited in full toward your repair quote if you approve. ${t("refund.originalMethodShort")}`}
               </p>
             </div>
           </section>

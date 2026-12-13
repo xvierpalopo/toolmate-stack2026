@@ -208,6 +208,9 @@ export async function GET(request: Request) {
             selfie_ktp_url?: string;
             domicile_doc_url?: string;
             skck_doc_url?: string;
+            kk_doc_url?: string;
+            work_tools_url?: string;
+            portfolio_rating_url?: string;
             certification_photo_url?: string;
             open_to_partner_training?: boolean;
             payout_bank_name?: string;
@@ -298,6 +301,24 @@ export async function GET(request: Request) {
       const skckDocUrl =
         (typeof meta.skck_doc_url === "string" && meta.skck_doc_url.trim()) ||
         (typeof rawVp?.skck_doc_url === "string" && rawVp.skck_doc_url.trim()) ||
+        null;
+
+      const kkDocUrl =
+        (typeof meta.kk_doc_url === "string" && meta.kk_doc_url.trim()) ||
+        (typeof rawVp?.kk_doc_url === "string" && rawVp.kk_doc_url.trim()) ||
+        null;
+
+      const workToolsUrl =
+        (typeof meta.work_tools_url === "string" && meta.work_tools_url.trim()) ||
+        (typeof rawVp?.work_tools_url === "string" &&
+          rawVp.work_tools_url.trim()) ||
+        null;
+
+      const portfolioRatingUrl =
+        (typeof meta.portfolio_rating_url === "string" &&
+          meta.portfolio_rating_url.trim()) ||
+        (typeof rawVp?.portfolio_rating_url === "string" &&
+          rawVp.portfolio_rating_url.trim()) ||
         null;
 
       const certificationPhotoUrl =
@@ -408,6 +429,9 @@ export async function GET(request: Request) {
         selfie_ktp_url: selfieKtpUrl,
         domicile_doc_url: domicileDocUrl,
         skck_doc_url: skckDocUrl,
+        kk_doc_url: kkDocUrl,
+        work_tools_url: workToolsUrl,
+        portfolio_rating_url: portfolioRatingUrl,
         certification_photo_url: certificationPhotoUrl,
         open_to_partner_training: openToPartnerTraining,
         payout_bank_name: payoutBankName,

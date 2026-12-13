@@ -17,6 +17,7 @@ import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { isTechniciansBrowseMode } from "@/lib/bookingRoutes";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
@@ -64,6 +65,7 @@ const FILTER_OPTIONS: { id: CategoryFilter; label: string }[] = [
 function TechnicianPickerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const queryCategory = searchParams.get("category") as TradeCategory | null;
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
   const queryRequestId = searchParams.get("requestId")?.trim() || null;
@@ -532,7 +534,7 @@ function TechnicianPickerInner() {
 
       <div className="mt-3 w-full text-left">
         <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[var(--text-primary)]">
-          Verified Technicians Nearby
+          {t("technicians.title")}
         </h1>
         <p className="mt-1 text-xs leading-[18px] text-[var(--text-secondary)]">
           All pros pass 3-Tier Identity, Competency &amp; Track Record checks

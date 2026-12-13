@@ -38,7 +38,10 @@ import {
   POST as postOrderChat,
 } from "@/app/api/bookings/chat/route";
 import { POST as postUploadAvatar } from "@/app/api/auth/upload-avatar/route";
-import { POST as postUploadKtp } from "@/app/api/auth/upload-ktp/route";
+import {
+  KTP_UPLOAD_RATE_LIMIT,
+  POST as postUploadKtp,
+} from "@/app/api/auth/upload-ktp/route";
 import { POST as postForgotPassword } from "@/app/api/auth/forgot-password/route";
 import {
   GET as getTechnicians,
@@ -64,6 +67,7 @@ import {
   POST as postAdminDisputes,
 } from "@/app/api/admin/disputes/route";
 import { GET as getAdminTransactions } from "@/app/api/admin/transactions/route";
+import { GET as getAdminOrders } from "@/app/api/admin/orders/route";
 import {
   GET as getAdminProfile,
   PATCH as patchAdminProfile,
@@ -10192,8 +10196,8 @@ describe("Batch 12B Upload Magic Bytes, Input Bounds, Admin & Demo Shielding (G9
       expect(fpBlocked.status).toBe(429);
       expect(Number(fpBlocked.headers.get("retry-after"))).toBeGreaterThan(0);
 
-      // 2. upload-ktp rate limit (10x/10m -> 11th returns 429)
-      for (let i = 0; i < 10; i += 1) {
+      // 2. upload-ktp rate limit (KTP_UPLOAD_RATE_LIMIT/10m -> next returns 429)
+      for (let i = 0; i < KTP_UPLOAD_RATE_LIMIT; i += 1) {
         const form = new FormData();
         form.append(
           "photo",
@@ -10611,8 +10615,8 @@ describe("Batch 13A Handy No-DIY Guard, 4-Step Partner Signup & Admin Doc Galler
     expect(fakeRes.status).toBe(400);
     expect((await fakeRes.json()).code).toBe("INVALID_KTP_FILE");
 
-    // Rate limit still blocks 11th request from same IP (429 + Retry-After)
-    for (let i = 0; i < 10; i += 1) {
+    // Rate limit still blocks (KTP_UPLOAD_RATE_LIMIT + 1)th request from same IP (429 + Retry-After)
+    for (let i = 0; i < KTP_UPLOAD_RATE_LIMIT; i += 1) {
       const f = new FormData();
       f.append(
         "photo",
@@ -10903,5 +10907,279 @@ describe("Batch 13B Bilingual EN/ID i18n & AI Locale Support (G100-G101)", () =>
     expect(hazardIdJson.locale).toBe("id");
     expect(hazardIdJson.reply).toMatch(/Matikan MCB/i);
     expect(hazardIdJson.reply).toContain("Teknisi Kunjungan Terverifikasi");
+  });
+});
+
+describe("Batch 13C Admin Orders & History, Sejasa Partner Docs & Refund Clarity (G102-G104)", () => {
+  it("G102: GET /api/admin/orders enforces 401 without admin session, merges Online Tech Consultant + On-Site Verified Pro orders with category/status filters, and renders zero raw DB enums", async () => {
+    const unauthed = await getAdminOrders(
+      new Request("http://localhost/api/admin/orders")
+    );
+    expect(unauthed.status).toBe(401);
+
+    const reqAcId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01";
+    const reqPlumbId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02";
+    const reqConsultId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa03";
+    const bAcId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01";
+    const bPlumbId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02";
+    const techBUserId = "11111111-1111-4111-8111-111111111202";
+    const slot2Id = "33333333-3333-4333-8333-333333333302";
+
+    seedDb({
+      profiles: [
+        { id: IDS.homeowner, role: "homeowner", full_name: "Rani Putri", email: "rani@example.com" },
+        { id: IDS.techAUser, role: "technician", full_name: "Pak Budi", email: "budi@example.com" },
+        { id: techBUserId, role: "technician", full_name: "Agus Plumbing", email: "agus@example.com" },
+      ],
+      technicians: [
+        { id: IDS.techA, user_id: IDS.techAUser, trade_category: "ac", is_verified: true },
+        { id: IDS.techB, user_id: techBUserId, trade_category: "plumbing", is_verified: true },
+      ],
+      service_requests: [
+        {
+          id: reqAcId,
+          homeowner_id: IDS.homeowner,
+          description: "AC leaking",
+          ai_triage_json: { trade_category: "ac", issue_summary: "AC Indoor Leak" },
+        },
+        {
+          id: reqPlumbId,
+          homeowner_id: IDS.homeowner,
+          description: "Sink clogged",
+          ai_triage_json: { trade_category: "plumbing", issue_summary: "Clogged Sink" },
+        },
+        {
+          id: reqConsultId,
+          homeowner_id: IDS.homeowner,
+          description: "AC warm air",
+          ai_triage_json: {
+            trade_category: "ac",
+            issue_summary: "AC Warm Air",
+            online_consult: {
+              status: "ACTIVE",
+              payment_status: "PAID",
+              fee_idr: 15000,
+              order_id: "TM-CONS-13C001",
+              assigned_technician_id: IDS.techA,
+              assigned_technician_name: "Pak Budi",
+            },
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: bAcId,
+          request_id: reqAcId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "IN_PROGRESS",
+          idempotency_key: "idem-13c-1",
+        },
+        {
+          id: bPlumbId,
+          request_id: reqPlumbId,
+          technician_id: IDS.techB,
+          slot_id: slot2Id,
+          status: "COMPLETED",
+          idempotency_key: "idem-13c-2",
+        },
+      ],
+      escrow_transactions: [
+        { id: "tx-13c-1", booking_id: bAcId, stage: "INSPECTION_FEE", amount: 35000, status: "HELD_IN_ESCROW" },
+        { id: "tx-13c-2", booking_id: bPlumbId, stage: "INSPECTION_FEE", amount: 35000, status: "PAID_OUT" },
+      ],
+    });
+
+    const prevSecret = process.env.ADMIN_SESSION_SECRET;
+    process.env.ADMIN_SESSION_SECRET = "test-admin-secret-g102";
+    try {
+      const token = createAdminSessionToken({
+        sub: "admin-g102",
+        email: "ops@toolmate.id",
+        name: "Ops Admin",
+        avatar_url: null,
+      });
+      const headers = { Cookie: `toolmate_admin_session=${encodeURIComponent(token)}` };
+
+      const allRes = await getAdminOrders(
+        new Request("http://localhost/api/admin/orders?status=all", { headers })
+      );
+      expect(allRes.status).toBe(200);
+      const allJson = await allRes.json();
+      expect(allJson.ok).toBe(true);
+      expect(allJson.data.orders).toHaveLength(3);
+      expect(allJson.data.ongoing_orders_count).toBe(2);
+
+      // No raw DB enums in stage_label
+      const rawEnumRe = /\b(WAITING_TECH|IN_PROGRESS|QUOTE_SENT|REBOOK_REQUIRED|COMPLETED_DIY|HAZARD_FLAGGED|PENDING_CONFIRMATION)\b/;
+      for (const order of allJson.data.orders as Array<{ stage_label: string }>) {
+        expect(order.stage_label).not.toMatch(rawEnumRe);
+      }
+
+      // Filter by category=plumbing
+      const plumbRes = await getAdminOrders(
+        new Request("http://localhost/api/admin/orders?status=all&category=plumbing", { headers })
+      );
+      const plumbJson = await plumbRes.json();
+      expect(plumbJson.data.orders).toHaveLength(1);
+      expect(plumbJson.data.orders[0].category_label).toBe("Plumbing");
+
+      // Filter by status=ongoing & service=online_consult
+      const consultRes = await getAdminOrders(
+        new Request("http://localhost/api/admin/orders?status=ongoing&service=online_consult", { headers })
+      );
+      const consultJson = await consultRes.json();
+      expect(consultJson.data.orders).toHaveLength(1);
+      expect(consultJson.data.orders[0].service_label).toBe("Online Tech Consultant");
+      expect(consultJson.data.orders[0].stage_label).toBe("Online Consultation Active");
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
+      else process.env.ADMIN_SESSION_SECRET = prevSecret;
+    }
+  });
+
+  it("G103: upload-ktp accepts kk, work_tools, portfolio_rating under ktp-verification/ with magic bytes guard; /api/admin/technicians exposes them while public GET /api/technicians strips all URLs", async () => {
+    for (const docType of ["kk", "work_tools", "portfolio_rating"] as const) {
+      const form = new FormData();
+      form.append(
+        "photo",
+        new File([VALID_JPEG_BYTES], `${docType}.jpg`, { type: "image/jpeg" })
+      );
+      form.append("doc_type", docType);
+      const res = await postUploadKtp(
+        new Request("http://localhost/api/auth/upload-ktp", {
+          method: "POST",
+          headers: { "x-forwarded-for": "10.13.3.1" },
+          body: form,
+        })
+      );
+      expect(res.status).toBe(201);
+      const json = await res.json();
+      expect(json.data.doc_type).toBe(docType);
+      expect(String(json.data.path)).toMatch(
+        new RegExp(`^ktp-verification/${docType}-.*\\.jpg$`)
+      );
+    }
+
+    // Fake magic bytes rejected on work_tools
+    const badForm = new FormData();
+    badForm.append(
+      "photo",
+      new File([new TextEncoder().encode("fake-tools-img")], "tools.jpg", {
+        type: "image/jpeg",
+      })
+    );
+    badForm.append("doc_type", "work_tools");
+    const badRes = await postUploadKtp(
+      new Request("http://localhost/api/auth/upload-ktp", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.13.3.2" },
+        body: badForm,
+      })
+    );
+    expect(badRes.status).toBe(400);
+
+    // Seed verified technician with kk, work_tools, portfolio_rating
+    const techId = "99999999-9999-4999-8999-999999999914";
+    const userId = "88888888-8888-4888-8888-888888888914";
+    const vp = {
+      kk_doc_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/kk-13c.jpg",
+      work_tools_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/work_tools-13c.jpg",
+      portfolio_rating_url:
+        "https://proj.supabase.co/storage/v1/object/public/issue-photos/ktp-verification/portfolio_rating-13c.jpg",
+      verification_status: "APPROVED",
+    };
+    seedDb({
+      profiles: [
+        { id: userId, role: "technician", full_name: "Budi Sejasa", email: "budi.sejasa@example.com" },
+      ],
+      technicians: [
+        {
+          id: techId,
+          user_id: userId,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          location: "POINT(106.827 -6.370)",
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Beji, Depok",
+          jobs_count: 5,
+          verification_profile: vp,
+        },
+      ],
+    });
+
+    const prevSecret = process.env.ADMIN_SESSION_SECRET;
+    process.env.ADMIN_SESSION_SECRET = "test-admin-secret-g103";
+    try {
+      const token = createAdminSessionToken({
+        sub: "admin-g103",
+        email: "ops@toolmate.id",
+        name: "Ops Admin",
+        avatar_url: null,
+      });
+      const adminRes = await getAdminTechnicians(
+        new Request("http://localhost/api/admin/technicians?status=all", {
+          headers: { Cookie: `toolmate_admin_session=${encodeURIComponent(token)}` },
+        })
+      );
+      expect(adminRes.status).toBe(200);
+      const adminJson = await adminRes.json();
+      const found = (adminJson.data.technicians as Array<Record<string, unknown>>).find(
+        (t) => t.id === techId
+      );
+      expect(found?.kk_doc_url).toBe(vp.kk_doc_url);
+      expect(found?.work_tools_url).toBe(vp.work_tools_url);
+      expect(found?.portfolio_rating_url).toBe(vp.portfolio_rating_url);
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
+      else process.env.ADMIN_SESSION_SECRET = prevSecret;
+    }
+
+    const pubRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?scope=all")
+    );
+    expect(pubRes.status).toBe(200);
+    const pubSerialized = JSON.stringify(await pubRes.json());
+    expect(pubSerialized).not.toContain("kk-13c.jpg");
+    expect(pubSerialized).not.toContain("work_tools-13c.jpg");
+    expect(pubSerialized).not.toContain("portfolio_rating-13c.jpg");
+  });
+
+  it("G104: Batch 13C bilingual dictionary completeness and original-payment-method refund clarity (zero e-wallet lock-in claims)", async () => {
+    const { DICTIONARY, translate } = await import("@/lib/i18n");
+    const requiredNewKeys = [
+      "signup.kkLabel",
+      "signup.workToolsLabel",
+      "signup.portfolioRatingLabel",
+      "signup.skckDomicileNote",
+      "profile.underVerificationTitle",
+      "profile.underVerificationBody",
+      "refund.originalMethodBanner",
+      "refund.originalMethodShort",
+      "refund.cancelAndRefundBtn",
+      "technicians.title",
+      "checkout.title",
+      "techJobs.onsiteTab",
+      "techJobs.consultTab",
+      "proChat.orderChannel",
+      "proChat.supportChannel",
+    ] as const;
+
+    for (const key of requiredNewKeys) {
+      expect(DICTIONARY.en[key].trim().length).toBeGreaterThan(0);
+      expect(DICTIONARY.id[key].trim().length).toBeGreaterThan(0);
+    }
+
+    // Refund copy explicitly confirms return to original payment method and never promotes e-wallet lock-in
+    const enRefund = translate("en", "refund.originalMethodBanner").toLowerCase();
+    const idRefund = translate("id", "refund.originalMethodBanner").toLowerCase();
+    expect(enRefund).toContain("original payment method");
+    expect(enRefund).not.toContain("e-wallet");
+    expect(idRefund).toContain("metode pembayaran asal");
+    expect(idRefund).not.toContain("e-wallet");
   });
 });

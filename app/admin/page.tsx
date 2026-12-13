@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
+  ClipboardList,
   Compass,
   ExternalLink,
   Eye,
@@ -50,8 +51,13 @@ import type {
   AdminDisputeItem,
   AdminTechnicianItem,
 } from "@/lib/adminDemoStore";
+import type {
+  AdminOrderItem,
+  AdminOrderStatusBucket,
+} from "@/app/api/admin/orders/route";
 
-type AdminTab = "technicians" | "disputes" | "transactions";
+type AdminTab = "technicians" | "disputes" | "transactions" | "orders";
+type OrderFilter = "ongoing" | "completed" | "cancelled_refunded" | "disputed" | "all";
 type TechFilter = "pending" | "verified" | "rejected" | "all";
 type DisputeFilter = "active" | "resolved" | "all";
 type DisputeStageFilter = "all" | "quote" | "handover" | "completion";
@@ -232,6 +238,12 @@ export default function AdminDashboardPage() {
   const [allDisputes, setAllDisputes] = useState<AdminDisputeRow[]>([]);
   const [hazardFlags, setHazardFlags] = useState<AdminHazardFlagItem[]>([]);
   const [allTransactions, setAllTransactions] = useState<AdminTxRow[]>([]);
+  const [allOrders, setAllOrders] = useState<AdminOrderItem[]>([]);
+  const [orderStatusFilter, setOrderStatusFilter] =
+    useState<OrderFilter>("ongoing");
+  const [orderCategoryFilter, setOrderCategoryFilter] = useState<string>("all");
+  const [orderServiceFilter, setOrderServiceFilter] = useState<string>("all");
+  const [orderSearch, setOrderSearch] = useState("");
 
   // Tab 1: Technicians filters & actions
   const [techFilter, setTechFilter] = useState<TechFilter>("pending");
@@ -292,25 +304,28 @@ export default function AdminDashboardPage() {
       }
 
       try {
-        const [techRes, dispRes, txRes] = await Promise.all([
+        const [techRes, dispRes, txRes, ordersRes] = await Promise.all([
           fetch("/api/admin/technicians?status=all", { cache: "no-store" }),
           fetch("/api/admin/disputes?filter=all", { cache: "no-store" }),
           fetch("/api/admin/transactions?status=all", { cache: "no-store" }),
+          fetch("/api/admin/orders?status=all", { cache: "no-store" }),
         ]);
 
         if (
           techRes.status === 401 ||
           dispRes.status === 401 ||
-          txRes.status === 401
+          txRes.status === 401 ||
+          ordersRes.status === 401
         ) {
           setAuthenticated(false);
           return;
         }
 
-        const [techJson, dispJson, txJson] = await Promise.all([
+        const [techJson, dispJson, txJson, ordersJson] = await Promise.all([
           techRes.json().catch(() => null),
           dispRes.json().catch(() => null),
           txRes.json().catch(() => null),
+          ordersRes.json().catch(() => null),
         ]);
 
         if (techJson?.ok && techJson.data) {
@@ -329,6 +344,10 @@ export default function AdminDashboardPage() {
         if (txJson?.ok && txJson.data) {
           setAllTransactions((txJson.data.transactions ?? []) as AdminTxRow[]);
           if (txJson.data.kpis) setKpis(txJson.data.kpis as AdminKpis);
+        }
+
+        if (ordersJson?.ok && ordersJson.data) {
+          setAllOrders((ordersJson.data.orders ?? []) as AdminOrderItem[]);
         }
         setInitialLoaded(true);
       } finally {
@@ -972,11 +991,30 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* 3 Live KPI Cards */}
+        {/* 4 Live KPI Cards */}
         <section
           data-testid="admin-kpi-strip"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-bold text-[var(--text-secondary)]">
+                Ongoing Orders
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
+                <ClipboardList size={15} strokeWidth={2} />
+              </span>
+            </div>
+            <div
+              data-testid="kpi-ongoing-orders"
+              className="mt-2 font-display text-[26px] font-extrabold leading-none text-[var(--text-primary)]"
+            >
+              {allOrders.filter((o) => o.status_bucket === "ongoing").length}
+            </div>
+            <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
+              Active online consults &amp; on-site visits
+            </p>
+          </div>
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-bold text-[var(--text-secondary)]">
@@ -1038,10 +1076,10 @@ export default function AdminDashboardPage() {
           </div>
         </section>
 
-        {/* 3 Core Tab Navigation */}
+        {/* 4 Core Tab Navigation */}
         <nav
           aria-label="Admin sections"
-          className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 sm:grid-cols-2 lg:grid-cols-4"
         >
           {(
             [
@@ -1049,6 +1087,11 @@ export default function AdminDashboardPage() {
                 id: "technicians" as const,
                 label: "Technician Verification",
                 badge: techCounts.pending,
+              },
+              {
+                id: "orders" as const,
+                label: "Orders & History",
+                badge: allOrders.filter((o) => o.status_bucket === "ongoing").length,
               },
               {
                 id: "disputes" as const,
@@ -1466,6 +1509,36 @@ export default function AdminDashboardPage() {
                           key: "skck",
                           title: "Police Clearance (SKCK)",
                           url: selectedTech.skck_doc_url,
+                        });
+                      }
+                      if (
+                        selectedTech.kk_doc_url &&
+                        isRealUploadedKtpUrl(selectedTech.kk_doc_url)
+                      ) {
+                        extraDocs.push({
+                          key: "kk",
+                          title: "Family Card (KK)",
+                          url: selectedTech.kk_doc_url,
+                        });
+                      }
+                      if (
+                        selectedTech.work_tools_url &&
+                        isRealUploadedKtpUrl(selectedTech.work_tools_url)
+                      ) {
+                        extraDocs.push({
+                          key: "work_tools",
+                          title: "Photo with Work Tools",
+                          url: selectedTech.work_tools_url,
+                        });
+                      }
+                      if (
+                        selectedTech.portfolio_rating_url &&
+                        isRealUploadedKtpUrl(selectedTech.portfolio_rating_url)
+                      ) {
+                        extraDocs.push({
+                          key: "portfolio_rating",
+                          title: "Work Portfolio / Rating",
+                          url: selectedTech.portfolio_rating_url,
                         });
                       }
                       if (
@@ -2746,6 +2819,237 @@ export default function AdminDashboardPage() {
             )}
           </section>
         )}
+        {/* TAB 4: ORDERS & HISTORY */}
+        {activeTab === "orders" &&
+          (() => {
+            const orderCounts: Record<OrderFilter, number> = {
+              ongoing: allOrders.filter((o) => o.status_bucket === "ongoing")
+                .length,
+              completed: allOrders.filter((o) => o.status_bucket === "completed")
+                .length,
+              cancelled_refunded: allOrders.filter(
+                (o) => o.status_bucket === "cancelled_refunded"
+              ).length,
+              disputed: allOrders.filter((o) => o.status_bucket === "disputed")
+                .length,
+              all: allOrders.length,
+            };
+            const q = orderSearch.trim().toLowerCase();
+            const filteredOrders = allOrders.filter((order) => {
+              if (
+                orderStatusFilter !== "all" &&
+                order.status_bucket !== (orderStatusFilter as AdminOrderStatusBucket)
+              ) {
+                return false;
+              }
+              if (
+                orderCategoryFilter !== "all" &&
+                order.trade_category !== orderCategoryFilter
+              ) {
+                return false;
+              }
+              if (
+                orderServiceFilter !== "all" &&
+                order.service_type !== orderServiceFilter
+              ) {
+                return false;
+              }
+              if (q) {
+                const hay =
+                  `${order.order_code} ${order.homeowner_name} ${order.technician_name} ${order.category_label} ${order.service_label} ${order.issue_summary} ${order.stage_label}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            });
+
+            const badgeClsForBucket = (bucket: AdminOrderStatusBucket) =>
+              bucket === "completed"
+                ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                : bucket === "disputed"
+                  ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]"
+                  : bucket === "ongoing"
+                    ? "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]";
+
+            return (
+              <section data-testid="admin-panel-orders" className="space-y-4">
+                <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "ongoing" as const, label: `Ongoing (${orderCounts.ongoing})` },
+                        { id: "completed" as const, label: `Completed (${orderCounts.completed})` },
+                        {
+                          id: "cancelled_refunded" as const,
+                          label: `Cancelled & Refunded (${orderCounts.cancelled_refunded})`,
+                        },
+                        { id: "disputed" as const, label: `Disputed (${orderCounts.disputed})` },
+                        { id: "all" as const, label: `All (${orderCounts.all})` },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        data-testid={`order-filter-${f.id}`}
+                        onClick={() => setOrderStatusFilter(f.id)}
+                        className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                          orderStatusFilter === f.id
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[200px] flex-1 sm:w-56 sm:flex-none">
+                      <Search
+                        size={14}
+                        className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-secondary)]"
+                      />
+                      <input
+                        type="text"
+                        data-testid="admin-order-search"
+                        placeholder="Search code, tech, homeowner..."
+                        value={orderSearch}
+                        onChange={(e) => setOrderSearch(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
+                      />
+                    </div>
+
+                    <select
+                      aria-label="Filter orders by trade category"
+                      data-testid="admin-order-category-filter"
+                      value={orderCategoryFilter}
+                      onChange={(e) => setOrderCategoryFilter(e.target.value)}
+                      className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    >
+                      <option value="all">All Categories</option>
+                      <option value="ac">AC Repair</option>
+                      <option value="plumbing">Plumbing</option>
+                      <option value="electrical">Electrical</option>
+                    </select>
+
+                    <select
+                      aria-label="Filter orders by service line"
+                      data-testid="admin-order-service-filter"
+                      value={orderServiceFilter}
+                      onChange={(e) => setOrderServiceFilter(e.target.value)}
+                      className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    >
+                      <option value="all">All Services</option>
+                      <option value="online_consult">Online Tech Consultant</option>
+                      <option value="onsite">On-Site Verified Pro</option>
+                    </select>
+                  </div>
+                </div>
+
+                {filteredOrders.length === 0 ? (
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
+                    <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                      No matching orders
+                    </p>
+                    <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                      Try switching status, category, or service filter.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="hidden overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] md:block">
+                      <table className="w-full text-left text-[12.5px]">
+                        <thead className="border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] text-[11px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
+                          <tr>
+                            <th className="px-4 py-3">Order &amp; Category</th>
+                            <th className="px-3 py-3">Service</th>
+                            <th className="px-3 py-3">Technician &amp; Homeowner</th>
+                            <th className="px-3 py-3">Protected Amount</th>
+                            <th className="px-3 py-3">Stage</th>
+                            <th className="px-3 py-3">Updated</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-divider)]">
+                          {filteredOrders.map((order) => (
+                            <tr key={order.id} className="hover:bg-[var(--bg-subtle)]">
+                              <td className="px-4 py-3">
+                                <div className="font-mono text-[12px] font-bold text-[var(--text-primary)]">
+                                  #{order.order_code}
+                                </div>
+                                <div className="mt-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                                  {order.category_label}
+                                </div>
+                              </td>
+                              <td className="px-3 py-3 font-semibold text-[var(--text-primary)]">
+                                {order.service_label}
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="font-bold text-[var(--text-primary)]">
+                                  {order.technician_name}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-secondary)]">
+                                  Homeowner: {order.homeowner_name}
+                                </div>
+                              </td>
+                              <td className="px-3 py-3 font-display font-extrabold text-[var(--text-primary)]">
+                                {formatRp(order.amount_idr)}
+                              </td>
+                              <td className="px-3 py-3">
+                                <span
+                                  className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
+                                >
+                                  {order.stage_label}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3 text-[11.5px] text-[var(--text-secondary)]">
+                                {formatShortDate(order.updated_at)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="space-y-2.5 md:hidden">
+                      {filteredOrders.map((order) => (
+                        <article
+                          key={order.id}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[12px] font-bold text-[var(--text-primary)]">
+                              #{order.order_code} · {order.category_label}
+                            </span>
+                            <span
+                              className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
+                            >
+                              {order.stage_label}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                            <span className="text-[12.5px] font-bold text-[var(--text-primary)]">
+                              {order.service_label}
+                            </span>
+                            <span className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
+                              {formatRp(order.amount_idr)}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
+                            <span className="truncate">
+                              {order.technician_name} · {order.homeowner_name}
+                            </span>
+                            <span className="shrink-0">
+                              {formatShortDate(order.updated_at)}
+                            </span>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            );
+          })()}
       </main>
 
       {/* Admin Profile Modal */}

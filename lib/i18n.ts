@@ -89,9 +89,21 @@ const EN_DICT = {
   "signup.selfieKtpLabel": "Selfie Holding ID Card (Selfie + KTP)",
   "signup.domicileLabel": "Proof of Residence (Surat Domisili)",
   "signup.skckLabel": "Police Clearance (SKCK)",
+  "signup.skckDomicileNote":
+    "SKCK is preferred; if unavailable yet, Proof of Residence (Surat Domisili) can substitute during initial review.",
+  "signup.kkLabel": "Family Card (Kartu Keluarga / KK)",
+  "signup.kkHelper":
+    "Optional family card photo to further strengthen identity verification.",
+  "signup.workToolsLabel": "Photo with Work Tools",
+  "signup.workToolsHelper":
+    "Optional photo showing your service tools (e.g. AC gauge, pipe wrench, or multimeter) to confirm field readiness.",
+  "signup.portfolioRatingLabel": "Work Portfolio or Rating Screenshot",
+  "signup.portfolioRatingHelper":
+    "Optional past work photos or rating screenshots from other service apps as alternative proof of experience.",
   "signup.recommendedBadge": "Recommended — speeds up review",
   "signup.requiredBadge": "Required",
   "signup.optionalBadge": "Optional",
+  "signup.skipOptionalBadge": "Skip / Optional",
   "signup.certPhotoLabel": "Professional Certificate Photo (BNSP or equivalent)",
   "signup.partnerTrainingLabel":
     "I don't have a formal certificate yet — I'm interested in joining ToolMate's partner training & competency assessment.",
@@ -147,6 +159,34 @@ const EN_DICT = {
   "profile.resetDemo": "Reset Demo Data",
   "profile.privacyTitle": "Privacy & Data Ethics",
   "profile.helpTitle": "Help & Safety",
+  "profile.underVerificationTitle": "Under Verification",
+  "profile.underVerificationBody":
+    "Our verification team is reviewing your documents and will notify you once your partner account is active.",
+
+  // Refund & Payment Protection Clarity (No E-Wallet / Original Payment Method)
+  "refund.originalMethodBanner":
+    "Your protected fee is never forfeited and never locked in a forced wallet balance. If you cancel after a technician declines or misses the 15-minute window, or if a dispute is resolved as a refund, funds return directly to your original payment method.",
+  "refund.originalMethodShort":
+    "Cancelled or dispute-approved refunds return directly to your original payment method—never forfeited.",
+  "refund.fallbackTitle": "Switch Technician (No Extra Fee)",
+  "refund.fallbackSafeTitle": "Your Rp 35,000 is still safe",
+  "refund.fallbackBody":
+    "Your fee is never forfeited. Tap 1-Tap Backup Rebook to move this booking to another verified technician at zero extra fee, or cancel for a full refund to your original payment method.",
+  "refund.cancelAndRefundBtn": "Cancel & Refund to Original Payment Method",
+
+  // Secondary Screens: Technicians, Checkout, Bookings, Tech Jobs, Pro Chat
+  "technicians.title": "Verified Technicians",
+  "technicians.allPros": "All Pros",
+  "checkout.title": "Checkout & Payment Protection",
+  "checkout.payInspection": "Pay Protected Inspection Fee",
+  "bookings.title": "Booking Status",
+  "bookings.feeProtected": "Fee Protected",
+  "techJobs.title": "Technician Dashboard",
+  "techJobs.onsiteTab": "On-Site Verified Pro",
+  "techJobs.consultTab": "Online Tech Consultant",
+  "proChat.orderChannel": "Order Chat",
+  "proChat.supportChannel": "Support Mediation",
+  "proChat.placeholder": "Write a message...",
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;
@@ -230,9 +270,21 @@ const ID_DICT: Record<TranslationKey, string> = {
   "signup.selfieKtpLabel": "Selfie Memegang KTP (Selfie + KTP)",
   "signup.domicileLabel": "Surat Domisili",
   "signup.skckLabel": "SKCK",
+  "signup.skckDomicileNote":
+    "SKCK diutamakan; jika belum tersedia, Surat Domisili dapat menjadi pengganti saat peninjauan awal.",
+  "signup.kkLabel": "Kartu Keluarga (KK)",
+  "signup.kkHelper":
+    "Foto Kartu Keluarga opsional untuk memperkuat verifikasi identitas mitra.",
+  "signup.workToolsLabel": "Foto dengan Peralatan Kerja",
+  "signup.workToolsHelper":
+    "Foto opsional bersama peralatan kerja Anda (mis. alat servis AC, kunci pipa, atau multimeter) sebagai bukti kesiapan kerja.",
+  "signup.portfolioRatingLabel": "Portofolio atau Screenshot Rating Aplikasi Lain",
+  "signup.portfolioRatingHelper":
+    "Foto hasil kerja atau tangkapan layar rating dari aplikasi lain sebagai bukti pengalaman alternatif tanpa sertifikat formal.",
   "signup.recommendedBadge": "Disarankan — mempercepat peninjauan",
   "signup.requiredBadge": "Wajib",
   "signup.optionalBadge": "Opsional",
+  "signup.skipOptionalBadge": "Lewati / Opsional",
   "signup.certPhotoLabel": "Foto Sertifikat Profesi (BNSP atau setara)",
   "signup.partnerTrainingLabel":
     "Saya belum memiliki sertifikat resmi — saya bersedia mengikuti pelatihan mitra & asesmen kompetensi ToolMate.",
@@ -288,6 +340,34 @@ const ID_DICT: Record<TranslationKey, string> = {
   "profile.resetDemo": "Atur Ulang Data Demo",
   "profile.privacyTitle": "Privasi & Etika Data",
   "profile.helpTitle": "Bantuan & Keamanan",
+  "profile.underVerificationTitle": "Sedang Dalam Verifikasi",
+  "profile.underVerificationBody":
+    "Tim kami sedang meninjau dokumen Anda dan akan menghubungi segera setelah akun mitra aktif.",
+
+  // Refund & Payment Protection Clarity (No E-Wallet / Original Payment Method)
+  "refund.originalMethodBanner":
+    "Dana terlindungi Anda tidak pernah hangus dan tidak ditahan sebagai saldo dompet paksa. Jika Anda membatalkan setelah teknisi menolak atau melewati batas 15 menit, atau sengketa diputuskan pengembalian dana, dana dikembalikan ke metode pembayaran asal.",
+  "refund.originalMethodShort":
+    "Pembatalan atau keputusan pengembalian dana dikembalikan langsung ke metode pembayaran asal—tidak hangus.",
+  "refund.fallbackTitle": "Pindah Teknisi (Tanpa Biaya Tambahan)",
+  "refund.fallbackSafeTitle": "Biaya Rp 35.000 Anda tetap aman",
+  "refund.fallbackBody":
+    "Dana Anda tidak hangus. Ketuk Pindah Teknisi 1-Tap untuk mengalihkan pesanan ke teknisi terverifikasi cadangan tanpa biaya tambahan, atau batalkan untuk pengembalian dana penuh ke metode pembayaran asal.",
+  "refund.cancelAndRefundBtn": "Batalkan & Kembalikan ke Metode Bayar Asal",
+
+  // Secondary Screens: Technicians, Checkout, Bookings, Tech Jobs, Pro Chat
+  "technicians.title": "Teknisi Terverifikasi",
+  "technicians.allPros": "Semua Teknisi",
+  "checkout.title": "Pembayaran & Perlindungan Dana",
+  "checkout.payInspection": "Bayar Biaya Survei Terlindungi",
+  "bookings.title": "Status Pesanan",
+  "bookings.feeProtected": "Dana Terlindungi",
+  "techJobs.title": "Dasbor Teknisi",
+  "techJobs.onsiteTab": "Teknisi Kunjungan Terverifikasi",
+  "techJobs.consultTab": "Konsultan Teknis Online",
+  "proChat.orderChannel": "Chat Pesanan",
+  "proChat.supportChannel": "Mediasi Bantuan",
+  "proChat.placeholder": "Tulis pesan...",
 };
 
 export const DICTIONARY: Record<Locale, Record<TranslationKey, string>> = {

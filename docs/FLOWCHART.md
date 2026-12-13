@@ -1,6 +1,6 @@
 # ToolMate Architecture and User Flowcharts
 
-Status: synced with the code after Batch 13B (101 of 101 automated guardrails in `tests/guardrails.test.ts`).
+Status: synced with the code after Batch 13C (104 of 104 automated guardrails in `tests/guardrails.test.ts`).
 
 Bilingual preference: UI and Handy AI (`/api/triage`, `/api/handy-chat`) default to English (`en`) and support Bahasa Indonesia (`id`) via the `EN | ID` toggle on entry screens and `/profile` settings. Service names stay distinct in both languages: **Online Tech Consultant** / **Konsultan Teknis Online** (Rp 15,000) vs **On-Site Verified Pro** / **Teknisi Kunjungan Terverifikasi** (Rp 35,000).
 
@@ -292,9 +292,9 @@ Server rules that the diagrams rely on:
 ```mermaid
 flowchart TD
     subgraph SG_REAL["Real signup (4-Step Individual Partner Wizard)"]
-        R1["/signup Step 1: Profile & Trade<br/>Step 2: KTP + Selfie + Domicile/SKCK<br/>Step 3: Optional Cert or Training Opt-In<br/>Step 4: Payout Bank (BCA preferred) + Passbook"] --> R2["POST /api/auth/upload-ktp<br/>doc_type whitelist: ktp, selfie_ktp,<br/>domicile, skck, bank_book, certification<br/>Rate limited, 5 MB, magic bytes"]
+        R1["/signup Step 1: Profile & Trade<br/>Step 2: KTP + Selfie + SKCK/Domicile + KK<br/>Step 3: Optional Cert/Training + Work Tools + Portfolio<br/>Step 4: Payout Bank (BCA preferred) + Passbook"] --> R2["POST /api/auth/upload-ktp<br/>doc_type whitelist: ktp, selfie_ktp, domicile,<br/>skck, kk, work_tools, portfolio_rating,<br/>bank_book, certification<br/>Rate limited (18/10m), 5 MB, magic bytes"]
         R2 --> R3["service_role upload<br/>issue-photos / ktp-verification /"]
-        R3 --> R4["Profile + verification_profile JSONB<br/>status PENDING_REVIEW"]
+        R3 --> R4["Profile + verification_profile JSONB<br/>status PENDING_REVIEW<br/>Under Verification banner in /profile"]
     end
 
     subgraph SG_PILOT["Pilot demo specimens"]
@@ -307,6 +307,7 @@ flowchart TD
     ADMIN_GATE{"/admin access<br/>Email on allowlist<br/>HMAC HttpOnly cookie valid<br/>allowlist rechecked each request?"}
     ADMIN_GATE -->|"No"| A401["401 ADMIN_UNAUTHORIZED"]
     ADMIN_GATE -->|"Yes"| REVIEW["/api/admin/technicians<br/>Full document & certification gallery<br/>object-contain + zoom lightbox<br/>training opt-in & payout check"]
+    ADMIN_GATE -->|"Yes"| ORDERS["/api/admin/orders<br/>Ongoing Orders KPI + Orders & History tab<br/>Online Consult + On-Site Pro<br/>Filter by status, category & service"]
     REVIEW -->|"approve"| VERIFIED["is_verified = true<br/>Appears in public directory"]
     REVIEW -->|"reject or revoke<br/>reason at least 5 chars"| HIDDEN["Hidden from directory"]
 
@@ -347,4 +348,4 @@ Facts behind the diagram:
 | KTP storage | `supabase/storage.sql` makes `issue-photos` public-read. Hiding the `ktp-verification/` prefix from public listing is not defined in the repo SQL. Apply and check it in the Supabase project before real signups. |
 | Pilot data | The seeded technicians and reviews are synthetic and labelled as such. |
 
-Automated guardrails: 101 of 101 pass (`tests/guardrails.test.ts`, last case G101).
+Automated guardrails: 104 of 104 pass (`tests/guardrails.test.ts`, last case G104).

@@ -16,6 +16,7 @@ import { RouteStateGuard } from "@/components/RouteStateGuard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   getRouteMismatchRedirect,
   hasRealHandoverReport,
@@ -25,6 +26,7 @@ import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 
 export default function BookingFallbackPage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const {
     hydrated,
     activeBookingId,
@@ -195,12 +197,12 @@ export default function BookingFallbackPage() {
         </Link>
         <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]">
           <ShieldCheck size={13} strokeWidth={1.75} />
-          <span>Fee Protected</span>
+          <span>{t("bookings.feeProtected")}</span>
         </span>
       </div>
 
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-        Switch Technician (No Extra Fee)
+        {t("refund.fallbackTitle")}
       </h1>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
@@ -210,12 +212,11 @@ export default function BookingFallbackPage() {
             <HandyMascot pose="talking" size={60} className="shrink-0" />
             <div>
               <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Your Rp 35,000 is still safe
+                {t("refund.fallbackSafeTitle")}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                {selectedTechName} did not confirm in time or declined. Tap
-                1-Tap Rebook to transfer your protected booking to a nearby
-                verified technician at zero extra charge.
+                {selectedTechName} did not confirm in time or declined.{" "}
+                {t("refund.fallbackBody")}
               </p>
             </div>
           </div>
@@ -368,7 +369,9 @@ export default function BookingFallbackPage() {
                 Instant Full Refund Processed
               </p>
               <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                Your Rp 35,000 inspection fee has been refunded in full and the time slot was released.
+                Your Rp 35,000 inspection fee has been refunded in full to your
+                original payment method (never locked in a wallet balance), and
+                the time slot was released.
               </p>
               <div className="mt-3 space-y-2">
                 <button
@@ -403,8 +406,8 @@ export default function BookingFallbackPage() {
                   }`}
                 >
                   {refunding
-                    ? "Processing Instant Refund..."
-                    : "Cancel & Instant Full Refund (Rp 35,000)"}
+                    ? "Processing Refund..."
+                    : t("refund.cancelAndRefundBtn")}
                 </button>
 
                 <div className="pt-0.5 text-center">

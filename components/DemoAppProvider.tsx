@@ -475,6 +475,9 @@ interface DemoAppContextValue extends PersistedDemoState {
     selfieKtpUrl?: string;
     domicileDocUrl?: string;
     skckDocUrl?: string;
+    kkDocUrl?: string;
+    workToolsUrl?: string;
+    portfolioRatingUrl?: string;
     certificationPhotoUrl?: string;
     openToPartnerTraining?: boolean;
     payoutBankName?: string;
@@ -4120,6 +4123,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       selfieKtpUrl,
       domicileDocUrl,
       skckDocUrl,
+      kkDocUrl,
+      workToolsUrl,
+      portfolioRatingUrl,
       certificationPhotoUrl,
       openToPartnerTraining,
       payoutBankName,
@@ -4148,6 +4154,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       selfieKtpUrl?: string;
       domicileDocUrl?: string;
       skckDocUrl?: string;
+      kkDocUrl?: string;
+      workToolsUrl?: string;
+      portfolioRatingUrl?: string;
       certificationPhotoUrl?: string;
       openToPartnerTraining?: boolean;
       payoutBankName?: string;
@@ -4190,6 +4199,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           selfieKtpUrl,
           domicileDocUrl,
           skckDocUrl,
+          kkDocUrl,
+          workToolsUrl,
+          portfolioRatingUrl,
           certificationPhotoUrl,
           openToPartnerTraining,
           payoutBankName,
@@ -4237,6 +4249,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                       : {}),
                     ...(techFields.skckDocUrl
                       ? { skck_doc_url: techFields.skckDocUrl }
+                      : {}),
+                    ...(techFields.kkDocUrl
+                      ? { kk_doc_url: techFields.kkDocUrl }
+                      : {}),
+                    ...(techFields.workToolsUrl
+                      ? { work_tools_url: techFields.workToolsUrl }
+                      : {}),
+                    ...(techFields.portfolioRatingUrl
+                      ? { portfolio_rating_url: techFields.portfolioRatingUrl }
                       : {}),
                     ...(techFields.certificationPhotoUrl
                       ? {
@@ -4331,6 +4352,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                       : {}),
                     ...(techFields.skckDocUrl
                       ? { skck_doc_url: techFields.skckDocUrl }
+                      : {}),
+                    ...(techFields.kkDocUrl
+                      ? { kk_doc_url: techFields.kkDocUrl }
+                      : {}),
+                    ...(techFields.workToolsUrl
+                      ? { work_tools_url: techFields.workToolsUrl }
+                      : {}),
+                    ...(techFields.portfolioRatingUrl
+                      ? { portfolio_rating_url: techFields.portfolioRatingUrl }
                       : {}),
                     ...(techFields.certificationPhotoUrl
                       ? {
@@ -4454,6 +4484,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           selfieKtpUrl: techFields?.selfieKtpUrl,
           domicileDocUrl: techFields?.domicileDocUrl,
           skckDocUrl: techFields?.skckDocUrl,
+          kkDocUrl: techFields?.kkDocUrl,
+          workToolsUrl: techFields?.workToolsUrl,
+          portfolioRatingUrl: techFields?.portfolioRatingUrl,
           certificationPhotoUrl: techFields?.certificationPhotoUrl,
           openToPartnerTraining: techFields?.openToPartnerTraining,
           payoutBankName: techFields?.payoutBankName,

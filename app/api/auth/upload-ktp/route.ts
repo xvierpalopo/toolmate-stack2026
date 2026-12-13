@@ -10,7 +10,7 @@ import {
   getClientIp,
 } from "@/lib/rateLimit";
 
-const KTP_UPLOAD_RATE_LIMIT = 10;
+export const KTP_UPLOAD_RATE_LIMIT = 18;
 const KTP_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 export const ALLOWED_PARTNER_DOC_TYPES = [
@@ -18,6 +18,9 @@ export const ALLOWED_PARTNER_DOC_TYPES = [
   "selfie_ktp",
   "domicile",
   "skck",
+  "kk",
+  "work_tools",
+  "portfolio_rating",
   "bank_book",
   "certification",
 ] as const;

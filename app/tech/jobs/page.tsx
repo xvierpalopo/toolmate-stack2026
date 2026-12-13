@@ -54,12 +54,14 @@ import {
   getInitials,
   useDemoApp,
 } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getBookingStatusMeta, getTechBookingRoute } from "@/lib/bookingRoutes";
 import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function TechJobsPage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -606,7 +608,7 @@ export default function TechJobsPage() {
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
-              On-Site Jobs
+              {t("techJobs.onsiteTab")}
             </button>
             <button
               type="button"
@@ -618,7 +620,7 @@ export default function TechJobsPage() {
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
-              <span>Online Consult</span>
+              <span>{t("techJobs.consultTab")}</span>
               {consultQueue.length > 0 && (
                 <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10.5px] font-extrabold text-white">
                   {consultQueue.length}

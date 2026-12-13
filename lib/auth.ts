@@ -61,6 +61,9 @@ export interface AuthUserView {
   selfieKtpUrl?: string | null;
   domicileDocUrl?: string | null;
   skckDocUrl?: string | null;
+  kkDocUrl?: string | null;
+  workToolsUrl?: string | null;
+  portfolioRatingUrl?: string | null;
   certificationPhotoUrl?: string | null;
   openToPartnerTraining?: boolean;
   payoutBankName?: string | null;
@@ -92,6 +95,9 @@ export interface PendingVerificationPayload {
   selfieKtpUrl?: string;
   domicileDocUrl?: string;
   skckDocUrl?: string;
+  kkDocUrl?: string;
+  workToolsUrl?: string;
+  portfolioRatingUrl?: string;
   certificationPhotoUrl?: string;
   openToPartnerTraining?: boolean;
   payoutBankName?: string;
@@ -111,6 +117,9 @@ export interface TechnicianSignupFields {
   selfieKtpUrl?: string;
   domicileDocUrl?: string;
   skckDocUrl?: string;
+  kkDocUrl?: string;
+  workToolsUrl?: string;
+  portfolioRatingUrl?: string;
   certificationPhotoUrl?: string;
   openToPartnerTraining?: boolean;
   payoutBankName?: string;
@@ -337,6 +346,13 @@ export function validateTechnicianSignupFields(
         : {}),
       ...(input.skckDocUrl?.trim()
         ? { skckDocUrl: input.skckDocUrl.trim() }
+        : {}),
+      ...(input.kkDocUrl?.trim() ? { kkDocUrl: input.kkDocUrl.trim() } : {}),
+      ...(input.workToolsUrl?.trim()
+        ? { workToolsUrl: input.workToolsUrl.trim() }
+        : {}),
+      ...(input.portfolioRatingUrl?.trim()
+        ? { portfolioRatingUrl: input.portfolioRatingUrl.trim() }
         : {}),
       ...(input.certificationPhotoUrl?.trim()
         ? { certificationPhotoUrl: input.certificationPhotoUrl.trim() }
@@ -589,6 +605,19 @@ export function readPendingVerification(
       skckDocUrl:
         typeof parsed.skckDocUrl === "string" && parsed.skckDocUrl.trim()
           ? parsed.skckDocUrl.trim()
+          : undefined,
+      kkDocUrl:
+        typeof parsed.kkDocUrl === "string" && parsed.kkDocUrl.trim()
+          ? parsed.kkDocUrl.trim()
+          : undefined,
+      workToolsUrl:
+        typeof parsed.workToolsUrl === "string" && parsed.workToolsUrl.trim()
+          ? parsed.workToolsUrl.trim()
+          : undefined,
+      portfolioRatingUrl:
+        typeof parsed.portfolioRatingUrl === "string" &&
+        parsed.portfolioRatingUrl.trim()
+          ? parsed.portfolioRatingUrl.trim()
           : undefined,
       certificationPhotoUrl:
         typeof parsed.certificationPhotoUrl === "string" &&
