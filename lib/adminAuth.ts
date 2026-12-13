@@ -303,9 +303,11 @@ export function verifyAdminSessionToken(
     }
     const nowSec = Math.floor(Date.now() / 1000);
     if (typeof parsed.exp !== "number" || parsed.exp <= nowSec) return null;
+    const normalizedEmail = parsed.email.trim().toLowerCase();
+    if (!isAdminEmailAllowed(normalizedEmail)) return null;
     return {
       sub: parsed.sub,
-      email: parsed.email.trim().toLowerCase(),
+      email: normalizedEmail,
       name:
         typeof parsed.name === "string" && parsed.name.trim()
           ? parsed.name.trim()
@@ -335,7 +337,11 @@ export function extractCookieValue(
     if (eqIdx === -1) continue;
     const key = part.slice(0, eqIdx).trim();
     if (key === name) {
-      return decodeURIComponent(part.slice(eqIdx + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(eqIdx + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;

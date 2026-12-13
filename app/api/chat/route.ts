@@ -6,6 +6,9 @@ import {
   parseJsonBody,
 } from "@/lib/supabase";
 import {
+  assertAnonymousBookingPilotScope,
+  assertAnonymousPilotScope,
+  assertAnonymousRequestPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -13,6 +16,10 @@ import {
   canUseOnlineConsult,
   sanitizeChatMessage,
 } from "@/lib/consultSafety";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageBuffer,
+} from "@/lib/imageValidation";
 import {
   extractOnlineConsult,
   isTriageHighRisk,
@@ -65,6 +72,64 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+async function uploadChatPhoto(
+  admin: ReturnType<typeof createSupabaseAdmin>,
+  file: File
+): Promise<{ url: string; errorResponse: null } | { url: null; errorResponse: Response }> {
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    return {
+      url: null,
+      errorResponse: apiError(
+        "Photo must be smaller than 5 MB.",
+        "PHOTO_TOO_LARGE",
+        400
+      ),
+    };
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const imgCheck = validateImageBuffer(buffer, file.type, MAX_IMAGE_UPLOAD_BYTES);
+  if (!imgCheck.ok) {
+    return {
+      url: null,
+      errorResponse: apiError(
+        imgCheck.error,
+        imgCheck.code === "PHOTO_TOO_LARGE" ? "PHOTO_TOO_LARGE" : "INVALID_PHOTO",
+        400
+      ),
+    };
+  }
+  const objectPath = `chat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${imgCheck.ext}`;
+  try {
+    const { error: uploadErr } = await withTimeout(
+      admin.storage
+        .from("issue-photos")
+        .upload(objectPath, buffer, {
+          contentType: imgCheck.mime,
+          upsert: false,
+        }),
+      3500
+    );
+    if (!uploadErr) {
+      const { data: pub } = admin.storage
+        .from("issue-photos")
+        .getPublicUrl(objectPath);
+      if (pub?.publicUrl) {
+        return { url: pub.publicUrl, errorResponse: null };
+      }
+    }
+  } catch {
+    // Handled cleanly below with HTTP 502 (no base64 DB fallback)
+  }
+  return {
+    url: null,
+    errorResponse: apiError(
+      "Unable to upload your photo right now. Please try again.",
+      "CHAT_PHOTO_UPLOAD_FAILED",
+      502
+    ),
+  };
+}
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
@@ -115,6 +180,12 @@ export async function GET(request: Request) {
           "participant"
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
 
       const sessionKey = `booking:${booking.id}`;
@@ -141,13 +212,100 @@ export async function GET(request: Request) {
       );
     }
 
+    const requestIdParam =
+      url.searchParams.get("requestId")?.trim() ||
+      url.searchParams.get("request_id")?.trim() ||
+      (isValidUuid(sessionId) ? sessionId : "");
+    if (!isValidUuid(requestIdParam)) {
+      return apiError(
+        "requestId must be a valid UUID for online consultation chat.",
+        "INVALID_REQUEST_ID",
+        400
+      );
+    }
+
+    const { data: reqRow, error: reqErr } = await admin
+      .from("service_requests")
+      .select("*")
+      .eq("id", requestIdParam)
+      .maybeSingle();
+
+    if (reqErr) {
+      return apiError(
+        "Failed to load consultation request.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+    if (!reqRow) {
+      return apiError(
+        "Consultation request not found.",
+        "REQUEST_NOT_FOUND",
+        404
+      );
+    }
+
+    const linkedRequest = reqRow as ServiceRequest;
+    if (isTriageHighRisk(linkedRequest.ai_triage_json)) {
+      return apiError(
+        "Online Tech Consultant is disabled for high-risk safety issues.",
+        "CONSULT_BLOCKED_HIGH_RISK",
+        403
+      );
+    }
+
+    const consult = extractOnlineConsult(linkedRequest.ai_triage_json);
+    if (!consult || consult.payment_status !== "PAID") {
+      return apiError(
+        "Complete payment before accessing this consultation chat.",
+        "CONSULT_NOT_PAID",
+        409
+      );
+    }
+
+    if (authUser) {
+      let allowed = linkedRequest.homeowner_id === authUser.id;
+      if (!allowed && consult.technician_id) {
+        const { data: techRow } = await admin
+          .from("technicians")
+          .select("id, user_id")
+          .eq("id", consult.technician_id)
+          .maybeSingle();
+        if (techRow && String(techRow.user_id) === authUser.id) {
+          allowed = true;
+        }
+      }
+      if (!allowed) {
+        return apiError(
+          "You do not have permission to access this consultation chat.",
+          "FORBIDDEN",
+          403
+        );
+      }
+    } else {
+      const anonReqBlocked = assertAnonymousRequestPilotScope(linkedRequest);
+      if (anonReqBlocked) return anonReqBlocked;
+      if (consult.technician_id) {
+        const anonTechBlocked = assertAnonymousPilotScope({
+          technicianId: consult.technician_id,
+        });
+        if (anonTechBlocked) return anonTechBlocked;
+      }
+    }
+
+    const isReadOnly =
+      consult.status === "HAZARD_FLAGGED" ||
+      consult.status === "COMPLETED_DIY" ||
+      consult.status === "ESCALATED";
+
     const sessionKey = `consult:${sessionId}`;
     const { messages, storage } = await listChatMessages(admin, sessionKey);
     return apiOk(
       {
         mode,
         session_id: sessionId,
-        read_only: false,
+        request_id: linkedRequest.id,
+        read_only: isReadOnly,
         messages,
         storage,
       },
@@ -188,6 +346,7 @@ export async function POST(request: Request) {
       body = {
         mode: formData.get("mode")?.toString() || "",
         booking_id: formData.get("booking_id")?.toString() || "",
+        request_id: formData.get("request_id")?.toString() || "",
         session_id: formData.get("session_id")?.toString() || "",
         sender_role: formData.get("sender_role")?.toString() || "",
         sender_name: formData.get("sender_name")?.toString() || "",
@@ -217,55 +376,6 @@ export async function POST(request: Request) {
     if (auth.response) return auth.response;
     const authUser = auth.user;
 
-    let uploadedPhotoUrl: string | null = null;
-    if (uploadedPhotoFile) {
-      const mime = uploadedPhotoFile.type || "image/jpeg";
-      if (!mime.startsWith("image/") || mime.includes("svg")) {
-        return apiError(
-          "Only JPG, PNG, or WebP photos are supported in chat.",
-          "INVALID_PHOTO",
-          400
-        );
-      }
-      if (uploadedPhotoFile.size > 5 * 1024 * 1024) {
-        return apiError(
-          "Photo must be smaller than 5 MB.",
-          "PHOTO_TOO_LARGE",
-          400
-        );
-      }
-      const buffer = Buffer.from(await uploadedPhotoFile.arrayBuffer());
-      try {
-        const ext =
-          (uploadedPhotoFile.name.split(".").pop() || "jpg")
-            .replace(/[^a-zA-Z0-9]/g, "")
-            .slice(0, 6) || "jpg";
-        const objectPath = `chat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-        const { error: uploadErr } = await withTimeout(
-          admin.storage
-            .from("issue-photos")
-            .upload(objectPath, buffer, {
-              contentType: mime,
-              upsert: false,
-            }),
-          3500
-        );
-        if (!uploadErr) {
-          const { data: pub } = admin.storage
-            .from("issue-photos")
-            .getPublicUrl(objectPath);
-          if (pub?.publicUrl) {
-            uploadedPhotoUrl = pub.publicUrl;
-          }
-        }
-      } catch {
-        // Fallback to compact inline data URL when storage bucket is unavailable
-      }
-      if (!uploadedPhotoUrl) {
-        uploadedPhotoUrl = `data:${mime};base64,${buffer.toString("base64")}`;
-      }
-    }
-
     const rawText = typeof body.content === "string" ? body.content.trim() : "";
     if (rawText.length > CHAT_MAX_MESSAGE_LENGTH) {
       return apiError(
@@ -274,22 +384,14 @@ export async function POST(request: Request) {
         400
       );
     }
-    let finalText = "";
-    if (uploadedPhotoUrl) {
-      const captionCheck = rawText ? sanitizeChatMessage(rawText) : null;
-      const safeCaption = captionCheck && captionCheck.ok ? captionCheck.text : "";
-      finalText = safeCaption
-        ? `[photo:${uploadedPhotoUrl}]\n${safeCaption}`
-        : `[photo:${uploadedPhotoUrl}]`;
-    } else {
+    let sanitizedBaseText = "";
+    if (!uploadedPhotoFile) {
       const check = sanitizeChatMessage(body.content);
       if (!check.ok) {
         return apiError(check.error, "INVALID_MESSAGE", 400);
       }
-      finalText = check.text;
+      sanitizedBaseText = check.text;
     }
-
-    const sanitized = { ok: true as const, text: finalText };
 
     const isQuickChip = Boolean(body.is_quick_chip);
 
@@ -336,6 +438,12 @@ export async function POST(request: Request) {
           senderRole
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
 
       if (!ACTIVE_ORDER_CHAT_STATUSES.has(booking.status)) {
@@ -353,6 +461,18 @@ export async function POST(request: Request) {
         );
       }
 
+      let finalText = sanitizedBaseText;
+      if (uploadedPhotoFile) {
+        const uploadRes = await uploadChatPhoto(admin, uploadedPhotoFile);
+        if (uploadRes.errorResponse) return uploadRes.errorResponse;
+        const captionCheck = rawText ? sanitizeChatMessage(rawText) : null;
+        const safeCaption =
+          captionCheck && captionCheck.ok ? captionCheck.text : "";
+        finalText = safeCaption
+          ? `[photo:${uploadRes.url}]\n${safeCaption}`
+          : `[photo:${uploadRes.url}]`;
+      }
+
       const senderName =
         typeof body.sender_name === "string" && body.sender_name.trim()
           ? body.sender_name.trim().slice(0, 60)
@@ -367,7 +487,7 @@ export async function POST(request: Request) {
         mode: "pre_arrival",
         sender_role: senderRole,
         sender_name: senderName,
-        content: sanitized.text,
+        content: finalText,
         is_quick_chip: isQuickChip,
       });
 
@@ -414,42 +534,113 @@ export async function POST(request: Request) {
     const requestId =
       typeof body.request_id === "string" && isValidUuid(body.request_id)
         ? body.request_id.trim()
-        : null;
+        : isValidUuid(sessionId)
+          ? sessionId
+          : null;
 
-    let linkedRequest: ServiceRequest | null = null;
-    if (requestId) {
-      const { data: reqRow } = await admin
-        .from("service_requests")
-        .select("*")
-        .eq("id", requestId)
-        .maybeSingle();
-      if (reqRow) {
-        linkedRequest = reqRow as ServiceRequest;
-        if (isTriageHighRisk(linkedRequest.ai_triage_json)) {
-          return apiError(
-            "Online Tech Consultant is disabled for high-risk safety issues.",
-            "CONSULT_BLOCKED_HIGH_RISK",
-            403
-          );
-        }
-        const consult = extractOnlineConsult(linkedRequest.ai_triage_json);
-        if (
-          consult &&
-          (consult.status === "HAZARD_FLAGGED" ||
-            consult.status === "COMPLETED_DIY" ||
-            consult.status === "ESCALATED")
-        ) {
-          return apiError(
-            "This consultation is now read-only.",
-            "CONSULT_READ_ONLY",
-            409
-          );
-        }
-      }
+    if (!requestId) {
+      return apiError(
+        "request_id must be a valid UUID for online consultation chat.",
+        "INVALID_REQUEST_ID",
+        400
+      );
+    }
+
+    const { data: reqRow, error: reqErr } = await admin
+      .from("service_requests")
+      .select("*")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (reqErr) {
+      return apiError(
+        "Failed to load consultation request.",
+        "DB_QUERY_FAILED",
+        500
+      );
+    }
+    if (!reqRow) {
+      return apiError(
+        "Consultation request not found.",
+        "REQUEST_NOT_FOUND",
+        404
+      );
+    }
+
+    const linkedRequest = reqRow as ServiceRequest;
+    if (isTriageHighRisk(linkedRequest.ai_triage_json)) {
+      return apiError(
+        "Online Tech Consultant is disabled for high-risk safety issues.",
+        "CONSULT_BLOCKED_HIGH_RISK",
+        403
+      );
+    }
+
+    const consult = extractOnlineConsult(linkedRequest.ai_triage_json);
+    if (!consult || consult.payment_status !== "PAID") {
+      return apiError(
+        "Complete payment before sending messages in this consultation.",
+        "CONSULT_NOT_PAID",
+        409
+      );
     }
 
     const consultSenderRole =
       body.sender_role === "technician" ? "technician" : "homeowner";
+
+    if (authUser) {
+      if (consultSenderRole === "homeowner") {
+        if (linkedRequest.homeowner_id !== authUser.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      } else {
+        if (!consult.technician_id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+        const { data: techRow } = await admin
+          .from("technicians")
+          .select("id, user_id")
+          .eq("id", consult.technician_id)
+          .maybeSingle();
+        if (!techRow || String(techRow.user_id) !== authUser.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      }
+    } else {
+      const anonReqBlocked = assertAnonymousRequestPilotScope(linkedRequest);
+      if (anonReqBlocked) return anonReqBlocked;
+      if (consult.technician_id) {
+        const anonTechBlocked = assertAnonymousPilotScope({
+          technicianId: consult.technician_id,
+        });
+        if (anonTechBlocked) return anonTechBlocked;
+      }
+    }
+
+    if (
+      consult.status === "HAZARD_FLAGGED" ||
+      consult.status === "COMPLETED_DIY" ||
+      consult.status === "ESCALATED"
+    ) {
+      return apiError(
+        "This consultation is now read-only.",
+        "CONSULT_READ_ONLY",
+        409
+      );
+    }
+
+    let finalConsultText = sanitizedBaseText;
+    if (uploadedPhotoFile) {
+      const uploadRes = await uploadChatPhoto(admin, uploadedPhotoFile);
+      if (uploadRes.errorResponse) return uploadRes.errorResponse;
+      const captionCheck = rawText ? sanitizeChatMessage(rawText) : null;
+      const safeCaption =
+        captionCheck && captionCheck.ok ? captionCheck.text : "";
+      finalConsultText = safeCaption
+        ? `[photo:${uploadRes.url}]\n${safeCaption}`
+        : `[photo:${uploadRes.url}]`;
+    }
+
     const senderName =
       typeof body.sender_name === "string" && body.sender_name.trim()
         ? body.sender_name.trim().slice(0, 60)
@@ -464,35 +655,30 @@ export async function POST(request: Request) {
       mode: "online_consult",
       sender_role: consultSenderRole,
       sender_name: senderName,
-      content: sanitized.text,
+      content: finalConsultText,
       is_quick_chip: isQuickChip,
     });
 
-    if (linkedRequest) {
-      const existingConsult = extractOnlineConsult(linkedRequest.ai_triage_json);
-      if (existingConsult) {
-        const mergedTriage = mergeOnlineConsultIntoTriage(
-          linkedRequest.ai_triage_json,
+    const mergedTriage = mergeOnlineConsultIntoTriage(
+      linkedRequest.ai_triage_json,
+      {
+        messages: [
+          ...consult.messages,
           {
-            messages: [
-              ...existingConsult.messages,
-              {
-                id: message.id,
-                sender_role: consultSenderRole,
-                sender_name: senderName,
-                content: sanitized.text,
-                created_at: message.created_at,
-              },
-            ],
-            updated_at: new Date().toISOString(),
-          }
-        );
-        await admin
-          .from("service_requests")
-          .update({ ai_triage_json: mergedTriage })
-          .eq("id", linkedRequest.id);
+            id: message.id,
+            sender_role: consultSenderRole,
+            sender_name: senderName,
+            content: finalConsultText,
+            created_at: message.created_at,
+          },
+        ],
+        updated_at: new Date().toISOString(),
       }
-    }
+    );
+    await admin
+      .from("service_requests")
+      .update({ ai_triage_json: mergedTriage })
+      .eq("id", linkedRequest.id);
 
     const { messages } = await listChatMessages(admin, sessionKey);
     return apiOk(

@@ -32,6 +32,21 @@ function nextUuid(counter: number): string {
   return `aaaaaaaa-aaaa-4aaa-8aaa-${tail}`;
 }
 
+function resolveRowColumn(row: MockRow, col: string): unknown {
+  if (!col.includes("->")) {
+    return row[col];
+  }
+  const parts = col.split(/->>|->/).filter(Boolean);
+  let curr: unknown = row;
+  for (const part of parts) {
+    if (curr === null || curr === undefined || typeof curr !== "object") {
+      return undefined;
+    }
+    curr = (curr as Record<string, unknown>)[part];
+  }
+  return curr;
+}
+
 function parseOrFilter(expr: string): FilterFn {
   const clauses = expr
     .split(",")
@@ -122,12 +137,12 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
     }
 
     eq(col: string, val: unknown) {
-      this.filters.push((row) => row[col] === val);
+      this.filters.push((row) => resolveRowColumn(row, col) === val);
       return this;
     }
 
     neq(col: string, val: unknown) {
-      this.filters.push((row) => row[col] !== val);
+      this.filters.push((row) => resolveRowColumn(row, col) !== val);
       return this;
     }
 

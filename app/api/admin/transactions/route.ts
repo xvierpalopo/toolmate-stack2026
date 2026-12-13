@@ -131,9 +131,11 @@ export async function GET(request: Request) {
       if (!oc || oc.payment_status !== "PAID") continue;
 
       const rawOrderId =
-        typeof oc.gateway_order_id === "string" && oc.gateway_order_id.trim()
-          ? oc.gateway_order_id.trim()
-          : "";
+        typeof oc.order_id === "string" && oc.order_id.trim()
+          ? oc.order_id.trim()
+          : typeof oc.gateway_order_id === "string" && oc.gateway_order_id.trim()
+            ? oc.gateway_order_id.trim()
+            : "";
       const orderCode = rawOrderId.startsWith("TM-CONS-")
         ? rawOrderId
         : `TM-CONS-${req.id.slice(0, 6).toUpperCase()}`;

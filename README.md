@@ -35,7 +35,7 @@ The platform connects renters, boarding-house residents, and homeowners across J
 3. Data & Storage Layer (Supabase)
    - PostgreSQL + PostGIS (`GEOGRAPHY(POINT, 4326)`, GIST spatial index, `get_technicians_nearby` RPC, partial unique slot index `idx_bookings_active_slot`).
    - 6 core tables plus `booking_messages`, with non-destructive JSONB metadata for consultation sessions, handover reports, customer reviews, and 3-channel mediation chat.
-   - Supabase Storage bucket `issue-photos` with strict MIME allowlists (JPG, PNG, WebP) and size caps (max 5 MB for issue/proof/handover/dispute photos, max 3 MB for admin avatars).
+   - Supabase Storage bucket `issue-photos` with strict MIME allowlists (JPG, PNG, WebP), pure-buffer magic-byte verification, and size caps (max 5 MB for issue/proof/handover/dispute photos, max 3 MB for admin avatars).
 
 4. External Services
    - AI runtime: Google Gemini API (`@google/genai`).
@@ -63,7 +63,7 @@ The hazard threshold `τ*` minimizes asymmetric safety cost:
 Total Cost(τ) = w_FP · FP(τ) + w_FN · FN(τ),  where w_FN >> w_FP
 ```
 
-A False Negative risks physical harm by allowing a hazardous issue into remote chat. A False Positive creates bounded friction by routing a minor issue to an On-Site inspection (Rp 35,000). The evaluation script (`eval/run_eval.py`) sweeps `w_FN = 5` and `w_FN = 10` against `w_FP = 1`. The current code placeholder is `35` on a 0 to 100 scale. Final calibrated `τ*` and 45-photo evaluation metrics: `[TBD]`.
+A False Negative risks physical harm by allowing a hazardous issue into remote chat. A False Positive creates bounded friction by routing a minor issue to an On-Site inspection (Rp 35,000). The evaluation script (`eval/run_eval.py`) sweeps `w_FN = 5` and `w_FN = 10` against `w_FP = 1`. The current provisional threshold in code is `40` on a 0 to 100 scale. Final calibrated `τ*` and 45-photo evaluation metrics: `[TBD]`.
 
 ### Online Tech Consultant (Rp 15,000)
 - 100% human-to-human live chat for Low-Risk issues only (zero AI auto-replies, Handy FAB hidden, 3.5s silent sync).
@@ -148,7 +148,7 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
 | :--- | :--- | :--- |
 | Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
-| Automated Server Guardrails | 14/14 passing | 87/87 passing |
+| Automated Server Guardrails | 14/14 passing | 96/96 passing |
 | Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
 | Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, Dynamic KTP Specimen for demo profiles, and 3-channel JSONB dispute chat |
 | Online Tech Consultant | Concept only | End-to-end human-only Rp 15,000 consult + Rp 20,000 Stage 1 credit |
@@ -162,10 +162,14 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 - Sandbox payments: Midtrans runs on Core API v2 Sandbox; no real funds are debited or disbursed.
 - Local-only UI controls: Technician Online/Offline toggle, Profile / Payout Accounts / Preferences edits in `ProfileModals`, `NotificationCenter` read state, re-consent in `/profile`, `privacyHideAddress` toggle in `LocationPickerModal`, and in-memory sample records in `adminDemoStore.ts` are local UI state and are not persisted to PostgreSQL.
 - Polling instead of WebSockets: Live updates use `lib/useLiveSync.ts` silent polling with visibility refresh and max 30s backoff rather than Supabase Realtime or WebSockets.
-- In-memory rate limiting: `lib/rateLimit.ts` stores counters in process memory (suitable for single-instance demo; Redis/Upstash is planned for multi-region production).
+- In-memory rate limiting: `lib/rateLimit.ts` stores counters in process memory per serverless instance and resets on cold starts. Moving to a distributed store such as Upstash Redis is planned for multi-instance production.
+- Zero new SQL migrations in the final iteration: Admin mediation messages, support chat threads, and consultation metadata are merged into existing JSONB columns and Supabase Auth `user_metadata` using read-modify-write updates without a row version column. Slot uniqueness across concurrent instances and including `DISPUTED` and `UNDER_CS_REVIEW` in `idx_bookings_active_slot` are enforced at the application layer until the next schema migration.
+- Ledger-only sandbox cancellations and refunds: Cancelling an unpaid booking or refunding an escrow dispute updates ToolMate's database ledger and does not call live Midtrans `/cancel` or `/refund` endpoints yet.
+- 48-hour auto-release cron roadmap: Completion writes the `auto_release_at` timestamp, while the scheduled background job that auto-releases funds after 48 hours is planned post-hackathon.
+- Query pagination limits: Consultation queue and admin transaction lookups currently scan tables without cursor pagination, which hits Supabase's 1,000-row default cap at higher volume and will be paginated in production.
+- Shared demo pilot state: Demo Mode visitors share the same pilot records in the live sandbox; per-session isolated demo sandboxes are planned on the roadmap.
 - Post-hackathon hardening roadmap: Adding `ON DELETE CASCADE` and conflict handling to the `public.profiles` trigger, an Admin CRUD UI for staff accounts, and a dedicated Admin Login Audit Log table are planned for Q1 2027.
 - Online Tech Consultant automation roadmap: Automatic 15-minute queue SLA expiration, automatic Rp 15,000 refunds, and separate consultant payout disbursement are not yet automated and are planned for post-hackathon hardening.
-- Zero new SQL migrations in the final iteration: Admin/support mediation messages and consultation metadata are stored via non-destructive merges inside existing JSONB columns and Supabase Auth `user_metadata`.
 
 ## Third-Party Resources & Material AI Assistance Disclosure
 

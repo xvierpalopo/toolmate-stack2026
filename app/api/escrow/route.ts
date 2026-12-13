@@ -74,12 +74,22 @@ const VALID_ESCROW_ACTIONS: readonly EscrowAction[] = [
   "submit_dispute_clarification",
 ];
 
+const MAX_QUOTE_ITEMS = 30;
+const MAX_QUOTE_LABEL_LENGTH = 120;
+const MAX_QUOTE_ITEM_AMOUNT_IDR = 50_000_000;
+const MAX_QUOTE_TOTAL_AMOUNT_IDR = 100_000_000;
+
 function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
-  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+  if (
+    !Array.isArray(rawItems) ||
+    rawItems.length === 0 ||
+    rawItems.length > MAX_QUOTE_ITEMS
+  ) {
     return null;
   }
 
   const cleaned: QuoteLineItem[] = [];
+  let runningTotal = 0;
   for (let i = 0; i < rawItems.length; i += 1) {
     const item = rawItems[i];
     if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -88,9 +98,23 @@ function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
 
     const record = item as Record<string, unknown>;
     const label = typeof record.label === "string" ? record.label.trim() : "";
-    const amount = Number(record.amount);
+    const rawAmount = Number(record.amount);
 
-    if (!label || !Number.isFinite(amount) || amount <= 0) {
+    if (
+      !label ||
+      label.length > MAX_QUOTE_LABEL_LENGTH ||
+      !Number.isFinite(rawAmount)
+    ) {
+      return null;
+    }
+
+    const roundedAmount = Math.round(rawAmount);
+    if (roundedAmount <= 0 || roundedAmount > MAX_QUOTE_ITEM_AMOUNT_IDR) {
+      return null;
+    }
+
+    runningTotal += roundedAmount;
+    if (runningTotal > MAX_QUOTE_TOTAL_AMOUNT_IDR) {
       return null;
     }
 
@@ -105,7 +129,7 @@ function sanitizeQuoteItems(rawItems: unknown): QuoteLineItem[] | null {
         : { id: `item-${i + 1}` }),
       ...(section ? { section } : {}),
       label,
-      amount: Math.round(amount),
+      amount: roundedAmount,
     });
   }
 

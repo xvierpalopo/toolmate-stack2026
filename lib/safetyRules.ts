@@ -1,6 +1,6 @@
 import type { HandyTriageResult } from "@/types/database";
 
-export const OPTIMAL_HAZARD_THRESHOLD = 35;
+export const OPTIMAL_HAZARD_THRESHOLD = 40;
 
 export type SafetyDecisionSource =
   | "deterministic_rule_override"

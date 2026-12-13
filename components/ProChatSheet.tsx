@@ -26,6 +26,7 @@ import {
   buildSeniorProWelcome,
 } from "@/lib/consultSafety";
 import { extractBookingHazardFlag } from "@/lib/consultDefaults";
+import { isSafeChatPhotoUrl } from "@/lib/imageValidation";
 import type {
   BookingChatMessage,
   BookingStatus,
@@ -988,7 +989,11 @@ export function ProChatSheet({
             const photoMatch = msg.content.match(
               /^\[photo:([^\]]+)\](?:\n([\s\S]*))?$/
             );
-            const msgPhotoUrl = photoMatch ? photoMatch[1] : null;
+            const rawPhotoUrl = photoMatch ? photoMatch[1].trim() : null;
+            const msgPhotoUrl =
+              rawPhotoUrl && isSafeChatPhotoUrl(rawPhotoUrl)
+                ? rawPhotoUrl
+                : null;
             const msgBodyText = photoMatch
               ? (photoMatch[2] || "").trim()
               : msg.content;

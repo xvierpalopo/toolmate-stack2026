@@ -9,7 +9,16 @@ import {
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import { validateImageBuffer } from "@/lib/imageValidation";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 import type { Booking } from "@/types/database";
+
+const PROOF_UPLOAD_RATE_LIMIT = 20;
+const PROOF_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 const ALLOWED_FOLDERS = new Set(["completion", "handover", "dispute"]);
 const MAX_PROOF_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -29,6 +38,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `upload-proof:${ip}`,
+    PROOF_UPLOAD_RATE_LIMIT,
+    PROOF_UPLOAD_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "Too many photo uploads. Please wait a few minutes and try again."
+    );
+  }
+
   try {
     const admin = createSupabaseAdmin();
     const auth = await resolveOptionalAuth(request, admin);
@@ -153,16 +175,25 @@ export async function POST(request: Request) {
       if (anonBlocked) return anonBlocked;
     }
 
+    const buffer = Buffer.from(await rawFile.arrayBuffer());
+    const imgCheck = validateImageBuffer(buffer, mime, MAX_PROOF_BYTES);
+    if (!imgCheck.ok) {
+      return apiError(
+        imgCheck.error || "Please upload a valid JPG, PNG, or WebP photo.",
+        "INVALID_PROOF_FILE",
+        400
+      );
+    }
+
     const safeBookingId =
       bookingId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "order";
     const objectPath = `${folder}/${safeBookingId}-${Date.now()}-${Math.random()
       .toString(36)
-      .slice(2, 10)}.${ext}`;
-    const buffer = Buffer.from(await rawFile.arrayBuffer());
+      .slice(2, 10)}.${imgCheck.ext}`;
 
     const { error: uploadErr } = await withTimeout(
       admin.storage.from("issue-photos").upload(objectPath, buffer, {
-        contentType: mime,
+        contentType: imgCheck.mime,
         upsert: false,
       }),
       8000

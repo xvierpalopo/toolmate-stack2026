@@ -19,6 +19,24 @@ import type {
 const HANDY_CHAT_RATE_LIMIT = 20;
 const HANDY_CHAT_WINDOW_MS = 10 * 60 * 1000;
 const HANDY_CHAT_MAX_MESSAGE_LENGTH = 500;
+const HANDY_MAX_HISTORY_ITEM_LENGTH = 500;
+const HANDY_MAX_CONTEXT_FIELD_LENGTH = 120;
+
+function sanitizeContextField(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = raw
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, HANDY_MAX_CONTEXT_FIELD_LENGTH);
+  return cleaned || fallback;
+}
+
+function sanitizeContextNumber(raw: unknown, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.min(1_000_000_000, Math.round(n));
+}
 
 type HandyIntentType = "faq" | "issue" | "hazard";
 
@@ -171,16 +189,55 @@ function buildSystemInstruction(
   pageContext?: Partial<HandyPageContextPayload>,
   appSnapshot?: Partial<HandyAppSnapshot>
 ): string {
+  const safeScreen = sanitizeContextField(
+    pageContext?.screenName,
+    "ToolMate Assistant"
+  );
+  const safePathname = sanitizeContextField(pageContext?.pathname, "/home");
+  const safeArea = sanitizeContextField(
+    appSnapshot?.locationArea,
+    "your service area"
+  );
+  const safeIssue = sanitizeContextField(
+    appSnapshot?.issueSummary,
+    "Home repair issue"
+  );
+  const safeTrade = sanitizeContextField(appSnapshot?.tradeCategory, "ac");
+  const safeAlert = sanitizeContextField(appSnapshot?.safetyAlert, "None");
+  const safeMin = sanitizeContextNumber(appSnapshot?.estimatedMin, 150000);
+  const safeMax = sanitizeContextNumber(appSnapshot?.estimatedMax, 300000);
+  const safeTech = sanitizeContextField(
+    appSnapshot?.technicianName,
+    "Assigned technician"
+  );
+  const safeSlot = sanitizeContextField(
+    appSnapshot?.selectedSlot,
+    "Not selected"
+  );
+  const safeBookingStage = sanitizeContextField(
+    appSnapshot?.bookingStage,
+    "idle"
+  );
+  const safeCompletionStatus = sanitizeContextField(
+    appSnapshot?.completionStatus,
+    "pending_confirm"
+  );
+  const safeQuoteTotal = sanitizeContextNumber(appSnapshot?.quoteTotal, 185000);
+  const safeQuoteRemaining = sanitizeContextNumber(
+    appSnapshot?.quoteRemaining,
+    150000
+  );
+
   const ctxLines = [
-    `Current Screen: ${pageContext?.screenName || "ToolMate Assistant"} (${pageContext?.pathname || "/home"})`,
+    `Current Screen: ${safeScreen} (${safePathname})`,
     `Active User Role: ${pageContext?.activeRole === "technician" ? "Technician" : "Homeowner"}`,
-    `Service Area: ${appSnapshot?.locationArea || "your service area"}`,
-    `Current Issue: ${appSnapshot?.issueSummary || "Home repair issue"} (${appSnapshot?.tradeCategory || "ac"})`,
-    `Safety Alert Active: ${appSnapshot?.safetyAlert || "None"}`,
-    `Local Reference Range: Rp ${(appSnapshot?.estimatedMin || 150000).toLocaleString("en-US")} - Rp ${(appSnapshot?.estimatedMax || 300000).toLocaleString("en-US")}`,
-    `Selected Technician & Slot: ${appSnapshot?.technicianName || "Assigned technician"} (${appSnapshot?.selectedSlot || "Not selected"})`,
-    `Booking / Completion State: stage=${appSnapshot?.bookingStage || "idle"}, completion=${appSnapshot?.completionStatus || "pending_confirm"}`,
-    `Current Quote: Total Rp ${(appSnapshot?.quoteTotal || 185000).toLocaleString("en-US")} (Remaining Rp ${(appSnapshot?.quoteRemaining ?? 150000).toLocaleString("en-US")} after Rp 35,000 fee)`,
+    `Service Area: ${safeArea}`,
+    `Current Issue: ${safeIssue} (${safeTrade})`,
+    `Safety Alert Active: ${safeAlert}`,
+    `Local Reference Range: Rp ${safeMin.toLocaleString("en-US")} - Rp ${safeMax.toLocaleString("en-US")}`,
+    `Selected Technician & Slot: ${safeTech} (${safeSlot})`,
+    `Booking / Completion State: stage=${safeBookingStage}, completion=${safeCompletionStatus}`,
+    `Current Quote: Total Rp ${safeQuoteTotal.toLocaleString("en-US")} (Remaining Rp ${safeQuoteRemaining.toLocaleString("en-US")} after Rp 35,000 fee)`,
     `Address Privacy Lock: ${appSnapshot?.privacyHideAddress !== false ? "Enabled (hidden until technician accepts)" : "Disabled"}`,
   ].join("\n");
 
@@ -256,7 +313,12 @@ export async function POST(request: Request) {
       : Array.isArray(body.history)
         ? body.history
         : [];
-    history = rawHistory.slice(-8);
+    history = rawHistory.slice(-8).map((item) => ({
+      role: item?.role === "user" ? "user" : "model",
+      text: String(item?.text ?? "")
+        .trim()
+        .slice(0, HANDY_MAX_HISTORY_ITEM_LENGTH),
+    }));
     pageContext = body.pageContext;
     appSnapshot = body.appSnapshot;
   } catch {
@@ -266,7 +328,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const pathname = pageContext?.pathname || "";
+  const pathname = sanitizeContextField(pageContext?.pathname, "");
   const activeRole = pageContext?.activeRole || "homeowner";
 
   // Layer 1: Deterministic server-side hazard gate (bypasses LLM improvisation)

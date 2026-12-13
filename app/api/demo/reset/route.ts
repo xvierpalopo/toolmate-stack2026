@@ -16,6 +16,17 @@ import {
   MULTI_REGION_TECHNICIANS,
 } from "@/lib/multiRegionPros";
 import { clearInMemoryChatStore } from "@/lib/proChatStore";
+import {
+  buildRateLimitResponse,
+  checkRateLimit,
+  getClientIp,
+  recordRateLimitHit,
+} from "@/lib/rateLimit";
+
+const DEMO_RESET_IP_LIMIT = 3;
+const DEMO_RESET_IP_WINDOW_MS = 10 * 60 * 1000;
+const DEMO_RESET_GLOBAL_LIMIT = 1;
+const DEMO_RESET_GLOBAL_WINDOW_MS = 60 * 1000;
 
 const PILOT_PROFILES = [
   {
@@ -178,6 +189,17 @@ const PILOT_SLOT_IDS = [
 ] as const;
 
 export async function POST(request: Request) {
+  const secFetchSite = (request.headers.get("sec-fetch-site") || "")
+    .trim()
+    .toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return apiError(
+      "Cross-site demo reset requests are not allowed.",
+      "CROSS_SITE_FORBIDDEN",
+      403
+    );
+  }
+
   try {
     const admin = createSupabaseAdmin();
 
@@ -198,6 +220,26 @@ export async function POST(request: Request) {
         );
       }
     }
+
+    const ip = getClientIp(request);
+    const ipKey = `demo-reset:ip:${ip}`;
+    const globalKey = "demo-reset:global";
+    const ipCheck = checkRateLimit(ipKey, DEMO_RESET_IP_LIMIT);
+    if (!ipCheck.allowed) {
+      return buildRateLimitResponse(
+        ipCheck.retryAfterSeconds,
+        "Demo reset limit reached. Please wait a few minutes and try again."
+      );
+    }
+    const globalCheck = checkRateLimit(globalKey, DEMO_RESET_GLOBAL_LIMIT);
+    if (!globalCheck.allowed) {
+      return buildRateLimitResponse(
+        globalCheck.retryAfterSeconds,
+        "Demo data was just reset. Please wait a minute before resetting again."
+      );
+    }
+    recordRateLimitHit(ipKey, DEMO_RESET_IP_WINDOW_MS);
+    recordRateLimitHit(globalKey, DEMO_RESET_GLOBAL_WINDOW_MS);
 
     // 1. Clear ONLY transient pilot/demo rows in FK-safe order (preserve real-account data!)
     clearInMemoryChatStore();
@@ -395,8 +437,24 @@ export async function POST(request: Request) {
 
     const { data: existingPilotTechSlots } = await admin
       .from("availability_slots")
-      .select("id")
+      .select("id, slot_start, slot_end, is_locked, travel_buffer_minutes")
       .in("technician_id", pilotTechIds);
+
+    const existingSlotMap = new Map<
+      string,
+      { id: string; is_locked?: boolean }
+    >();
+    for (const s of (existingPilotTechSlots ?? []) as Array<{
+      id?: unknown;
+      is_locked?: unknown;
+    }>) {
+      if (typeof s.id === "string" && s.id) {
+        existingSlotMap.set(s.id, {
+          id: s.id,
+          is_locked: Boolean(s.is_locked),
+        });
+      }
+    }
 
     const removableExtraSlotIds = (existingPilotTechSlots ?? [])
       .map((s: { id?: unknown }) => (typeof s.id === "string" ? s.id : null))
@@ -425,39 +483,63 @@ export async function POST(request: Request) {
     const window1 = buildTomorrowWibSlotWindow(11, 13);
     const window2 = buildTomorrowWibSlotWindow(13, 15);
 
-    const pilotSlots = allTechnicians.flatMap((tech, idx) => {
-      const slotId1 = allSlotIds[idx * 2];
-      const slotId2 = allSlotIds[idx * 2 + 1];
-      return [
-        {
-          id: slotId1,
-          technician_id: tech.id,
-          slot_start: window1.slot_start,
-          slot_end: window1.slot_end,
-          is_locked: activeRealBookedSlotIds.has(slotId1),
-          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
-        },
-        {
-          id: slotId2,
-          technician_id: tech.id,
-          slot_start: window2.slot_start,
-          slot_end: window2.slot_end,
-          is_locked: activeRealBookedSlotIds.has(slotId2),
-          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
-        },
+    const pilotSlots: Array<{
+      id: string;
+      technician_id: string;
+      slot_start: string;
+      slot_end: string;
+      is_locked: boolean;
+      travel_buffer_minutes: number;
+    }> = [];
+    const referencedToLockIds: string[] = [];
+
+    for (let idx = 0; idx < allTechnicians.length; idx += 1) {
+      const tech = allTechnicians[idx];
+      const candidates = [
+        { slotId: allSlotIds[idx * 2], win: window1 },
+        { slotId: allSlotIds[idx * 2 + 1], win: window2 },
       ];
-    });
+      for (const { slotId, win } of candidates) {
+        // Never overwrite slot_start/slot_end for an existing slot referenced by a real booking
+        if (referencedSlotIds.has(slotId) && existingSlotMap.has(slotId)) {
+          if (
+            activeRealBookedSlotIds.has(slotId) &&
+            !existingSlotMap.get(slotId)?.is_locked
+          ) {
+            referencedToLockIds.push(slotId);
+          }
+          continue;
+        }
+        pilotSlots.push({
+          id: slotId,
+          technician_id: tech.id,
+          slot_start: win.slot_start,
+          slot_end: win.slot_end,
+          is_locked: activeRealBookedSlotIds.has(slotId),
+          travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+        });
+      }
+    }
 
-    const { error: slotsErr } = await admin
-      .from("availability_slots")
-      .upsert(pilotSlots, { onConflict: "id" });
+    if (referencedToLockIds.length > 0) {
+      await admin
+        .from("availability_slots")
+        .update({ is_locked: true })
+        .in("id", referencedToLockIds);
+    }
 
-    if (slotsErr) {
-      return apiError(
-        `Failed to reset availability slots: ${slotsErr.message}`,
-        "DEMO_RESET_FAILED",
-        500
-      );
+    if (pilotSlots.length > 0) {
+      const { error: slotsErr } = await admin
+        .from("availability_slots")
+        .upsert(pilotSlots, { onConflict: "id" });
+
+      if (slotsErr) {
+        return apiError(
+          `Failed to reset availability slots: ${slotsErr.message}`,
+          "DEMO_RESET_FAILED",
+          500
+        );
+      }
     }
 
     return apiOk(

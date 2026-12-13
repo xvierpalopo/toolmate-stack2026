@@ -12,6 +12,7 @@ import {
   verifyAdminPasswordStateless,
   type AdminSessionUser,
 } from "@/lib/adminAuth";
+import { validateImageBuffer } from "@/lib/imageValidation";
 
 const MAX_ADMIN_AVATAR_BYTES = 3 * 1024 * 1024; // 3 MB
 const ALLOWED_MIME_EXT: Record<string, string> = {
@@ -103,12 +104,25 @@ export async function PATCH(request: Request) {
           );
         }
 
+        const buffer = Buffer.from(await rawPhoto.arrayBuffer());
+        const imgCheck = validateImageBuffer(
+          buffer,
+          mime,
+          MAX_ADMIN_AVATAR_BYTES
+        );
+        if (!imgCheck.ok) {
+          return apiError(
+            imgCheck.error || "Please upload a valid JPG, PNG, or WebP profile photo.",
+            "INVALID_AVATAR_FILE",
+            400
+          );
+        }
+
         const safeSub =
           session.sub.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36) || "staff";
         const objectPath = `admin-avatars/${safeSub}-${Date.now()}-${Math.random()
           .toString(36)
-          .slice(2, 8)}.${ext}`;
-        const buffer = Buffer.from(await rawPhoto.arrayBuffer());
+          .slice(2, 8)}.${imgCheck.ext}`;
 
         const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
         const hasLiveSupabase =
@@ -118,7 +132,7 @@ export async function PATCH(request: Request) {
         if (hasLiveSupabase) {
           const { error: uploadErr } = await withTimeout(
             adminClient.storage.from("issue-photos").upload(objectPath, buffer, {
-              contentType: mime,
+              contentType: imgCheck.mime,
               upsert: false,
             }),
             8000
@@ -142,7 +156,7 @@ export async function PATCH(request: Request) {
           }
           nextAvatarUrl = pubData.publicUrl;
         } else {
-          nextAvatarUrl = `data:${mime};base64,${buffer.toString("base64")}`;
+          nextAvatarUrl = `data:${imgCheck.mime};base64,${buffer.toString("base64")}`;
         }
       }
 

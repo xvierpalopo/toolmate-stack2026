@@ -13,7 +13,19 @@ import {
 } from "@/lib/authGuard";
 import { getAdminSession, requireAdminAuth } from "@/lib/adminAuth";
 import { sanitizeChatMessage } from "@/lib/consultSafety";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageBuffer,
+} from "@/lib/imageValidation";
 import { appendChatMessage, listChatMessages } from "@/lib/proChatStore";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
+
+const BOOKINGS_CHAT_RATE_LIMIT = 30;
+const BOOKINGS_CHAT_WINDOW_MS = 10 * 60 * 1000;
 import type {
   Booking,
   BookingChatMessage,
@@ -338,6 +350,19 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `bookings-chat:${ip}`,
+    BOOKINGS_CHAT_RATE_LIMIT,
+    BOOKINGS_CHAT_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "You've sent too many messages in a short time. Please wait a moment and try again."
+    );
+  }
+
   try {
     const contentType = request.headers.get("content-type") || "";
     let body: Record<string, unknown> | null = null;
@@ -393,52 +418,6 @@ export async function POST(request: Request) {
     if (auth.response) return auth.response;
     const authUser = auth.user;
 
-    let uploadedPhotoUrl: string | null = null;
-    if (uploadedPhotoFile) {
-      const mime = uploadedPhotoFile.type || "image/jpeg";
-      if (!mime.startsWith("image/") || mime.includes("svg")) {
-        return apiError(
-          "Only JPG, PNG, or WebP photos are supported in order chat.",
-          "INVALID_PHOTO",
-          400
-        );
-      }
-      if (uploadedPhotoFile.size > 5 * 1024 * 1024) {
-        return apiError(
-          "Photo must be smaller than 5 MB.",
-          "PHOTO_TOO_LARGE",
-          400
-        );
-      }
-      const buffer = Buffer.from(await uploadedPhotoFile.arrayBuffer());
-      try {
-        const ext =
-          (uploadedPhotoFile.name.split(".").pop() || "jpg")
-            .replace(/[^a-zA-Z0-9]/g, "")
-            .slice(0, 6) || "jpg";
-        const objectPath = `chat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-        const { error: uploadErr } = await withTimeout(
-          admin.storage
-            .from("issue-photos")
-            .upload(objectPath, buffer, { contentType: mime, upsert: false }),
-          3500
-        );
-        if (!uploadErr) {
-          const { data: pub } = admin.storage
-            .from("issue-photos")
-            .getPublicUrl(objectPath);
-          if (pub?.publicUrl) {
-            uploadedPhotoUrl = pub.publicUrl;
-          }
-        }
-      } catch {
-        // Fallback to compact inline data URL
-      }
-      if (!uploadedPhotoUrl) {
-        uploadedPhotoUrl = `data:${mime};base64,${buffer.toString("base64")}`;
-      }
-    }
-
     const rawMsg =
       typeof body.message === "string"
         ? body.message.trim()
@@ -446,19 +425,13 @@ export async function POST(request: Request) {
           ? body.content.trim()
           : "";
 
-    let finalMessageText = "";
-    if (uploadedPhotoUrl) {
-      const captionCheck = rawMsg ? sanitizeChatMessage(rawMsg) : null;
-      const safeCaption = captionCheck && captionCheck.ok ? captionCheck.text : "";
-      finalMessageText = safeCaption
-        ? `[photo:${uploadedPhotoUrl}]\n${safeCaption}`
-        : `[photo:${uploadedPhotoUrl}]`;
-    } else {
+    let sanitizedTextWithoutPhoto = "";
+    if (!uploadedPhotoFile) {
       const check = sanitizeChatMessage(rawMsg);
       if (!check.ok) {
         return apiError(check.error, "INVALID_MESSAGE", 400);
       }
-      finalMessageText = check.text;
+      sanitizedTextWithoutPhoto = check.text;
     }
 
     const { data: bookingRow, error: bookingErr } = await admin
@@ -575,6 +548,70 @@ export async function POST(request: Request) {
         "CHAT_UNAVAILABLE",
         409
       );
+    }
+
+    let uploadedPhotoUrl: string | null = null;
+    if (uploadedPhotoFile) {
+      if (uploadedPhotoFile.size > MAX_IMAGE_UPLOAD_BYTES) {
+        return apiError(
+          "Photo must be smaller than 5 MB.",
+          "PHOTO_TOO_LARGE",
+          400
+        );
+      }
+      const buffer = Buffer.from(await uploadedPhotoFile.arrayBuffer());
+      const imgCheck = validateImageBuffer(
+        buffer,
+        uploadedPhotoFile.type,
+        MAX_IMAGE_UPLOAD_BYTES
+      );
+      if (!imgCheck.ok) {
+        return apiError(
+          imgCheck.error,
+          imgCheck.code === "PHOTO_TOO_LARGE"
+            ? "PHOTO_TOO_LARGE"
+            : "INVALID_PHOTO",
+          400
+        );
+      }
+      const objectPath = `chat/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${imgCheck.ext}`;
+      try {
+        const { error: uploadErr } = await withTimeout(
+          admin.storage
+            .from("issue-photos")
+            .upload(objectPath, buffer, {
+              contentType: imgCheck.mime,
+              upsert: false,
+            }),
+          3500
+        );
+        if (!uploadErr) {
+          const { data: pub } = admin.storage
+            .from("issue-photos")
+            .getPublicUrl(objectPath);
+          if (pub?.publicUrl) {
+            uploadedPhotoUrl = pub.publicUrl;
+          }
+        }
+      } catch {
+        // Handled cleanly below with HTTP 502 (no base64 DB fallback)
+      }
+      if (!uploadedPhotoUrl) {
+        return apiError(
+          "Unable to upload your photo right now. Please try again.",
+          "CHAT_PHOTO_UPLOAD_FAILED",
+          502
+        );
+      }
+    }
+
+    let finalMessageText = sanitizedTextWithoutPhoto;
+    if (uploadedPhotoUrl) {
+      const captionCheck = rawMsg ? sanitizeChatMessage(rawMsg) : null;
+      const safeCaption = captionCheck && captionCheck.ok ? captionCheck.text : "";
+      finalMessageText = safeCaption
+        ? `[photo:${uploadedPhotoUrl}]\n${safeCaption}`
+        : `[photo:${uploadedPhotoUrl}]`;
     }
 
     const senderName =

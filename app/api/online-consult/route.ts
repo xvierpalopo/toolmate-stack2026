@@ -785,6 +785,17 @@ export async function POST(request: Request) {
           );
         }
 
+        if (
+          consult.trade_category &&
+          tech.trade_category !== consult.trade_category
+        ) {
+          return apiError(
+            "Only specialists matching this repair trade can accept this consultation.",
+            "TRADE_CATEGORY_MISMATCH",
+            403
+          );
+        }
+
         let techName =
           typeof body.technician_name === "string" && body.technician_name.trim()
             ? body.technician_name.trim().slice(0, 60)
@@ -818,10 +829,12 @@ export async function POST(request: Request) {
           updated_at: nowIso,
         });
 
-        const { error: updErr } = await admin
+        const { data: updatedRows, error: updErr } = await admin
           .from("service_requests")
           .update({ ai_triage_json: mergedTriage })
-          .eq("id", req.id);
+          .eq("id", req.id)
+          .eq("ai_triage_json->online_consult->>status", "WAITING_TECH")
+          .select("id, ai_triage_json");
 
         if (updErr) {
           return apiError(
@@ -831,10 +844,29 @@ export async function POST(request: Request) {
           );
         }
 
+        if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+          return apiError(
+            "Already taken by another consultant.",
+            "CONSULT_ALREADY_TAKEN",
+            409
+          );
+        }
+
+        const verifiedConsult = extractOnlineConsult(
+          (updatedRows[0] as ServiceRequest).ai_triage_json
+        );
+        if (!verifiedConsult || verifiedConsult.technician_id !== tech.id) {
+          return apiError(
+            "Already taken by another consultant.",
+            "CONSULT_ALREADY_TAKEN",
+            409
+          );
+        }
+
         return apiOk(
           {
             request_id: req.id,
-            online_consult: extractOnlineConsult(mergedTriage),
+            online_consult: verifiedConsult,
           },
           200
         );
@@ -887,6 +919,13 @@ export async function POST(request: Request) {
       const consult = extractOnlineConsult(req.ai_triage_json);
       if (!consult) {
         return apiError("Consultation not found.", "CONSULT_NOT_FOUND", 404);
+      }
+      if (consult.status !== "WAITING_TECH") {
+        return apiError(
+          "Only waiting consultations can be skipped.",
+          "INVALID_STATE_TRANSITION",
+          409
+        );
       }
 
       const nextDeclined = Array.from(new Set([...consult.declined_by, tech.id]));
@@ -1129,6 +1168,13 @@ export async function POST(request: Request) {
         return apiError(
           "This consultation was flagged as a safety hazard. Please book an On-Site Verified Pro.",
           "CONSULT_HAZARD_LOCKED",
+          409
+        );
+      }
+      if (consult.payment_status !== "PAID" || consult.status !== "ACTIVE") {
+        return apiError(
+          "This consultation must be paid and active with a specialist before marking resolved.",
+          "INVALID_STATE_TRANSITION",
           409
         );
       }

@@ -853,6 +853,7 @@ export async function PATCH(request: Request) {
     }
     const now = new Date();
     const nowIso = now.toISOString();
+    const realMode = isRealAuthenticatedUser(authUser);
 
     if (typedAction === "cancel_unpaid") {
       const { data: stage1Rows, error: stage1Err } = await admin
@@ -1122,6 +1123,44 @@ export async function PATCH(request: Request) {
         );
       }
 
+      if (
+        typedAction === "expire" &&
+        realMode &&
+        booking.expires_at &&
+        now.getTime() < new Date(booking.expires_at).getTime()
+      ) {
+        return apiError(
+          "The 15-minute technician acceptance window has not expired yet.",
+          "BOOKING_NOT_EXPIRED",
+          409
+        );
+      }
+
+      const { data: stage1CheckRows, error: stage1CheckErr } = await admin
+        .from("escrow_transactions")
+        .select("id, status")
+        .eq("booking_id", booking.id)
+        .eq("stage", "INSPECTION_FEE");
+
+      if (stage1CheckErr) {
+        return apiError(
+          "Failed to verify inspection payment status.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const stage1Paid = (stage1CheckRows ?? []).some(
+        (tx) => tx.status === "HELD_IN_ESCROW" || tx.status === "PAID_OUT"
+      );
+      if (!stage1Paid) {
+        return apiError(
+          "Inspection payment must be confirmed before declining or rebooking this order.",
+          "INSPECTION_UNPAID",
+          409
+        );
+      }
+
       const { data: updatedBooking, error: updateErr } = await admin
         .from("bookings")
         .update({
@@ -1185,7 +1224,7 @@ export async function PATCH(request: Request) {
 
       const { data: newSlotRow, error: slotErr } = await admin
         .from("availability_slots")
-        .select("id, technician_id, is_locked")
+        .select("id, technician_id, slot_start, is_locked")
         .eq("id", newSlotId)
         .maybeSingle();
 
@@ -1214,6 +1253,17 @@ export async function PATCH(request: Request) {
         return apiError(
           "Replacement slot is currently locked.",
           "SLOT_LOCKED",
+          409
+        );
+      }
+      if (
+        realMode &&
+        newSlotRow.slot_start &&
+        isSlotPassedWib(String(newSlotRow.slot_start), now, 30)
+      ) {
+        return apiError(
+          "This time slot has already passed. Please choose an upcoming time.",
+          "SLOT_PASSED",
           409
         );
       }

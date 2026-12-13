@@ -6,6 +6,7 @@ import {
   apiOk,
   createSupabaseAdmin,
   formatSlotRangeWib,
+  isIntervalOverlapWithBuffer,
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
@@ -39,6 +40,82 @@ const ALL_ACTIVE_STATUSES = [
   ...ACTIVE_BOOKING_STATUSES,
   ...LEGACY_ACTIVE_BOOKING_STATUSES,
 ];
+
+const TRAVEL_BUFFER_ACTIVE_STATUSES = new Set<string>([
+  "ACCEPTED",
+  "QUOTE_SENT",
+  "IN_PROGRESS",
+  "PENDING_CONFIRMATION",
+  "DECLINED_PENDING_REPORT",
+  "HANDOVER_REVIEW",
+  "DISPUTED",
+  "UNDER_CS_REVIEW",
+]);
+
+function computeBufferProtectedSlotInfo(
+  allTechSlots: AvailabilitySlot[],
+  bookingRefs: Array<{ slot_id?: unknown; status?: unknown }>
+): {
+  activeBookedSlots: AvailabilitySlot[];
+  bufferProtectedSlotIds: Set<string>;
+} {
+  const bufferBookedSlotIds = new Set<string>();
+  for (const row of bookingRefs) {
+    if (
+      typeof row.slot_id === "string" &&
+      row.slot_id &&
+      TRAVEL_BUFFER_ACTIVE_STATUSES.has(String(row.status ?? ""))
+    ) {
+      bufferBookedSlotIds.add(row.slot_id);
+    }
+  }
+
+  const activeBookedSlots = allTechSlots.filter((s) =>
+    bufferBookedSlotIds.has(s.id)
+  );
+  const bufferProtectedSlotIds = new Set<string>();
+
+  if (activeBookedSlots.length > 0) {
+    for (const candidate of allTechSlots) {
+      if (bufferBookedSlotIds.has(candidate.id)) continue;
+      for (const booked of activeBookedSlots) {
+        const bufferMin = Number(
+          booked.travel_buffer_minutes ?? TRAVEL_BUFFER_MINUTES
+        );
+        if (
+          isIntervalOverlapWithBuffer(
+            booked.slot_start,
+            booked.slot_end,
+            candidate.slot_start,
+            candidate.slot_end,
+            bufferMin
+          )
+        ) {
+          bufferProtectedSlotIds.add(candidate.id);
+          break;
+        }
+      }
+    }
+  }
+
+  return { activeBookedSlots, bufferProtectedSlotIds };
+}
+
+function overlapsAnyBookedBuffer(
+  slotStart: string,
+  slotEnd: string,
+  activeBookedSlots: AvailabilitySlot[]
+): boolean {
+  return activeBookedSlots.some((booked) =>
+    isIntervalOverlapWithBuffer(
+      booked.slot_start,
+      booked.slot_end,
+      slotStart,
+      slotEnd,
+      Number(booked.travel_buffer_minutes ?? TRAVEL_BUFFER_MINUTES)
+    )
+  );
+}
 
 interface TechScheduleRow {
   id: string;
@@ -427,17 +504,23 @@ export async function PATCH(request: Request) {
       const windowSlots = ((existingRows ?? []) as AvailabilitySlot[]).filter(
         (s) => windowDateSet.has(getWibDateKey(s.slot_start))
       );
-      const slotIds = windowSlots.map((s) => s.id);
+      const allTechSlots = (existingRows ?? []) as AvailabilitySlot[];
+      const allTechSlotIds = allTechSlots.map((s) => s.id);
       const activeSlotIds = new Set<string>();
       const referencedSlotIds = new Set<string>();
+      let allBookingRefs: Array<{ slot_id?: unknown; status?: unknown }> = [];
 
-      if (slotIds.length > 0) {
+      if (allTechSlotIds.length > 0) {
         const { data: bookingRefs } = await admin
           .from("bookings")
           .select("slot_id, status")
-          .in("slot_id", slotIds);
+          .in("slot_id", allTechSlotIds);
 
-        for (const row of bookingRefs ?? []) {
+        allBookingRefs = (bookingRefs ?? []) as Array<{
+          slot_id?: unknown;
+          status?: unknown;
+        }>;
+        for (const row of allBookingRefs) {
           if (!row.slot_id) continue;
           const sid = String(row.slot_id);
           referencedSlotIds.add(sid);
@@ -446,6 +529,9 @@ export async function PATCH(request: Request) {
           }
         }
       }
+
+      const { activeBookedSlots, bufferProtectedSlotIds } =
+        computeBufferProtectedSlotInfo(allTechSlots, allBookingRefs);
 
       const slotsByDate = new Map<string, AvailabilitySlot[]>();
       for (const s of windowSlots) {
@@ -481,7 +567,7 @@ export async function PATCH(request: Request) {
           }
           if (desiredSet.has(bk)) {
             matchedBlocks.add(bk);
-            if (slot.is_locked) {
+            if (slot.is_locked && !bufferProtectedSlotIds.has(slot.id)) {
               await admin
                 .from("availability_slots")
                 .update({ is_locked: false })
@@ -504,7 +590,11 @@ export async function PATCH(request: Request) {
             technician_id: tech.id,
             slot_start: range.slot_start,
             slot_end: range.slot_end,
-            is_locked: false,
+            is_locked: overlapsAnyBookedBuffer(
+              range.slot_start,
+              range.slot_end,
+              activeBookedSlots
+            ),
             travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
           });
         }
@@ -591,20 +681,26 @@ export async function PATCH(request: Request) {
         )
         .eq("technician_id", tech.id);
 
-      const dateSlots = ((existingRows ?? []) as AvailabilitySlot[]).filter(
+      const allTechSlots = (existingRows ?? []) as AvailabilitySlot[];
+      const dateSlots = allTechSlots.filter(
         (s) => getWibDateKey(s.slot_start) === dateStr
       );
-      const slotIds = dateSlots.map((s) => s.id);
+      const allTechSlotIds = allTechSlots.map((s) => s.id);
       const activeSlotIds = new Set<string>();
       const referencedSlotIds = new Set<string>();
+      let allBookingRefs: Array<{ slot_id?: unknown; status?: unknown }> = [];
 
-      if (slotIds.length > 0) {
+      if (allTechSlotIds.length > 0) {
         const { data: bookingRefs } = await admin
           .from("bookings")
           .select("slot_id, status")
-          .in("slot_id", slotIds);
+          .in("slot_id", allTechSlotIds);
 
-        for (const row of bookingRefs ?? []) {
+        allBookingRefs = (bookingRefs ?? []) as Array<{
+          slot_id?: unknown;
+          status?: unknown;
+        }>;
+        for (const row of allBookingRefs) {
           if (!row.slot_id) continue;
           const sid = String(row.slot_id);
           referencedSlotIds.add(sid);
@@ -613,6 +709,9 @@ export async function PATCH(request: Request) {
           }
         }
       }
+
+      const { activeBookedSlots, bufferProtectedSlotIds } =
+        computeBufferProtectedSlotInfo(allTechSlots, allBookingRefs);
 
       // Reject 409 if any booked slot would be removed or disabled
       for (const slot of dateSlots) {
@@ -636,7 +735,7 @@ export async function PATCH(request: Request) {
         }
         if (desiredSet.has(bk)) {
           matchedBlocks.add(bk);
-          if (slot.is_locked) {
+          if (slot.is_locked && !bufferProtectedSlotIds.has(slot.id)) {
             await admin
               .from("availability_slots")
               .update({ is_locked: false })
@@ -667,7 +766,11 @@ export async function PATCH(request: Request) {
           technician_id: tech.id,
           slot_start: range.slot_start,
           slot_end: range.slot_end,
-          is_locked: false,
+          is_locked: overlapsAnyBookedBuffer(
+            range.slot_start,
+            range.slot_end,
+            activeBookedSlots
+          ),
           travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
         });
       }

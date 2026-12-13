@@ -1,5 +1,9 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { createSupabaseAdmin } from "@/lib/supabase";
+import { apiError, createSupabaseAdmin } from "@/lib/supabase";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageBuffer,
+} from "@/lib/imageValidation";
 import { resolveOptionalAuth } from "@/lib/authGuard";
 import { DEMO_USERS, getFallbackTriageResult } from "@/lib/demoFallback";
 import {
@@ -18,6 +22,20 @@ import {
 
 const TRIAGE_RATE_LIMIT = 10;
 const TRIAGE_WINDOW_MS = 10 * 60 * 1000;
+const MAX_TRIAGE_SYMPTOMS = 15;
+const MAX_TRIAGE_SYMPTOM_LENGTH = 80;
+
+function normalizeSymptoms(raw: string[]): string[] {
+  return raw
+    .map((s) =>
+      String(s)
+        .replace(/[\r\n]+/g, " ")
+        .trim()
+        .slice(0, MAX_TRIAGE_SYMPTOM_LENGTH)
+    )
+    .filter(Boolean)
+    .slice(0, MAX_TRIAGE_SYMPTOMS);
+}
 
 function getTriageModels(): string[] {
   const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
@@ -185,7 +203,7 @@ Rules:
 - Safety-biased calibration: missing a real hazard is far more dangerous than a false alarm. If uncertain between safe and hazardous, assign hazard_score >= 45.
 - Provide hazard_reasons as an array of up to 3 concise visual or contextual reasons explaining the score (empty array [] only if clearly routine and safe).
 - Keep safety_alert focused on immediate stabilization only (turn off breaker/valve if safely reachable, stay clear, wait for a verified technician) with no risky DIY repair instructions.
-- Set safety_alert to null only if clearly safe (hazard_score < 35 and no immediate electrical/water/fire/gas hazard).`;
+- Set safety_alert to null only if clearly safe (hazard_score < ${OPTIMAL_HAZARD_THRESHOLD} and no immediate electrical/water/fire/gas hazard).`;
 
 export async function POST(request: Request) {
   const ip = getClientIp(request);
@@ -247,25 +265,40 @@ export async function POST(request: Request) {
 
       const photoFile = formData.get("photo");
       if (photoFile instanceof File && photoFile.size > 0) {
-        const buffer = Buffer.from(await photoFile.arrayBuffer());
-        imageMimeType = photoFile.type || "image/jpeg";
-        if (
-          imageMimeType.startsWith("image/") &&
-          !imageMimeType.includes("svg")
-        ) {
-          imageBase64 = buffer.toString("base64");
+        if (photoFile.size > MAX_IMAGE_UPLOAD_BYTES) {
+          return apiError(
+            "Photo size must be 5 MB or smaller.",
+            "PHOTO_TOO_LARGE",
+            400
+          );
         }
+        const buffer = Buffer.from(await photoFile.arrayBuffer());
+        const imgCheck = validateImageBuffer(
+          buffer,
+          photoFile.type,
+          MAX_IMAGE_UPLOAD_BYTES
+        );
+        if (!imgCheck.ok) {
+          return apiError(
+            imgCheck.error,
+            imgCheck.code === "PHOTO_TOO_LARGE"
+              ? "PHOTO_TOO_LARGE"
+              : "INVALID_PHOTO",
+            400
+          );
+        }
+        imageMimeType = imgCheck.mime;
+        imageBase64 = buffer.toString("base64");
 
         // Upload to Supabase Storage bucket `issue-photos` when configured
         try {
           const admin = createSupabaseAdmin();
-          const ext = photoFile.name.split(".").pop() || "jpg";
-          const objectPath = `triage/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+          const objectPath = `triage/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${imgCheck.ext}`;
           const { error: uploadErr } = await withTimeout(
             admin.storage
               .from("issue-photos")
               .upload(objectPath, buffer, {
-                contentType: imageMimeType,
+                contentType: imgCheck.mime,
                 upsert: false,
               }),
             3000
@@ -317,6 +350,8 @@ export async function POST(request: Request) {
   } catch {
     // Keep defaults for fallback
   }
+
+  symptoms = normalizeSymptoms(symptoms);
 
   const ruleResult = evaluateDeterministicSafety(symptoms, description);
   const fallback = getFallbackTriageResult(description, symptoms);

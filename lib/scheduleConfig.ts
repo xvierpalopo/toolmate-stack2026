@@ -630,7 +630,9 @@ export async function ensureUpcomingSlotsForTechnician(params: {
   days?: number;
   now?: Date;
 }): Promise<AvailabilitySlot[]> {
-  const pending = inFlightSlotEnsure.get(params.technicianId);
+  const daysKey = params.days ?? 7;
+  const inFlightKey = `${params.technicianId}:${daysKey}`;
+  const pending = inFlightSlotEnsure.get(inFlightKey);
   if (pending) {
     return pending;
   }
@@ -715,12 +717,12 @@ export async function ensureUpcomingSlotsForTechnician(params: {
     return existingSlots;
   })();
 
-  inFlightSlotEnsure.set(params.technicianId, run);
+  inFlightSlotEnsure.set(inFlightKey, run);
   try {
     return await run;
   } finally {
-    if (inFlightSlotEnsure.get(params.technicianId) === run) {
-      inFlightSlotEnsure.delete(params.technicianId);
+    if (inFlightSlotEnsure.get(inFlightKey) === run) {
+      inFlightSlotEnsure.delete(inFlightKey);
     }
   }
 }

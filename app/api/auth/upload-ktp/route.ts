@@ -1,11 +1,17 @@
 import { apiError, apiOk, createSupabaseAdmin } from "@/lib/supabase";
 import { validateKtpUploadFile } from "@/lib/auth";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageBuffer,
+} from "@/lib/imageValidation";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 
-const MIME_EXT_MAP: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+const KTP_UPLOAD_RATE_LIMIT = 10;
+const KTP_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -17,6 +23,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `upload-ktp:${ip}`,
+    KTP_UPLOAD_RATE_LIMIT,
+    KTP_UPLOAD_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "Too many KTP uploads. Please wait a few minutes and try again."
+    );
+  }
+
   try {
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data")) {
@@ -49,9 +68,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const mime = file.type.toLowerCase();
-    const ext = MIME_EXT_MAP[mime] || "jpg";
     const buffer = Buffer.from(await file.arrayBuffer());
+    const imgCheck = validateImageBuffer(
+      buffer,
+      file.type,
+      MAX_IMAGE_UPLOAD_BYTES
+    );
+    if (!imgCheck.ok) {
+      return apiError(
+        imgCheck.error || "Invalid KTP photo file.",
+        "INVALID_KTP_FILE",
+        400
+      );
+    }
+
+    const mime = imgCheck.mime;
+    const ext = imgCheck.ext;
     const objectPath = `ktp-verification/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";

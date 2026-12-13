@@ -452,10 +452,15 @@ export async function GET(request: Request) {
           ? (oc.hazard_flag as Record<string, unknown>)
           : null;
       if (ocHf && ocHf.flagged === true) {
-        const orderCode =
-          typeof oc?.gateway_order_id === "string" && oc.gateway_order_id.trim()
-            ? oc.gateway_order_id.trim()
-            : `TM-CONS-${r.id.slice(0, 6).toUpperCase()}`;
+        const rawOrderId =
+          typeof oc?.order_id === "string" && oc.order_id.trim()
+            ? oc.order_id.trim()
+            : typeof oc?.gateway_order_id === "string" && oc.gateway_order_id.trim()
+              ? oc.gateway_order_id.trim()
+              : "";
+        const orderCode = rawOrderId.startsWith("TM-CONS-")
+          ? rawOrderId
+          : `TM-CONS-${r.id.slice(0, 6).toUpperCase()}`;
         hazardFlags.push({
           id: `consult:${r.id}`,
           flag_type: "ai_false_negative",
@@ -720,6 +725,13 @@ export async function POST(request: Request) {
       return apiError(
         "This dispute has already been resolved.",
         "ALREADY_RESOLVED",
+        409
+      );
+    }
+    if (booking.status !== "DISPUTED" && booking.status !== "UNDER_CS_REVIEW") {
+      return apiError(
+        "Dispute mediation is only available for orders under active dispute review.",
+        "NOT_DISPUTED",
         409
       );
     }

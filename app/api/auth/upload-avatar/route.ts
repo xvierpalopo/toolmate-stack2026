@@ -1,11 +1,17 @@
 import { apiError, apiOk, createSupabaseAdmin } from "@/lib/supabase";
 import { validateAvatarUploadFile } from "@/lib/avatars";
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageBuffer,
+} from "@/lib/imageValidation";
+import {
+  buildRateLimitResponse,
+  consumeRateLimit,
+  getClientIp,
+} from "@/lib/rateLimit";
 
-const MIME_EXT_MAP: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+const AVATAR_UPLOAD_RATE_LIMIT = 15;
+const AVATAR_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -23,6 +29,19 @@ function extractBearerToken(request: Request): string | null {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const limitRes = consumeRateLimit(
+    `upload-avatar:${ip}`,
+    AVATAR_UPLOAD_RATE_LIMIT,
+    AVATAR_UPLOAD_WINDOW_MS
+  );
+  if (!limitRes.allowed) {
+    return buildRateLimitResponse(
+      limitRes.retryAfterSeconds,
+      "Too many profile photo uploads. Please wait a few minutes and try again."
+    );
+  }
+
   try {
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data")) {
@@ -55,9 +74,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const mime = file.type.toLowerCase();
-    const ext = MIME_EXT_MAP[mime] || "jpg";
     const buffer = Buffer.from(await file.arrayBuffer());
+    const imgCheck = validateImageBuffer(
+      buffer,
+      file.type,
+      MAX_IMAGE_UPLOAD_BYTES
+    );
+    if (!imgCheck.ok) {
+      return apiError(
+        imgCheck.error || "Invalid profile photo file.",
+        "INVALID_AVATAR_FILE",
+        400
+      );
+    }
+
+    const mime = imgCheck.mime;
+    const ext = imgCheck.ext;
     const objectPath = `avatars/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
