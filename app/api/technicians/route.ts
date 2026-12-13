@@ -13,7 +13,11 @@ import {
   parseJsonBody,
   parsePostgisPoint,
 } from "@/lib/supabase";
-import { resolveOptionalAuth } from "@/lib/authGuard";
+import {
+  assertAnonymousTechnicianPilotScope,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
+import { isPilotProfileId, isPilotTechnicianId } from "@/lib/demoPilot";
 import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
 import {
   ensureUpcomingSlotsForTechnician,
@@ -130,14 +134,17 @@ async function fetchTechniciansWithFallback(
   });
 
   if (!rpcRes.error && Array.isArray(rpcRes.data)) {
-    return rpcRes.data as RawTechnicianRow[];
+    return (rpcRes.data as RawTechnicianRow[]).filter((row) =>
+      Boolean(row.is_verified)
+    );
   }
 
   // 2. Fallback path: direct table join (`profiles`, or `users` if migration not run yet)
   const buildTableQuery = (userTable: "profiles" | "users") => {
     let q = admin
       .from("technicians")
-      .select(`*, ${userTable}!inner(id, full_name, email, phone)`);
+      .select(`*, ${userTable}!inner(id, full_name, email, phone)`)
+      .eq("is_verified", true);
     if (category) {
       q = q.eq("trade_category", category);
     }
@@ -226,11 +233,12 @@ export async function GET(request: Request) {
 
     const category = categoryParam as TradeCategory | null;
     const scopeParam = url.searchParams.get("scope")?.trim() || "nearby";
-    const rows = await fetchTechniciansWithFallback(
+    const rawRows = await fetchTechniciansWithFallback(
       coordsOrError.lat,
       coordsOrError.lng,
       category
     );
+    const rows = rawRows.filter((row) => Boolean(row.is_verified));
 
     if (rows.length === 0) {
       return apiOk<TechnicianDirectoryRecord[]>([], 200, {
@@ -538,14 +546,20 @@ export async function GET(request: Request) {
           row.verification_profile,
           Boolean(row.is_verified)
         );
+        const isDemoAccount =
+          isPilotTechnicianId(row.id) ||
+          isPilotProfileId(row.user_id) ||
+          (row.email || "").toLowerCase().endsWith("@toolmate.demo");
         const experienceYears = resolveTechnicianExperienceYears(
           row.id,
           row.verification_profile,
           null,
-          (row.email || "").toLowerCase().endsWith("@toolmate.demo")
+          isDemoAccount
         );
         const mergedVerificationProfile = {
-          ...trust.verification_profile,
+          tier1_identity: trust.verification_profile.tier1_identity,
+          tier2_competency: trust.verification_profile.tier2_competency,
+          tier3_track_record: trust.verification_profile.tier3_track_record,
           accepts_online_consult: acceptsOnlineConsult,
         } as VerificationProfile;
 
@@ -556,8 +570,7 @@ export async function GET(request: Request) {
           full_name: row.full_name,
           initials: getInitials(row.full_name),
           avatar_url: avatarUrl ?? null,
-          email: row.email,
-          phone: row.phone ?? null,
+          is_demo_account: isDemoAccount,
           trade_category: row.trade_category,
           specialty:
             row.specialty || DEFAULT_SPECIALTY_BY_CATEGORY[row.trade_category],
@@ -762,6 +775,10 @@ export async function PATCH(request: Request) {
       if (!data) {
         return apiError("Technician profile not found.", "TECHNICIAN_NOT_FOUND", 404);
       }
+      const anonBlocked = assertAnonymousTechnicianPilotScope(
+        data as PatchTechRow
+      );
+      if (anonBlocked) return anonBlocked;
       techRow = data as PatchTechRow;
     }
 

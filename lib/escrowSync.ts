@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { releaseConsultCreditReservation } from "@/lib/consultDefaults";
 import type {
   Booking,
   EscrowAuditEvent,
@@ -131,6 +132,29 @@ export async function syncMidtransTransactionUpdate(
     }
   }
 
+  // Fallback lookup in webhook_event_log for superseded orders (e.g. method switch QRIS -> VA)
+  if (!txErr && !txRow && input.orderId.trim()) {
+    const stageHint: EscrowStage | null = input.orderId.startsWith("TM-INSP-")
+      ? "INSPECTION_FEE"
+      : input.orderId.startsWith("TM-REPR-")
+        ? "REPAIR_BALANCE"
+        : input.stage ?? null;
+    const baseQuery = admin.from("escrow_transactions").select("*");
+    const { data: candidateRows } = stageHint
+      ? await baseQuery.eq("stage", stageHint)
+      : await baseQuery;
+    if (Array.isArray(candidateRows)) {
+      const matched = (candidateRows as EscrowTransaction[]).find((row) =>
+        normalizeAuditLog(row.webhook_event_log).some(
+          (ev) => ev.gateway_order_id === input.orderId
+        )
+      );
+      if (matched) {
+        txRow = matched;
+      }
+    }
+  }
+
   if (txErr || !txRow) {
     return {
       found: false,
@@ -231,6 +255,111 @@ export async function syncMidtransTransactionUpdate(
     };
   }
 
+  const { data: preBookingRow } = await admin
+    .from("bookings")
+    .select("*")
+    .eq("id", tx.booking_id)
+    .maybeSingle();
+
+  let syncedBooking = (preBookingRow as Booking | null) ?? null;
+
+  // Validate gross_amount against authoritative tx.amount before settling
+  if (
+    isSettled &&
+    typeof input.grossAmount === "string" &&
+    input.grossAmount.trim() !== ""
+  ) {
+    const parsedGross = Number(input.grossAmount.trim());
+    if (
+      !Number.isFinite(parsedGross) ||
+      Math.round(parsedGross) !== Math.round(Number(tx.amount))
+    ) {
+      console.warn(
+        `[escrow-sync] Amount mismatch for order_id=${input.orderId}: expected=${tx.amount} got=${input.grossAmount}`
+      );
+      const anomalyEntry: EscrowAuditEvent = {
+        event: input.source,
+        actor_role: "gateway",
+        timestamp: nowIso,
+        amount: tx.amount,
+        stage: tx.stage,
+        gateway_order_id: input.orderId,
+        gateway_transaction_id:
+          input.transactionId ?? tx.gateway_transaction_id ?? null,
+        transaction_status: normalizedStatus,
+        note: `amount_mismatch:expected_${tx.amount}_got_${input.grossAmount.trim()}`,
+      };
+      const anomalyLog = appendAuditLog(tx.webhook_event_log, anomalyEntry);
+      const { data: loggedTx } = await admin
+        .from("escrow_transactions")
+        .update({
+          webhook_event_log: anomalyLog,
+          updated_at: nowIso,
+        })
+        .eq("id", tx.id)
+        .select("*")
+        .single();
+
+      return {
+        found: true,
+        settled: false,
+        failedOrExpired: false,
+        refunded: false,
+        escrow: (loggedTx as EscrowTransaction | null) ?? {
+          ...tx,
+          webhook_event_log: anomalyLog,
+        },
+        booking: syncedBooking,
+      };
+    }
+  }
+
+  // Block reviving expired/late settlements on CANCELLED or REFUNDED bookings
+  if (
+    isSettled &&
+    syncedBooking &&
+    (syncedBooking.status === "CANCELLED" ||
+      syncedBooking.status === "REFUNDED")
+  ) {
+    console.warn(
+      `[escrow-sync] Late settlement blocked for order_id=${input.orderId}: booking_status=${syncedBooking.status} tx_status=${tx.status}`
+    );
+    const anomalyEntry: EscrowAuditEvent = {
+      event: input.source,
+      actor_role: "gateway",
+      timestamp: nowIso,
+      amount: tx.amount,
+      stage: tx.stage,
+      gateway_order_id: input.orderId,
+      gateway_transaction_id:
+        input.transactionId ?? tx.gateway_transaction_id ?? null,
+      transaction_status: normalizedStatus,
+      note: `late_settlement_blocked:booking_${syncedBooking.status}_tx_${tx.status}_needs_refund`,
+    };
+    const anomalyLog = appendAuditLog(tx.webhook_event_log, anomalyEntry);
+    const { data: loggedTx } = await admin
+      .from("escrow_transactions")
+      .update({
+        webhook_event_log: anomalyLog,
+        updated_at: nowIso,
+      })
+      .eq("id", tx.id)
+      .select("*")
+      .single();
+
+    return {
+      found: true,
+      settled: false,
+      failedOrExpired: false,
+      refunded: false,
+      escrow: (loggedTx as EscrowTransaction | null) ?? {
+        ...tx,
+        webhook_event_log: anomalyLog,
+      },
+      booking: syncedBooking,
+    };
+  }
+
   let nextEscrowStatus: EscrowStatus = tx.status;
   let downgradeBlocked = false;
 
@@ -317,14 +446,6 @@ export async function syncMidtransTransactionUpdate(
     );
   }
 
-  const { data: bookingRow } = await admin
-    .from("bookings")
-    .select("*")
-    .eq("id", tx.booking_id)
-    .maybeSingle();
-
-  let syncedBooking = (bookingRow as Booking | null) ?? null;
-
   if (
     isSettled &&
     nextEscrowStatus === "HELD_IN_ESCROW" &&
@@ -374,6 +495,20 @@ export async function syncMidtransTransactionUpdate(
       .from("availability_slots")
       .update({ is_locked: false })
       .eq("id", syncedBooking.slot_id);
+  }
+
+  if (
+    tx.stage === "INSPECTION_FEE" &&
+    (nextEscrowStatus === "EXPIRED" ||
+      nextEscrowStatus === "FAILED" ||
+      nextEscrowStatus === "REFUNDED") &&
+    syncedBooking?.request_id
+  ) {
+    await releaseConsultCreditReservation(
+      admin,
+      syncedBooking.request_id,
+      syncedBooking.id
+    );
   }
 
   return {

@@ -7,6 +7,10 @@ import {
   parseJsonBody,
 } from "@/lib/supabase";
 import {
+  assertAnonymousBookingPilotScope,
+  assertAnonymousPilotScope,
+  assertAnonymousRequestPilotScope,
+  assertAnonymousTechnicianPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -67,12 +71,19 @@ export async function POST(request: Request) {
         }
       }
 
-      if (reqRow && authUser && reqRow.homeowner_id !== authUser.id) {
-        return apiError(
-          "You do not have permission to update this service request.",
-          "FORBIDDEN",
-          403
-        );
+      if (reqRow) {
+        if (authUser) {
+          if (reqRow.homeowner_id !== authUser.id) {
+            return apiError(
+              "You do not have permission to update this service request.",
+              "FORBIDDEN",
+              403
+            );
+          }
+        } else {
+          const anonBlocked = assertAnonymousRequestPilotScope(reqRow);
+          if (anonBlocked) return anonBlocked;
+        }
       }
 
       const userHazardFlag: UserHazardFlag = {
@@ -220,13 +231,26 @@ export async function POST(request: Request) {
           return apiError("Forbidden.", "FORBIDDEN", 403);
         }
         techRow = data as TechCheckRow;
-      } else if (requestedTechId) {
-        const { data } = await admin
-          .from("technicians")
-          .select("id, user_id, is_verified")
-          .eq("id", requestedTechId)
-          .maybeSingle();
-        techRow = (data as TechCheckRow | null) ?? null;
+      } else {
+        const anonReqBlocked = assertAnonymousRequestPilotScope(req);
+        if (anonReqBlocked) return anonReqBlocked;
+        if (requestedTechId) {
+          const { data } = await admin
+            .from("technicians")
+            .select("id, user_id, is_verified")
+            .eq("id", requestedTechId)
+            .maybeSingle();
+          techRow = (data as TechCheckRow | null) ?? null;
+          if (techRow) {
+            const anonTechBlocked = assertAnonymousTechnicianPilotScope(techRow);
+            if (anonTechBlocked) return anonTechBlocked;
+          } else {
+            const anonTechBlocked = assertAnonymousPilotScope({
+              technicianId: requestedTechId,
+            });
+            if (anonTechBlocked) return anonTechBlocked;
+          }
+        }
       }
 
       if (techRow && !techRow.is_verified) {
@@ -335,6 +359,12 @@ export async function POST(request: Request) {
           "technician"
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
 
       const { data: techRow } = await admin

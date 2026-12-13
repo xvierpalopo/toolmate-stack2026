@@ -46,7 +46,10 @@ export function AdminMediationBanner({
   role,
   onOpenChat,
 }: AdminMediationBannerProps) {
-  const notes = Array.isArray(mediation?.notes) ? mediation.notes : [];
+  const rawNotes = Array.isArray(mediation?.notes) ? mediation.notes : [];
+  const forbiddenChannel =
+    role === "homeowner" ? "support_technician" : "support_homeowner";
+  const notes = rawNotes.filter((entry) => entry.channel !== forbiddenChannel);
   const decision = mediation?.decision ?? null;
   const hasContent =
     Boolean(decision) || notes.length > 0 || dbStatus === "UNDER_CS_REVIEW";

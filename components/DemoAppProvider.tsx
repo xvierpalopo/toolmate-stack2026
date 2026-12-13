@@ -1030,16 +1030,35 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   const authFetch = useCallback(
     async (input: string, init: RequestInit = {}): Promise<Response> => {
       const headers = new Headers(init.headers);
+      let initialToken: string | null = null;
       try {
         const { data } = await supabase.auth.getSession();
-        const token = data?.session?.access_token;
+        const token = data?.session?.access_token ?? null;
+        initialToken = token;
         if (token && !headers.has("Authorization")) {
           headers.set("Authorization", `Bearer ${token}`);
         }
       } catch {
         // Safe no-op in demo mode
       }
-      return fetch(input, { ...init, headers });
+
+      const res = await fetch(input, { ...init, headers });
+
+      if (res.status === 401 && authUserRef.current) {
+        try {
+          const { data: refreshed } = await supabase.auth.refreshSession();
+          const nextToken = refreshed?.session?.access_token ?? null;
+          if (nextToken && nextToken !== initialToken) {
+            const retryHeaders = new Headers(init.headers);
+            retryHeaders.set("Authorization", `Bearer ${nextToken}`);
+            return fetch(input, { ...init, headers: retryHeaders });
+          }
+        } catch {
+          // Return original 401 response if refresh fails
+        }
+      }
+
+      return res;
     },
     []
   );
@@ -1621,7 +1640,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           params.set("scope", "all");
         }
         const qs = params.toString();
-        const res = await fetch(`/api/technicians${qs ? `?${qs}` : ""}`, {
+        const res = await authFetch(`/api/technicians${qs ? `?${qs}` : ""}`, {
           cache: "no-store",
         });
         const json = await parseApiJson<TechnicianDirectoryRecord[]>(res);
@@ -1739,7 +1758,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
         setLoadingTechnicians(false);
       }
     },
-    []
+    [authFetch]
   );
 
   const refreshBookings = useCallback(
@@ -1783,7 +1802,9 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
           { cache: "no-store" }
         );
         if (!res.ok && options?.throwOnError) {
-          throw new Error(`Bookings sync failed (${res.status})`);
+          throw new Error(
+            "Could not refresh your bookings right now. Please try again."
+          );
         }
         const json = await parseApiJson<EnrichedBooking[]>(res);
         if (!json.ok && options?.throwOnError) {
@@ -1889,6 +1910,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       json: { error?: string; code?: string },
       roleToSync?: UserRole
     ): Promise<ActionResult> => {
+      if (res.status === 401) {
+        const sessionMsg = "Your session ended. Please sign in again to continue.";
+        showSyncNotice(sessionMsg);
+        return {
+          ok: false,
+          error: sessionMsg,
+          code: json.code || "AUTH_REQUIRED",
+        };
+      }
       if (res.status === 409) {
         showSyncNotice("Booking status updated — syncing latest view");
         await refreshBookings(roleToSync);

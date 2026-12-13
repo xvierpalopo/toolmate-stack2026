@@ -10,6 +10,8 @@ import {
   parseJsonBody,
 } from "@/lib/supabase";
 import {
+  assertAnonymousPilotScope,
+  assertAnonymousTechnicianPilotScope,
   assertTechnicianOwner,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -140,6 +142,11 @@ async function resolveTargetTechnician(params: {
           403
         ),
       };
+    }
+  } else {
+    const anonBlocked = assertAnonymousTechnicianPilotScope(techRow);
+    if (anonBlocked) {
+      return { tech: null, errorResponse: anonBlocked };
     }
   }
 
@@ -780,6 +787,11 @@ export async function PATCH(request: Request) {
             403
           );
         }
+      } else {
+        const anonBlocked = assertAnonymousPilotScope({
+          technicianId: slot.technician_id,
+        });
+        if (anonBlocked) return anonBlocked;
       }
 
       if (body.technician_id !== undefined) {
@@ -877,19 +889,24 @@ export async function PATCH(request: Request) {
       if (!techMatch) {
         return apiError("Technician not found.", "TECHNICIAN_NOT_FOUND", 404);
       }
-      if (authUser && String(techMatch.user_id) !== authUser.id) {
-        return apiError(
-          "You do not have permission to update another technician's weekly hours.",
-          "FORBIDDEN",
-          403
-        );
-      }
-      if (authUser && !Boolean(techMatch.is_verified)) {
-        return apiError(
-          "Your technician account must be verified before managing schedule settings.",
-          "TECHNICIAN_NOT_VERIFIED",
-          403
-        );
+      if (authUser) {
+        if (String(techMatch.user_id) !== authUser.id) {
+          return apiError(
+            "You do not have permission to update another technician's weekly hours.",
+            "FORBIDDEN",
+            403
+          );
+        }
+        if (!Boolean(techMatch.is_verified)) {
+          return apiError(
+            "Your technician account must be verified before managing schedule settings.",
+            "TECHNICIAN_NOT_VERIFIED",
+            403
+          );
+        }
+      } else {
+        const anonBlocked = assertAnonymousTechnicianPilotScope(techMatch);
+        if (anonBlocked) return anonBlocked;
       }
 
       const { data: savedTech, error: updateTechErr } = await admin

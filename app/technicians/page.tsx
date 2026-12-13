@@ -654,8 +654,9 @@ function TechnicianPickerInner() {
                 tech.id,
                 tech.verification_profile,
                 tech.experience_years,
-                !tech.email ||
-                  tech.email.toLowerCase().endsWith("@toolmate.demo")
+                tech.is_demo_account ??
+                  (!tech.email ||
+                    tech.email.toLowerCase().endsWith("@toolmate.demo"))
               );
               const submittedForTech = [
                 ...dynamicReviews.filter((r) => r.technician_id === tech.id),

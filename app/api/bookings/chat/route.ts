@@ -7,6 +7,7 @@ import {
   parseJsonBody,
 } from "@/lib/supabase";
 import {
+  assertAnonymousBookingPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -277,6 +278,12 @@ export async function GET(request: Request) {
         );
         if (forbidden) return forbidden;
       } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
+
         if (channel === "support_homeowner" && viewerRole === "technician") {
           return apiError(
             "Technicians cannot access homeowner support chat.",
@@ -518,6 +525,12 @@ export async function POST(request: Request) {
           "homeowner"
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
     } else {
       targetChannel = rawChannel ? (rawChannel as OrderChatChannel) : "order";
@@ -536,6 +549,12 @@ export async function POST(request: Request) {
           "technician"
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
     }
 

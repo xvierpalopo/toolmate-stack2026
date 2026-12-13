@@ -551,6 +551,22 @@ describe("ToolMate Server Guardrails (G01-G14)", () => {
           expires_at: futureIso(15),
         },
       ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+      ],
     });
 
     const acceptRes = await patchBooking(
@@ -1697,6 +1713,8 @@ describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
     ).toBe(200);
 
     // Technician owner -> 200 on GET, accept, submit_quote, schedule, status
+    // Stage 1 inspection fee settled before technician accepts
+    mockDb.store.escrow_transactions[0].status = "HELD_IN_ESCROW";
     mockDb.setMockAuthUser({ id: IDS.techAUser, email: "budi@toolmate.id" });
     expect(
       (
@@ -4166,6 +4184,15 @@ describe("Batch 10E Stress Test & Edge-Case Hardening Guardrails (G36-G39)", () 
           expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
         },
       ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: demoBookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+      ],
     });
     const demoAcceptRes = await patchBooking(
       jsonReq("http://localhost/api/bookings", "PATCH", {
@@ -5881,6 +5908,26 @@ describe("Batch 11B Checkout Reliability, Escrow Lifecycle, Proof Uploads & Webh
   });
 
   it("G65: POST /api/bookings/upload-proof rejects SVG, >5MB files, and invalid folders with 400, and accepts valid proof photos with 201", async () => {
+    seedDb({
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC leak",
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DECLINED_PENDING_REPORT",
+          idempotency_key: "idem-g65",
+        },
+      ],
+    });
+
     const makeReq = (file: File, folder: string) => {
       const form = new FormData();
       form.append("photo", file);
@@ -6297,6 +6344,37 @@ describe("Batch 11C Live Human-Only Online Tech Consultant, Hazard Flag & gemini
   it("G72: Server-validated Rp 15,000 consult credit (anti-tamper), TM-CONS charge/webhook settlement, and credit redemption", async () => {
     const serverKey = "SB-Mid-server-g72-key";
     process.env.MIDTRANS_SERVER_KEY = serverKey;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+          transaction_details?: { order_id?: string; gross_amount?: number };
+        };
+        const orderId = parsed.transaction_details?.order_id ?? "TM-MOCK-G72";
+        const gross = Number(parsed.transaction_details?.gross_amount ?? 35000);
+        return new Response(
+          JSON.stringify({
+            status_code: "201",
+            status_message: "Success, QRIS transaction is created",
+            transaction_id: `tx-g72-${orderId}`,
+            order_id: orderId,
+            gross_amount: `${gross.toFixed(2)}`,
+            payment_type: "qris",
+            transaction_status: "pending",
+            qr_string: "00020101021226590016ID.CO.GOPAY.WWW011893600918",
+            actions: [
+              {
+                name: "generate-qr-code-v2",
+                method: "GET",
+                url: `https://api.sandbox.midtrans.com/v2/qris/${orderId}/qr-code`,
+              },
+            ],
+            expiry_time: "2026-12-10 10:15:00",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
     const reqPaidId = "44444444-4444-4444-8444-444444444721";
     const reqUnpaidId = "44444444-4444-4444-8444-444444444722";
     seedDb({
@@ -8019,5 +8097,1078 @@ describe("Batch 11E-Guardrails & Submission Hygiene (G85-G87)", () => {
       .filter((line) => line.includes("TBD"));
     expect(tbdLines).toHaveLength(1);
     expect(tbdLines[0]).toContain("τ*");
+  });
+});
+
+describe("Batch 12A Core AuthZ, Payment & Safety Hardening (G88-G92)", () => {
+  it("G88: Anonymous Demo Mode isolation returns 401 AUTH_REQUIRED for non-pilot resources across all 10 non-admin routes while preserving pilot Demo Mode", async () => {
+    const realHomeownerId = "99999999-9999-4999-8999-999999999901";
+    const realTechUserId = "99999999-9999-4999-8999-999999999902";
+    const realTechId = "88888888-8888-4888-8888-888888888901";
+    const realSlotId = "77777777-7777-4777-8777-777777777901";
+    const realReqId = "66666666-6666-4666-8666-666666666901";
+    const realBookingId = "55555555-5555-4555-8555-555555555901";
+    const mixedBookingId = "55555555-5555-4555-8555-555555555902";
+    const realOrderId = "TM-INSP-55555555-real-01";
+
+    seedDb({
+      profiles: [
+        { id: IDS.homeowner, full_name: "Rani", email: "rani@toolmate.demo" },
+        { id: IDS.techAUser, full_name: "Pak Budi", email: "budi@toolmate.demo" },
+        { id: realHomeownerId, full_name: "Real User", email: "real@example.com" },
+        { id: realTechUserId, full_name: "Real Tech", email: "realtech@example.com" },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+        },
+        {
+          id: realTechId,
+          user_id: realTechUserId,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-15T02:00:00.000Z",
+          slot_end: "2026-12-15T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: realSlotId,
+          technician_id: realTechId,
+          slot_start: "2026-12-15T02:00:00.000Z",
+          slot_end: "2026-12-15T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      service_requests: [
+        {
+          id: IDS.request1,
+          homeowner_id: IDS.homeowner,
+          description: "AC dripping",
+          ai_triage_json: {
+            trade_category: "ac",
+            is_hazard: false,
+            hazard_score: 10,
+            online_consult: {
+              status: "WAITING_TECH",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+        {
+          id: realReqId,
+          homeowner_id: realHomeownerId,
+          description: "Real AC dripping",
+          ai_triage_json: {
+            trade_category: "ac",
+            is_hazard: false,
+            hazard_score: 10,
+            online_consult: {
+              status: "WAITING_TECH",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g88-pilot",
+          full_address: "Jl. Kukusan Raya 18",
+        },
+        {
+          id: realBookingId,
+          request_id: realReqId,
+          technician_id: realTechId,
+          slot_id: realSlotId,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g88-real",
+          full_address: "Jl. Private Secret No. 99",
+        },
+        {
+          id: mixedBookingId,
+          request_id: realReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g88-mixed",
+          full_address: "Jl. Real Homeowner Secret 42",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: realBookingId,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          gateway_order_id: realOrderId,
+        },
+      ],
+    });
+
+    mockDb.setMockAuthUser(null);
+
+    const assert401 = async (res: Response, label: string) => {
+      const json = await res.json();
+      expect(res.status, label).toBe(401);
+      expect(json.code, label).toBe("AUTH_REQUIRED");
+    };
+
+    // 1. GET/POST/PATCH /api/bookings
+    await assert401(
+      await getBookings(
+        new Request(`http://localhost/api/bookings?role=homeowner&userId=${realHomeownerId}`)
+      ),
+      "GET bookings real homeowner"
+    );
+    await assert401(
+      await getBookings(
+        new Request(`http://localhost/api/bookings?role=technician&userId=${realTechId}`)
+      ),
+      "GET bookings real technician"
+    );
+    await assert401(
+      await createBooking(
+        jsonReq("http://localhost/api/bookings", "POST", {
+          idempotency_key: "idem-g88-anon-real",
+          technician_id: realTechId,
+          slot_id: realSlotId,
+          request_id: realReqId,
+        })
+      ),
+      "POST bookings real tech"
+    );
+    await assert401(
+      await patchBooking(
+        jsonReq("http://localhost/api/bookings", "PATCH", {
+          booking_id: realBookingId,
+          action: "decline",
+        })
+      ),
+      "PATCH bookings real booking"
+    );
+    await assert401(
+      await patchBooking(
+        jsonReq("http://localhost/api/bookings", "PATCH", {
+          booking_id: mixedBookingId,
+          action: "decline",
+        })
+      ),
+      "PATCH bookings mixed real homeowner + pilot tech"
+    );
+
+    // 2. POST /api/escrow
+    await assert401(
+      await postEscrow(
+        jsonReq("http://localhost/api/escrow", "POST", {
+          booking_id: realBookingId,
+          action: "submit_quote",
+          items: [{ label: "AC Check", amount: 50000 }],
+        })
+      ),
+      "POST escrow real booking"
+    );
+
+    // 3. GET/POST /api/bookings/chat
+    await assert401(
+      await getOrderChat(
+        new Request(`http://localhost/api/bookings/chat?bookingId=${realBookingId}`)
+      ),
+      "GET bookings/chat real booking"
+    );
+    await assert401(
+      await postOrderChat(
+        jsonReq("http://localhost/api/bookings/chat", "POST", {
+          booking_id: realBookingId,
+          sender_role: "homeowner",
+          message: "Hello",
+        })
+      ),
+      "POST bookings/chat real booking"
+    );
+
+    // 4. GET/POST /api/online-consult
+    await assert401(
+      await getOnlineConsult(
+        new Request(`http://localhost/api/online-consult?requestId=${realReqId}`)
+      ),
+      "GET online-consult real request"
+    );
+    await assert401(
+      await postOnlineConsult(
+        jsonReq("http://localhost/api/online-consult", "POST", {
+          action: "escalate",
+          request_id: realReqId,
+        })
+      ),
+      "POST online-consult real request"
+    );
+
+    // 5. POST /api/payments/midtrans/charge & GET /api/payments/midtrans/status
+    await assert401(
+      await postMidtransCharge(
+        jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+          bookingId: realBookingId,
+          stage: "INSPECTION_FEE",
+          method: "QRIS",
+        })
+      ),
+      "POST midtrans charge real booking"
+    );
+    await assert401(
+      await getMidtransStatus(
+        new Request(`http://localhost/api/payments/midtrans/status?orderId=${realOrderId}`)
+      ),
+      "GET midtrans status real order"
+    );
+
+    // 6. GET/PATCH /api/schedule
+    await assert401(
+      await getSchedule(
+        new Request(`http://localhost/api/schedule?technicianId=${realTechId}`)
+      ),
+      "GET schedule real tech"
+    );
+    await assert401(
+      await patchSchedule(
+        jsonReq("http://localhost/api/schedule", "PATCH", {
+          slot_id: realSlotId,
+          is_locked: true,
+        })
+      ),
+      "PATCH schedule real slot"
+    );
+
+    // 7. PATCH /api/technicians
+    await assert401(
+      await patchTechnicians(
+        jsonReq("http://localhost/api/technicians", "PATCH", {
+          technician_id: realTechId,
+          accepts_online_consult: false,
+        })
+      ),
+      "PATCH technicians real tech"
+    );
+
+    // 8. POST /api/hazard-flag
+    await assert401(
+      await postHazardFlag(
+        jsonReq("http://localhost/api/hazard-flag", "POST", {
+          source: "technician_booking",
+          booking_id: realBookingId,
+          category: "live_electrical",
+          stabilization_note: "Switch off main breaker immediately.",
+        })
+      ),
+      "POST hazard-flag real booking"
+    );
+
+    // 9. POST /api/bookings/upload-proof
+    const uploadForm = new FormData();
+    uploadForm.append("folder", "dispute");
+    uploadForm.append("bookingId", realBookingId);
+    uploadForm.append(
+      "photo",
+      new File([new Uint8Array([1, 2, 3, 4])], "proof.jpg", { type: "image/jpeg" })
+    );
+    await assert401(
+      await postUploadProof(
+        new Request("http://localhost/api/bookings/upload-proof", {
+          method: "POST",
+          body: uploadForm,
+        })
+      ),
+      "POST upload-proof real booking"
+    );
+
+    // 10. Pilot Demo Mode still returns 200 and hides real homeowner's booking from Pak Budi's anonymous view
+    const pilotTechBookingsRes = await getBookings(
+      new Request(`http://localhost/api/bookings?role=technician&userId=${IDS.techA}`)
+    );
+    expect(pilotTechBookingsRes.status).toBe(200);
+    const pilotTechBookingsJson = await pilotTechBookingsRes.json();
+    const returnedIds = (pilotTechBookingsJson.data as Array<{ id: string }>).map(
+      (b) => b.id
+    );
+    expect(returnedIds).toContain(IDS.booking1);
+    expect(returnedIds).not.toContain(mixedBookingId);
+  });
+
+  it("G89: Real accounts are blocked with 403 DEMO_ONLY_ACTION on instant demo payment routes (UUID boundary, not email suffix)", async () => {
+    const realHomeownerId = "99999999-9999-4999-8999-999999999891";
+    const realReqId = "44444444-4444-4444-8444-444444444891";
+    const realBooking1 = "55555555-5555-4555-8555-555555555891";
+    const realBooking2 = "55555555-5555-4555-8555-555555555892";
+
+    seedDb({
+      service_requests: [
+        {
+          id: realReqId,
+          homeowner_id: realHomeownerId,
+          description: "AC warm air",
+          ai_triage_json: {
+            trade_category: "ac",
+            is_hazard: false,
+            hazard_score: 10,
+            online_consult: {
+              status: "PENDING_PAYMENT",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PENDING",
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: realBooking1,
+          request_id: realReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g89-1",
+        },
+        {
+          id: realBooking2,
+          request_id: realReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "QUOTE_SENT",
+          total_quote: 185000,
+          remaining_amount: 150000,
+          idempotency_key: "idem-g89-2",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: realBooking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: realBooking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "HELD_IN_ESCROW",
+        },
+      ],
+    });
+
+    // Even with a spoofed @toolmate.demo email, non-pilot UUID is rejected 403 DEMO_ONLY_ACTION
+    mockDb.setMockAuthUser({
+      id: realHomeownerId,
+      email: "spoofed@toolmate.demo",
+    });
+
+    const payInspRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer real-jwt",
+        },
+        body: JSON.stringify({
+          booking_id: realBooking1,
+          action: "pay_inspection",
+        }),
+      })
+    );
+    expect(payInspRes.status).toBe(403);
+    expect((await payInspRes.json()).code).toBe("DEMO_ONLY_ACTION");
+    expect(mockDb.store.escrow_transactions[0].status).toBe("PENDING");
+
+    const approveRes = await postEscrow(
+      new Request("http://localhost/api/escrow", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer real-jwt",
+        },
+        body: JSON.stringify({
+          booking_id: realBooking2,
+          action: "approve_quote",
+        }),
+      })
+    );
+    expect(approveRes.status).toBe(403);
+    expect((await approveRes.json()).code).toBe("DEMO_ONLY_ACTION");
+    expect(mockDb.store.bookings[1].status).toBe("QUOTE_SENT");
+
+    const consultDemoPayRes = await postOnlineConsult(
+      new Request("http://localhost/api/online-consult", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer real-jwt",
+        },
+        body: JSON.stringify({
+          action: "confirm_demo_payment",
+          request_id: realReqId,
+        }),
+      })
+    );
+    expect(consultDemoPayRes.status).toBe(403);
+    expect((await consultDemoPayRes.json()).code).toBe("DEMO_ONLY_ACTION");
+    const reqAfter = mockDb.store.service_requests[0] as {
+      ai_triage_json?: { online_consult?: { payment_status?: string } };
+    };
+    expect(reqAfter.ai_triage_json?.online_consult?.payment_status).toBe("PENDING");
+  });
+
+  it("G90: Anti-forged credit, anti-bypass Safety Gate on consult init, and parallel double-redemption lock with cancel release", async () => {
+    const paidReqId = "44444444-4444-4444-8444-444444444901";
+    const bookingA = "55555555-5555-4555-8555-555555555901";
+    const bookingB = "55555555-5555-4555-8555-555555555902";
+    const bookingC = "55555555-5555-4555-8555-555555555903";
+    const forgedSlotId = "33333333-3333-4333-8333-333333333909";
+
+    seedDb({
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          verification_profile: { accepts_online_consult: true },
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-15T02:00:00.000Z",
+          slot_end: "2026-12-15T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: forgedSlotId,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-16T02:00:00.000Z",
+          slot_end: "2026-12-16T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      service_requests: [
+        {
+          id: paidReqId,
+          homeowner_id: IDS.homeowner,
+          description: "AC warm air",
+          ai_triage_json: {
+            trade_category: "ac",
+            is_hazard: false,
+            hazard_score: 10,
+            online_consult: {
+              status: "ESCALATED",
+              amount: 15000,
+              trade_category: "ac",
+              payment_status: "PAID",
+              credit_redeemed: false,
+              declined_by: [],
+              messages: [],
+              created_at: "2026-12-10T10:00:00.000Z",
+              updated_at: "2026-12-10T10:05:00.000Z",
+            },
+          },
+        },
+      ],
+      bookings: [
+        {
+          id: bookingA,
+          request_id: paidReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g90-a",
+        },
+        {
+          id: bookingB,
+          request_id: paidReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g90-b",
+        },
+        {
+          id: bookingC,
+          request_id: paidReqId,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotAdjacent,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g90-c",
+        },
+      ],
+    });
+
+    // 1. Forged online_consult / consult_credit_idr in POST /api/bookings without request_id is stripped
+    const forgedBookingRes = await createBooking(
+      jsonReq("http://localhost/api/bookings", "POST", {
+        idempotency_key: "idem-g90-forged",
+        technician_id: IDS.techA,
+        slot_id: forgedSlotId,
+        homeowner_id: IDS.homeowner,
+        description: "AC dripping slowly",
+        consult_credit_idr: 15000,
+        ai_triage_json: {
+          trade_category: "ac",
+          is_hazard: false,
+          hazard_score: 5,
+          consult_credit_idr: 15000,
+          credit_redeemed: false,
+          online_consult: {
+            status: "ESCALATED",
+            amount: 15000,
+            trade_category: "ac",
+            payment_status: "PAID",
+            credit_redeemed: false,
+          },
+        },
+      })
+    );
+    expect(forgedBookingRes.status).toBe(201);
+    const forgedBookingJson = await forgedBookingRes.json();
+    const forgedChargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: forgedBookingJson.data.id,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    expect(forgedChargeRes.status).toBe(200);
+    expect((await forgedChargeRes.json()).payment.amount).toBe(35000);
+
+    // 2. Safety Gate cannot be bypassed on POST /api/online-consult init without request_id
+    const bypassInitRes = await postOnlineConsult(
+      jsonReq("http://localhost/api/online-consult", "POST", {
+        action: "init",
+        trade_category: "electrical",
+        description: "bau gas dan percikan listrik dari stopkontak",
+        triage_result: {
+          trade_category: "electrical",
+          is_hazard: false,
+          hazard_score: 0,
+          safety_alert: null,
+        },
+      })
+    );
+    expect(bypassInitRes.status).toBe(403);
+    expect((await bypassInitRes.json()).code).toBe("CONSULT_BLOCKED_HIGH_RISK");
+
+    // 3. Two parallel Stage 1 charges from 1 paid request_id -> strictly ONE gets 20000, the other gets 35000
+    const [chargeA, chargeB] = await Promise.all([
+      postMidtransCharge(
+        jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+          bookingId: bookingA,
+          stage: "INSPECTION_FEE",
+          method: "QRIS",
+        })
+      ),
+      postMidtransCharge(
+        jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+          bookingId: bookingB,
+          stage: "INSPECTION_FEE",
+          method: "QRIS",
+        })
+      ),
+    ]);
+    const jsonA = await chargeA.json();
+    const jsonB = await chargeB.json();
+    const amounts = [jsonA.payment.amount, jsonB.payment.amount].sort(
+      (a: number, b: number) => a - b
+    );
+    expect(amounts).toEqual([20000, 35000]);
+
+    const reservedBookingId =
+      jsonA.payment.amount === 20000 ? bookingA : bookingB;
+
+    // 4. Cancelling the reserved unpaid booking releases the credit so bookingC can claim 20000
+    const cancelRes = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: reservedBookingId,
+        action: "cancel_unpaid",
+      })
+    );
+    expect(cancelRes.status).toBe(200);
+
+    const chargeC = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: bookingC,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    expect(chargeC.status).toBe(200);
+    expect((await chargeC.json()).payment.amount).toBe(20000);
+  });
+
+  it("G91: 3-channel support chat & mediation note isolation in GET /api/bookings + unpaid accept lock (409 INSPECTION_UNPAID)", async () => {
+    const fullAddress = "Jl. Kukusan Teknik No. 18, Depok";
+    seedDb({
+      profiles: [
+        { id: IDS.homeowner, full_name: "Rani", email: "rani@toolmate.demo" },
+        { id: IDS.techAUser, full_name: "Pak Budi", email: "budi@toolmate.demo" },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: "2026-12-15T02:00:00.000Z",
+          slot_end: "2026-12-15T04:00:00.000Z",
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      service_requests: [
+        { id: IDS.request1, homeowner_id: IDS.homeowner, description: "AC leak" },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "DISPUTED",
+          idempotency_key: "idem-g91-dispute",
+          full_address: fullAddress,
+          masked_area: "Kukusan, Depok",
+          issue_report: {
+            reason: "Unit still leaking",
+            reported_at: "2026-12-10T10:00:00.000Z",
+            order_chat: [
+              {
+                id: "m-order",
+                booking_id: IDS.booking1,
+                channel: "order",
+                sender_role: "homeowner",
+                sender_name: "Rani",
+                message: "Public order message",
+                created_at: "2026-12-10T10:01:00.000Z",
+              },
+              {
+                id: "m-ho",
+                booking_id: IDS.booking1,
+                channel: "support_homeowner",
+                sender_role: "homeowner",
+                sender_name: "Rani",
+                message: "Private homeowner secret",
+                created_at: "2026-12-10T10:02:00.000Z",
+              },
+              {
+                id: "m-tech",
+                booking_id: IDS.booking1,
+                channel: "support_technician",
+                sender_role: "technician",
+                sender_name: "Pak Budi",
+                message: "Private technician secret",
+                created_at: "2026-12-10T10:03:00.000Z",
+              },
+            ],
+          },
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g91-unpaid",
+          full_address: fullAddress,
+          masked_area: "Kukusan, Depok",
+          expires_at: futureIso(15),
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+        },
+      ],
+    });
+
+    // Admin sends private notes to each support channel
+    const adminToken = createAdminSessionToken({
+      sub: "88888888-8888-4888-8888-888888888891",
+      email: "ops@toolmate.id",
+      name: "Ops Lead",
+      avatar_url: null,
+    });
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+    };
+    const hoNoteRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          channel: "support_homeowner",
+          note: "Admin private note for homeowner only",
+        }),
+      })
+    );
+    expect(hoNoteRes.status).toBe(200);
+
+    const techNoteRes = await postAdminDisputes(
+      new Request("http://localhost/api/admin/disputes", {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          booking_id: IDS.booking1,
+          action: "send_note",
+          channel: "support_technician",
+          note: "Admin private note for technician only",
+        }),
+      })
+    );
+    expect(techNoteRes.status).toBe(200);
+
+    // Technician GET /api/bookings must NOT receive support_homeowner chat or notes
+    const techRes = await getBookings(
+      new Request(`http://localhost/api/bookings?role=technician&userId=${IDS.techA}`)
+    );
+    const techJson = await techRes.json();
+    const techDispute = (techJson.data as Array<{
+      id: string;
+      issue_report?: {
+        order_chat?: Array<{ channel?: string; message?: string }>;
+        admin_mediation?: { notes?: Array<{ channel?: string; message?: string }> };
+      };
+    }>).find((b) => b.id === IDS.booking1);
+    expect(
+      techDispute?.issue_report?.order_chat?.some(
+        (m) => m.channel === "support_homeowner"
+      )
+    ).toBe(false);
+    expect(
+      techDispute?.issue_report?.admin_mediation?.notes?.some(
+        (n) => n.channel === "support_homeowner"
+      )
+    ).toBe(false);
+    expect(
+      techDispute?.issue_report?.admin_mediation?.notes?.some(
+        (n) => n.channel === "support_technician"
+      )
+    ).toBe(true);
+
+    // Homeowner GET /api/bookings must NOT receive support_technician chat or notes
+    const hoRes = await getBookings(
+      new Request(`http://localhost/api/bookings?role=homeowner&userId=${IDS.homeowner}`)
+    );
+    const hoJson = await hoRes.json();
+    const hoDispute = (hoJson.data as Array<{
+      id: string;
+      issue_report?: {
+        order_chat?: Array<{ channel?: string }>;
+        admin_mediation?: { notes?: Array<{ channel?: string }> };
+      };
+    }>).find((b) => b.id === IDS.booking1);
+    expect(
+      hoDispute?.issue_report?.order_chat?.some(
+        (m) => m.channel === "support_technician"
+      )
+    ).toBe(false);
+    expect(
+      hoDispute?.issue_report?.admin_mediation?.notes?.some(
+        (n) => n.channel === "support_technician"
+      )
+    ).toBe(false);
+    expect(
+      hoDispute?.issue_report?.admin_mediation?.notes?.some(
+        (n) => n.channel === "support_homeowner"
+      )
+    ).toBe(true);
+
+    // Unpaid booking cannot be accepted -> 409 INSPECTION_UNPAID, address stays masked
+    const unpaidAccept = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: IDS.booking2,
+        action: "accept",
+      })
+    );
+    expect(unpaidAccept.status).toBe(409);
+    expect((await unpaidAccept.json()).code).toBe("INSPECTION_UNPAID");
+
+    // Once Stage 1 is HELD_IN_ESCROW -> accept succeeds 200
+    mockDb.store.escrow_transactions[0].status = "HELD_IN_ESCROW";
+    const paidAccept = await patchBooking(
+      jsonReq("http://localhost/api/bookings", "PATCH", {
+        booking_id: IDS.booking2,
+        action: "accept",
+      })
+    );
+    expect(paidAccept.status).toBe(200);
+  });
+
+  it("G92: Public GET /api/technicians hygiene + charge/webhook hardening (amount mismatch, late expired cancel, superseded order lookup)", async () => {
+    const serverKey = "SB-Mid-server-g92-key";
+    process.env.MIDTRANS_SERVER_KEY = serverKey;
+    const unverifiedTechId = "22222222-2222-4222-8222-222222222921";
+    const unverifiedUserId = "11111111-1111-4111-8111-111111111921";
+    const oldOrderId = "TM-INSP-55555555-superseded-old";
+    const newOrderId = "TM-INSP-55555555-superseded-new";
+    const cancelledOrderId = "TM-INSP-55555555-cancelled-exp";
+
+    seedDb({
+      profiles: [
+        {
+          id: IDS.techAUser,
+          full_name: "Pak Budi",
+          email: "budi.private@example.com",
+          phone: "+6281299990001",
+        },
+        {
+          id: unverifiedUserId,
+          full_name: "Pending Tech",
+          email: "pending@example.com",
+          phone: "+6281299990002",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+          area: "Margonda, Depok",
+          location: "SRID=4326;POINT(106.8240 -6.3645)",
+          verification_profile: {
+            tier1_identity: {
+              ktp_verified: true,
+              domicile_area: "Margonda, Depok",
+              verified_at: "2026-01-12T08:30:00Z",
+            },
+            tier2_competency: {
+              tool_kit_verified: true,
+              tool_kit_items: ["Manifold Gauge"],
+              local_vouch_source: "RT 04",
+              trade_screening_score: 94,
+              trade_screening_passed: true,
+              bnsp_certified: true,
+              certificate_label: "BNSP",
+            },
+            tier3_track_record: {
+              completed_jobs: 42,
+              dispute_free_rate: 98.5,
+              avg_response_minutes: 6,
+            },
+            reviewed_by: {
+              name: "Secret Admin",
+              email: "secret-admin@toolmate.id",
+            },
+            revoked_reason: "Internal audit note",
+          },
+        },
+        {
+          id: unverifiedTechId,
+          user_id: unverifiedUserId,
+          trade_category: "ac",
+          is_verified: false,
+          rating: 5.0,
+          base_inspection_fee: 35000,
+          area: "Beji, Depok",
+          location: "SRID=4326;POINT(106.8240 -6.3645)",
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "UNDER_CS_REVIEW",
+          idempotency_key: "idem-g92-cs",
+        },
+        {
+          id: IDS.booking2,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotFar,
+          status: "CANCELLED",
+          idempotency_key: "idem-g92-cancelled",
+        },
+        {
+          id: "55555555-5555-4555-8555-555555555923",
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slotAdjacent,
+          status: "WAITING_TECH",
+          idempotency_key: "idem-g92-superseded",
+        },
+      ],
+      escrow_transactions: [
+        {
+          id: IDS.escrowInsp,
+          booking_id: IDS.booking1,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "DISPUTED",
+          gateway_order_id: "TM-INSP-55555555-disputed",
+          webhook_event_log: [],
+        },
+        {
+          id: IDS.escrowRepair,
+          booking_id: IDS.booking2,
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "EXPIRED",
+          gateway_order_id: cancelledOrderId,
+          webhook_event_log: [],
+        },
+        {
+          id: "66666666-6666-4666-8666-666666666923",
+          booking_id: "55555555-5555-4555-8555-555555555923",
+          stage: "INSPECTION_FEE",
+          amount: 35000,
+          status: "PENDING",
+          gateway_order_id: newOrderId,
+          webhook_event_log: [
+            {
+              event: "midtrans_charge_created",
+              actor_role: "homeowner",
+              timestamp: "2026-12-10T10:00:00.000Z",
+              amount: 35000,
+              stage: "INSPECTION_FEE",
+              gateway_order_id: oldOrderId,
+            },
+          ],
+        },
+      ],
+    });
+
+    // 1. GET /api/technicians excludes unverified, strips email/phone, whitelists verification_profile
+    const dirRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-6.3645&lng=106.824")
+    );
+    expect(dirRes.status).toBe(200);
+    const dirJson = await dirRes.json();
+    const list = dirJson.data as Array<Record<string, unknown>>;
+    expect(list.some((t) => t.id === unverifiedTechId)).toBe(false);
+    const budi = list.find((t) => t.id === IDS.techA);
+    expect(budi).toBeDefined();
+    expect("email" in (budi ?? {})).toBe(false);
+    expect("phone" in (budi ?? {})).toBe(false);
+    const vp = budi?.verification_profile as Record<string, unknown>;
+    expect(vp?.reviewed_by).toBeUndefined();
+    expect(vp?.revoked_reason).toBeUndefined();
+    expect(JSON.stringify(budi)).not.toContain("secret-admin@toolmate.id");
+
+    // 2. Charge rejects UNDER_CS_REVIEW / DISPUTED escrow without resetting DISPUTED -> PENDING
+    const csChargeRes = await postMidtransCharge(
+      jsonReq("http://localhost/api/payments/midtrans/charge", "POST", {
+        bookingId: IDS.booking1,
+        stage: "INSPECTION_FEE",
+        method: "QRIS",
+      })
+    );
+    expect(csChargeRes.status).toBe(409);
+    expect(mockDb.store.escrow_transactions[0].status).toBe("DISPUTED");
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // 3. Webhook rejects mismatched gross_amount (logs anomaly, does not settle)
+    const mismatchSig = signMidtrans(newOrderId, "200", "1000.00", serverKey);
+    const mismatchRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: newOrderId,
+        status_code: "200",
+        gross_amount: "1000.00",
+        signature_key: mismatchSig,
+        transaction_status: "settlement",
+      })
+    );
+    expect(mismatchRes.status).toBe(200);
+    const mismatchJson = await mismatchRes.json();
+    expect(mismatchJson.data.settled).toBe(false);
+    expect(mockDb.store.escrow_transactions[2].status).toBe("PENDING");
+
+    // 4. Webhook refuses to revive EXPIRED tx on CANCELLED booking
+    const lateSig = signMidtrans(cancelledOrderId, "200", "35000.00", serverKey);
+    const lateRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: cancelledOrderId,
+        status_code: "200",
+        gross_amount: "35000.00",
+        signature_key: lateSig,
+        transaction_status: "settlement",
+      })
+    );
+    expect(lateRes.status).toBe(200);
+    const lateJson = await lateRes.json();
+    expect(lateJson.data.settled).toBe(false);
+    expect(mockDb.store.escrow_transactions[1].status).toBe("EXPIRED");
+
+    warnSpy.mockRestore();
+
+    // 5. Webhook settles older superseded gateway_order_id via webhook_event_log fallback lookup
+    const oldSig = signMidtrans(oldOrderId, "200", "35000.00", serverKey);
+    const oldRes = await postMidtransWebhook(
+      jsonReq("http://localhost/api/webhooks/midtrans", "POST", {
+        order_id: oldOrderId,
+        status_code: "200",
+        gross_amount: "35000.00",
+        signature_key: oldSig,
+        transaction_status: "settlement",
+      })
+    );
+    expect(oldRes.status).toBe(200);
+    const oldJson = await oldRes.json();
+    expect(oldJson.data.settled).toBe(true);
+    expect(mockDb.store.escrow_transactions[2].status).toBe("HELD_IN_ESCROW");
   });
 });

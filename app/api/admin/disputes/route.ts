@@ -813,6 +813,7 @@ export async function POST(request: Request) {
         ...prevMediation.notes,
         {
           id: adminChatMsg.id,
+          channel: action === "send_note" ? targetChannel : "all",
           sender_name: actorInfo.name,
           message: officialMessage,
           sent_by: actorInfo,

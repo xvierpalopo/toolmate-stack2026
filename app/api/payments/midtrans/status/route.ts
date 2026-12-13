@@ -2,6 +2,8 @@ import { apiError, createSupabaseAdmin, isValidUuid } from "@/lib/supabase";
 import { getMidtransTransactionStatus } from "@/lib/midtrans";
 import { syncMidtransTransactionUpdate } from "@/lib/escrowSync";
 import {
+  assertAnonymousBookingPilotScope,
+  assertAnonymousRequestPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -61,6 +63,9 @@ export async function GET(request: Request) {
         if (reqRow.homeowner_id !== auth.user.id) {
           return apiError("Forbidden.", "FORBIDDEN", 403);
         }
+      } else if (reqRow) {
+        const anonBlocked = assertAnonymousRequestPilotScope(reqRow);
+        if (anonBlocked) return anonBlocked;
       }
 
       const existingConsult = reqRow
@@ -193,6 +198,22 @@ export async function GET(request: Request) {
         "participant"
       );
       if (forbidden) return forbidden;
+    } else {
+      const targetBookingId = existingTx?.booking_id ?? bookingId;
+      if (targetBookingId) {
+        const { data: ownedBooking } = await admin
+          .from("bookings")
+          .select("id, request_id, technician_id")
+          .eq("id", targetBookingId)
+          .maybeSingle();
+        if (ownedBooking) {
+          const anonBlocked = await assertAnonymousBookingPilotScope(
+            admin,
+            ownedBooking as Booking
+          );
+          if (anonBlocked) return anonBlocked;
+        }
+      }
     }
 
     // Idempotent fast-path: ONLY when this order is already HELD_IN_ESCROW or PAID_OUT in DB,

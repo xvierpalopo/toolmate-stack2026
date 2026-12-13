@@ -18,14 +18,21 @@ import {
   maskBookingAddressForRole,
 } from "@/lib/bookingPrivacy";
 import {
+  assertAnonymousBookingPilotScope,
+  assertAnonymousPilotScope,
+  assertAnonymousRequestPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
+import { isPilotProfileId, isPilotTechnicianRow } from "@/lib/demoPilot";
 import { resolveTechnicianVerification } from "@/lib/technicianTrust";
+import { ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import {
-  ONLINE_CONSULT_FEE_IDR,
-  canUseOnlineConsult,
-} from "@/lib/consultSafety";
+  isConsultCreditEligible,
+  releaseConsultCreditReservation,
+  stripClientControlledTriageFields,
+} from "@/lib/consultDefaults";
+import { evaluateDeterministicSafety } from "@/lib/safetyRules";
 import {
   isRealAuthenticatedUser,
   isSlotPassedWib,
@@ -60,6 +67,53 @@ const ALL_ACTIVE_STATUSES = [
   ...LEGACY_ACTIVE_BOOKING_STATUSES,
 ];
 
+function sanitizeIssueReportForRole(
+  issueReport: Booking["issue_report"],
+  role: UserRole
+): Booking["issue_report"] {
+  if (!issueReport || typeof issueReport !== "object" || Array.isArray(issueReport)) {
+    return issueReport;
+  }
+
+  const forbiddenChannel =
+    role === "technician" ? "support_homeowner" : "support_technician";
+  const nextReport: Booking["issue_report"] = { ...issueReport };
+
+  if (Array.isArray(issueReport.order_chat)) {
+    nextReport.order_chat = issueReport.order_chat
+      .filter((entry) => {
+        if (!entry || typeof entry !== "object") return false;
+        const ch = (entry as { channel?: unknown }).channel;
+        return ch !== forbiddenChannel;
+      })
+      .map((entry) => {
+        const copy = { ...(entry as unknown as Record<string, unknown>) };
+        delete copy.sender_email;
+        return copy as unknown as NonNullable<
+          Booking["issue_report"]
+        >["order_chat"] extends Array<infer T> | undefined
+          ? T
+          : never;
+      });
+  }
+
+  if (
+    issueReport.admin_mediation &&
+    typeof issueReport.admin_mediation === "object" &&
+    Array.isArray(issueReport.admin_mediation.notes)
+  ) {
+    nextReport.admin_mediation = {
+      ...issueReport.admin_mediation,
+      notes: issueReport.admin_mediation.notes.filter((note) => {
+        if (!note || typeof note !== "object") return false;
+        return note.channel !== forbiddenChannel;
+      }),
+    };
+  }
+
+  return nextReport;
+}
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
@@ -91,12 +145,17 @@ export async function GET(request: Request) {
     let bookings: Booking[] = [];
 
     if (typedRole === "homeowner") {
-      if (authUser && userId !== authUser.id) {
-        return apiError(
-          "You do not have permission to access another homeowner's bookings.",
-          "FORBIDDEN",
-          403
-        );
+      if (authUser) {
+        if (userId !== authUser.id) {
+          return apiError(
+            "You do not have permission to access another homeowner's bookings.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      } else {
+        const anonBlocked = assertAnonymousPilotScope({ profileId: userId });
+        if (anonBlocked) return anonBlocked;
       }
 
       const { data: requests, error: reqErr } = await admin
@@ -145,15 +204,25 @@ export async function GET(request: Request) {
         );
       }
 
-      if (
-        authUser &&
-        userId !== authUser.id &&
-        !(techRows ?? []).some((t) => String(t.user_id) === authUser.id)
-      ) {
+      if (authUser) {
+        if (
+          userId !== authUser.id &&
+          !(techRows ?? []).some((t) => String(t.user_id) === authUser.id)
+        ) {
+          return apiError(
+            "You do not have permission to access another technician's bookings.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      } else if ((techRows ?? []).length === 0) {
+        const anonBlocked = assertAnonymousPilotScope({ anyPilotId: userId });
+        if (anonBlocked) return anonBlocked;
+      } else if ((techRows ?? []).some((t) => !isPilotTechnicianRow(t))) {
         return apiError(
-          "You do not have permission to access another technician's bookings.",
-          "FORBIDDEN",
-          403
+          "Please sign in to access this account.",
+          "AUTH_REQUIRED",
+          401
         );
       }
 
@@ -261,11 +330,20 @@ export async function GET(request: Request) {
       }
     }
 
-    const enriched = bookings.map((b) => {
+    const visibleBookings =
+      !authUser && typedRole === "technician"
+        ? bookings.filter((b) => {
+            const req = requestMap.get(b.request_id);
+            return !req || isPilotProfileId(req.homeowner_id);
+          })
+        : bookings;
+
+    const enriched = visibleBookings.map((b) => {
       const txs = escrowMap.get(b.id) ?? [];
       return maskBookingAddressForRole(
         {
           ...b,
+          issue_report: sanitizeIssueReportForRole(b.issue_report, typedRole),
           service_request: requestMap.get(b.request_id) ?? null,
           technician: techMap.get(b.technician_id) ?? null,
           slot: slotMap.get(b.slot_id) ?? null,
@@ -347,11 +425,22 @@ export async function POST(request: Request) {
           "homeowner"
         );
         if (forbidden) return forbidden;
+      } else {
+        const anonBlocked = await assertAnonymousBookingPilotScope(
+          admin,
+          existingIdempotent as Booking
+        );
+        if (anonBlocked) return anonBlocked;
       }
       return apiOk(
         { ...(existingIdempotent as Booking), idempotent: true },
         200
       );
+    }
+
+    if (!authUser) {
+      const techBlocked = assertAnonymousPilotScope({ technicianId });
+      if (techBlocked) return techBlocked;
     }
 
     // 2. Verify slot exists, belongs to technician, and is not locked
@@ -451,12 +540,17 @@ export async function POST(request: Request) {
           404
         );
       }
-      if (authUser && String(reqRow.homeowner_id) !== authUser.id) {
-        return apiError(
-          "You do not have permission to create a booking for another homeowner's request.",
-          "FORBIDDEN",
-          403
-        );
+      if (authUser) {
+        if (String(reqRow.homeowner_id) !== authUser.id) {
+          return apiError(
+            "You do not have permission to create a booking for another homeowner's request.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      } else {
+        const anonBlocked = assertAnonymousRequestPilotScope(reqRow);
+        if (anonBlocked) return anonBlocked;
       }
       if (realMode && isSlotPassedWib(slot.slot_start, new Date(), 30)) {
         return Response.json(
@@ -477,20 +571,9 @@ export async function POST(request: Request) {
         | null;
       if (
         requestedConsultCredit === ONLINE_CONSULT_FEE_IDR &&
-        canUseOnlineConsult(reqTriage).allowed
+        isConsultCreditEligible(reqTriage)
       ) {
         appliedConsultCredit = ONLINE_CONSULT_FEE_IDR;
-        if (reqTriage && typeof reqTriage === "object") {
-          await admin
-            .from("service_requests")
-            .update({
-              ai_triage_json: {
-                ...reqTriage,
-                consult_credit_idr: ONLINE_CONSULT_FEE_IDR,
-              },
-            })
-            .eq("id", reqRow.id);
-        }
       }
       requestId = String(reqRow.id);
     } else {
@@ -508,12 +591,19 @@ export async function POST(request: Request) {
         );
       }
 
-      if (authUser && homeownerId !== authUser.id) {
-        return apiError(
-          "homeowner_id must match the authenticated user.",
-          "FORBIDDEN",
-          403
-        );
+      if (authUser) {
+        if (homeownerId !== authUser.id) {
+          return apiError(
+            "homeowner_id must match the authenticated user.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      } else {
+        const anonBlocked = assertAnonymousPilotScope({
+          profileId: homeownerId,
+        });
+        if (anonBlocked) return anonBlocked;
       }
       if (realMode && isSlotPassedWib(slot.slot_start, new Date(), 30)) {
         return Response.json(
@@ -530,20 +620,38 @@ export async function POST(request: Request) {
         );
       }
 
-      const rawTriage =
-        body.ai_triage_json && typeof body.ai_triage_json === "object"
-          ? (body.ai_triage_json as ServiceRequest["ai_triage_json"])
-          : null;
-      if (
-        requestedConsultCredit === ONLINE_CONSULT_FEE_IDR &&
-        canUseOnlineConsult(rawTriage).allowed
-      ) {
-        appliedConsultCredit = ONLINE_CONSULT_FEE_IDR;
+      // Strip server-controlled consult/credit fields from client JSON
+      const cleanTriage = stripClientControlledTriageFields(
+        body.ai_triage_json
+      );
+      const clientSymptoms = Array.isArray(cleanTriage?.symptom_checklist)
+        ? (cleanTriage.symptom_checklist as unknown[]).map(String)
+        : [];
+      const deterministicSafety = evaluateDeterministicSafety(
+        clientSymptoms,
+        description
+      );
+      let persistedTriage: Record<string, unknown> | null = cleanTriage;
+      if (deterministicSafety.triggered) {
+        const existingScore = Number(cleanTriage?.hazard_score ?? 0);
+        const existingAlert =
+          typeof cleanTriage?.safety_alert === "string"
+            ? cleanTriage.safety_alert.trim()
+            : "";
+        persistedTriage = {
+          ...(cleanTriage ?? {}),
+          is_hazard: true,
+          hazard_score: Math.max(
+            Number.isFinite(existingScore) ? existingScore : 0,
+            85
+          ),
+          safety_alert:
+            existingAlert || deterministicSafety.forcedSafetyAlert,
+          matched_safety_rules: deterministicSafety.matchedRules,
+          decision_source: "deterministic_rule_override",
+        };
       }
-      const persistedTriage =
-        rawTriage && appliedConsultCredit === ONLINE_CONSULT_FEE_IDR
-          ? { ...rawTriage, consult_credit_idr: ONLINE_CONSULT_FEE_IDR }
-          : rawTriage;
+      appliedConsultCredit = 0;
 
       const { data: createdReq, error: createReqErr } = await admin
         .from("service_requests")
@@ -736,6 +844,12 @@ export async function PATCH(request: Request) {
         requiredRole
       );
       if (forbidden) return forbidden;
+    } else {
+      const anonBlocked = await assertAnonymousBookingPilotScope(
+        admin,
+        booking
+      );
+      if (anonBlocked) return anonBlocked;
     }
     const now = new Date();
     const nowIso = now.toISOString();
@@ -812,6 +926,12 @@ export async function PATCH(request: Request) {
         .update({ is_locked: false })
         .eq("id", booking.slot_id);
 
+      await releaseConsultCreditReservation(
+        admin,
+        booking.request_id,
+        booking.id
+      );
+
       return apiOk(
         {
           booking: cancelledBooking as Booking,
@@ -852,6 +972,32 @@ export async function PATCH(request: Request) {
         return apiError(
           "The 15-minute technician acceptance window has expired.",
           "BOOKING_EXPIRED",
+          409
+        );
+      }
+
+      // Require Stage 1 INSPECTION_FEE to be HELD_IN_ESCROW or PAID_OUT before accepting
+      const { data: stage1AcceptRows, error: stage1AcceptErr } = await admin
+        .from("escrow_transactions")
+        .select("id, status")
+        .eq("booking_id", booking.id)
+        .eq("stage", "INSPECTION_FEE");
+
+      if (stage1AcceptErr) {
+        return apiError(
+          "Failed to verify inspection payment status.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const stage1Paid = (stage1AcceptRows ?? []).some(
+        (tx) => tx.status === "HELD_IN_ESCROW" || tx.status === "PAID_OUT"
+      );
+      if (!stage1Paid) {
+        return apiError(
+          "The homeowner must pay the inspection fee before you can accept this order.",
+          "INSPECTION_UNPAID",
           409
         );
       }
@@ -1029,6 +1175,13 @@ export async function PATCH(request: Request) {
 
       const newTechnicianId = body.new_technician_id.trim();
       const newSlotId = body.new_slot_id.trim();
+
+      if (!authUser) {
+        const targetBlocked = assertAnonymousPilotScope({
+          technicianId: newTechnicianId,
+        });
+        if (targetBlocked) return targetBlocked;
+      }
 
       const { data: newSlotRow, error: slotErr } = await admin
         .from("availability_slots")

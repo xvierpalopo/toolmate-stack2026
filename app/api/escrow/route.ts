@@ -17,14 +17,16 @@ import {
   validateReviewSubmission,
 } from "@/lib/completionProof";
 import {
+  assertAnonymousBookingPilotScope,
   assertBookingParticipant,
+  assertDemoOnlyPilotBookingAction,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
 import {
   ONLINE_CONSULT_FEE_IDR,
-  canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
+import { isConsultCreditEligible } from "@/lib/consultDefaults";
 import { computeTechnicianReviewSummary } from "@/lib/technicianReviews";
 import { hasRealHandoverReport } from "@/lib/bookingRoutes";
 import type {
@@ -193,11 +195,24 @@ export async function POST(request: Request) {
         requiredRole
       );
       if (forbidden) return forbidden;
+    } else {
+      const anonBlocked = await assertAnonymousBookingPilotScope(
+        admin,
+        booking
+      );
+      if (anonBlocked) return anonBlocked;
     }
     const transactions = (txRows ?? []) as EscrowTransaction[];
     const nowIso = new Date().toISOString();
 
     if (typedAction === "pay_inspection") {
+      const demoOnlyBlocked = await assertDemoOnlyPilotBookingAction(
+        admin,
+        authUser,
+        booking
+      );
+      if (demoOnlyBlocked) return demoOnlyBlocked;
+
       if (
         booking.status === "COMPLETED" ||
         booking.status === "HANDOVER_REVIEW" ||
@@ -243,17 +258,9 @@ export async function POST(request: Request) {
         (reqRow as Pick<ServiceRequest, "ai_triage_json"> | null)
           ?.ai_triage_json ?? null
       );
-      const requestedCredit = Number(
-        booking.consult_credit_idr ??
-          aiTriage?.consult_credit_idr ??
-          body.consult_credit_idr ??
-          0
-      );
-      const safeConsultCredit =
-        requestedCredit === ONLINE_CONSULT_FEE_IDR &&
-        canUseOnlineConsult(aiTriage).allowed
-          ? ONLINE_CONSULT_FEE_IDR
-          : 0;
+      const safeConsultCredit = isConsultCreditEligible(aiTriage, booking.id)
+        ? ONLINE_CONSULT_FEE_IDR
+        : 0;
       const stage1Pricing = computeStage1InspectionAmount(safeConsultCredit);
       const inspectionAmount = stage1Pricing.payableAmount;
 
@@ -444,6 +451,13 @@ export async function POST(request: Request) {
     }
 
     if (typedAction === "approve_quote") {
+      const demoOnlyBlocked = await assertDemoOnlyPilotBookingAction(
+        admin,
+        authUser,
+        booking
+      );
+      if (demoOnlyBlocked) return demoOnlyBlocked;
+
       if (booking.status !== "QUOTE_SENT") {
         return apiError(
           `Cannot approve quote from booking status '${booking.status}'. Expected 'QUOTE_SENT'.`,

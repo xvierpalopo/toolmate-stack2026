@@ -81,6 +81,7 @@ export interface TechnicianDirectoryItem {
   avatar_url?: string | null;
   email?: string;
   phone?: string | null;
+  is_demo_account?: boolean;
   trade_category: TradeCategory;
   specialty: string;
   experience_years?: string;

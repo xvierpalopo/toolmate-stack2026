@@ -1,5 +1,11 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { apiError } from "@/lib/supabase";
+import {
+  isPilotAccountId,
+  isPilotProfileId,
+  isPilotTechnicianId,
+  isPilotTechnicianRow,
+} from "@/lib/demoPilot";
 import type { Booking } from "@/types/database";
 
 export type BookingParticipantRole = "homeowner" | "technician" | "participant";
@@ -8,6 +14,10 @@ export interface OptionalAuthResult {
   user: User | null;
   response: Response | null;
 }
+
+const AUTH_REQUIRED_MSG = "Please sign in to access this account.";
+const DEMO_ONLY_ACTION_MSG =
+  "Instant demo payment is only available in Demo Mode. Please complete your payment through checkout.";
 
 /**
  * Extracts a Bearer token from the Authorization header when present.
@@ -181,6 +191,135 @@ export async function assertBookingParticipant(
       "FORBIDDEN",
       403
     );
+  }
+
+  return null;
+}
+
+/**
+ * Enforces that anonymous (Demo Mode) requests only target pilot account resources.
+ * Any non-pilot resource returns HTTP 401 AUTH_REQUIRED.
+ */
+export function assertAnonymousPilotScope(scope: {
+  profileId?: string | null;
+  technicianId?: string | null;
+  anyPilotId?: string | null;
+}): Response | null {
+  const hasAnyKey =
+    scope.profileId !== undefined ||
+    scope.technicianId !== undefined ||
+    scope.anyPilotId !== undefined;
+  if (!hasAnyKey) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+  if (scope.anyPilotId !== undefined && !isPilotAccountId(scope.anyPilotId)) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+  if (scope.profileId !== undefined && !isPilotProfileId(scope.profileId)) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+  if (
+    scope.technicianId !== undefined &&
+    !isPilotTechnicianId(scope.technicianId)
+  ) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+  return null;
+}
+
+export function assertAnonymousRequestPilotScope(
+  requestRow: { homeowner_id?: string | null } | null | undefined
+): Response | null {
+  return assertAnonymousPilotScope({
+    profileId: requestRow?.homeowner_id ?? null,
+  });
+}
+
+export function assertAnonymousTechnicianPilotScope(
+  tech: { id?: string | null; user_id?: string | null } | null | undefined
+): Response | null {
+  if (!isPilotTechnicianRow(tech)) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+  return null;
+}
+
+export async function assertAnonymousBookingPilotScope(
+  admin: SupabaseClient,
+  booking: Pick<Booking, "request_id" | "technician_id">
+): Promise<Response | null> {
+  if (!isPilotTechnicianId(booking.technician_id)) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+
+  const { data, error } = await admin
+    .from("service_requests")
+    .select("id, homeowner_id")
+    .eq("id", booking.request_id)
+    .maybeSingle();
+
+  if (error) {
+    return apiError(
+      "Failed to verify booking access.",
+      "DB_QUERY_FAILED",
+      500
+    );
+  }
+
+  if (data && !isPilotProfileId(String(data.homeowner_id))) {
+    return apiError(AUTH_REQUIRED_MSG, "AUTH_REQUIRED", 401);
+  }
+
+  return null;
+}
+
+/**
+ * Blocks instant demo payment actions for non-pilot actors or non-pilot requests.
+ */
+export function assertDemoOnlyPilotActorAndRequest(
+  authUser: User | null,
+  homeownerId: string | null | undefined
+): Response | null {
+  if (authUser && !isPilotProfileId(authUser.id)) {
+    return apiError(DEMO_ONLY_ACTION_MSG, "DEMO_ONLY_ACTION", 403);
+  }
+  if (!isPilotProfileId(homeownerId)) {
+    return apiError(DEMO_ONLY_ACTION_MSG, "DEMO_ONLY_ACTION", 403);
+  }
+  return null;
+}
+
+/**
+ * Blocks instant demo payment actions on bookings unless both actor and booking belong to pilot accounts.
+ */
+export async function assertDemoOnlyPilotBookingAction(
+  admin: SupabaseClient,
+  authUser: User | null,
+  booking: Pick<Booking, "request_id" | "technician_id">
+): Promise<Response | null> {
+  if (authUser && !isPilotProfileId(authUser.id)) {
+    return apiError(DEMO_ONLY_ACTION_MSG, "DEMO_ONLY_ACTION", 403);
+  }
+  if (!isPilotTechnicianId(booking.technician_id)) {
+    return apiError(DEMO_ONLY_ACTION_MSG, "DEMO_ONLY_ACTION", 403);
+  }
+
+  const { data, error } = await admin
+    .from("service_requests")
+    .select("id, homeowner_id")
+    .eq("id", booking.request_id)
+    .maybeSingle();
+
+  if (error) {
+    return apiError(
+      "Failed to verify booking payment eligibility.",
+      "DB_QUERY_FAILED",
+      500
+    );
+  }
+
+  if (data && !isPilotProfileId(String(data.homeowner_id))) {
+    return apiError(DEMO_ONLY_ACTION_MSG, "DEMO_ONLY_ACTION", 403);
   }
 
   return null;

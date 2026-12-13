@@ -15,6 +15,8 @@ import {
 } from "@/lib/midtrans";
 import { appendAuditLog, isMissingColumnError } from "@/lib/escrowSync";
 import {
+  assertAnonymousBookingPilotScope,
+  assertAnonymousRequestPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -26,9 +28,9 @@ import {
   ONLINE_CONSULT_ORDER_PREFIX,
   countAvailableOnlineConsultants,
   extractOnlineConsult,
-  isConsultCreditEligible,
   isTriageHighRisk,
   mergeOnlineConsultIntoTriage,
+  reserveConsultCredit,
 } from "@/lib/consultDefaults";
 import type {
   Booking,
@@ -130,12 +132,17 @@ export async function POST(request: Request) {
       }
 
       const serviceReq = reqRow as ServiceRequest;
-      if (authUser && serviceReq.homeowner_id !== authUser.id) {
-        return apiError(
-          "You do not have permission to pay for this consultation.",
-          "FORBIDDEN",
-          403
-        );
+      if (authUser) {
+        if (serviceReq.homeowner_id !== authUser.id) {
+          return apiError(
+            "You do not have permission to pay for this consultation.",
+            "FORBIDDEN",
+            403
+          );
+        }
+      } else {
+        const anonBlocked = assertAnonymousRequestPilotScope(serviceReq);
+        if (anonBlocked) return anonBlocked;
       }
 
       if (isTriageHighRisk(serviceReq.ai_triage_json)) {
@@ -272,6 +279,12 @@ export async function POST(request: Request) {
         "homeowner"
       );
       if (forbidden) return forbidden;
+    } else {
+      const anonBlocked = await assertAnonymousBookingPilotScope(
+        admin,
+        booking
+      );
+      if (anonBlocked) return anonBlocked;
     }
     const existing = (existingTx as EscrowTransaction | null) ?? null;
 
@@ -286,16 +299,22 @@ export async function POST(request: Request) {
       );
     }
 
+    if (
+      existing &&
+      (existing.status === "DISPUTED" || existing.status === "REFUNDED")
+    ) {
+      return apiError(
+        "This payment cannot be recreated while it is disputed or refunded.",
+        "ESCROW_LOCKED",
+        409
+      );
+    }
+
     // Always compute authoritative amount on the server; ignore any client-supplied amount.
     let authoritativeAmount: number;
     let appliedConsultCredit = 0;
     if (stage === "INSPECTION_FEE") {
-      if (
-        booking.status === "COMPLETED" ||
-        booking.status === "HANDOVER_COMPLETED" ||
-        booking.status === "CANCELLED" ||
-        booking.status === "DISPUTED"
-      ) {
+      if (booking.status !== "WAITING_TECH") {
         return apiError(
           `Cannot charge inspection fee for booking in status '${booking.status}'.`,
           "INVALID_STATE_TRANSITION",
@@ -303,19 +322,13 @@ export async function POST(request: Request) {
         );
       }
 
-      const { data: reqRow } = await admin
-        .from("service_requests")
-        .select("ai_triage_json")
-        .eq("id", booking.request_id)
-        .maybeSingle();
-      const aiTriage = (
-        (reqRow as Pick<ServiceRequest, "ai_triage_json"> | null)
-          ?.ai_triage_json ?? null
+      // Server-authoritative credit reservation: only 1 active booking per request_id may claim -Rp 15,000
+      const creditReserved = await reserveConsultCredit(
+        admin,
+        booking.request_id,
+        booking.id
       );
-      // Server-authoritative credit check: only grant -Rp 15,000 if online_consult is PAID & unredeemed
-      const safeConsultCredit = isConsultCreditEligible(aiTriage)
-        ? ONLINE_CONSULT_FEE_IDR
-        : 0;
+      const safeConsultCredit = creditReserved ? ONLINE_CONSULT_FEE_IDR : 0;
       const pricing = computeStage1InspectionAmount(safeConsultCredit);
       appliedConsultCredit = pricing.consultCredit;
       authoritativeAmount = pricing.payableAmount;
@@ -403,7 +416,21 @@ export async function POST(request: Request) {
       ...(noteParts.length > 0 ? { note: noteParts.join(" | ") } : {}),
     };
 
-    const nextLog = appendAuditLog(existing?.webhook_event_log, auditEvent);
+    let nextLog = appendAuditLog(existing?.webhook_event_log, auditEvent);
+    if (
+      existing?.gateway_order_id &&
+      !nextLog.some((ev) => ev.gateway_order_id === existing.gateway_order_id)
+    ) {
+      nextLog = appendAuditLog(nextLog, {
+        event: "midtrans_order_superseded",
+        actor_role: "homeowner",
+        timestamp: nowIso,
+        amount: existing.amount,
+        stage,
+        gateway_order_id: existing.gateway_order_id,
+        gateway_transaction_id: existing.gateway_transaction_id ?? null,
+      });
+    }
 
     const v3Fields = {
       gateway_provider: gatewayProvider,

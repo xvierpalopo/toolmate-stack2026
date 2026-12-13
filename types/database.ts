@@ -46,6 +46,7 @@ export type ChatSenderRole =
 export interface OrderChatMessage {
   id: string;
   booking_id: string;
+  channel?: "order" | "support_homeowner" | "support_technician";
   sender_role: "homeowner" | "technician" | "admin";
   sender_name: string;
   message: string;
@@ -214,6 +215,7 @@ export interface AdminMediationActor {
 
 export interface AdminMediationNote {
   id: string;
+  channel?: "support_homeowner" | "support_technician" | "all";
   sender_name: string;
   message: string;
   sent_by?: AdminMediationActor | null;
@@ -323,8 +325,9 @@ export interface TechnicianDirectoryRecord {
   full_name: string;
   initials: string;
   avatar_url?: string | null;
-  email: string;
-  phone: string | null;
+  email?: string;
+  phone?: string | null;
+  is_demo_account?: boolean;
   trade_category: TradeCategory;
   specialty: string;
   is_verified: boolean;

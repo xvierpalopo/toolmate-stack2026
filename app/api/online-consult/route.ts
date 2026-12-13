@@ -7,9 +7,16 @@ import {
   isValidUuid,
   parseJsonBody,
 } from "@/lib/supabase";
-import { resolveOptionalAuth } from "@/lib/authGuard";
+import {
+  assertAnonymousPilotScope,
+  assertAnonymousRequestPilotScope,
+  assertAnonymousTechnicianPilotScope,
+  assertDemoOnlyPilotActorAndRequest,
+  resolveOptionalAuth,
+} from "@/lib/authGuard";
 import { DEMO_USERS } from "@/lib/demoFallback";
 import { sanitizeChatMessage } from "@/lib/consultSafety";
+import { evaluateDeterministicSafety } from "@/lib/safetyRules";
 import {
   buildRateLimitResponse,
   consumeRateLimit,
@@ -23,6 +30,7 @@ import {
   isTriageHighRisk,
   mergeOnlineConsultIntoTriage,
   resolveAcceptsOnlineConsult,
+  stripClientControlledTriageFields,
   type OnlineConsultMessage,
   type OnlineConsultRecord,
 } from "@/lib/consultDefaults";
@@ -140,6 +148,12 @@ async function resolveTechnicianForConsult(
         404
       ),
     };
+  }
+  const anonTechBlocked = assertAnonymousTechnicianPilotScope(
+    data as TechLookupRow
+  );
+  if (anonTechBlocked) {
+    return { tech: null, errorResponse: anonTechBlocked };
   }
   return { tech: data as TechLookupRow, errorResponse: null };
 }
@@ -323,25 +337,30 @@ export async function GET(request: Request) {
     const req = reqRow as ServiceRequest;
     const consult = extractOnlineConsult(req.ai_triage_json);
 
-    if (authUser && req.homeowner_id !== authUser.id) {
-      const { data: techRow } = await admin
-        .from("technicians")
-        .select("id, trade_category, is_verified")
-        .eq("user_id", authUser.id)
-        .maybeSingle();
-      const canTechView =
-        Boolean(techRow?.is_verified) &&
-        Boolean(consult) &&
-        (consult?.technician_id === techRow?.id ||
-          (consult?.status === "WAITING_TECH" &&
-            consult?.trade_category === techRow?.trade_category));
-      if (!canTechView) {
-        return apiError(
-          "You do not have permission to view this consultation.",
-          "FORBIDDEN",
-          403
-        );
+    if (authUser) {
+      if (req.homeowner_id !== authUser.id) {
+        const { data: techRow } = await admin
+          .from("technicians")
+          .select("id, trade_category, is_verified")
+          .eq("user_id", authUser.id)
+          .maybeSingle();
+        const canTechView =
+          Boolean(techRow?.is_verified) &&
+          Boolean(consult) &&
+          (consult?.technician_id === techRow?.id ||
+            (consult?.status === "WAITING_TECH" &&
+              consult?.trade_category === techRow?.trade_category));
+        if (!canTechView) {
+          return apiError(
+            "You do not have permission to view this consultation.",
+            "FORBIDDEN",
+            403
+          );
+        }
       }
+    } else {
+      const anonBlocked = assertAnonymousRequestPilotScope(req);
+      if (anonBlocked) return anonBlocked;
     }
 
     const triage = (req.ai_triage_json ?? {}) as Partial<HandyTriageResult>;
@@ -392,21 +411,82 @@ export async function POST(request: Request) {
           .select("*")
           .eq("id", rawReqId)
           .maybeSingle();
-        if (data) {
-          reqRow = data as ServiceRequest;
+        if (!data) {
+          return apiError(
+            "Consultation request not found.",
+            "REQUEST_NOT_FOUND",
+            404
+          );
+        }
+        reqRow = data as ServiceRequest;
+      }
+
+      if (reqRow) {
+        if (authUser) {
+          if (reqRow.homeowner_id !== authUser.id) {
+            return apiError(
+              "You do not have permission to start a consultation for this request.",
+              "FORBIDDEN",
+              403
+            );
+          }
+        } else {
+          const anonBlocked = assertAnonymousRequestPilotScope(reqRow);
+          if (anonBlocked) return anonBlocked;
         }
       }
 
-      if (reqRow && authUser && reqRow.homeowner_id !== authUser.id) {
+      const cleanClientTriage = stripClientControlledTriageFields(
+        body.triage_result
+      );
+      const triageCandidate = reqRow
+        ? reqRow.ai_triage_json
+        : cleanClientTriage;
+      const bodyDescription =
+        typeof body.description === "string" ? body.description.trim() : "";
+
+      if (
+        isTriageHighRisk(reqRow ? reqRow.ai_triage_json : body.triage_result)
+      ) {
         return apiError(
-          "You do not have permission to start a consultation for this request.",
-          "FORBIDDEN",
+          "Online Tech Consultant is locked for high-risk safety issues. Please book an On-Site Verified Pro.",
+          "CONSULT_BLOCKED_HIGH_RISK",
           403
         );
       }
 
-      const triageCandidate = reqRow?.ai_triage_json ?? body.triage_result ?? null;
-      if (isTriageHighRisk(triageCandidate)) {
+      const candidateRecord = (triageCandidate ?? null) as Partial<HandyTriageResult> | null;
+      const combinedSafetyText = [
+        reqRow?.description || "",
+        bodyDescription,
+        typeof candidateRecord?.issue_summary === "string"
+          ? candidateRecord.issue_summary
+          : "",
+        typeof candidateRecord?.job_brief === "string"
+          ? candidateRecord.job_brief
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const candidateSymptoms: string[] = [
+        ...(Array.isArray(body.symptoms) ? body.symptoms.map(String) : []),
+        ...(Array.isArray(candidateRecord?.symptom_checklist)
+          ? candidateRecord.symptom_checklist.map(String)
+          : []),
+      ];
+
+      if (!reqRow && !combinedSafetyText.trim()) {
+        return apiError(
+          "Please describe your issue first before starting an online consultation.",
+          "TRIAGE_REQUIRED",
+          400
+        );
+      }
+
+      if (
+        evaluateDeterministicSafety(candidateSymptoms, combinedSafetyText)
+          .triggered
+      ) {
         return apiError(
           "Online Tech Consultant is locked for high-risk safety issues. Please book an On-Site Verified Pro.",
           "CONSULT_BLOCKED_HIGH_RISK",
@@ -555,9 +635,19 @@ export async function POST(request: Request) {
         return apiError("Consultation request not found.", "REQUEST_NOT_FOUND", 404);
       }
       const req = reqRow as ServiceRequest;
-      if (authUser && req.homeowner_id !== authUser.id) {
-        return apiError("Forbidden.", "FORBIDDEN", 403);
+      if (authUser) {
+        if (req.homeowner_id !== authUser.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      } else {
+        const anonBlocked = assertAnonymousRequestPilotScope(req);
+        if (anonBlocked) return anonBlocked;
       }
+      const demoOnlyBlocked = assertDemoOnlyPilotActorAndRequest(
+        authUser,
+        req.homeowner_id
+      );
+      if (demoOnlyBlocked) return demoOnlyBlocked;
       if (isTriageHighRisk(req.ai_triage_json)) {
         return apiError(
           "Online Tech Consultant is locked for high-risk safety issues.",
@@ -662,6 +752,10 @@ export async function POST(request: Request) {
           return apiError("Consultation request not found.", "REQUEST_NOT_FOUND", 404);
         }
         const req = reqRow as ServiceRequest;
+        if (!authUser) {
+          const anonReqBlocked = assertAnonymousRequestPilotScope(req);
+          if (anonReqBlocked) return anonReqBlocked;
+        }
         if (isTriageHighRisk(req.ai_triage_json)) {
           return apiError(
             "Online Tech Consultant is locked for high-risk safety issues.",
@@ -786,6 +880,10 @@ export async function POST(request: Request) {
         return apiError("Consultation request not found.", "REQUEST_NOT_FOUND", 404);
       }
       const req = reqRow as ServiceRequest;
+      if (!authUser) {
+        const anonReqBlocked = assertAnonymousRequestPilotScope(req);
+        if (anonReqBlocked) return anonReqBlocked;
+      }
       const consult = extractOnlineConsult(req.ai_triage_json);
       if (!consult) {
         return apiError("Consultation not found.", "CONSULT_NOT_FOUND", 404);
@@ -896,8 +994,13 @@ export async function POST(request: Request) {
       }
 
       if (senderRoleRaw === "homeowner") {
-        if (authUser && req.homeowner_id !== authUser.id) {
-          return apiError("Forbidden.", "FORBIDDEN", 403);
+        if (authUser) {
+          if (req.homeowner_id !== authUser.id) {
+            return apiError("Forbidden.", "FORBIDDEN", 403);
+          }
+        } else {
+          const anonReqBlocked = assertAnonymousRequestPilotScope(req);
+          if (anonReqBlocked) return anonReqBlocked;
         }
       } else {
         const techIdParam =
@@ -920,16 +1023,26 @@ export async function POST(request: Request) {
               403
             );
           }
-        } else if (
-          techIdParam &&
-          consult.technician_id &&
-          consult.technician_id !== techIdParam
-        ) {
-          return apiError(
-            "Only the assigned consultant can reply in this session.",
-            "FORBIDDEN",
-            403
-          );
+        } else {
+          const anonReqBlocked = assertAnonymousRequestPilotScope(req);
+          if (anonReqBlocked) return anonReqBlocked;
+          if (techIdParam) {
+            const anonTechBlocked = assertAnonymousPilotScope({
+              technicianId: techIdParam,
+            });
+            if (anonTechBlocked) return anonTechBlocked;
+          }
+          if (
+            techIdParam &&
+            consult.technician_id &&
+            consult.technician_id !== techIdParam
+          ) {
+            return apiError(
+              "Only the assigned consultant can reply in this session.",
+              "FORBIDDEN",
+              403
+            );
+          }
         }
       }
 
@@ -999,8 +1112,13 @@ export async function POST(request: Request) {
         return apiError("Consultation request not found.", "REQUEST_NOT_FOUND", 404);
       }
       const req = reqRow as ServiceRequest;
-      if (authUser && req.homeowner_id !== authUser.id) {
-        return apiError("Forbidden.", "FORBIDDEN", 403);
+      if (authUser) {
+        if (req.homeowner_id !== authUser.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      } else {
+        const anonBlocked = assertAnonymousRequestPilotScope(req);
+        if (anonBlocked) return anonBlocked;
       }
 
       const consult = extractOnlineConsult(req.ai_triage_json);
@@ -1064,8 +1182,13 @@ export async function POST(request: Request) {
         return apiError("Consultation request not found.", "REQUEST_NOT_FOUND", 404);
       }
       const req = reqRow as ServiceRequest;
-      if (authUser && req.homeowner_id !== authUser.id) {
-        return apiError("Forbidden.", "FORBIDDEN", 403);
+      if (authUser) {
+        if (req.homeowner_id !== authUser.id) {
+          return apiError("Forbidden.", "FORBIDDEN", 403);
+        }
+      } else {
+        const anonBlocked = assertAnonymousRequestPilotScope(req);
+        if (anonBlocked) return anonBlocked;
       }
 
       const consult = extractOnlineConsult(req.ai_triage_json);

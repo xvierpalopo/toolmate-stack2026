@@ -114,6 +114,7 @@ export interface OnlineConsultRecord {
   paid_at?: string;
   credit_redeemed?: boolean;
   credit_booking_id?: string;
+  credit_reserved_booking_id?: string | null;
   technician_id?: string;
   technician_name?: string;
   declined_by: string[];
@@ -290,10 +291,41 @@ export function isTriageHighRisk(triageJson: unknown): boolean {
  * Deliberately stays true even when the consult ended in HAZARD_FLAGGED
  * so homeowners never lose their paid Rp 15,000 credit.
  */
-export function isConsultCreditEligible(triageJson: unknown): boolean {
+export function isConsultCreditEligible(
+  triageJson: unknown,
+  forBookingId?: string | null
+): boolean {
   const consult = extractOnlineConsult(triageJson);
   if (!consult) return false;
-  return consult.payment_status === "PAID" && consult.credit_redeemed !== true;
+  if (consult.payment_status !== "PAID" || consult.credit_redeemed === true) {
+    return false;
+  }
+  if (consult.credit_reserved_booking_id) {
+    return Boolean(
+      forBookingId && consult.credit_reserved_booking_id === forBookingId
+    );
+  }
+  return true;
+}
+
+/**
+ * Strips server-controlled consult/credit fields from client-supplied triage JSON
+ * before persisting to `service_requests.ai_triage_json`.
+ */
+export function stripClientControlledTriageFields(
+  raw: unknown
+): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const clean: Record<string, unknown> = {
+    ...(raw as Record<string, unknown>),
+  };
+  delete clean.online_consult;
+  delete clean.consult_credit_idr;
+  delete clean.credit_redeemed;
+  delete clean.credit_reserved_booking_id;
+  return clean;
 }
 
 export function mergeTriageJson(
@@ -588,6 +620,114 @@ export async function syncOnlineConsultMidtransStatus(
   };
 }
 
+const inFlightCreditReservations = new Map<string, string>();
+
+export async function reserveConsultCredit(
+  admin: SupabaseClient,
+  requestId: string,
+  bookingId: string
+): Promise<boolean> {
+  if (!isValidUuid(requestId) || !isValidUuid(bookingId)) return false;
+
+  const existingInFlight = inFlightCreditReservations.get(requestId);
+  if (existingInFlight && existingInFlight !== bookingId) {
+    return false;
+  }
+  inFlightCreditReservations.set(requestId, bookingId);
+
+  try {
+    const { data: reqRow } = await admin
+      .from("service_requests")
+      .select("id, ai_triage_json")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (!reqRow) return false;
+    const triage = (reqRow as Pick<ServiceRequest, "ai_triage_json">)
+      .ai_triage_json;
+    const consult = extractOnlineConsult(triage);
+    if (!consult || consult.payment_status !== "PAID" || consult.credit_redeemed === true) {
+      return false;
+    }
+
+    if (
+      consult.credit_reserved_booking_id &&
+      consult.credit_reserved_booking_id !== bookingId
+    ) {
+      const { data: holderBooking } = await admin
+        .from("bookings")
+        .select("id, status")
+        .eq("id", consult.credit_reserved_booking_id)
+        .maybeSingle();
+      const holderStatus = String(holderBooking?.status ?? "");
+      if (
+        holderBooking &&
+        holderStatus !== "CANCELLED" &&
+        holderStatus !== "REFUNDED"
+      ) {
+        return false;
+      }
+    }
+
+    if (consult.credit_reserved_booking_id === bookingId) {
+      return true;
+    }
+
+    const nowIso = new Date().toISOString();
+    const mergedTriage = mergeOnlineConsultIntoTriage(triage, {
+      credit_reserved_booking_id: bookingId,
+      updated_at: nowIso,
+    });
+
+    const { error: updErr } = await admin
+      .from("service_requests")
+      .update({ ai_triage_json: mergedTriage })
+      .eq("id", requestId);
+
+    return !updErr;
+  } finally {
+    if (inFlightCreditReservations.get(requestId) === bookingId) {
+      inFlightCreditReservations.delete(requestId);
+    }
+  }
+}
+
+export async function releaseConsultCreditReservation(
+  admin: SupabaseClient,
+  requestId: string,
+  bookingId: string
+): Promise<void> {
+  if (!isValidUuid(requestId) || !isValidUuid(bookingId)) return;
+  const { data: reqRow } = await admin
+    .from("service_requests")
+    .select("id, ai_triage_json")
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (!reqRow) return;
+  const triage = (reqRow as Pick<ServiceRequest, "ai_triage_json">)
+    .ai_triage_json;
+  const consult = extractOnlineConsult(triage);
+  if (
+    !consult ||
+    consult.credit_redeemed === true ||
+    consult.credit_reserved_booking_id !== bookingId
+  ) {
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const mergedTriage = mergeOnlineConsultIntoTriage(triage, {
+    credit_reserved_booking_id: null,
+    updated_at: nowIso,
+  });
+
+  await admin
+    .from("service_requests")
+    .update({ ai_triage_json: mergedTriage })
+    .eq("id", requestId);
+}
+
 export async function markConsultCreditRedeemed(
   admin: SupabaseClient,
   requestId: string,
@@ -603,12 +743,13 @@ export async function markConsultCreditRedeemed(
   if (!reqRow) return;
   const triage = (reqRow as Pick<ServiceRequest, "ai_triage_json">)
     .ai_triage_json;
-  if (!isConsultCreditEligible(triage)) return;
+  if (!isConsultCreditEligible(triage, bookingId)) return;
 
   const nowIso = new Date().toISOString();
   const mergedTriage = mergeOnlineConsultIntoTriage(triage, {
     credit_redeemed: true,
     credit_booking_id: bookingId,
+    credit_reserved_booking_id: bookingId,
     updated_at: nowIso,
   });
 

@@ -5,6 +5,7 @@ import {
   isValidUuid,
 } from "@/lib/supabase";
 import {
+  assertAnonymousBookingPilotScope,
   assertBookingParticipant,
   resolveOptionalAuth,
 } from "@/lib/authGuard";
@@ -117,6 +118,39 @@ export async function POST(request: Request) {
         requiredRole
       );
       if (forbidden) return forbidden;
+    } else {
+      if (!bookingId || !isValidUuid(bookingId)) {
+        return apiError(
+          "Please sign in to access this account.",
+          "AUTH_REQUIRED",
+          401
+        );
+      }
+      const { data: bookingRow, error: bookingErr } = await admin
+        .from("bookings")
+        .select("id, request_id, technician_id")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (bookingErr) {
+        return apiError(
+          "Unable to verify booking access right now.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+      if (!bookingRow) {
+        return apiError(
+          "Please sign in to access this account.",
+          "AUTH_REQUIRED",
+          401
+        );
+      }
+      const anonBlocked = await assertAnonymousBookingPilotScope(
+        admin,
+        bookingRow as Booking
+      );
+      if (anonBlocked) return anonBlocked;
     }
 
     const safeBookingId =

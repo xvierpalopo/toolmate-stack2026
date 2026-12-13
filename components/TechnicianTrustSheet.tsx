@@ -75,8 +75,9 @@ export function TechnicianTrustSheet({
         technician.id,
         technician.verification_profile,
         technician.experience_years,
-        !technician.email ||
-          technician.email.toLowerCase().endsWith("@toolmate.demo")
+        technician.is_demo_account ??
+          (!technician.email ||
+            technician.email.toLowerCase().endsWith("@toolmate.demo"))
       )
     : null;
 
