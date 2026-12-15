@@ -9,6 +9,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { supabase } from "@/lib/supabase";
+import { LocaleTextBridge } from "@/components/LocaleTextBridge";
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
@@ -151,6 +152,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <LanguageContext.Provider value={value}>
+      <LocaleTextBridge />
       {children}
     </LanguageContext.Provider>
   );

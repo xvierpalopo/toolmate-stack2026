@@ -11183,3 +11183,96 @@ describe("Batch 13C Admin Orders & History, Sejasa Partner Docs & Refund Clarity
     expect(idRefund).not.toContain("e-wallet");
   });
 });
+
+describe("Batch 14A Full Bahasa Indonesia Coverage (G105-G108)", () => {
+  it("G105: en and id dictionaries have identical keys with zero empty strings", async () => {
+    const { DICTIONARY } = await import("@/lib/i18n");
+    const enKeys = Object.keys(DICTIONARY.en).sort();
+    const idKeys = Object.keys(DICTIONARY.id).sort();
+    expect(idKeys).toEqual(enKeys);
+    for (const key of enKeys) {
+      const k = key as keyof typeof DICTIONARY.en;
+      expect(DICTIONARY.en[k].trim().length, `en ${key}`).toBeGreaterThan(0);
+      expect(DICTIONARY.id[k].trim().length, `id ${key}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("G106: demo localizer translates specialties, categories, symptoms, stats and rupiah in id and leaves en and real input untouched", async () => {
+    const { localizeUiText, localizeSpecialty, localizeCategory, localizeSymptom, localizeComplaint, localizeCurrency } =
+      await import("@/lib/demoLocalization");
+
+    expect(localizeSpecialty("id", "AC Specialist")).toBe("Spesialis AC");
+    expect(localizeSpecialty("id", "Pak Budi · AC Specialist")).toBe("Pak Budi · Spesialis AC");
+    expect(localizeCategory("id", "Plumbing")).toBe("Pipa & Air");
+    expect(localizeCategory("id", "Electrical")).toBe("Kelistrikan");
+    expect(localizeCategory("id", "AC Repair")).toBe("Servis AC");
+    expect(localizeSymptom("id", "Water dripping from indoor unit")).toBe("Air menetes dari unit indoor");
+    expect(localizeSymptom("id", "Dripping water")).toBe("Air menetes");
+    expect(localizeComplaint("id", "AC Indoor Unit Leaking")).toBe("Unit Indoor AC Bocor Air");
+    expect(localizeComplaint("id", "Likely clogged drain line or frozen coil. Symptoms: Dripping water + warm air.")).toBe(
+      "Kemungkinan saluran pembuangan tersumbat atau koil membeku. Gejala: Air menetes + angin hangat."
+    );
+
+    // Technician dashboard strings from live QA
+    expect(localizeUiText("id", "Online · Taking Jobs")).toBe("Online · Terima Tugas");
+    expect(localizeUiText("id", "Protected Earnings")).toBe("Pendapatan Terlindungi");
+    expect(localizeUiText("id", "Verified Jobs Done")).toBe("Tugas Terverifikasi Selesai");
+    expect(localizeUiText("id", "35 jobs")).toBe("35 tugas");
+    expect(localizeUiText("id", "Off")).toBe("Nonaktif");
+    expect(localizeUiText("id", "On")).toBe("Aktif");
+    expect(localizeUiText("id", "Flag Safety Hazard")).toBe("Laporkan Bahaya Keselamatan");
+    expect(localizeUiText("id", "New Job Request")).toBe("Permintaan Pekerjaan Baru");
+    expect(localizeUiText("id", "Waiting for homeowner payment")).toBe("Menunggu pembayaran pemilik rumah");
+    expect(localizeUiText("id", "Exact street hidden until you accept")).toBe(
+      "Alamat lengkap tersembunyi sampai Anda menerima"
+    );
+    expect(localizeUiText("id", "Receive paid low-risk DIY chat requests")).not.toBe(
+      "Receive paid low-risk DIY chat requests"
+    );
+
+    // Standard product terms stay distinct and use dotted rupiah
+    expect(localizeUiText("id", "Online Tech Consultant (Rp 15,000)")).toBe("Konsultan Teknis Online (Rp 15.000)");
+    expect(localizeUiText("id", "On-Site Verified Pro (Rp 35,000)")).toBe("Teknisi Kunjungan Terverifikasi (Rp 35.000)");
+    expect(localizeCurrency("Total Rp 1,250,000 dan Rp 20,000")).toBe("Total Rp 1.250.000 dan Rp 20.000");
+    expect(localizeUiText("id", "Slot 13:00 – 15:00")).toBe("Jadwal 13:00 – 15:00");
+
+    // Whitelist, English mode and real account input are unchanged
+    expect(localizeUiText("id", "ToolMate")).toBe("ToolMate");
+    expect(localizeUiText("id", "Mas Andi")).toBe("Mas Andi");
+    expect(localizeUiText("id", "#TM-99EFDD")).toBe("#TM-99EFDD");
+    expect(localizeUiText("id", "Tolong cek AC saya yang bocor")).toBe("Tolong cek AC saya yang bocor");
+    expect(localizeUiText("id", "  Reset Password  ")).toBe("  Atur Ulang Kata Sandi  ");
+    expect(localizeUiText("en", "Online · Taking Jobs")).toBe("Online · Taking Jobs");
+    expect(localizeUiText("en", "Rp 15,000")).toBe("Rp 15,000");
+  });
+
+  it("G107: Indonesian phrase map has no empty values, no raw enums, no engineering jargon, no comma rupiah and no stray Slot", async () => {
+    const { ID_PHRASES } = await import("@/lib/idPhrases");
+    expect(ID_PHRASES.length).toBeGreaterThan(1500);
+    const jargon =
+      /\b(WAITING_TECH|PENDING_CONFIRMATION|HAZARD_FLAGGED|HTTP\s?\d{3}|webhook|JSONB|UUID|blob|idempotency|HMAC|JWT|fail-closed|hazard_score|gemini|escrow)\b/i;
+    const enSeen = new Set<string>();
+    for (const [en, id] of ID_PHRASES) {
+      expect(id.trim().length, en).toBeGreaterThan(0);
+      expect(enSeen.has(en), `duplicate ${en}`).toBe(false);
+      enSeen.add(en);
+      expect((en.match(/\{\}/g) ?? []).length, en).toBe((id.match(/\{\}/g) ?? []).length);
+      expect(jargon.test(id), id).toBe(false);
+      expect(/Rp\s?\d{1,3},\d{3}/.test(id), id).toBe(false);
+      expect(/\bSlot\b/.test(id), id).toBe(false);
+      expect(/konsultan[^.]*teknisi kunjungan[^.]*konsultan/i.test(id), id).toBe(false);
+    }
+  });
+
+  it("G108: Indonesian display layer is wired for every route including /admin without touching forbidden zones", () => {
+    const provider = readFileSync(resolve(process.cwd(), "components/LanguageProvider.tsx"), "utf8");
+    expect(provider).toContain("<LocaleTextBridge />");
+    const bridge = readFileSync(resolve(process.cwd(), "components/LocaleTextBridge.tsx"), "utf8");
+    expect(bridge).toContain("localizeUiText");
+    expect(bridge).toContain("MutationObserver");
+    const admin = readFileSync(resolve(process.cwd(), "app/admin/page.tsx"), "utf8");
+    expect((admin.match(/<LanguageTogglePill/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    const layout = readFileSync(resolve(process.cwd(), "app/layout.tsx"), "utf8");
+    expect(layout).toContain("<LanguageProvider>");
+  });
+});

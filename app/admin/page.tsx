@@ -38,6 +38,7 @@ import {
 import { LogoLockup } from "@/components/LogoLockup";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useTheme } from "@/components/ThemeProvider";
+import { LanguageTogglePill } from "@/components/LanguageTogglePill";
 import {
   AdminProfileModal,
   type AdminProfileSession,
@@ -736,14 +737,17 @@ export default function AdminDashboardPage() {
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-sm">
           <div className="flex items-center justify-between bg-[var(--bg-header)] px-5 py-4 text-white">
             <LogoLockup variant="dark" size="sm" />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
-            >
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
+            <div className="flex items-center gap-2">
+              <LanguageTogglePill variant="dark" />
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
+              >
+                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleAdminLogin} className="space-y-4 p-5 text-left">
@@ -916,7 +920,8 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <LanguageTogglePill variant="dark" />
             <button
               type="button"
               onClick={toggleTheme}
