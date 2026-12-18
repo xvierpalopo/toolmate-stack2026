@@ -11,6 +11,7 @@ import {
   Clock,
   Lock,
   MessageSquare,
+  Receipt,
   ShieldCheck,
   Star,
 } from "lucide-react";
@@ -21,7 +22,12 @@ import {
 import { DepokMap } from "@/components/DepokMap";
 import { NotificationBell } from "@/components/NotificationCenter";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import {
+  BookingReceiptSheet,
+  OrderHistoryAndReceiptSection,
+} from "@/components/OrderHistoryAndReceiptSection";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
+import { getEscrowFundPosition } from "@/lib/escrowDisplay";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -77,12 +83,12 @@ export default function BookingsTrackingPage() {
     nearestServiceHub,
     setLocationModalOpen,
     startNewRepair,
-    prepareDemoStage,
     refreshBookings,
     refreshTechnicians,
     cancelUnpaidBooking,
     expireBookingSla,
   } = useDemoApp();
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
   const [chatInitialChannel, setChatInitialChannel] = useState<
     "order" | "support"
@@ -147,17 +153,9 @@ export default function BookingsTrackingPage() {
     autoAdvanceRef.current = true;
     setArrivedPreparingQuote(true);
     autoAdvanceTimerRef.current = window.setTimeout(() => {
-      void (async () => {
-        const res = await prepareDemoStage("quote_sent");
-        if (res.ok) {
-          router.push("/bookings/quote");
-        } else {
-          setArrivedPreparingQuote(false);
-          autoAdvanceRef.current = false;
-        }
-      })();
-    }, 2000);
-  }, [activeRole, authUser, dbStatus, prepareDemoStage, router]);
+      void refreshBookings("homeowner", { silent: true });
+    }, 1500);
+  }, [activeRole, authUser, dbStatus, refreshBookings]);
   const hasHandoverReport = Boolean(
     liveBooking?.escrow_transactions?.some((tx) =>
       hasRealHandoverReport(tx.diagnostic_handover_report)
@@ -178,6 +176,16 @@ export default function BookingsTrackingPage() {
     stage1Tx?.status === "HELD_IN_ESCROW" || stage1Tx?.status === "PAID_OUT";
   const isAwaitingInspectionPayment =
     dbStatus === "WAITING_TECH" && !isStage1Paid;
+
+  const activeFundPos = liveBooking
+    ? getEscrowFundPosition({
+        bookingStatus: dbStatus,
+        transactions: liveBooking.escrow_transactions,
+        totalQuote: liveBooking.total_quote ?? serverTotalQuote,
+        role: "homeowner",
+        locale,
+      })
+    : null;
 
   const isBookingNonTerminal = Boolean(
     dbStatus &&
@@ -367,32 +375,36 @@ export default function BookingsTrackingPage() {
       </header>
 
       {bookingStage === "idle" ? (
-        <section className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
-          <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
-            {tr("No Active Booking Yet", "Belum Ada Pesanan Aktif")}
-          </h2>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            {tr(
-              "Scan a home repair issue or choose a verified nearby technician to lock a protected schedule.",
-              "Foto masalah rumah Anda atau pilih teknisi terverifikasi terdekat untuk menjadwalkan kunjungan."
-            )}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            <Link
-              href="/scan"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
-            >
-              <Camera size={15} strokeWidth={1.75} />
-              <span>{tr("Scan Issue Photo", "Foto & Cek Masalah")}</span>
-            </Link>
-            <Link
-              href="/technicians"
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-            >
-              {tr("Browse Technicians", "Lihat Teknisi")}
-            </Link>
-          </div>
-        </section>
+        <div className="mt-4 space-y-4">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
+            <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
+              {tr("No Active Booking Yet", "Belum Ada Pesanan Aktif")}
+            </h2>
+            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+              {tr(
+                "Scan a home repair issue or choose a verified nearby technician to lock a protected schedule.",
+                "Foto masalah rumah Anda atau pilih teknisi terverifikasi terdekat untuk menjadwalkan kunjungan."
+              )}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <Link
+                href="/scan"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
+              >
+                <Camera size={15} strokeWidth={1.75} />
+                <span>{tr("Scan Issue Photo", "Foto & Cek Masalah")}</span>
+              </Link>
+              <Link
+                href="/technicians"
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                {tr("Browse Technicians", "Lihat Teknisi")}
+              </Link>
+            </div>
+          </section>
+
+          <OrderHistoryAndReceiptSection role="homeowner" />
+        </div>
       ) : (
         <div className="mt-3.5 grid grid-cols-1 gap-4">
           <AdminMediationBanner
@@ -401,6 +413,30 @@ export default function BookingsTrackingPage() {
             role="homeowner"
             onOpenChat={activeBookingId ? () => openChat("support") : undefined}
           />
+
+          {activeFundPos &&
+            (activeFundPos.isMediationPaused || activeFundPos.isHoldWindow48h) && (
+              <section
+                data-testid="homeowner-escrow-status-callout"
+                className={`rounded-xl border p-3.5 text-left ${
+                  activeFundPos.isMediationPaused
+                    ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-title)]"
+                    : "border-[var(--warning-border)] bg-[var(--warning-bg-soft)] text-[var(--warning-title)]"
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck size={16} strokeWidth={2} className="mt-0.5 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-extrabold leading-snug">
+                      {activeFundPos.headline}
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
+                      {activeFundPos.detail}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
 
           {bookingHazardFlag?.flagged && (
             <section
@@ -874,10 +910,44 @@ export default function BookingsTrackingPage() {
               </div>
             </section>
 
-            <EscrowAuditTrail transactions={liveBooking?.escrow_transactions} />
+            <EscrowAuditTrail
+              transactions={liveBooking?.escrow_transactions}
+              bookingStatus={dbStatus}
+              role="homeowner"
+            />
+
+            {liveBooking && (
+              <button
+                type="button"
+                data-testid="homeowner-open-active-receipt-btn"
+                onClick={() => setReceiptOpen(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <Receipt size={15} strokeWidth={1.9} />
+                <span>
+                  {tr(
+                    "View Payment Receipt & Breakdown",
+                    "Lihat Bukti & Rincian Transaksi"
+                  )}
+                </span>
+              </button>
+            )}
+
+            <OrderHistoryAndReceiptSection
+              role="homeowner"
+              activeBookingId={activeBookingId}
+            />
           </div>
         </div>
       )}
+
+      <BookingReceiptSheet
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        booking={liveBooking}
+        role="homeowner"
+        homeownerDisplayName={homeownerProfile.fullName}
+      />
 
       <ProChatSheet
         open={safetyChatOpen}

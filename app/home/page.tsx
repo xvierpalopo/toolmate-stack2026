@@ -153,10 +153,16 @@ export default function HomeownerHomePage() {
           <div className="mt-5 text-left">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <p className="truncate text-[12px] font-semibold text-[#D6CFCB]">
                     {t("home.hi", { name: homeownerProfile.fullName })}
                   </p>
+                  <span
+                    data-testid="home-role-badge"
+                    className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-white/90"
+                  >
+                    {t("common.roleHomeowner")}
+                  </span>
                   <LanguageTogglePill variant="dark" className="shrink-0" />
                 </div>
                 <h1 className="mt-1 whitespace-pre-line font-display text-[22px] font-extrabold leading-[1.2] tracking-tight text-white">

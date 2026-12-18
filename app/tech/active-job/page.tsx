@@ -12,6 +12,7 @@ import {
   MapPin,
   MessageSquare,
   Plus,
+  Receipt,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
@@ -39,6 +40,8 @@ import {
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
+import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { BookingReceiptSheet } from "@/components/OrderHistoryAndReceiptSection";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -125,6 +128,7 @@ export default function TechActiveJobPage() {
   // null = untouched default note, rendered in the active language
   const [hazardNoteDraft, setHazardNote] = useState<string | null>(null);
   const [flaggingHazard, setFlaggingHazard] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   function openChat(channel: "order" | "support" = "order") {
     setChatInitialChannel(channel);
@@ -831,6 +835,12 @@ export default function TechActiveJobPage() {
                       "Kendala Sedang Ditinjau · Pencairan Ditahan"
                     )}
                   </div>
+                  <p className="mt-1 text-[12px] font-bold leading-snug text-[var(--danger-fg)]">
+                    {tr(
+                      "Funds held (awaiting verification / mediation) — safely recorded in escrow, payout paused.",
+                      "Dana ditahan (menunggu verifikasi / mediasi) — tercatat aman di sistem, belum cair."
+                    )}
+                  </p>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
                     <span className="font-bold">
                       {localizeComplaint(
@@ -906,8 +916,8 @@ export default function TechActiveJobPage() {
               </div>
               <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
                 {tr(
-                  "Our support team is mediating this dispute. Funds remain safely paused until a decision is reached.",
-                  "Tim bantuan kami sedang menengahi kendala ini. Dana tetap ditahan dengan aman sampai ada keputusan."
+                  "Funds held (awaiting verification / mediation) — recorded safely in escrow until support finishes review.",
+                  "Dana ditahan (menunggu verifikasi / mediasi) — tercatat aman di sistem sampai tim bantuan selesai meninjau."
                 )}
               </p>
             </section>
@@ -937,8 +947,8 @@ export default function TechActiveJobPage() {
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
                 {tr(
-                  `Waiting for ${homeownerName} to confirm repair completion and release your payout.`,
-                  `Menunggu ${homeownerName} mengonfirmasi perbaikan selesai dan mencairkan pembayaran Anda.`
+                  `Funds held (48-hour verification window) — recorded safely in escrow. Payout releases once ${homeownerName} confirms or after 48 hours.`,
+                  `Dana ditahan (masa tahan 48 jam — menunggu verifikasi). Tercatat aman di sistem dan cair setelah ${homeownerName} konfirmasi atau lewat 48 jam.`
                 )}
               </p>
             </section>
@@ -1240,8 +1250,40 @@ export default function TechActiveJobPage() {
               )}
             </>
           )}
+
+          {techBooking && (
+            <div className="space-y-3">
+              <EscrowAuditTrail
+                transactions={techBooking.escrow_transactions}
+                bookingStatus={dbStatus}
+                role="technician"
+              />
+              <button
+                type="button"
+                data-testid="tech-open-active-receipt-btn"
+                onClick={() => setReceiptOpen(true)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <Receipt size={15} strokeWidth={1.9} />
+                <span>
+                  {tr(
+                    "View Earnings & Transaction Breakdown",
+                    "Lihat Rincian Pendapatan & Transaksi"
+                  )}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
+
+      <BookingReceiptSheet
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        booking={techBooking}
+        role="technician"
+        homeownerDisplayName={homeownerName}
+      />
 
       <ProChatSheet
         open={safetyChatOpen}

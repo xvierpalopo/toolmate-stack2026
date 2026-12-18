@@ -1860,9 +1860,20 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
             Boolean(stateRef.current.dismissedBookingId) &&
             list[0].id === stateRef.current.dismissedBookingId;
           if (!isDismissedTop) {
+            const TERMINAL = new Set<BookingStatus>([
+              "COMPLETED",
+              "HANDOVER_COMPLETED",
+              "REFUNDED",
+              "CANCELLED",
+            ]);
+            const matched = list.find(
+              (b) => b.id === stateRef.current.activeBookingId
+            );
+            const newestActive = list.find((b) => !TERMINAL.has(b.status));
             const current =
-              list.find((b) => b.id === stateRef.current.activeBookingId) ||
-              list[0];
+              matched && (!TERMINAL.has(matched.status) || !newestActive)
+                ? matched
+                : newestActive || list[0];
             setState((prev) => applyBookingToState(prev, current));
           }
         } else {

@@ -222,6 +222,10 @@ const EN_DICT = {
   "schedule.weekdayHours": "Mon – Fri Window",
   "schedule.weekendHours": "Sat – Sun Window",
   "schedule.travelBuffer": "30-min travel buffer",
+  "schedule.slotClosed": "Blocked",
+  "schedule.closedOfflineDesc": "Blocked for offline work",
+  "schedule.manageTitle": "Manage Schedule Blocks",
+  "schedule.manageSubtitle": "1-tap block offline jobs & working hours",
   "profile.workBaseTitle": "Work Base & Service Radius",
   "profile.coverageUpTo": "Covers up to {km} km",
 } as const;
@@ -440,6 +444,10 @@ const ID_DICT: Record<TranslationKey, string> = {
   "schedule.weekdayHours": "Jam Kerja Sen – Jum",
   "schedule.weekendHours": "Jam Kerja Sab – Min",
   "schedule.travelBuffer": "Jeda perjalanan 30 mnt",
+  "schedule.slotClosed": "Tutup",
+  "schedule.closedOfflineDesc": "Tutup — jadwal di luar aplikasi",
+  "schedule.manageTitle": "Atur Jadwal Tutup",
+  "schedule.manageSubtitle": "Tutup jadwal 1-ketuk untuk pekerjaan di luar aplikasi",
   "profile.workBaseTitle": "Area Kerja & Jangkauan",
   "profile.coverageUpTo": "Jangkauan hingga {km} km",
 };

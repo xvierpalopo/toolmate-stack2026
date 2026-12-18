@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   MessageSquare,
+  Receipt,
   ShieldCheck,
   Star,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import { extractBookingHazardFlag } from "@/lib/consultDefaults";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { EscrowAuditTrail } from "@/components/EscrowAuditTrail";
+import { BookingReceiptSheet } from "@/components/OrderHistoryAndReceiptSection";
 import { RouteStateGuard } from "@/components/RouteStateGuard";
 import {
   getRouteMismatchRedirect,
@@ -112,6 +114,7 @@ export default function BookingCompletePage() {
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInitialChannel, setChatInitialChannel] = useState<
     "order" | "support"
@@ -581,8 +584,8 @@ export default function BookingCompletePage() {
                   </div>
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
                     {tr(
-                      "Our support team is mediating this case while your funds remain frozen.",
-                      "Tim bantuan kami sedang memediasi kasus ini sementara dana Anda tetap ditahan."
+                      "Funds safely held in escrow — payout paused during mediation until our support team finishes reviewing this case.",
+                      "Dana aman ditahan di escrow — belum diteruskan ke teknisi hingga mediasi tim bantuan selesai."
                     )}
                   </p>
                 </div>
@@ -638,6 +641,12 @@ export default function BookingCompletePage() {
                   <div className="font-display text-[14px] font-extrabold text-[var(--danger-fg)]">
                     {tr("Payout Paused · Issue Open", "Pencairan Ditahan · Kendala Aktif")}
                   </div>
+                  <p className="mt-1 text-[12px] font-semibold leading-snug text-[var(--danger-title)]">
+                    {tr(
+                      "Funds safely held in escrow — payout paused during mediation.",
+                      "Dana aman ditahan di escrow — belum diteruskan ke teknisi hingga mediasi selesai."
+                    )}
+                  </p>
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
@@ -678,8 +687,8 @@ export default function BookingCompletePage() {
                   </div>
                   <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                     {tr(
-                      "Payment releases automatically in 48 hours if no issue is reported.",
-                      "Pembayaran cair otomatis dalam 48 jam jika tidak ada kendala yang dilaporkan."
+                      "Funds safely held in escrow during the 48-hour window — payout releases only after you confirm or after 48 hours if no issue is reported.",
+                      "Dana aman ditahan di escrow selama masa tahan 48 jam — belum diteruskan ke teknisi hingga Anda konfirmasi atau 48 jam tanpa kendala."
                     )}
                   </p>
                 </div>
@@ -764,7 +773,28 @@ export default function BookingCompletePage() {
             </section>
           )}
 
-          <EscrowAuditTrail transactions={liveBooking?.escrow_transactions} />
+          <EscrowAuditTrail
+            transactions={liveBooking?.escrow_transactions}
+            bookingStatus={dbStatus}
+            role="homeowner"
+          />
+
+          {liveBooking && (
+            <button
+              type="button"
+              data-testid="complete-open-receipt-btn"
+              onClick={() => setReceiptOpen(true)}
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            >
+              <Receipt size={15} strokeWidth={1.9} />
+              <span>
+                {tr(
+                  "View Payment Receipt & Breakdown",
+                  "Lihat Bukti & Rincian Transaksi"
+                )}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Single Unified Verified Review (shown ONLY after COMPLETED) */}
@@ -983,6 +1013,13 @@ export default function BookingCompletePage() {
         open={issueOpen}
         onClose={() => setIssueOpen(false)}
         onSubmit={(payload) => submitIssueReport(payload)}
+      />
+
+      <BookingReceiptSheet
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        booking={liveBooking}
+        role="homeowner"
       />
 
       {/* Need Help Modal */}

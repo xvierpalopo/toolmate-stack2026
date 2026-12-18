@@ -176,7 +176,7 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
 | :--- | :--- | :--- |
 | Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
-| Automated Server Guardrails | 14/14 passing | 126/126 passing |
+| Automated Server Guardrails | 14/14 passing | 128/128 passing |
 | Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
 | Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, live `Ongoing Orders` KPI + `Orders & History` tab per category, full partner document & certification gallery, and 3-channel JSONB dispute chat |
 | Partner Onboarding & Language | Single-page form, English only | 4-Step Individual Partner wizard (KTP, Selfie+KTP, SKCK/Domicile, KK, Cert/Training, Work Tools, Portfolio, Payout) + bilingual EN/ID switcher (`en` default) across UI and Handy AI |

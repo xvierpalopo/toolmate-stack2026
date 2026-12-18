@@ -12,11 +12,30 @@ const STATUS_LABELS: Record<EscrowStatus, string> = {
   PENDING: "Awaiting Payment",
   HELD_IN_ESCROW: "Held in Escrow",
   PAID_OUT: "Paid Out",
-  DISPUTED: "Disputed",
+  DISPUTED: "Held in Escrow (Mediation)",
   REFUNDED: "Refunded",
   EXPIRED: "Expired",
   FAILED: "Failed",
 };
+
+function resolveTxStatusLabel(
+  txStatus: EscrowStatus,
+  bookingStatus?: string | null
+): string {
+  if (
+    txStatus === "DISPUTED" ||
+    bookingStatus === "DISPUTED" ||
+    bookingStatus === "UNDER_CS_REVIEW"
+  ) {
+    return bookingStatus === "UNDER_CS_REVIEW"
+      ? "Held in Escrow (Support Mediation)"
+      : "Held in Escrow (Mediation)";
+  }
+  if (txStatus === "HELD_IN_ESCROW" && bookingStatus === "PENDING_CONFIRMATION") {
+    return "Held in Escrow (48h Hold)";
+  }
+  return STATUS_LABELS[txStatus] || "Pending";
+}
 
 function formatMethodLabel(raw?: string | null): string {
   const val = (raw || "").toUpperCase();
@@ -101,6 +120,27 @@ export async function GET(request: Request) {
         (techUserId && profileMap.get(techUserId)) || "Verified Pro";
       const orderCode = `TM-${tx.booking_id.slice(0, 6).toUpperCase()}`;
 
+      const amount = Number(tx.amount ?? 0);
+      const consultCreditApplied =
+        tx.stage === "INSPECTION_FEE" && amount > 0 && amount < 35000;
+      const escrowContext =
+        tx.status === "DISPUTED" ||
+        booking?.status === "DISPUTED" ||
+        booking?.status === "UNDER_CS_REVIEW"
+          ? booking?.status === "UNDER_CS_REVIEW"
+            ? "support_mediation"
+            : "mediation"
+          : tx.status === "HELD_IN_ESCROW" &&
+              booking?.status === "PENDING_CONFIRMATION"
+            ? "hold_48h"
+            : tx.status === "HELD_IN_ESCROW"
+              ? "held"
+              : tx.status === "PAID_OUT"
+                ? "released"
+                : tx.status === "REFUNDED"
+                  ? "refunded"
+                  : "pending";
+
       return {
         id: tx.id,
         booking_id: tx.booking_id,
@@ -111,9 +151,11 @@ export async function GET(request: Request) {
         stage_key: String(tx.stage),
         stage_label: formatStageLabel(tx.stage),
         payment_method: formatMethodLabel(tx.payment_method),
-        amount: Number(tx.amount ?? 0),
+        amount,
+        consult_credit_applied: consultCreditApplied,
+        escrow_context: escrowContext,
         status_key: tx.status,
-        status_label: STATUS_LABELS[tx.status] || "Pending",
+        status_label: resolveTxStatusLabel(tx.status, booking?.status),
       };
     });
 
@@ -181,6 +223,8 @@ export async function GET(request: Request) {
           typeof oc.payment_method === "string" ? oc.payment_method : "QRIS"
         ),
         amount,
+        consult_credit_applied: false,
+        escrow_context: "released",
         status_key: "PAID_OUT",
         status_label: "Paid",
       });
@@ -220,7 +264,7 @@ export async function GET(request: Request) {
           : 0;
 
     const heldInEscrowIdr = typedTxs
-      .filter((tx) => tx.status === "HELD_IN_ESCROW")
+      .filter((tx) => tx.status === "HELD_IN_ESCROW" || tx.status === "DISPUTED")
       .reduce((sum, tx) => sum + Number(tx.amount ?? 0), 0);
 
     const filtered = allRows.filter((row) => {

@@ -737,7 +737,7 @@ export default function QuoteApprovalPage() {
                 </button>
               </div>
 
-              {!isQuoteSent && (
+              {!isQuoteSent && !confirmed && (
                 <p className="text-center text-[11.5px] font-semibold text-[var(--warning-fg)]">
                   {tr("Waiting for technician to send an itemized quote first.", "Menunggu teknisi mengirim rincian penawaran terlebih dahulu.")}
                 </p>

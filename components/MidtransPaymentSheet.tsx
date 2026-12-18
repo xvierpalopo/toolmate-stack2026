@@ -103,6 +103,11 @@ export function MidtransPaymentSheet({
   const [redirectSeconds, setRedirectSeconds] = useState(3);
   const navigatedRef = useRef(false);
   const hasSettledRef = useRef(false);
+  const onConfirmedNavigateRef = useRef(onConfirmedNavigate);
+
+  useEffect(() => {
+    onConfirmedNavigateRef.current = onConfirmedNavigate;
+  }, [onConfirmedNavigate]);
 
   const payment = charge?.payment ?? null;
 
@@ -122,8 +127,8 @@ export function MidtransPaymentSheet({
     if (navigatedRef.current) return;
     navigatedRef.current = true;
     setCancelPromptOpen(false);
-    onConfirmedNavigate();
-  }, [onConfirmedNavigate]);
+    onConfirmedNavigateRef.current();
+  }, []);
 
   useEffect(() => {
     if (!open || !confirmed) {
@@ -136,18 +141,15 @@ export function MidtransPaymentSheet({
         if (!cancelled) setRedirectSeconds(3);
       });
       const intervalId = window.setInterval(() => {
-        setRedirectSeconds((prev) => {
-          if (prev <= 1) {
-            window.clearInterval(intervalId);
-            handleNavigateOnce();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setRedirectSeconds((prev) => (prev > 1 ? prev - 1 : 1));
       }, 1000);
+      const navTimer = window.setTimeout(() => {
+        handleNavigateOnce();
+      }, 3000);
       return () => {
         cancelled = true;
         window.clearInterval(intervalId);
+        window.clearTimeout(navTimer);
       };
     }
     const timer = window.setTimeout(() => {
@@ -253,7 +255,10 @@ export function MidtransPaymentSheet({
                 data-testid="stage2-countdown-note"
                 className="text-center text-[12px] font-semibold text-[var(--text-secondary)]"
               >
-                Continuing to repair tracker in {Math.max(1, redirectSeconds)}s...
+                {tr(
+                  `Continuing to repair tracker in ${Math.max(1, redirectSeconds)}s...`,
+                  `Melanjutkan ke pelacakan perbaikan dalam ${Math.max(1, redirectSeconds)} dtk...`
+                )}
               </p>
             )}
             <button
@@ -262,7 +267,9 @@ export function MidtransPaymentSheet({
               data-testid="payment-confirmed-continue-btn"
               className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
             >
-              {stage === "REPAIR_BALANCE" ? "Continue Now" : confirmedCtaLabel}
+              {stage === "REPAIR_BALANCE"
+                ? tr("Continue Now", "Lanjutkan Sekarang")
+                : confirmedCtaLabel}
             </button>
           </div>
         ) : !charge ? null : isPaymentExpired ? (

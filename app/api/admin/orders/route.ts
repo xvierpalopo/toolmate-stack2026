@@ -27,6 +27,11 @@ export interface AdminOrderItem {
   technician_name: string;
   issue_summary: string;
   amount_idr: number;
+  stage1_amount_idr?: number;
+  stage2_amount_idr?: number;
+  consult_credit_applied?: boolean;
+  escrow_status_label: string;
+  escrow_tone: "held" | "hold48h" | "mediation" | "released" | "refunded" | "pending";
   stage_label: string;
   status_bucket: AdminOrderStatusBucket;
   updated_at: string;
@@ -130,7 +135,7 @@ export async function GET(request: Request) {
       { data: profileRows },
     ] = await Promise.all([
       admin.from("bookings").select("*"),
-      admin.from("escrow_transactions").select("booking_id, amount, status"),
+      admin.from("escrow_transactions").select("booking_id, stage, amount, status"),
       admin
         .from("service_requests")
         .select("id, homeowner_id, description, ai_triage_json, created_at"),
@@ -186,12 +191,64 @@ export async function GET(request: Request) {
     }
 
     const amountByBooking = new Map<string, number>();
+    const txDetailsByBooking = new Map<
+      string,
+      { stage1: number; stage2: number; statuses: string[] }
+    >();
     for (const tx of (txRows ?? []) as Array<
-      Pick<EscrowTransaction, "booking_id" | "amount" | "status">
+      Pick<EscrowTransaction, "booking_id" | "stage" | "amount" | "status">
     >) {
       if (tx.status === "EXPIRED" || tx.status === "FAILED") continue;
+      const amt = Number(tx.amount ?? 0);
       const cur = amountByBooking.get(tx.booking_id) ?? 0;
-      amountByBooking.set(tx.booking_id, cur + Number(tx.amount ?? 0));
+      amountByBooking.set(tx.booking_id, cur + amt);
+      const entry = txDetailsByBooking.get(tx.booking_id) ?? {
+        stage1: 0,
+        stage2: 0,
+        statuses: [],
+      };
+      if (tx.stage === "INSPECTION_FEE") {
+        entry.stage1 = Math.max(entry.stage1, Math.round(amt));
+      } else {
+        entry.stage2 = Math.max(entry.stage2, Math.round(amt));
+      }
+      entry.statuses.push(String(tx.status));
+      txDetailsByBooking.set(tx.booking_id, entry);
+    }
+
+    function resolveOrderEscrow(
+      status: BookingStatus,
+      txStatuses: string[]
+    ): { label: string; tone: AdminOrderItem["escrow_tone"] } {
+      if (
+        status === "DISPUTED" ||
+        status === "UNDER_CS_REVIEW" ||
+        txStatuses.includes("DISPUTED")
+      ) {
+        return {
+          label:
+            status === "UNDER_CS_REVIEW"
+              ? "Held in Escrow (Support Mediation)"
+              : "Held in Escrow (Mediation)",
+          tone: "mediation",
+        };
+      }
+      if (status === "PENDING_CONFIRMATION") {
+        return { label: "Held in Escrow (48h Hold)", tone: "hold48h" };
+      }
+      if (status === "COMPLETED" || status === "HANDOVER_COMPLETED") {
+        return { label: "Released to Technician", tone: "released" };
+      }
+      if (status === "REFUNDED") {
+        return { label: "Refunded to Homeowner", tone: "refunded" };
+      }
+      if (status === "CANCELLED") {
+        return { label: "Cancelled", tone: "pending" };
+      }
+      if (txStatuses.includes("HELD_IN_ESCROW")) {
+        return { label: "Held in Escrow", tone: "held" };
+      }
+      return { label: "Awaiting Payment", tone: "pending" };
     }
 
     const onsiteOrders: AdminOrderItem[] = ((bookingRows ?? []) as Booking[]).map(
@@ -211,6 +268,12 @@ export async function GET(request: Request) {
           (req?.description && req.description.trim()) ||
           "Home Repair Visit";
         const stage = mapBookingStage(b.status);
+        const txDetail = txDetailsByBooking.get(b.id) ?? {
+          stage1: 0,
+          stage2: 0,
+          statuses: [],
+        };
+        const escrowSummary = resolveOrderEscrow(b.status, txDetail.statuses);
         const protectedAmount =
           amountByBooking.get(b.id) ??
           (typeof b.total_quote === "number" && b.total_quote > 0
@@ -228,6 +291,12 @@ export async function GET(request: Request) {
           technician_name: technicianName,
           issue_summary: issueSummary,
           amount_idr: Math.max(0, Math.round(protectedAmount)),
+          stage1_amount_idr: txDetail.stage1,
+          stage2_amount_idr: txDetail.stage2,
+          consult_credit_applied:
+            txDetail.stage1 > 0 && txDetail.stage1 < 35000,
+          escrow_status_label: escrowSummary.label,
+          escrow_tone: escrowSummary.tone,
           stage_label: stage.label,
           status_bucket: stage.bucket,
           updated_at: b.updated_at || b.created_at || new Date().toISOString(),
@@ -288,6 +357,7 @@ export async function GET(request: Request) {
         req.created_at ||
         new Date().toISOString();
 
+      const consultPaid = String(oc.payment_status || "").toUpperCase() === "PAID";
       consultOrders.push({
         id: `consult-${req.id}`,
         order_code: orderCode,
@@ -299,6 +369,8 @@ export async function GET(request: Request) {
         technician_name: technicianName,
         issue_summary: issueSummary,
         amount_idr: amountIdr,
+        escrow_status_label: consultPaid ? "Paid (Consult Credit Eligible)" : "Awaiting Payment",
+        escrow_tone: consultPaid ? "released" : "pending",
         stage_label: stage.label,
         status_bucket: stage.bucket,
         updated_at: updatedAt,

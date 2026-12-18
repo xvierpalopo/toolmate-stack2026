@@ -136,6 +136,8 @@ interface AdminTxRow {
   stage_label: string;
   payment_method: string;
   amount: number;
+  consult_credit_applied?: boolean;
+  escrow_context?: string;
   status_key: string;
   status_label: string;
 }
@@ -232,19 +234,36 @@ function formatTxStageLabel(locale: Locale, tx: AdminTxRow): string {
 }
 
 function formatTxStatusLabel(locale: Locale, tx: AdminTxRow): string {
+  if (tx.escrow_context === "support_mediation") {
+    return pick(
+      locale,
+      "Held in Escrow · Support Mediation",
+      "Dana Ditahan · Mediasi Tim Bantuan"
+    );
+  }
+  if (tx.escrow_context === "mediation") {
+    return pick(locale, "Held in Escrow · Mediation", "Dana Ditahan · Mediasi");
+  }
+  if (tx.escrow_context === "hold_48h") {
+    return pick(
+      locale,
+      "Held in Escrow · 48h Hold",
+      "Dana Ditahan · Masa Tahan 48 Jam"
+    );
+  }
   switch (tx.status_key) {
     case "PENDING":
       return pick(locale, "Awaiting Payment", "Menunggu Pembayaran");
     case "HELD_IN_ESCROW":
-      return pick(locale, "Held in Escrow", "Dana Ditahan");
+      return pick(locale, "Held in Escrow", "Dana Ditahan di Escrow");
     case "PAID_OUT":
       return tx.stage_key === "ONLINE_CONSULT"
         ? pick(locale, "Paid", "Lunas")
-        : pick(locale, "Paid Out", "Sudah Dicairkan");
+        : pick(locale, "Paid Out", "Dana Dicairkan");
     case "DISPUTED":
-      return pick(locale, "Disputed", "Ada Kendala");
+      return pick(locale, "Held in Escrow · Mediation", "Dana Ditahan · Mediasi");
     case "REFUNDED":
-      return pick(locale, "Refunded", "Dikembalikan");
+      return pick(locale, "Refunded", "Dana Dikembalikan");
     case "EXPIRED":
       return pick(locale, "Expired", "Kedaluwarsa");
     case "FAILED":
@@ -252,6 +271,23 @@ function formatTxStatusLabel(locale: Locale, tx: AdminTxRow): string {
     default:
       return localizeMessage(locale, tx.status_label);
   }
+}
+
+const ORDER_ESCROW_ID: Record<string, string> = {
+  "Held in Escrow (Support Mediation)": "Dana Ditahan · Mediasi Tim Bantuan",
+  "Held in Escrow (Mediation)": "Dana Ditahan · Mediasi",
+  "Held in Escrow (48h Hold)": "Dana Ditahan · Masa Tahan 48 Jam",
+  "Held in Escrow": "Dana Ditahan di Escrow",
+  "Released to Technician": "Dana Dicairkan ke Teknisi",
+  "Refunded to Homeowner": "Dana Dikembalikan ke Pemilik Rumah",
+  "Paid (Consult Credit Eligible)": "Lunas (Bisa Potong Tahap 1)",
+  "Awaiting Payment": "Menunggu Pembayaran",
+  Cancelled: "Dibatalkan",
+};
+
+function formatOrderEscrowLabel(locale: Locale, label: string): string {
+  if (locale !== "id") return label;
+  return ORDER_ESCROW_ID[label] ?? localizeMessage(locale, label);
 }
 
 function formatPaymentMethod(locale: Locale, method: string): string {
@@ -3104,7 +3140,12 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
                           <td className="px-3 py-3 font-semibold text-[var(--text-primary)]">
-                            {formatTxStageLabel(locale, tx)}
+                            <div>{formatTxStageLabel(locale, tx)}</div>
+                            {tx.consult_credit_applied && (
+                              <div className="text-[10.5px] font-semibold text-[var(--success-fg)]">
+                                {tr("Includes Rp 15,000 consult credit", "Termasuk kredit konsultasi Rp 15.000")}
+                              </div>
+                            )}
                           </td>
                           <td className="px-3 py-3 text-[var(--text-secondary)]">
                             {formatPaymentMethod(locale, tx.payment_method)}
@@ -3385,14 +3426,43 @@ export default function AdminDashboardPage() {
                                 </div>
                               </td>
                               <td className="px-3 py-3 font-display font-extrabold text-[var(--text-primary)]">
-                                {formatRp(locale, order.amount_idr)}
+                                <div>{formatRp(locale, order.amount_idr)}</div>
+                                {(order.stage1_amount_idr || order.stage2_amount_idr) ? (
+                                  <div className="mt-0.5 font-sans text-[10.5px] font-semibold text-[var(--text-secondary)]">
+                                    {order.stage1_amount_idr
+                                      ? `${tr("S1", "T1")} ${formatRp(locale, order.stage1_amount_idr)}`
+                                      : ""}
+                                    {order.stage1_amount_idr && order.stage2_amount_idr ? " · " : ""}
+                                    {order.stage2_amount_idr
+                                      ? `${tr("S2", "T2")} ${formatRp(locale, order.stage2_amount_idr)}`
+                                      : ""}
+                                  </div>
+                                ) : null}
                               </td>
                               <td className="px-3 py-3">
-                                <span
-                                  className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
-                                >
-                                  {formatOrderStage(locale, order.stage_label)}
-                                </span>
+                                <div className="flex flex-col items-start gap-1">
+                                  <span
+                                    className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
+                                  >
+                                    {formatOrderStage(locale, order.stage_label)}
+                                  </span>
+                                  {order.escrow_status_label && (
+                                    <span
+                                      className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                                        order.escrow_tone === "mediation"
+                                          ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]"
+                                          : order.escrow_tone === "hold48h" ||
+                                              order.escrow_tone === "held"
+                                            ? "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
+                                            : order.escrow_tone === "released"
+                                              ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                                              : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                                      }`}
+                                    >
+                                      {formatOrderEscrowLabel(locale, order.escrow_status_label)}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-3 py-3 text-[11.5px] text-[var(--text-secondary)]">
                                 {formatShortDate(locale, order.updated_at)}
@@ -3435,6 +3505,24 @@ export default function AdminDashboardPage() {
                               {formatShortDate(locale, order.updated_at)}
                             </span>
                           </div>
+                          {order.escrow_status_label && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                              <span
+                                className={`inline-flex rounded-md border px-1.5 py-0.5 font-bold ${
+                                  order.escrow_tone === "mediation"
+                                    ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]"
+                                    : order.escrow_tone === "hold48h" ||
+                                        order.escrow_tone === "held"
+                                      ? "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
+                                      : order.escrow_tone === "released"
+                                        ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
+                                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                                }`}
+                              >
+                                {formatOrderEscrowLabel(locale, order.escrow_status_label)}
+                              </span>
+                            </div>
+                          )}
                         </article>
                       ))}
                     </div>

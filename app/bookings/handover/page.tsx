@@ -318,8 +318,8 @@ export default function HomeownerHandoverPage() {
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                       {tr(
-                        `Your Rp 35,000 inspection fee is frozen. ${selectedTechName} can approve a refund or request ToolMate Support mediation.`,
-                        `Biaya pengecekan Rp 35.000 Anda ditahan. ${selectedTechName} dapat menyetujui pengembalian dana atau meminta mediasi Tim Bantuan ToolMate.`
+                        `Funds safely held in escrow — payout paused during mediation. ${selectedTechName} can approve a refund or request ToolMate Support mediation.`,
+                        `Dana aman ditahan di escrow — belum diteruskan ke teknisi hingga mediasi selesai. ${selectedTechName} dapat menyetujui pengembalian dana atau meminta mediasi Tim Bantuan ToolMate.`
                       )}
                     </p>
                     {issueReport && (
@@ -362,8 +362,8 @@ export default function HomeownerHandoverPage() {
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                       {tr(
-                        "Our support team is reviewing the diagnostic report and your notes. Your Rp 35,000 remains held until mediation finishes.",
-                        "Tim bantuan kami sedang meninjau laporan diagnosa dan catatan Anda. Biaya Rp 35.000 tetap ditahan sampai mediasi selesai."
+                        "Funds safely held in escrow — payout paused during mediation while our support team reviews the diagnostic report and your notes.",
+                        "Dana aman ditahan di escrow — belum diteruskan ke teknisi hingga mediasi selesai. Tim bantuan sedang meninjau laporan diagnosa dan catatan Anda."
                       )}
                     </p>
                     <div className="mt-3 space-y-2">
@@ -559,6 +559,8 @@ export default function HomeownerHandoverPage() {
             {liveBooking && (
               <EscrowAuditTrail
                 transactions={liveBooking.escrow_transactions ?? []}
+                bookingStatus={dbStatus}
+                role="homeowner"
               />
             )}
           </>

@@ -913,7 +913,7 @@ export default function TechSchedulePage() {
                               : isPassedReadOnly
                                 ? tr("Time window has passed", "Waktunya sudah lewat")
                                 : effectiveLocked
-                                  ? tr("Blocked for offline work", "Ditutup untuk kerja di luar aplikasi")
+                                  ? tr("Blocked for offline work", "Tutup — jadwal di luar aplikasi")
                                   : tr("Open for homeowner bookings", "Terbuka untuk pesanan pemilik rumah")}
                           </div>
                         </div>
@@ -942,7 +942,7 @@ export default function TechSchedulePage() {
                             {busy
                               ? t("common.saving")
                               : effectiveLocked
-                                ? tr("Blocked", "Ditutup")
+                                ? tr("Blocked", "Tutup")
                                 : tr("Open", "Buka")}
                           </button>
                         )}

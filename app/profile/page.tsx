@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
@@ -25,6 +25,7 @@ import { getInitials, useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
 import { UserAvatar } from "@/components/UserAvatar";
 import { TechnicianBasePicker } from "@/components/TechnicianBasePicker";
+import { OrderHistoryAndReceiptSection } from "@/components/OrderHistoryAndReceiptSection";
 import {
   ProfileModals,
   type ProfileModalKey,
@@ -50,6 +51,7 @@ export default function ProfilePage() {
   const {
     authUser,
     activeRole,
+    activeBookingId,
     setActiveRole,
     isOnline,
     setIsOnline,
@@ -61,6 +63,7 @@ export default function ProfilePage() {
     updateTechnicianBaseLocation,
     updateProfileAvatar,
     authFetch,
+    refreshBookings,
     payoutAccounts,
     userLocation,
     savedHomeLocation,
@@ -99,7 +102,21 @@ export default function ProfilePage() {
   const [togglingConsult, setTogglingConsult] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    void refreshBookings(activeRole, { silent: true });
+  }, [activeRole, refreshBookings]);
+
   const isTech = activeRole === "technician";
+  const resolvedTechRating =
+    typeof currentTechRecord?.rating === "number"
+      ? currentTechRecord.rating
+      : 4.9;
+  const resolvedTechJobs =
+    typeof currentTechRecord?.jobs_count === "number"
+      ? currentTechRecord.jobs_count
+      : 42;
+  const resolvedTechArea =
+    currentTechRecord?.area || technicianBaseLocation.areaLabel || "Margonda, Depok";
   const activeName = isTech
     ? technicianProfile.fullName
     : homeownerProfile.fullName;
@@ -356,11 +373,29 @@ export default function ProfilePage() {
                   >
                     {isTech ? t("common.roleTechnician") : t("common.roleHomeowner")}
                   </span>
+                  {isTech && (authUser?.isVerified ?? true) && (
+                    <span
+                      data-testid="profile-tech-verified-badge"
+                      className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--success-fg)]"
+                    >
+                      {tr("3-Tier Verified", "Terverifikasi 3 Tahap")}
+                    </span>
+                  )}
+                  {!authUser && (
+                    <span
+                      data-testid="profile-demo-account-badge"
+                      className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-tint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]"
+                    >
+                      {tr("Demo Account", "Akun Demo")}
+                    </span>
+                  )}
                 </div>
 
                 {isTech ? (
                   <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[var(--text-secondary)]">
                     <span>{localizeSpecialty(locale, technicianProfile.specialty)}</span>
+                    <span>·</span>
+                    <span>{resolvedTechArea}</span>
                     <span>·</span>
                     <Star
                       size={12}
@@ -368,7 +403,11 @@ export default function ProfilePage() {
                       className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
                     />
                     <span>
-                      {tr("4.9", "4,9")} ({t("common.jobsCount", { count: 42 })})
+                      {resolvedTechRating.toLocaleString(
+                        locale === "id" ? "id-ID" : "en-US",
+                        { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+                      )}{" "}
+                      ({t("common.jobsCount", { count: resolvedTechJobs })})
                     </span>
                   </p>
                 ) : (
@@ -577,6 +616,13 @@ export default function ProfilePage() {
             )}
           </section>
         )}
+
+        {/* Transaction / Earnings History Summary */}
+        <OrderHistoryAndReceiptSection
+          role={isTech ? "technician" : "homeowner"}
+          activeBookingId={activeBookingId}
+          compact
+        />
 
         {/* Verified Standards Card */}
         <button

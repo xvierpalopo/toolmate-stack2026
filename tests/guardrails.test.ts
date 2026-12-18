@@ -93,6 +93,7 @@ import {
   sortTechnicianReviews,
 } from "@/lib/technicianReviews";
 import { isWithinTechnicianRadius } from "@/lib/technicianLocation";
+import { getEscrowFundPosition } from "@/lib/escrowDisplay";
 import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
@@ -12091,5 +12092,239 @@ describe("Batch 14F Polish & Clueless-User Resilience (G123-G126)", () => {
     const activeJob = read("app/tech/active-job/page.tsx");
     expect(activeJob).toContain("if (items.length === 0 || sendingQuote) return;");
     expect(activeJob).toContain("if (markingComplete || uploadingProof) return;");
+  });
+});
+
+describe("Schedule Indonesian Copy & Cross-Role Escrow History/Receipt Visibility (G127-G128)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  it("G127: Technician schedule Indonesian copy never uses Diblokir/Blokir/Blok Jadwal and uses natural Tutup wording", () => {
+    const schedulePage = read("app/tech/schedule/page.tsx");
+    const techJobs = read("app/tech/jobs/page.tsx");
+    const i18n = read("lib/i18n.ts");
+    const handyCtx = read("lib/handyContext.ts");
+
+    const forbidden = /\b(Diblokir|Blokir|memblokir|Blok Jadwal|blok jadwal)\b/i;
+    for (const [name, src] of [
+      ["app/tech/schedule/page.tsx", schedulePage],
+      ["app/tech/jobs/page.tsx", techJobs],
+      ["lib/i18n.ts", i18n],
+      ["lib/handyContext.ts", handyCtx],
+    ] as const) {
+      expect(src, name).not.toMatch(forbidden);
+    }
+
+    expect(schedulePage).toContain('tr("Blocked", "Tutup")');
+    expect(schedulePage).toContain(
+      'tr("Blocked for offline work", "Tutup — jadwal di luar aplikasi")'
+    );
+    expect(techJobs).toContain('tr("Manage Schedule Blocks", "Atur Jadwal Tutup")');
+    expect(techJobs).toContain(
+      "Tutup jadwal 1-ketuk untuk pekerjaan di luar aplikasi"
+    );
+  });
+
+  it("G128: Escrow status, invoice receipt, and transaction history stay synchronized across Homeowner, Technician, and Admin with zero raw DB enums", async () => {
+    const rawEnumRe =
+      /\b(WAITING_TECH|HELD_IN_ESCROW|PAID_OUT|PENDING_CONFIRMATION|UNDER_CS_REVIEW|DISPUTED|REBOOK_REQUIRED|INSPECTION_FEE|REPAIR_BALANCE)\b/;
+
+    // 1. Shared helper produces clear, zero-raw-enum fund positions for mediation & 48h hold
+    const stage1CreditTx = {
+      id: "tx-s1",
+      booking_id: "b-1",
+      stage: "INSPECTION_FEE" as const,
+      amount: 20000,
+      payment_method: "QRIS",
+      status: "DISPUTED" as const,
+      diagnostic_handover_report: null,
+      updated_at: new Date().toISOString(),
+    };
+    const stage2Tx = {
+      id: "tx-s2",
+      booking_id: "b-1",
+      stage: "REPAIR_BALANCE" as const,
+      amount: 150000,
+      payment_method: "QRIS",
+      status: "DISPUTED" as const,
+      diagnostic_handover_report: null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const hoMediation = getEscrowFundPosition({
+      bookingStatus: "DISPUTED",
+      transactions: [stage1CreditTx, stage2Tx],
+      role: "homeowner",
+      locale: "id",
+    });
+    expect(hoMediation.isMediationPaused).toBe(true);
+    expect(hoMediation.consultCreditApplied).toBe(true);
+    expect(hoMediation.totalProtected).toBe(170000);
+    expect(hoMediation.headline).toContain("Dana aman ditahan di escrow");
+    expect(hoMediation.headline).not.toMatch(rawEnumRe);
+
+    const techMediation = getEscrowFundPosition({
+      bookingStatus: "UNDER_CS_REVIEW",
+      transactions: [stage1CreditTx, stage2Tx],
+      role: "technician",
+      locale: "id",
+    });
+    expect(techMediation.isMediationPaused).toBe(true);
+    expect(techMediation.headline).toContain("Dana ditahan");
+    expect(techMediation.headline).toContain("mediasi");
+    expect(techMediation.headline).not.toMatch(rawEnumRe);
+
+    const techHold48 = getEscrowFundPosition({
+      bookingStatus: "PENDING_CONFIRMATION",
+      transactions: [
+        { ...stage1CreditTx, status: "HELD_IN_ESCROW" },
+        { ...stage2Tx, status: "HELD_IN_ESCROW" },
+      ],
+      role: "technician",
+      locale: "id",
+    });
+    expect(techHold48.isHoldWindow48h).toBe(true);
+    expect(techHold48.headline).toContain("48 jam");
+    expect(techHold48.headline).not.toMatch(rawEnumRe);
+
+    // 2. UI surfaces wire history/receipt & escrow status across Homeowner, Technician, and Profile
+    expect(read("app/bookings/page.tsx")).toContain("OrderHistoryAndReceiptSection");
+    expect(read("app/bookings/page.tsx")).toContain("BookingReceiptSheet");
+    expect(read("app/bookings/complete/page.tsx")).toContain("BookingReceiptSheet");
+    expect(read("app/tech/jobs/page.tsx")).toContain("OrderHistoryAndReceiptSection");
+    expect(read("app/tech/active-job/page.tsx")).toContain("EscrowAuditTrail");
+    expect(read("app/tech/active-job/page.tsx")).toContain("BookingReceiptSheet");
+    expect(read("app/profile/page.tsx")).toContain("OrderHistoryAndReceiptSection");
+
+    // 3. Admin /api/admin/transactions & /api/admin/orders sync mediation & 48h hold cleanly
+    const prevSecret = process.env.ADMIN_SESSION_SECRET;
+    process.env.ADMIN_SESSION_SECRET = "g128-admin-secret-for-test-only-32chars";
+    try {
+      const adminToken = createAdminSessionToken({
+        sub: "88888888-8888-4888-8888-888888888128",
+        email: "ops@toolmate.id",
+        name: "Ops Lead",
+        avatar_url: null,
+      });
+      const headers = {
+        Cookie: `toolmate_admin_session=${encodeURIComponent(adminToken)}`,
+      };
+
+      const reqId = "44444444-4444-4444-8444-444444441280";
+      const bDisputed = "55555555-5555-4555-8555-555555551281";
+      const bHold48 = "55555555-5555-4555-8555-555555551282";
+
+      seedDb({
+        profiles: [
+          { id: IDS.homeowner, role: "homeowner", full_name: "Rani", email: "rani@toolmate.demo" },
+          { id: IDS.techAUser, role: "technician", full_name: "Pak Budi", email: "budi@toolmate.demo" },
+        ],
+        technicians: [
+          {
+            id: IDS.techA,
+            user_id: IDS.techAUser,
+            trade_category: "ac",
+            is_verified: true,
+          },
+        ],
+        service_requests: [
+          {
+            id: reqId,
+            homeowner_id: IDS.homeowner,
+            description: "AC dripping water",
+            ai_triage_json: { trade_category: "ac", issue_summary: "AC Leaking" },
+          },
+        ],
+        bookings: [
+          {
+            id: bDisputed,
+            request_id: reqId,
+            technician_id: IDS.techA,
+            slot_id: IDS.slot1,
+            status: "DISPUTED",
+            total_quote: 185000,
+            idempotency_key: "idem-g128-disputed",
+          },
+          {
+            id: bHold48,
+            request_id: reqId,
+            technician_id: IDS.techA,
+            slot_id: "33333333-3333-4333-8333-333333333302",
+            status: "PENDING_CONFIRMATION",
+            total_quote: 185000,
+            idempotency_key: "idem-g128-hold48",
+          },
+        ],
+        escrow_transactions: [
+          {
+            id: "66666666-6666-4666-8666-666666661281",
+            booking_id: bDisputed,
+            stage: "INSPECTION_FEE",
+            amount: 20000,
+            payment_method: "QRIS",
+            status: "DISPUTED",
+            updated_at: new Date().toISOString(),
+          },
+          {
+            id: "66666666-6666-4666-8666-666666661282",
+            booking_id: bHold48,
+            stage: "REPAIR_BALANCE",
+            amount: 150000,
+            payment_method: "QRIS",
+            status: "HELD_IN_ESCROW",
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      });
+
+      const txRes = await getAdminTransactions(
+        new Request("http://localhost/api/admin/transactions", { headers })
+      );
+      expect(txRes.status).toBe(200);
+      const txJson = await txRes.json();
+      expect(txJson.data.kpis.held_in_escrow_idr).toBe(170000);
+      const disputedRow = (
+        txJson.data.transactions as Array<{
+          booking_id: string;
+          status_label: string;
+          consult_credit_applied: boolean;
+        }>
+      ).find((r) => r.booking_id === bDisputed);
+      const hold48Row = (
+        txJson.data.transactions as Array<{
+          booking_id: string;
+          status_label: string;
+        }>
+      ).find((r) => r.booking_id === bHold48);
+      expect(disputedRow?.status_label).toBe("Held in Escrow (Mediation)");
+      expect(disputedRow?.consult_credit_applied).toBe(true);
+      expect(hold48Row?.status_label).toBe("Held in Escrow (48h Hold)");
+      expect(disputedRow?.status_label).not.toMatch(rawEnumRe);
+      expect(hold48Row?.status_label).not.toMatch(rawEnumRe);
+
+      const ordersRes = await getAdminOrders(
+        new Request("http://localhost/api/admin/orders?status=all", { headers })
+      );
+      expect(ordersRes.status).toBe(200);
+      const ordersJson = await ordersRes.json();
+      for (const order of ordersJson.data.orders as Array<{
+        stage_label: string;
+        escrow_status_label: string;
+      }>) {
+        expect(order.stage_label).not.toMatch(rawEnumRe);
+        expect(order.escrow_status_label).not.toMatch(rawEnumRe);
+      }
+      const disputedOrder = (
+        ordersJson.data.orders as Array<{
+          id: string;
+          escrow_status_label: string;
+          escrow_tone: string;
+        }>
+      ).find((o) => o.id === `onsite-${bDisputed}`);
+      expect(disputedOrder?.escrow_status_label).toBe("Held in Escrow (Mediation)");
+      expect(disputedOrder?.escrow_tone).toBe("mediation");
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
+      else process.env.ADMIN_SESSION_SECRET = prevSecret;
+    }
   });
 });

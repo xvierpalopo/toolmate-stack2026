@@ -366,7 +366,7 @@ export function getHandyPageConfig({
       quickQuestions: isId
         ? [
             "Bagaimana jeda perjalanan 30 mnt bekerja?",
-            "Bisakah saya blok jadwal untuk kerja offline?",
+            "Bisakah saya tutup jadwal untuk pekerjaan di luar aplikasi?",
             "Cara ubah jam kerja mingguan?",
           ]
         : [
@@ -375,7 +375,7 @@ export function getHandyPageConfig({
             "How do I change weekly default hours?",
           ],
       defaultWelcome: isId
-        ? "Ketuk jadwal 2 jam yang tersedia untuk memblokir pekerjaan offline. ToolMate menjaga jeda perjalanan 30 menit di sekitar pesanan."
+        ? "Ketuk jadwal 2 jam yang tersedia untuk menutup jadwal pekerjaan di luar aplikasi. ToolMate menjaga jeda perjalanan 30 menit di sekitar pesanan."
         : "Tap any open 2-hour block to reserve it for offline work. ToolMate keeps a 30-minute travel buffer around accepted jobs.",
     };
   }

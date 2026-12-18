@@ -27,6 +27,8 @@ import { TechQuickGuideCard, openTechQuickGuide } from "@/components/TechQuickGu
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
+import { OrderHistoryAndReceiptSection } from "@/components/OrderHistoryAndReceiptSection";
+import { getEscrowFundPosition } from "@/lib/escrowDisplay";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -462,6 +464,15 @@ export default function TechJobsPage() {
     : "TM-ORDER";
 
   const techBooking = liveBookingsRole === "technician" ? liveBooking : null;
+  const techFundPos = techBooking
+    ? getEscrowFundPosition({
+        bookingStatus: dbStatus,
+        transactions: techBooking.escrow_transactions,
+        totalQuote: techBooking.total_quote,
+        role: "technician",
+        locale,
+      })
+    : null;
   const stage1Tx = techBooking?.escrow_transactions?.find(
     (tx) => tx.stage === "INSPECTION_FEE"
   );
@@ -601,6 +612,14 @@ export default function TechJobsPage() {
               <p className="mt-0.5 truncate text-[12.5px] text-white/80">
                 {localizeSpecialty(locale, technicianProfile.specialty)} · {techArea}
               </p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span
+                  data-testid="tech-jobs-verified-pill"
+                  className="inline-flex items-center rounded-md border border-[#22C55E]/35 bg-[#15803D]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#BBF7D0]"
+                >
+                  {tr("3-Tier Verified Technician", "Teknisi Terverifikasi 3 Tahap")}
+                </span>
+              </div>
             </div>
             <button
               type="button"
@@ -634,6 +653,19 @@ export default function TechJobsPage() {
             <div className="mt-1 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
               {formatRupiahLocale(locale, pendingPayout)}
             </div>
+            {techFundPos &&
+              (techFundPos.isMediationPaused || techFundPos.isHoldWindow48h) && (
+                <div
+                  data-testid="tech-kpi-escrow-status"
+                  className={`mt-1 text-[10.5px] font-bold leading-snug ${
+                    techFundPos.isMediationPaused
+                      ? "text-[var(--danger-fg)]"
+                      : "text-[var(--warning-fg)]"
+                  }`}
+                >
+                  {techFundPos.badge}
+                </div>
+              )}
           </div>
           <div className="tm-kpi-jobs relative overflow-hidden rounded-xl border p-3.5 text-left">
             <span
@@ -1158,6 +1190,12 @@ export default function TechJobsPage() {
                         `${homeownerName} Melaporkan Masalah · Pencairan Ditahan`
                       )}
                     </div>
+                    <p className="text-[11.5px] font-bold text-[var(--danger-fg)]">
+                      {tr(
+                        "Funds held (awaiting verification / mediation) — safely recorded in escrow, payout paused.",
+                        "Dana ditahan (menunggu verifikasi / mediasi) — tercatat aman di sistem, belum cair."
+                      )}
+                    </p>
                     <p className="text-[12px] text-[var(--text-primary)]">
                       {issueReport?.description ||
                         liveBooking?.issue_report?.reason ||
@@ -1198,8 +1236,28 @@ export default function TechJobsPage() {
                     </p>
                     <p className="mt-0.5 text-[var(--text-secondary)]">
                       {tr(
-                        "Support is reviewing this dispute while funds remain protected.",
-                        "Tim bantuan sedang meninjau kendala ini, dana tetap terlindungi."
+                        "Funds held (awaiting verification / mediation) — recorded safely in escrow until support finishes review.",
+                        "Dana ditahan (menunggu verifikasi / mediasi) — tercatat aman di sistem sampai tim bantuan selesai meninjau."
+                      )}
+                    </p>
+                  </div>
+                )}
+
+                {dbStatus === "PENDING_CONFIRMATION" && (
+                  <div
+                    data-testid="tech-jobs-hold48-banner"
+                    className="mt-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3 text-left text-[12px]"
+                  >
+                    <p className="font-bold text-[var(--warning-title)]">
+                      {tr(
+                        "Funds held (48-hour verification window)",
+                        "Dana ditahan (masa tahan 48 jam — menunggu verifikasi)"
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[var(--text-secondary)]">
+                      {tr(
+                        `Safely recorded in escrow. Payout releases to your account once ${homeownerName} confirms or after 48 hours.`,
+                        `Tercatat aman di sistem. Dana cair ke rekening Anda setelah ${homeownerName} konfirmasi atau lewat 48 jam.`
                       )}
                     </p>
                   </div>
@@ -1263,6 +1321,13 @@ export default function TechJobsPage() {
           )}
           </div>
         </section>
+
+        {/* Per-Order Job & Earnings History */}
+        <OrderHistoryAndReceiptSection
+          role="technician"
+          activeBookingId={activeBookingId}
+          className="mt-5"
+        />
 
         {/* Quick Links */}
         <section className="mt-5 space-y-2.5">
@@ -1328,12 +1393,12 @@ export default function TechJobsPage() {
                   </span>
                   <div>
                     <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                      {tr("Manage Schedule Blocks", "Atur Jadwal")}
+                      {tr("Manage Schedule Blocks", "Atur Jadwal Tutup")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-secondary)]">
                       {tr(
                         "1-tap block offline jobs & working hours",
-                        "Tutup jadwal & atur jam kerja sekali ketuk"
+                        "Tutup jadwal 1-ketuk untuk pekerjaan di luar aplikasi"
                       )}
                     </div>
                   </div>

@@ -4,11 +4,14 @@ import React, { useState } from "react";
 import { Check, ChevronDown, Copy, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { formatDateTimeLocale, formatRupiahLocale } from "@/lib/demoLocalization";
+import { getEscrowFundPosition } from "@/lib/escrowDisplay";
 import type { Locale } from "@/lib/i18n";
-import type { EscrowStatus, EscrowTransaction } from "@/types/database";
+import type { BookingStatus, EscrowStatus, EscrowTransaction } from "@/types/database";
 
 interface EscrowAuditTrailProps {
   transactions?: EscrowTransaction[] | null;
+  bookingStatus?: BookingStatus | null;
+  role?: "homeowner" | "technician";
 }
 
 const STATUS_STYLE: Record<EscrowStatus, string> = {
@@ -35,7 +38,7 @@ function formatPaymentStatus(
     case "PAID_OUT":
       return isId ? "Dana dicairkan" : "Payment released";
     case "DISPUTED":
-      return isId ? "Sedang ditinjau" : "Under review";
+      return isId ? "Dana ditahan · Mediasi" : "Held · Mediation";
     case "PENDING":
       return isId ? "Menunggu pembayaran" : "Waiting for payment";
     case "REFUNDED":
@@ -134,7 +137,11 @@ function formatAuditTime(iso: string, locale: Locale): string {
   );
 }
 
-export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
+export function EscrowAuditTrail({
+  transactions,
+  bookingStatus,
+  role = "homeowner",
+}: EscrowAuditTrailProps) {
   const { locale, tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -144,6 +151,14 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
   }
 
   const latest = transactions[0];
+  const fundPosition = getEscrowFundPosition({
+    bookingStatus,
+    transactions,
+    role,
+    locale,
+  });
+  const showHighlightBanner =
+    fundPosition.isMediationPaused || fundPosition.isHoldWindow48h;
 
   function handleCopyOrderId(orderId: string) {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -197,6 +212,19 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
           />
         </div>
       </button>
+
+      {showHighlightBanner && (
+        <div
+          data-testid="escrow-audit-position-banner"
+          className={`mx-3.5 mb-3 rounded-lg border px-3 py-2 text-[11.5px] font-semibold leading-snug ${
+            fundPosition.isMediationPaused
+              ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-title)]"
+              : "border-[var(--warning-border)] bg-[var(--warning-bg-soft)] text-[var(--warning-title)]"
+          }`}
+        >
+          {fundPosition.headline}
+        </div>
+      )}
 
       {open && (
         <div className="space-y-3 border-t border-[var(--border-divider)] px-4 py-3.5">
