@@ -14,7 +14,10 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
+import {
+  FloatingBottomSheet,
+  type BottomSheetCloseTrigger,
+} from "@/components/FloatingBottomSheet";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { BankLogo } from "@/components/BankLogo";
 import { CredConfirmationView } from "@/components/SwipeToConfirm";
@@ -101,6 +104,9 @@ export function MidtransPaymentSheet({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false);
+  const [cancelPromptOrderId, setCancelPromptOrderId] = useState<string | null>(
+    null
+  );
   const [isChecking, setIsChecking] = useState(false);
   const [redirectSeconds, setRedirectSeconds] = useState(3);
   const navigatedRef = useRef(false);
@@ -124,12 +130,23 @@ export function MidtransPaymentSheet({
     if (!open) {
       hasSettledRef.current = false;
     }
-  }, [open, payment?.orderId]);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        setCancelPromptOpen(false);
+        setCancelPromptOrderId(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, payment?.orderId, charging]);
 
   const handleNavigateOnce = useCallback(() => {
     if (navigatedRef.current) return;
     navigatedRef.current = true;
     setCancelPromptOpen(false);
+    setCancelPromptOrderId(null);
     onConfirmedNavigateRef.current();
   }, []);
 
@@ -178,8 +195,9 @@ export function MidtransPaymentSheet({
   const isPaymentExpired = Boolean(
     payment && !confirmed && (qrisSeconds <= 0 || isStatusExpiredOrFailed)
   );
-  const isAwaitingPayment =
-    !confirmed && !isPaymentExpired && (Boolean(payment) || charging);
+  const isInvoiceReady = Boolean(
+    payment && !charging && !confirmed && !isPaymentExpired
+  );
 
   const handleCheckStatusClick = useCallback(async () => {
     if (busy || isChecking || confirmed || hasSettledRef.current) return;
@@ -219,14 +237,30 @@ export function MidtransPaymentSheet({
     }, 1800);
   }
 
-  const handleBeforeClose = useCallback(() => {
-    if (confirmed) return true;
-    if (isAwaitingPayment) {
-      setCancelPromptOpen(true);
-      return false;
-    }
-    return true;
-  }, [confirmed, isAwaitingPayment]);
+  const dismissCancelPrompt = useCallback(() => {
+    setCancelPromptOpen(false);
+    setCancelPromptOrderId(null);
+  }, []);
+
+  const handleBeforeClose = useCallback(
+    (trigger: BottomSheetCloseTrigger = "button") => {
+      if (confirmed) return true;
+      if (charging) {
+        dismissCancelPrompt();
+        return false;
+      }
+      if (isInvoiceReady && payment) {
+        if (trigger === "backdrop" || trigger === "swipe") {
+          return false;
+        }
+        setCancelPromptOrderId(payment.orderId);
+        setCancelPromptOpen(true);
+        return false;
+      }
+      return true;
+    },
+    [confirmed, charging, isInvoiceReady, payment, dismissCancelPrompt]
+  );
 
   const sheetTitle = confirmed
     ? tr("Payment Confirmed", "Pembayaran Dikonfirmasi")
@@ -251,7 +285,12 @@ export function MidtransPaymentSheet({
       ? payment.qrUrl
       : "/demo/qris-dynamic.svg";
 
-  const showCancelOverlay = open && cancelPromptOpen && !confirmed;
+  const showCancelOverlay =
+    open &&
+    cancelPromptOpen &&
+    isInvoiceReady &&
+    Boolean(payment?.orderId) &&
+    cancelPromptOrderId === payment?.orderId;
   useBodyScrollLock(showCancelOverlay);
 
   return (
@@ -260,7 +299,7 @@ export function MidtransPaymentSheet({
       open={open}
       onClose={confirmed ? handleNavigateOnce : onClose}
       onBeforeClose={handleBeforeClose}
-      disableClose={backupSubmitting || checkingStatus}
+      disableClose={charging || backupSubmitting || checkingStatus}
       title={sheetTitle}
       ariaLabel={sheetTitle}
       footer={
@@ -845,7 +884,7 @@ export function MidtransPaymentSheet({
         <button
           type="button"
           aria-label={tr("Continue paying", "Lanjutkan pembayaran")}
-          onClick={() => setCancelPromptOpen(false)}
+          onClick={dismissCancelPrompt}
           className="absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/65"
         />
         <div className="relative z-10 max-h-[85dvh] w-full space-y-3 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left shadow-xl">
@@ -865,7 +904,7 @@ export function MidtransPaymentSheet({
             <button
               type="button"
               onClick={() => {
-                setCancelPromptOpen(false);
+                dismissCancelPrompt();
                 if (onSwitchPaymentMethod) {
                   onSwitchPaymentMethod();
                 } else {
@@ -886,7 +925,7 @@ export function MidtransPaymentSheet({
               <button
                 type="button"
                 onClick={() => {
-                  setCancelPromptOpen(false);
+                  dismissCancelPrompt();
                   if (onChangeTechnician) {
                     onChangeTechnician();
                   } else {
@@ -907,7 +946,7 @@ export function MidtransPaymentSheet({
             <button
               type="button"
               onClick={() => {
-                setCancelPromptOpen(false);
+                dismissCancelPrompt();
                 if (onCancelToBookings) {
                   onCancelToBookings();
                 } else {
@@ -926,7 +965,7 @@ export function MidtransPaymentSheet({
 
             <button
               type="button"
-              onClick={() => setCancelPromptOpen(false)}
+              onClick={dismissCancelPrompt}
               className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl bg-[var(--bg-inverse)] px-3.5 font-display text-[13px] font-bold text-[var(--text-on-inverse)]"
             >
               {tr("Continue paying", "Lanjutkan pembayaran")}

@@ -12619,4 +12619,28 @@ describe("Technician Day Off Toggle & Mobile Responsive Safety (G129-G130)", () 
     expect(fabSrc).toContain('pathname === "/profile"');
     expect(fabSrc).toContain('pathname === "/tech/schedule"');
   });
+
+  it("G133: Payment cancel dialog resets on sheet open/new invoice and never opens during loading or accidental backdrop taps", () => {
+    const sheetSrc = read("components/MidtransPaymentSheet.tsx");
+    const bottomSheetSrc = read("components/FloatingBottomSheet.tsx");
+
+    // 1. Reset cancel confirmation state whenever sheet opens/closes, invoice changes, or charging starts
+    expect(sheetSrc).toContain("setCancelPromptOpen(false)");
+    expect(sheetSrc).toContain("setCancelPromptOrderId(null)");
+    expect(sheetSrc).toContain("[open, payment?.orderId, charging]");
+
+    // 2. Cancel overlay strictly requires an active ready invoice (never during charging / preparing payment)
+    expect(sheetSrc).toContain("const isInvoiceReady = Boolean(");
+    expect(sheetSrc).toContain("payment && !charging && !confirmed && !isPaymentExpired");
+    expect(sheetSrc).toContain("disableClose={charging || backupSubmitting || checkingStatus}");
+    expect(sheetSrc).not.toContain("(Boolean(payment) || charging)");
+
+    // 3. Backdrop / swipe close triggers never open "Why are you cancelling?"; only explicit close actions do
+    expect(bottomSheetSrc).toContain("export type BottomSheetCloseTrigger");
+    expect(bottomSheetSrc).toContain('requestClose("backdrop")');
+    expect(bottomSheetSrc).toContain('requestClose("button")');
+    expect(bottomSheetSrc).toContain('requestClose("swipe")');
+    expect(sheetSrc).toContain('if (trigger === "backdrop" || trigger === "swipe")');
+    expect(sheetSrc).toContain("cancelPromptOrderId === payment?.orderId");
+  });
 });

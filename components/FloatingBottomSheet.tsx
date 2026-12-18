@@ -5,6 +5,13 @@ import { AlertTriangle, X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { useLanguage } from "@/components/LanguageProvider";
 
+export type BottomSheetCloseTrigger =
+  | "button"
+  | "backdrop"
+  | "escape"
+  | "swipe"
+  | "footer";
+
 export interface BottomSheetRenderHelpers {
   requestClose: () => void;
 }
@@ -20,7 +27,7 @@ interface FloatingBottomSheetProps {
   nativeI18n?: boolean;
   zIndexClass?: string;
   disableClose?: boolean;
-  onBeforeClose?: () => boolean;
+  onBeforeClose?: (trigger?: BottomSheetCloseTrigger) => boolean;
   hasUnsavedChanges?: boolean;
   unsavedTitle?: string;
   unsavedMessage?: string;
@@ -121,19 +128,22 @@ export function FloatingBottomSheet({
     }, 185);
   }, [closing, disableClose, onClose]);
 
-  const requestClose = useCallback(() => {
-    if (disableClose || closing) return;
-    if (onBeforeClose && onBeforeClose() === false) {
-      resetSheetPosition(true);
-      return;
-    }
-    if (hasUnsavedChanges) {
-      resetSheetPosition(true);
-      setConfirmDiscardOpen(true);
-      return;
-    }
-    performClose();
-  }, [closing, disableClose, hasUnsavedChanges, onBeforeClose, performClose, resetSheetPosition]);
+  const requestClose = useCallback(
+    (trigger: BottomSheetCloseTrigger = "button") => {
+      if (disableClose || closing) return;
+      if (onBeforeClose && onBeforeClose(trigger) === false) {
+        resetSheetPosition(true);
+        return;
+      }
+      if (hasUnsavedChanges) {
+        resetSheetPosition(true);
+        setConfirmDiscardOpen(true);
+        return;
+      }
+      performClose();
+    },
+    [closing, disableClose, hasUnsavedChanges, onBeforeClose, performClose, resetSheetPosition]
+  );
 
   useEffect(() => {
     return () => {
@@ -147,7 +157,7 @@ export function FloatingBottomSheet({
     if (!open) return;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        requestClose();
+        requestClose("escape");
       }
     }
     document.addEventListener("keydown", handleKeyDown);
@@ -190,7 +200,7 @@ export function FloatingBottomSheet({
     const shouldClose = dy > 90 || (dy > 36 && velocity > 0.45);
 
     if (shouldClose) {
-      requestClose();
+      requestClose("swipe");
     } else {
       resetSheetPosition(true);
     }
@@ -212,7 +222,7 @@ export function FloatingBottomSheet({
         type="button"
         aria-label={tr("Close sheet", "Tutup panel")}
         disabled={disableClose}
-        onClick={requestClose}
+        onClick={() => requestClose("backdrop")}
         className={`absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/55 ${
           closing ? "tm-plasma-scrim-out" : "tm-plasma-scrim-in"
         }`}
@@ -254,7 +264,7 @@ export function FloatingBottomSheet({
             type="button"
             aria-label={tr("Close", "Tutup")}
             disabled={disableClose}
-            onClick={requestClose}
+            onClick={() => requestClose("button")}
             className="tm-plasma-badge tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
           >
             <X size={16} strokeWidth={1.75} />
@@ -315,7 +325,10 @@ export function FloatingBottomSheet({
         </div>
 
         {hasFooter && (
-          <SheetFooterSlot footer={footer} onRequestClose={requestClose} />
+          <SheetFooterSlot
+            footer={footer}
+            onRequestClose={() => requestClose("footer")}
+          />
         )}
       </div>
     </div>
