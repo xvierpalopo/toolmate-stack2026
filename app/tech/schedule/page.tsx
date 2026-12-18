@@ -5,12 +5,14 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
+  CalendarOff,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   Lock,
   Plus,
+  ShieldCheck,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -391,8 +393,81 @@ export default function TechSchedulePage() {
     }
   }
 
+  async function handleToggleDayOff(dateKey: string, nextOff: boolean) {
+    if (!ownTechId || savingDay) return;
+    const previousDays = days;
+    const previousOptimisticLocks = optimisticSlotLocks;
+    const targetDay = days.find((d) => d.date_key === dateKey);
+    const affectedSlotIds = new Set((targetDay?.slots ?? []).map((s) => s.id));
+
+    setSavingDay(true);
+    setErrorMsg(null);
+    if (nextOff) {
+      setAddSlotOpen(false);
+    }
+
+    // Optimistic 0-lag update: lock/unlock only unbooked slots, never touch booked slots
+    setOptimisticSlotLocks((prev) => {
+      const next = { ...prev };
+      for (const sid of affectedSlotIds) {
+        delete next[sid];
+      }
+      return next;
+    });
+    setDays((prev) =>
+      prev.map((d) =>
+        d.date_key !== dateKey
+          ? d
+          : {
+              ...d,
+              day_off: nextOff,
+              slots: d.slots.map((s) =>
+                s.has_active_booking
+                  ? s
+                  : {
+                      ...s,
+                      is_locked: nextOff,
+                      is_available:
+                        !nextOff && (!realMode || !s.is_passed),
+                    }
+              ),
+            }
+      )
+    );
+
+    try {
+      const res = await authFetch("/api/schedule", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_day_off",
+          technician_id: ownTechId,
+          date: dateKey,
+          day_off: nextOff,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | ScheduleApiResponse
+        | null;
+      if (!res.ok || !json?.ok || !json.data) {
+        setDays(previousDays);
+        setOptimisticSlotLocks(previousOptimisticLocks);
+        setErrorMsg(json?.error || DAY_ERROR);
+        return;
+      }
+      setDays(json.data.days);
+      setOptimisticSlotLocks({});
+    } catch {
+      setDays(previousDays);
+      setOptimisticSlotLocks(previousOptimisticLocks);
+      setErrorMsg(DAY_ERROR);
+    } finally {
+      setSavingDay(false);
+    }
+  }
+
   async function handleToggleSlotLock(slot: ScheduleSlotView) {
-    if (!ownTechId || savingSlotId) return;
+    if (!ownTechId || savingSlotId || activeDay?.day_off) return;
     if (slot.has_active_booking) {
       setErrorMsg(
         bi(
@@ -522,6 +597,20 @@ export default function TechSchedulePage() {
   const addableStandardBlocks = STANDARD_WIB_BLOCKS.filter(
     (b) => !activeDayBlockKeys.has(b)
   );
+  const activeDayBookedCount = (activeDay?.slots ?? []).filter(
+    (s) => s.has_active_booking
+  ).length;
+  const activeDayOpenCount = (activeDay?.slots ?? []).filter((s) => {
+    const locked =
+      typeof optimisticSlotLocks[s.id] === "boolean"
+        ? optimisticSlotLocks[s.id]
+        : s.is_locked;
+    return (
+      !locked &&
+      !s.has_active_booking &&
+      (!realMode || !s.is_passed)
+    );
+  }).length;
 
   return (
     <div
@@ -544,8 +633,8 @@ export default function TechSchedulePage() {
       </h1>
       <p className="mt-0.5 text-left text-[12px] text-[var(--text-secondary)]">
         {tr(
-          "Set your weekly hours and fine-tune availability for the next 7 days.",
-          "Atur jam kerja mingguan dan sesuaikan ketersediaan untuk 7 hari ke depan."
+          "Set your weekly hours and choose days off for the next 7 days.",
+          "Atur jam kerja mingguan dan pilih hari libur untuk 7 hari ke depan."
         )}
       </p>
       <span
@@ -638,7 +727,7 @@ export default function TechSchedulePage() {
                   >
                     <span>{localizeWeekday(locale, dayKey)}</span>
                     <span className="text-[9px] font-semibold opacity-80">
-                      {cfg.enabled ? `${cfg.blocks.length}` : t("common.off")}
+                      {cfg.enabled ? `${cfg.blocks.length}` : tr("Off", "Libur")}
                     </span>
                   </button>
                 );
@@ -734,59 +823,28 @@ export default function TechSchedulePage() {
               <h2 className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                 {tr("Upcoming 7 Days", "7 Hari ke Depan")}
               </h2>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {(dateStripScroll.canLeft || dateStripScroll.canRight) && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => scrollDateStrip(-1)}
-                      disabled={!dateStripScroll.canLeft}
-                      aria-label={tr("Previous dates", "Tanggal sebelumnya")}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
-                    >
-                      <ChevronLeft size={14} strokeWidth={2} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => scrollDateStrip(1)}
-                      disabled={!dateStripScroll.canRight}
-                      aria-label={tr("More dates", "Tanggal berikutnya")}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
-                    >
-                      <ChevronRight size={14} strokeWidth={2} />
-                    </button>
-                  </div>
-                )}
-                {activeDay && (
+              {(dateStripScroll.canLeft || dateStripScroll.canRight) && (
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    disabled={savingDay}
-                    onClick={() => {
-                      const nextOff = !activeDay.day_off;
-                      const templateBlocks =
-                        workingHours.days[activeDay.weekday]?.blocks ?? [];
-                      const restoreBlocks =
-                        templateBlocks.length > 0
-                          ? templateBlocks
-                          : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
-                      void handleSaveDayOverride(
-                        activeDay.date_key,
-                        nextOff,
-                        nextOff ? [] : restoreBlocks
-                      );
-                    }}
-                    className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${
-                      activeDay.day_off
-                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                    }`}
+                    onClick={() => scrollDateStrip(-1)}
+                    disabled={!dateStripScroll.canLeft}
+                    aria-label={tr("Previous dates", "Tanggal sebelumnya")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
                   >
-                    {activeDay.day_off
-                      ? tr("Day off · On", "Libur · Aktif")
-                      : tr("Day off", "Libur")}
+                    <ChevronLeft size={14} strokeWidth={2} />
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => scrollDateStrip(1)}
+                    disabled={!dateStripScroll.canRight}
+                    aria-label={tr("More dates", "Tanggal berikutnya")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
+                  >
+                    <ChevronRight size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 7-Day Horizontal Date Strip */}
@@ -808,35 +866,54 @@ export default function TechSchedulePage() {
                     (!realMode || !s.is_passed)
                   );
                 }).length;
+                const bookedCount = d.slots.filter(
+                  (s) => s.has_active_booking
+                ).length;
                 return (
                   <button
                     key={d.date_key}
                     type="button"
+                    data-testid={`schedule-date-pill-${d.date_key}`}
+                    data-day-off={d.day_off ? "true" : "false"}
                     onClick={() => {
                       setSelectedDateKey(d.date_key);
                       setAddSlotOpen(false);
                       setErrorMsg(null);
                     }}
-                    className={`flex min-w-[78px] shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition-colors ${
+                    className={`relative flex min-w-[78px] shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition-colors ${
                       selected
                         ? "border-[var(--border-strong)] bg-[var(--bg-header)] text-white"
-                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                        : d.day_off
+                          ? "border-dashed border-[var(--accent-border)] bg-[var(--accent-tint)]/50 text-[var(--text-primary)] hover:bg-[var(--accent-tint)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
+                    {d.day_off && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${
+                          selected ? "bg-[#FF8A80]" : "bg-[var(--accent-primary)]"
+                        }`}
+                      />
+                    )}
                     <span className="text-[12px] font-bold">
                       {localizeScheduleDay(locale, d)}
                     </span>
                     <span
                       className={`mt-0.5 text-[10px] font-semibold ${
                         selected
-                          ? "text-white/80"
+                          ? d.day_off
+                            ? "text-[#FFCBC6]"
+                            : "text-white/80"
                           : d.day_off
-                            ? "text-[var(--text-secondary)]"
+                            ? "text-[var(--accent-primary)]"
                             : "text-[var(--success-fg)]"
                       }`}
                     >
                       {d.day_off
-                        ? t("common.off")
+                        ? bookedCount > 0
+                          ? tr(`Off · ${bookedCount} booked`, `Libur · ${bookedCount} isi`)
+                          : tr("Day Off", "Libur")
                         : tr(`${openCount} open`, `${openCount} buka`)}
                     </span>
                   </button>
@@ -844,11 +921,108 @@ export default function TechSchedulePage() {
               })}
             </div>
 
-            {!realMode && (
+            {/* Selected Day Header + Hari Libur / Day Off Switch */}
+            {activeDay && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
+                    {localizeScheduleDay(locale, activeDay)}
+                  </div>
+                  <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {activeDay.day_off
+                      ? activeDayBookedCount > 0
+                        ? tr(
+                            `Day Off · ${activeDayBookedCount} booked protected`,
+                            `Hari Libur · ${activeDayBookedCount} pesanan tetap jalan`
+                          )
+                        : tr("Day Off · Closed for new orders", "Hari Libur · Tutup pesanan baru")
+                      : tr(
+                          `${activeDayOpenCount} open slot${activeDayOpenCount === 1 ? "" : "s"}`,
+                          `${activeDayOpenCount} jadwal terbuka`
+                        )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={activeDay.day_off}
+                  data-testid="tech-schedule-day-off-toggle"
+                  disabled={savingDay}
+                  onClick={() =>
+                    void handleToggleDayOff(activeDay.date_key, !activeDay.day_off)
+                  }
+                  className={`inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] font-bold transition-colors disabled:opacity-60 ${
+                    activeDay.day_off
+                      ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  <span>{tr("Day Off", "Hari Libur")}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      activeDay.day_off
+                        ? "bg-[var(--accent-primary)]"
+                        : "bg-[var(--border-strong)]/40"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                        activeDay.day_off ? "translate-x-[18px]" : "translate-x-[3px]"
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Day Off Informative Banner */}
+            {activeDay?.day_off && (
+              <div
+                data-testid="tech-schedule-day-off-banner"
+                className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 py-3 text-left"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CalendarOff
+                    size={16}
+                    strokeWidth={1.9}
+                    className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[12px] font-bold leading-snug text-[var(--text-primary)]">
+                      {tr(
+                        "Day Off active — open slots are closed for new bookings",
+                        "Hari Libur aktif — jadwal kosong ditutup untuk pesanan baru"
+                      )}
+                    </p>
+                    {activeDayBookedCount > 0 && (
+                      <p
+                        data-testid="tech-schedule-booked-protected-note"
+                        className="flex items-start gap-1.5 text-[11.5px] font-medium leading-snug text-[var(--text-secondary)]"
+                      >
+                        <ShieldCheck
+                          size={14}
+                          strokeWidth={1.9}
+                          className="mt-0.5 shrink-0 text-[var(--success-fg)]"
+                        />
+                        <span>
+                          {tr(
+                            "Confirmed bookings on this date stay active and are never cancelled.",
+                            "Pesanan masuk di tanggal ini tetap berjalan seperti biasa dan tidak ikut dibatalkan."
+                          )}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!realMode && !activeDay?.day_off && (
               <p className="text-[11.5px] text-[var(--text-secondary)]">
                 {tr(
-                  "Demo preview — all time slots stay open.",
-                  "Pratinjau demo — semua jadwal tetap terbuka."
+                  "Tap any slot to close or open it for bookings.",
+                  "Ketuk tombol di samping jam untuk menutup atau membuka jadwal."
                 )}
               </p>
             )}
@@ -864,8 +1038,8 @@ export default function TechSchedulePage() {
                     <p className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                       {activeDay.day_off
                         ? tr(
-                            `${activeDay.label} is marked as a day off`,
-                            `${localizeScheduleDay(locale, activeDay)} ditandai libur`
+                            `${activeDay.label} is marked as Day Off`,
+                            `${localizeScheduleDay(locale, activeDay)} sedang Hari Libur`
                           )
                         : tr(
                             `No slots open for ${activeDay.label}`,
@@ -873,10 +1047,15 @@ export default function TechSchedulePage() {
                           )}
                     </p>
                     <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                      {tr(
-                        "Use Add slot below to open a 2-hour window for this day.",
-                        "Ketuk Tambah jadwal di bawah untuk membuka jam kerja 2 jam di hari ini."
-                      )}
+                      {activeDay.day_off
+                        ? tr(
+                            "Turn off the Day Off switch above to reopen booking slots for this date.",
+                            "Matikan tombol Hari Libur di atas untuk membuka kembali jadwal di tanggal ini."
+                          )
+                        : tr(
+                            "Use Add slot below to open a 2-hour window for this day.",
+                            "Ketuk Tambah jadwal di bawah untuk membuka jam kerja 2 jam di hari ini."
+                          )}
                     </p>
                   </div>
                 ) : (
@@ -887,42 +1066,77 @@ export default function TechSchedulePage() {
                         : slot.is_locked;
                     const isBooked = slot.has_active_booking;
                     const isPassedReadOnly = realMode && slot.is_passed;
+                    const isDayOffMuted = activeDay.day_off && !isBooked;
                     const busy = savingSlotId === slot.id;
 
                     return (
                       <div
                         key={slot.id}
-                        className={`flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 ${
-                          isPassedReadOnly ? "opacity-55" : ""
-                        }`}
+                        data-testid={`schedule-slot-row-${slot.id}`}
+                        data-slot-booked={isBooked ? "true" : "false"}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-opacity ${
+                          isBooked
+                            ? "border-[var(--success-border)] bg-[var(--bg-card)]"
+                            : isDayOffMuted
+                              ? "border-[var(--border-subtle)] bg-[var(--bg-canvas)] opacity-55"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-card)]"
+                        } ${!isBooked && isPassedReadOnly ? "opacity-55" : ""}`}
                       >
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <Clock
                               size={14}
                               strokeWidth={1.75}
-                              className="text-[var(--accent-primary)]"
+                              className={
+                                isBooked
+                                  ? "shrink-0 text-[var(--success-fg)]"
+                                  : isDayOffMuted
+                                    ? "shrink-0 text-[var(--text-secondary)]"
+                                    : "shrink-0 text-[var(--accent-primary)]"
+                              }
                             />
-                            <span className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
+                            <span className="truncate font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                               {slot.label}
                             </span>
                           </div>
                           <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
                             {isBooked
-                              ? tr("Reserved by an active booking", "Sudah dipesan pelanggan")
-                              : isPassedReadOnly
-                                ? tr("Time window has passed", "Waktunya sudah lewat")
-                                : effectiveLocked
-                                  ? tr("Blocked for offline work", "Tutup — jadwal di luar aplikasi")
-                                  : tr("Open for homeowner bookings", "Terbuka untuk pesanan pemilik rumah")}
+                              ? activeDay.day_off
+                                ? tr(
+                                    "Booked — stays active during Day Off",
+                                    "Pesanan masuk tetap berjalan saat Hari Libur"
+                                  )
+                                : tr("Customer booked", "Sudah dipesan pelanggan")
+                              : isDayOffMuted
+                                ? tr(
+                                    "Closed (Day Off)",
+                                    "Tutup (Hari Libur)"
+                                  )
+                                : isPassedReadOnly
+                                  ? tr("Time passed", "Sudah lewat")
+                                  : effectiveLocked
+                                    ? tr("Blocked for offline work", "Tutup — jadwal di luar aplikasi")
+                                    : tr("Available to book", "Bisa dipesan")}
                           </div>
                         </div>
 
                         {isBooked ? (
-                          <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]">
+                          <span
+                            data-testid={`schedule-slot-booked-badge-${slot.id}`}
+                            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]"
+                          >
                             <Lock size={12} strokeWidth={2} />
-                            <span>{tr("Booked", "Dipesan")}</span>
+                            <span>{tr("Booked", "Terpesan")}</span>
                           </span>
+                        ) : isDayOffMuted ? (
+                          <button
+                            type="button"
+                            data-testid={`schedule-slot-toggle-${slot.id}`}
+                            disabled
+                            className="inline-flex h-8 shrink-0 cursor-not-allowed items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 text-[11.5px] font-bold text-[var(--text-secondary)]"
+                          >
+                            {tr("Closed", "Tutup")}
+                          </button>
                         ) : isPassedReadOnly ? (
                           <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
                             {tr("Passed", "Lewat")}
@@ -956,15 +1170,16 @@ export default function TechSchedulePage() {
                   <div className="pt-1">
                     <button
                       type="button"
-                      disabled={savingDay}
+                      data-testid="tech-schedule-add-slot-btn"
+                      disabled={savingDay || activeDay.day_off}
                       onClick={() => setAddSlotOpen((v) => !v)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Plus size={14} strokeWidth={2} />
-                      <span>{tr("Add slot", "Tambah jadwal")}</span>
+                      <span>{tr("Add Slot", "Tambah Jadwal")}</span>
                     </button>
 
-                    {addSlotOpen && (
+                    {addSlotOpen && !activeDay.day_off && (
                       <div className="mt-2 flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
                         {addableStandardBlocks.map((block) => (
                           <button

@@ -340,13 +340,15 @@ async function buildTechnicianSchedulePayload(params: {
     const daySlots = slotsByDate.get(d.dateKey) ?? [];
     const override = dayOverrides[d.dateKey];
     const dayTemplate = workingHours.days[d.weekday];
-    const hasAnyUnlockedOrBooked = daySlots.some(
-      (s) => !s.is_locked || s.has_active_booking
+    const hasUnlockedUnbooked = daySlots.some(
+      (s) => !s.is_locked && !s.has_active_booking
     );
     const isDayOff =
       override?.day_off === true
-        ? !daySlots.some((s) => s.has_active_booking) && !hasAnyUnlockedOrBooked
-        : daySlots.length === 0 && !dayTemplate.enabled;
+        ? !hasUnlockedUnbooked
+        : override?.day_off === false
+          ? false
+          : daySlots.length === 0 && !dayTemplate.enabled;
 
     return {
       date_key: d.dateKey,
@@ -831,6 +833,236 @@ export async function PATCH(request: Request) {
       });
 
       return apiOk({ date: dateStr, ...refreshed }, 200);
+    }
+
+    // Action 2b: Non-destructive Day Off toggle (locks/unlocks open slots only; NEVER touches booked slots)
+    if (action === "toggle_day_off") {
+      const dateStr = typeof body.date === "string" ? body.date.trim() : "";
+      const now = new Date();
+      const dates = getNextWibDates(7, now);
+      const targetDateOpt = dates.find((d) => d.dateKey === dateStr);
+      if (!targetDateOpt) {
+        return apiError(
+          "Please pick a date within the next 7 days.",
+          "INVALID_DATE",
+          400
+        );
+      }
+
+      if (typeof body.day_off !== "boolean") {
+        return apiError(
+          "day_off must be a boolean.",
+          "INVALID_DAY_OFF",
+          400
+        );
+      }
+      const dayOff = body.day_off;
+
+      const techParam =
+        typeof body.technician_id === "string" && body.technician_id.trim()
+          ? body.technician_id.trim()
+          : null;
+
+      const resolved = await resolveTargetTechnician({
+        admin,
+        authUser,
+        technicianIdParam: techParam,
+      });
+      if (resolved.errorResponse) return resolved.errorResponse;
+      const tech = resolved.tech;
+      const startOfTodayWib = getStartOfTodayWibIso(now);
+
+      const { data: existingRows, error: slotsErr } = await admin
+        .from("availability_slots")
+        .select(
+          "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
+        )
+        .eq("technician_id", tech.id)
+        .gte("slot_start", startOfTodayWib);
+
+      if (slotsErr) {
+        return apiError(
+          "Failed to load availability slots.",
+          "DB_QUERY_FAILED",
+          500
+        );
+      }
+
+      const allTechSlots = (existingRows ?? []) as AvailabilitySlot[];
+      const dateSlots = allTechSlots.filter(
+        (s) => getWibDateKey(s.slot_start) === dateStr
+      );
+      const allTechSlotIds = allTechSlots.map((s) => s.id);
+      const activeSlotIds = new Set<string>();
+      let allBookingRefs: Array<{ slot_id?: unknown; status?: unknown }> = [];
+
+      if (allTechSlotIds.length > 0) {
+        const { data: bookingRefs, error: bookingRefsErr } = await admin
+          .from("bookings")
+          .select("slot_id, status")
+          .in("slot_id", allTechSlotIds);
+
+        if (bookingRefsErr) {
+          return apiError(
+            "Failed to verify active bookings for this day.",
+            "DB_QUERY_FAILED",
+            500
+          );
+        }
+
+        allBookingRefs = (bookingRefs ?? []) as Array<{
+          slot_id?: unknown;
+          status?: unknown;
+        }>;
+        for (const row of allBookingRefs) {
+          if (!row.slot_id) continue;
+          const sid = String(row.slot_id);
+          if (ALL_ACTIVE_STATUSES.includes(String(row.status) as never)) {
+            activeSlotIds.add(sid);
+          }
+        }
+      }
+
+      const { activeBookedSlots, bufferProtectedSlotIds } =
+        computeBufferProtectedSlotInfo(allTechSlots, allBookingRefs);
+
+      const bookedDateSlots = dateSlots.filter((s) => activeSlotIds.has(s.id));
+      const unbookedDateSlots = dateSlots.filter((s) => !activeSlotIds.has(s.id));
+
+      if (dayOff) {
+        for (const slot of unbookedDateSlots) {
+          if (!slot.is_locked) {
+            const { error: lockErr } = await admin
+              .from("availability_slots")
+              .update({ is_locked: true })
+              .eq("id", slot.id);
+            if (lockErr) {
+              return apiError(
+                lockErr.message || "Failed to close open slots for day off.",
+                "SLOT_UPDATE_FAILED",
+                500
+              );
+            }
+          }
+        }
+      } else {
+        for (const slot of unbookedDateSlots) {
+          if (slot.is_locked && !bufferProtectedSlotIds.has(slot.id)) {
+            const { error: unlockErr } = await admin
+              .from("availability_slots")
+              .update({ is_locked: false })
+              .eq("id", slot.id);
+            if (unlockErr) {
+              return apiError(
+                unlockErr.message || "Failed to reopen slots for this day.",
+                "SLOT_UPDATE_FAILED",
+                500
+              );
+            }
+          }
+        }
+
+        // If this date had no unbooked slots yet (e.g. off-day from weekly template), materialize standard blocks
+        if (unbookedDateSlots.length === 0) {
+          const workingHours = resolveWorkingHoursConfig(
+            tech.id,
+            tech.verification_profile
+          );
+          const templateBlocks =
+            workingHours.days[targetDateOpt.weekday]?.blocks ?? [];
+          const desiredBlocks =
+            templateBlocks.length > 0
+              ? sortBlocksChronologically(templateBlocks)
+              : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
+          const existingBlockSet = new Set(
+            dateSlots.map((s) => getWibBlockKeyFromIso(s.slot_start, s.slot_end))
+          );
+
+          const rowsToInsert: Array<{
+            technician_id: string;
+            slot_start: string;
+            slot_end: string;
+            is_locked: boolean;
+            travel_buffer_minutes: number;
+          }> = [];
+
+          for (const block of desiredBlocks) {
+            if (existingBlockSet.has(block)) continue;
+            const range = wibBlockToIsoRange(dateStr, block);
+            if (!range) continue;
+            rowsToInsert.push({
+              technician_id: tech.id,
+              slot_start: range.slot_start,
+              slot_end: range.slot_end,
+              is_locked: overlapsAnyBookedBuffer(
+                range.slot_start,
+                range.slot_end,
+                activeBookedSlots
+              ),
+              travel_buffer_minutes: TRAVEL_BUFFER_MINUTES,
+            });
+          }
+
+          if (rowsToInsert.length > 0) {
+            await admin.from("availability_slots").insert(rowsToInsert);
+          }
+        }
+      }
+
+      const existingVp =
+        tech.verification_profile &&
+        typeof tech.verification_profile === "object" &&
+        !Array.isArray(tech.verification_profile)
+          ? tech.verification_profile
+          : {};
+      const existingOverrides = extractDayOverrides(existingVp);
+      const nextOverrides: Record<string, ScheduleDayOverride> = {
+        ...existingOverrides,
+        [dateStr]: {
+          day_off: dayOff,
+          blocks: sortBlocksChronologically(
+            dateSlots.map((s) => getWibBlockKeyFromIso(s.slot_start, s.slot_end))
+          ),
+          updated_at: now.toISOString(),
+        },
+      };
+      const mergedVp: Record<string, unknown> = {
+        ...existingVp,
+        schedule_day_overrides: nextOverrides,
+      };
+
+      const { error: updateVpErr } = await admin
+        .from("technicians")
+        .update({ verification_profile: mergedVp })
+        .eq("id", tech.id);
+
+      if (updateVpErr) {
+        return apiError(
+          updateVpErr.message || "Failed to save day off preference.",
+          "TECHNICIAN_UPDATE_FAILED",
+          500
+        );
+      }
+
+      const refreshed = await buildTechnicianSchedulePayload({
+        admin,
+        tech: {
+          ...tech,
+          verification_profile: mergedVp,
+        },
+        realMode,
+        now,
+      });
+
+      return apiOk(
+        {
+          date: dateStr,
+          day_off: dayOff,
+          protected_booked_count: bookedDateSlots.length,
+          ...refreshed,
+        },
+        200
+      );
     }
 
     // Legacy single-slot lock toggle & weekly_hours string update (preserved for G03 & G19)

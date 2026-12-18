@@ -5,19 +5,24 @@ import {
   AlertTriangle,
   Award,
   BadgeCheck,
-  Bell,
   Building2,
   ChevronDown,
+  Compass,
+  Globe,
   HelpCircle,
   MessageSquare,
+  Moon,
+  Pencil,
   Plus,
   QrCode,
   RotateCcw,
+  Sun,
   UserCheck,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import { useTheme } from "@/components/ThemeProvider";
 import { bi, type BilingualText } from "@/lib/i18n";
 import { formatRupiahLocale, resolveText } from "@/lib/demoLocalization";
 
@@ -139,11 +144,15 @@ export function ProfileModals({
   onClose,
   onProfileSaved,
   onResetConfirmed,
+  onOpenEditProfile,
+  onOpenWorkBase,
 }: {
   activeModal: ProfileModalKey;
   onClose: () => void;
   onProfileSaved: (msg: BilingualText) => void;
   onResetConfirmed: () => void;
+  onOpenEditProfile?: () => void;
+  onOpenWorkBase?: () => void;
 }) {
   if (!activeModal) return null;
 
@@ -174,7 +183,13 @@ export function ProfileModals({
   }
 
   if (activeModal === "preferences") {
-    return <PreferencesModal onClose={onClose} />;
+    return (
+      <PreferencesModal
+        onClose={onClose}
+        onOpenEditProfile={onOpenEditProfile}
+        onOpenWorkBase={onOpenWorkBase}
+      />
+    );
   }
 
   if (activeModal === "help_safety") {
@@ -772,91 +787,224 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function PreferencesModal({ onClose }: { onClose: () => void }) {
-  const { preferences, updatePreferences } = useDemoApp();
-  const { tr } = useLanguage();
+function PreferencesModal({
+  onClose,
+  onOpenEditProfile,
+  onOpenWorkBase,
+}: {
+  onClose: () => void;
+  onOpenEditProfile?: () => void;
+  onOpenWorkBase?: () => void;
+}) {
+  const { activeRole, preferences, updatePreferences } = useDemoApp();
+  const { locale, setLocale, tr } = useLanguage();
+  const { theme, setTheme } = useTheme();
   const [draft, setDraft] = useState(preferences);
+  const [draftLocale, setDraftLocale] = useState(locale);
+  const [draftTheme, setDraftTheme] = useState(theme);
+  const isTech = activeRole === "technician";
 
   const isDirty =
     draft.orderAlerts !== preferences.orderAlerts ||
     draft.showFloatingHandy !== preferences.showFloatingHandy ||
-    draft.subtleAnimations !== preferences.subtleAnimations;
+    draft.subtleAnimations !== preferences.subtleAnimations ||
+    draftLocale !== locale ||
+    draftTheme !== theme;
+
+  function handleSave() {
+    if (draftLocale !== locale) setLocale(draftLocale);
+    if (draftTheme !== theme) setTheme(draftTheme);
+    if (
+      draft.orderAlerts !== preferences.orderAlerts ||
+      draft.showFloatingHandy !== preferences.showFloatingHandy ||
+      draft.subtleAnimations !== preferences.subtleAnimations
+    ) {
+      updatePreferences(draft);
+    }
+    onClose();
+  }
 
   return (
     <ModalShell
-      title={tr("Preferences & Notifications", "Preferensi & Notifikasi")}
+      title={tr("Settings", "Pengaturan")}
       subtitle={tr(
-        "Saved on this device for your ToolMate session",
-        "Tersimpan di perangkat ini untuk sesi ToolMate Anda"
+        "Language, theme, and account controls",
+        "Atur bahasa, tema, dan akun Anda"
       )}
       hasUnsavedChanges={isDirty}
       onClose={onClose}
-      footer={
-        <button
-          type="button"
-          onClick={() => {
-            if (isDirty) updatePreferences(draft);
-            onClose();
-          }}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
-        >
-          {isDirty
-            ? tr("Save Preferences", "Simpan Preferensi")
-            : tr("Done", "Selesai")}
-        </button>
-      }
+      footer={({ requestClose }) => (
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={requestClose}
+            className="h-11 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          >
+            {tr("Close", "Tutup")}
+          </button>
+          <button
+            type="button"
+            data-testid="settings-save-btn"
+            onClick={handleSave}
+            className="h-11 flex-[1.4] rounded-xl bg-[var(--accent-primary)] font-display text-[13.5px] font-bold text-white"
+          >
+            {tr("Save", "Simpan")}
+          </button>
+        </div>
+      )}
     >
-      <div className="space-y-2.5 text-left">
-        <ToggleRow
-          label={tr("Order & Quote Alerts", "Notifikasi Pesanan & Penawaran")}
-          description={tr(
-            "Show notification dots and live alerts for bookings, quotes, and payment updates.",
-            "Tampilkan tanda notifikasi dan pemberitahuan langsung untuk pesanan, penawaran, dan pembayaran."
-          )}
-          checked={draft.orderAlerts}
-          onChange={(orderAlerts) =>
-            setDraft((prev) => ({ ...prev, orderAlerts }))
-          }
-        />
-
-        <ToggleRow
-          label={tr("Show Handy Quick Button", "Tampilkan Tombol Cepat Handy")}
-          description={tr(
-            "Show the Ask Handy button across homeowner and technician pages.",
-            "Tampilkan tombol Tanya Handy di halaman pemilik rumah dan teknisi."
-          )}
-          checked={draft.showFloatingHandy}
-          onChange={(showFloatingHandy) =>
-            setDraft((prev) => ({ ...prev, showFloatingHandy }))
-          }
-        />
-
-        <ToggleRow
-          label={tr("Subtle UI Animations", "Animasi Halus")}
-          description={tr(
-            "Enable smooth transitions (turn off for reduced motion).",
-            "Aktifkan transisi halus (matikan untuk mengurangi gerakan)."
-          )}
-          checked={draft.subtleAnimations}
-          onChange={(subtleAnimations) =>
-            setDraft((prev) => ({ ...prev, subtleAnimations }))
-          }
-        />
-      </div>
-
-      <div className="mt-3 flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-left text-[11.5px] text-[var(--text-secondary)]">
-        <Bell size={13} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
-        <span>
-          {isDirty
-            ? tr(
-                "Tap Save Preferences to apply changes on this device.",
-                "Ketuk Simpan Preferensi untuk menerapkan perubahan di perangkat ini."
-              )
-            : tr(
-                "No changes yet. Tap Done to close.",
-                "Belum ada perubahan. Ketuk Selesai untuk menutup."
+      <div className="space-y-3 text-left">
+        {/* Theme & Language compact controls */}
+        <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--text-primary)]">
+              {draftTheme === "dark" ? (
+                <Moon size={13} strokeWidth={1.9} className="text-[var(--accent-primary)]" />
+              ) : (
+                <Sun size={13} strokeWidth={1.9} className="text-[var(--accent-primary)]" />
               )}
-        </span>
+              <span>{tr("Appearance", "Tema Tampilan")}</span>
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+              <button
+                type="button"
+                aria-pressed={draftTheme === "light"}
+                onClick={() => {
+                  setDraftTheme("light");
+                  setTheme("light");
+                }}
+                className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] font-bold transition-colors ${
+                  draftTheme === "light"
+                    ? "bg-[var(--bg-header)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Sun size={13} strokeWidth={1.85} />
+                <span>{tr("Light", "Terang")}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={draftTheme === "dark"}
+                onClick={() => {
+                  setDraftTheme("dark");
+                  setTheme("dark");
+                }}
+                className={`flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] font-bold transition-colors ${
+                  draftTheme === "dark"
+                    ? "bg-[var(--bg-header)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Moon size={13} strokeWidth={1.85} />
+                <span>{tr("Dark", "Gelap")}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border-divider)] pt-2.5">
+            <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--text-primary)]">
+              <Globe size={13} strokeWidth={1.9} className="text-[var(--accent-primary)]" />
+              <span>{tr("Language", "Bahasa")}</span>
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
+              <button
+                type="button"
+                aria-pressed={draftLocale === "en"}
+                onClick={() => {
+                  setDraftLocale("en");
+                  setLocale("en");
+                }}
+                className={`flex h-8 items-center justify-center rounded-md text-[12px] font-bold transition-colors ${
+                  draftLocale === "en"
+                    ? "bg-[var(--bg-header)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                aria-pressed={draftLocale === "id"}
+                onClick={() => {
+                  setDraftLocale("id");
+                  setLocale("id");
+                }}
+                className={`flex h-8 items-center justify-center rounded-md text-[12px] font-bold transition-colors ${
+                  draftLocale === "id"
+                    ? "bg-[var(--bg-header)] text-white"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                Bahasa Indonesia
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Shortcuts: Edit Profile & Work Area/Radius */}
+        {(onOpenEditProfile || (isTech && onOpenWorkBase)) && (
+          <div className={`grid gap-2 ${isTech && onOpenWorkBase ? "grid-cols-2" : "grid-cols-1"}`}>
+            {onOpenEditProfile && (
+              <button
+                type="button"
+                onClick={onOpenEditProfile}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <Pencil size={13} strokeWidth={1.85} className="shrink-0 text-[var(--accent-primary)]" />
+                <span className="truncate">{tr("Edit Profile", "Ubah Profil")}</span>
+              </button>
+            )}
+            {isTech && onOpenWorkBase && (
+              <button
+                type="button"
+                onClick={onOpenWorkBase}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+              >
+                <Compass size={13} strokeWidth={1.85} className="shrink-0 text-[var(--accent-primary)]" />
+                <span className="truncate">{tr("Work Area & Radius", "Area & Jangkauan")}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Notifications & Display */}
+        <div className="space-y-2">
+          <ToggleRow
+            label={tr("Order & Quote Alerts", "Notifikasi Pesanan & Penawaran")}
+            description={tr(
+              "Live alerts for new jobs, quotes, and payment updates.",
+              "Pemberitahuan langsung untuk pesanan, penawaran, dan pembayaran."
+            )}
+            checked={draft.orderAlerts}
+            onChange={(orderAlerts) =>
+              setDraft((prev) => ({ ...prev, orderAlerts }))
+            }
+          />
+
+          <ToggleRow
+            label={tr("Show Handy Quick Button", "Tampilkan Tombol Cepat Handy")}
+            description={tr(
+              "Show the Ask Handy help button on main screens.",
+              "Tampilkan tombol bantuan Tanya Handy di halaman utama."
+            )}
+            checked={draft.showFloatingHandy}
+            onChange={(showFloatingHandy) =>
+              setDraft((prev) => ({ ...prev, showFloatingHandy }))
+            }
+          />
+
+          <ToggleRow
+            label={tr("Subtle UI Animations", "Animasi Halus")}
+            description={tr(
+              "Turn off if you prefer simpler screen movement.",
+              "Matikan jika Anda lebih nyaman tanpa efek gerak."
+            )}
+            checked={draft.subtleAnimations}
+            onChange={(subtleAnimations) =>
+              setDraft((prev) => ({ ...prev, subtleAnimations }))
+            }
+          />
+        </div>
       </div>
     </ModalShell>
   );

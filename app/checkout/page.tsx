@@ -27,6 +27,10 @@ import {
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
 import {
+  buildInstantDemoCharge,
+  isDemoAccountSession,
+} from "@/lib/demoPaymentFastPath";
+import {
   ONLINE_CONSULT_FEE_IDR,
   canUseOnlineConsult,
   computeStage1InspectionAmount,
@@ -79,6 +83,7 @@ function CheckoutPageInner() {
     cancelUnpaidBooking,
   } = useDemoApp();
 
+  const isDemoSession = isDemoAccountSession(authUser);
   const effectiveRequestId = queryRequestId || serviceRequestId;
   const [serverCreditEligible, setServerCreditEligible] = useState<boolean | null>(
     null
@@ -177,7 +182,7 @@ function CheckoutPageInner() {
         )
     );
   const hasActiveInvoice = Boolean(charge && !confirmed && !isInvoiceExpired);
-  const paymentLocked = Boolean(charging || hasActiveInvoice);
+  const paymentLocked = Boolean(charging || (!isDemoSession && hasActiveInvoice));
 
   const storageKey = checkoutBookingId
     ? `toolmate_active_charge_${checkoutBookingId}_INSPECTION_FEE`
@@ -472,6 +477,24 @@ function CheckoutPageInner() {
       return;
     }
     setErrorBanner(null);
+    if (isDemoSession) {
+      settledRef.current = false;
+      setConfirmed(false);
+      setChargeError(null);
+      setStatusMessage(null);
+      setCharge(
+        buildInstantDemoCharge({
+          stage: "INSPECTION_FEE",
+          method: gatewayMethod,
+          bank: selectedVaBank,
+          amount: stage1Pricing.payableAmount,
+          referenceId: checkoutBookingId || selectedSlotId,
+        })
+      );
+      resetQrisTimer();
+      setSheetOpen(true);
+      return;
+    }
     if (hasActiveInvoice) {
       setSheetOpen(true);
       return;
@@ -486,6 +509,20 @@ function CheckoutPageInner() {
   }
 
   function handleChangeBank(bank: PaymentVaBank) {
+    if (isDemoSession) {
+      if (backupSubmitting || confirmed) return;
+      setSelectedVaBank(bank);
+      setCharge(
+        buildInstantDemoCharge({
+          stage: "INSPECTION_FEE",
+          method: "VA",
+          bank,
+          amount: stage1Pricing.payableAmount,
+          referenceId: checkoutBookingId || selectedSlotId,
+        })
+      );
+      return;
+    }
     if (paymentLocked) return;
     setSelectedVaBank(bank);
     if (checkoutBookingId && !charging) {
@@ -560,7 +597,8 @@ function CheckoutPageInner() {
   }
 
   async function handleInstantBackupPay() {
-    if (backupSubmitting || confirmed) return;
+    if (chargingRef.current || backupSubmitting || confirmed) return;
+    chargingRef.current = true;
     setBackupSubmitting(true);
     setStatusMessage(null);
     try {
@@ -603,6 +641,7 @@ function CheckoutPageInner() {
       clearCheckoutDraft();
       setConfirmed(true);
     } finally {
+      chargingRef.current = false;
       setBackupSubmitting(false);
     }
   }
@@ -892,9 +931,23 @@ function CheckoutPageInner() {
         chargeError={chargeError}
         selectedBank={selectedVaBank}
         onChangeBank={handleChangeBank}
-        onRetryCharge={() =>
-          void runChargeFlow(checkoutBookingId, gatewayMethod, selectedVaBank)
-        }
+        onRetryCharge={() => {
+          if (isDemoSession) {
+            setCharge(
+              buildInstantDemoCharge({
+                stage: "INSPECTION_FEE",
+                method: gatewayMethod,
+                bank: selectedVaBank,
+                amount: stage1Pricing.payableAmount,
+                referenceId: checkoutBookingId || selectedSlotId,
+              })
+            );
+            resetQrisTimer();
+            setStatusMessage(null);
+            return;
+          }
+          void runChargeFlow(checkoutBookingId, gatewayMethod, selectedVaBank);
+        }}
         onCheckStatus={handleCheckStatus}
         checkingStatus={checkingStatus}
         statusMessage={statusMessage}
@@ -910,6 +963,7 @@ function CheckoutPageInner() {
         onCancelToBookings={() => {
           void handleCancelPendingCheckout("/bookings");
         }}
+        isDemoMode={isDemoSession}
       />
     </div>
   );

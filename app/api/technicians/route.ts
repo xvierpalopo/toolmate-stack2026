@@ -476,6 +476,7 @@ export async function GET(request: Request) {
       accepts_online_consult: boolean;
       experience_years: string;
       available_dates: string[];
+      day_off_dates: string[];
       working_hours: WorkingHoursConfig;
       slots: ExtendedSlotView[];
     })[] = rows
@@ -514,6 +515,18 @@ export async function GET(request: Request) {
             techSlots.filter((s) => s.is_available).map((s) => s.date_key)
           )
         ).sort();
+        const techDayOverrides = extractDayOverrides(row.verification_profile);
+        const dayOffDates = dates
+          .filter((d) => {
+            const ov = techDayOverrides[d.dateKey];
+            if (ov?.day_off === true) {
+              return !techSlots.some(
+                (s) => s.date_key === d.dateKey && s.is_available
+              );
+            }
+            return false;
+          })
+          .map((d) => d.dateKey);
         const workingHours =
           workingHoursByTech.get(row.id) ??
           resolveWorkingHoursConfig(row.id, row.verification_profile);
@@ -603,6 +616,7 @@ export async function GET(request: Request) {
           weekly_hours: row.weekly_hours || "Mon–Sat · 08:00 – 18:00",
           working_hours: workingHours,
           available_dates: availableDates,
+          day_off_dates: dayOffDates,
           map_pin: {
             x: Number(row.map_pin_x ?? 175),
             y: Number(row.map_pin_y ?? 120),

@@ -15,9 +15,14 @@ export function FloatingHandyFAB({
   const { tr } = useLanguage();
   const { quickChatOpen, setQuickChatOpen, onlineConsultOpen } = useDemoApp();
 
+  const hiddenOnRoute =
+    pathname === "/checkout" ||
+    pathname === "/profile" ||
+    pathname === "/tech/schedule";
+
   useEffect(() => {
     function handleOpenHandy() {
-      if (onlineConsultOpen || pathname === "/checkout") return;
+      if (onlineConsultOpen || hiddenOnRoute) return;
       if (!quickChatOpen) {
         setQuickChatOpen(true);
       }
@@ -26,9 +31,9 @@ export function FloatingHandyFAB({
     return () => {
       window.removeEventListener("toolmate:open-handy-ai", handleOpenHandy);
     };
-  }, [onlineConsultOpen, pathname, quickChatOpen, setQuickChatOpen]);
+  }, [onlineConsultOpen, hiddenOnRoute, quickChatOpen, setQuickChatOpen]);
 
-  if (quickChatOpen || onlineConsultOpen || pathname === "/checkout") {
+  if (quickChatOpen || onlineConsultOpen || hiddenOnRoute) {
     return null;
   }
 

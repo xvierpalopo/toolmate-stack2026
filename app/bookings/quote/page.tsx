@@ -19,6 +19,10 @@ import {
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
 import {
+  buildInstantDemoCharge,
+  isDemoAccountSession,
+} from "@/lib/demoPaymentFastPath";
+import {
   ProChatSheet,
   canOpenOrderChatForStatus,
   getChatShortName,
@@ -69,6 +73,8 @@ export default function QuoteApprovalPage() {
     registerBlockingOverlay,
   } = useDemoApp();
 
+  const isDemoSession = isDemoAccountSession(authUser);
+  const chargingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -191,7 +197,7 @@ export default function QuoteApprovalPage() {
         )
     );
   const hasActiveInvoice = Boolean(charge && !confirmed && !isInvoiceExpired);
-  const paymentLocked = Boolean(charging || hasActiveInvoice);
+  const paymentLocked = Boolean(charging || (!isDemoSession && hasActiveInvoice));
 
   const storageKey = activeBookingId
     ? `toolmate_active_charge_${activeBookingId}_REPAIR_BALANCE`
@@ -335,6 +341,25 @@ export default function QuoteApprovalPage() {
       return;
     }
 
+    if (isDemoSession) {
+      settledRef.current = false;
+      setConfirmed(false);
+      setChargeError(null);
+      setStatusMessage(null);
+      setCharge(
+        buildInstantDemoCharge({
+          stage: "REPAIR_BALANCE",
+          method: gatewayMethod,
+          bank: selectedVaBank,
+          amount: remaining,
+          referenceId: activeBookingId,
+        })
+      );
+      resetQrisTimer();
+      setSheetOpen(true);
+      return;
+    }
+
     if (hasActiveInvoice) {
       setSheetOpen(true);
       return;
@@ -350,6 +375,20 @@ export default function QuoteApprovalPage() {
   }
 
   function handleChangeBank(bank: PaymentVaBank) {
+    if (isDemoSession) {
+      if (backupSubmitting || confirmed) return;
+      setSelectedVaBank(bank);
+      setCharge(
+        buildInstantDemoCharge({
+          stage: "REPAIR_BALANCE",
+          method: "VA",
+          bank,
+          amount: remaining,
+          referenceId: activeBookingId,
+        })
+      );
+      return;
+    }
     if (paymentLocked) return;
     setSelectedVaBank(bank);
     if (!charging) {
@@ -422,7 +461,10 @@ export default function QuoteApprovalPage() {
   }
 
   async function handleInstantBackupPay() {
-    if (!activeBookingId || backupSubmitting || confirmed) return;
+    if (!activeBookingId || chargingRef.current || backupSubmitting || confirmed) {
+      return;
+    }
+    chargingRef.current = true;
     setBackupSubmitting(true);
     setStatusMessage(null);
     try {
@@ -443,6 +485,7 @@ export default function QuoteApprovalPage() {
       clearPersistedCharge();
       setConfirmed(true);
     } finally {
+      chargingRef.current = false;
       setBackupSubmitting(false);
     }
   }
@@ -769,9 +812,23 @@ export default function QuoteApprovalPage() {
         chargeError={chargeError}
         selectedBank={selectedVaBank}
         onChangeBank={handleChangeBank}
-        onRetryCharge={() =>
-          void runRepairCharge(gatewayMethod, selectedVaBank)
-        }
+        onRetryCharge={() => {
+          if (isDemoSession && activeBookingId) {
+            setCharge(
+              buildInstantDemoCharge({
+                stage: "REPAIR_BALANCE",
+                method: gatewayMethod,
+                bank: selectedVaBank,
+                amount: remaining,
+                referenceId: activeBookingId,
+              })
+            );
+            resetQrisTimer();
+            setStatusMessage(null);
+            return;
+          }
+          void runRepairCharge(gatewayMethod, selectedVaBank);
+        }}
         onCheckStatus={handleCheckStatus}
         checkingStatus={checkingStatus}
         statusMessage={statusMessage}
@@ -787,6 +844,7 @@ export default function QuoteApprovalPage() {
           setSheetOpen(false);
           router.push(activeBookingId ? "/bookings" : "/home");
         }}
+        isDemoMode={isDemoSession}
       />
 
       <ProChatSheet

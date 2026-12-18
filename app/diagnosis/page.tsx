@@ -23,6 +23,10 @@ import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
+import {
+  buildInstantDemoCharge,
+  isDemoAccountSession,
+} from "@/lib/demoPaymentFastPath";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
 import {
@@ -68,6 +72,8 @@ export default function DiagnosisPage() {
     authFetch,
   } = useDemoApp();
 
+  const isDemoSession = isDemoAccountSession(authUser);
+  const chargingRef = useRef(false);
   const [consultOpen, setConsultOpen] = useState(false);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [availabilityNotice, setAvailabilityNotice] = useState<string | null>(
@@ -247,11 +253,25 @@ export default function DiagnosisPage() {
       }
 
       setPayConfirmed(false);
-      setPayCharge(null);
       setPayChargeError(null);
       setPayStatusMsg(null);
-      setPaySheetOpen(true);
       const gwMethod = paymentMethod === "qris" ? "QRIS" : "VA";
+      if (isDemoSession) {
+        setPayCharge(
+          buildInstantDemoCharge({
+            stage: "ONLINE_CONSULT",
+            method: gwMethod,
+            bank: selectedVaBank,
+            amount: 15000,
+            referenceId: resolvedReqId,
+          })
+        );
+        resetQrisTimer();
+        setPaySheetOpen(true);
+        return;
+      }
+      setPayCharge(null);
+      setPaySheetOpen(true);
       await startConsultCharge(resolvedReqId, gwMethod, selectedVaBank);
     } finally {
       setCheckingAvailability(false);
@@ -300,7 +320,15 @@ export default function DiagnosisPage() {
   }
 
   const handleConsultDemoInstantPay = useCallback(async () => {
-    if (!serviceRequestId || payBackupSubmitting || payConfirmed) return;
+    if (
+      !serviceRequestId ||
+      chargingRef.current ||
+      payBackupSubmitting ||
+      payConfirmed
+    ) {
+      return;
+    }
+    chargingRef.current = true;
     setPayBackupSubmitting(true);
     setPayStatusMsg(null);
     try {
@@ -326,6 +354,7 @@ export default function DiagnosisPage() {
       }
       setPayConfirmed(true);
     } finally {
+      chargingRef.current = false;
       setPayBackupSubmitting(false);
     }
   }, [authFetch, payBackupSubmitting, payConfirmed, serviceRequestId]);
@@ -877,18 +906,43 @@ export default function DiagnosisPage() {
         selectedBank={selectedVaBank}
         onChangeBank={(bank) => {
           setSelectedVaBank(bank);
+          if (isDemoSession && serviceRequestId) {
+            setPayCharge(
+              buildInstantDemoCharge({
+                stage: "ONLINE_CONSULT",
+                method: "VA",
+                bank,
+                amount: 15000,
+                referenceId: serviceRequestId,
+              })
+            );
+            return;
+          }
           if (serviceRequestId) {
             void startConsultCharge(serviceRequestId, "VA", bank);
           }
         }}
         onRetryCharge={() => {
-          if (serviceRequestId) {
-            void startConsultCharge(
-              serviceRequestId,
-              paymentMethod === "qris" ? "QRIS" : "VA",
-              selectedVaBank
+          if (!serviceRequestId) return;
+          if (isDemoSession) {
+            setPayCharge(
+              buildInstantDemoCharge({
+                stage: "ONLINE_CONSULT",
+                method: payCharge?.payment.method ?? (paymentMethod === "qris" ? "QRIS" : "VA"),
+                bank: selectedVaBank,
+                amount: 15000,
+                referenceId: serviceRequestId,
+              })
             );
+            resetQrisTimer();
+            setPayStatusMsg(null);
+            return;
           }
+          void startConsultCharge(
+            serviceRequestId,
+            paymentMethod === "qris" ? "QRIS" : "VA",
+            selectedVaBank
+          );
         }}
         onCheckStatus={handleCheckConsultPayStatus}
         checkingStatus={payChecking}
@@ -905,11 +959,25 @@ export default function DiagnosisPage() {
           if (!serviceRequestId) return;
           const nextMethod =
             payCharge?.payment.method === "QRIS" ? "VA" : "QRIS";
+          if (isDemoSession) {
+            setPayCharge(
+              buildInstantDemoCharge({
+                stage: "ONLINE_CONSULT",
+                method: nextMethod,
+                bank: selectedVaBank,
+                amount: 15000,
+                referenceId: serviceRequestId,
+              })
+            );
+            resetQrisTimer();
+            return;
+          }
           setPayCharge(null);
           void startConsultCharge(serviceRequestId, nextMethod, selectedVaBank);
         }}
         onCancelToBookings={() => setPaySheetOpen(false)}
         allowChangeTech={false}
+        isDemoMode={isDemoSession}
       />
 
       {/* 100% Human <-> Human Online Tech Consultant Sheet */}

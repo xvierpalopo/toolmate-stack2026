@@ -66,6 +66,7 @@ type ExtendedSlotItem = TechnicianDirectoryItem["slots"][number] & {
 type ExtendedTechnicianItem = Omit<TechnicianDirectoryItem, "slots"> & {
   slots: ExtendedSlotItem[];
   available_dates?: string[];
+  day_off_dates?: string[];
 };
 
 type CategoryFilter = "all" | TradeCategory;
@@ -430,10 +431,18 @@ function TechnicianPickerInner() {
 
   const activeDateOption =
     dateOptions.find((d) => d.dateKey === effectiveDateKey) || dateOptions[0];
-  const slotsForSelectedDate = getSlotsForDate(
+  const isSelectedDateDayOff = Boolean(
+    activeTech?.day_off_dates?.includes(
+      activeDateOption?.dateKey || todayDateKey
+    )
+  );
+  const rawSlotsForSelectedDate = getSlotsForDate(
     activeTech,
     activeDateOption?.dateKey || todayDateKey
   );
+  const slotsForSelectedDate = isSelectedDateDayOff
+    ? rawSlotsForSelectedDate.filter((s) => !isSlotUnavailable(s))
+    : rawSlotsForSelectedDate;
 
   const pickedSlotObj = activeTech
     ? slotsForSelectedDate.find(
@@ -974,6 +983,9 @@ function TechnicianPickerInner() {
             >
               {dateOptions.map((opt) => {
                 const isActiveDay = opt.dateKey === activeDateOption?.dateKey;
+                const isOptDayOff = Boolean(
+                  activeTech.day_off_dates?.includes(opt.dateKey)
+                );
                 const dayOpenCount = getSlotsForDate(
                   activeTech,
                   opt.dateKey
@@ -982,6 +994,7 @@ function TechnicianPickerInner() {
                   <button
                     key={opt.dateKey}
                     type="button"
+                    data-testid={`tech-date-pill-${opt.dateKey}`}
                     onClick={() => {
                       setSelectedDateKey(opt.dateKey);
                       const firstOpen = getSlotsForDate(
@@ -1020,7 +1033,9 @@ function TechnicianPickerInner() {
                         ? locale === "id"
                           ? `${dayOpenCount} buka`
                           : `${dayOpenCount} open`
-                        : tr("Off", "Tutup")}
+                        : isOptDayOff
+                          ? tr("Day Off", "Libur")
+                          : tr("Off", "Tutup")}
                     </span>
                   </button>
                 );
@@ -1033,6 +1048,7 @@ function TechnicianPickerInner() {
               </p>
             )}
 
+            {slotsForSelectedDate.length > 0 && (
             <div className="mt-3 grid grid-cols-2 gap-2">
               {slotsForSelectedDate.map((slot) => {
                 const unavailable = isSlotUnavailable(slot);
@@ -1041,6 +1057,7 @@ function TechnicianPickerInner() {
                   <button
                     key={slot.id}
                     type="button"
+                    data-testid={`tech-slot-btn-${slot.id}`}
                     disabled={unavailable}
                     onClick={() => {
                       setPickedSlotId(slot.id);
@@ -1067,6 +1084,7 @@ function TechnicianPickerInner() {
                 );
               })}
             </div>
+            )}
 
             <div className="mt-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-secondary)]">
               {pickedSlotObj ? (
@@ -1076,6 +1094,16 @@ function TechnicianPickerInner() {
                     {activeTech.name} · {formatSelectedSlotWithDay(pickedSlotObj)}
                   </span>
                 </>
+              ) : isSelectedDateDayOff ? (
+                <span
+                  data-testid="tech-date-day-off-notice"
+                  className="font-semibold text-[var(--danger-fg)]"
+                >
+                  {tr(
+                    `${activeTech.name} has a Day Off on ${activeDateOption ? localizeScheduleDay(locale, activeDateOption) : "this day"}. Pick another date or technician.`,
+                    `${activeTech.name} sedang Hari Libur pada ${activeDateOption ? localizeScheduleDay(locale, activeDateOption) : "hari ini"}. Pilih tanggal atau teknisi lain.`
+                  )}
+                </span>
               ) : (
                 <span className="font-semibold text-[var(--danger-fg)]">
                   {tr(

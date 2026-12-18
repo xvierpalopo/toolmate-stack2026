@@ -95,6 +95,12 @@ import {
 import { isWithinTechnicianRadius } from "@/lib/technicianLocation";
 import { getEscrowFundPosition } from "@/lib/escrowDisplay";
 import {
+  DEMO_QRIS_IMAGE_PATH,
+  DEMO_VA_ACCOUNTS,
+  buildInstantDemoCharge,
+  isDemoAccountSession,
+} from "@/lib/demoPaymentFastPath";
+import {
   canUseOnlineConsult,
   computeStage1InspectionAmount,
 } from "@/lib/consultSafety";
@@ -12326,5 +12332,291 @@ describe("Schedule Indonesian Copy & Cross-Role Escrow History/Receipt Visibilit
       if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
       else process.env.ADMIN_SESSION_SECRET = prevSecret;
     }
+  });
+});
+
+describe("Technician Day Off Toggle & Mobile Responsive Safety (G129-G130)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  it("G129: toggle_day_off locks/reopens only unbooked slots, protects active bookings without cancelling, and syncs homeowner /api/technicians availability", async () => {
+    const targetDate = getNextWibDates(7)[2].dateKey;
+    const bookedRange = wibBlockToIsoRange(targetDate, "08:00-10:00")!;
+    const openRange1 = wibBlockToIsoRange(targetDate, "13:00-15:00")!;
+    const openRange2 = wibBlockToIsoRange(targetDate, "15:00-17:00")!;
+
+    seedDb({
+      profiles: [
+        {
+          id: IDS.techAUser,
+          role: "technician",
+          full_name: "Pak Budi",
+          email: "budi@toolmate.demo",
+          phone: "+6281210000002",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+          specialty: "AC Specialist",
+          area: "Margonda, Depok",
+          location: "SRID=4326;POINT(106.8337 -6.3688)",
+        },
+      ],
+      availability_slots: [
+        {
+          id: IDS.slot1,
+          technician_id: IDS.techA,
+          slot_start: bookedRange.slot_start,
+          slot_end: bookedRange.slot_end,
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotAdjacent,
+          technician_id: IDS.techA,
+          slot_start: openRange1.slot_start,
+          slot_end: openRange1.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: IDS.slotFar,
+          technician_id: IDS.techA,
+          slot_start: openRange2.slot_start,
+          slot_end: openRange2.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: IDS.slot1,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g129-dayoff-booked",
+        },
+      ],
+    });
+
+    // 1. Turning Day Off ON locks unbooked slots, protects active booking (200, NOT 409/cancelled)
+    const onRes = await patchSchedule(
+      jsonReq("http://localhost/api/schedule", "PATCH", {
+        action: "toggle_day_off",
+        technician_id: IDS.techA,
+        date: targetDate,
+        day_off: true,
+      })
+    );
+    expect(onRes.status).toBe(200);
+    const onJson = await onRes.json();
+    expect(onJson.ok).toBe(true);
+    expect(onJson.data.day_off).toBe(true);
+    expect(onJson.data.protected_booked_count).toBe(1);
+
+    const dayAfterOn = (
+      onJson.data.days as Array<{
+        date_key: string;
+        day_off: boolean;
+        slots: Array<{ id: string; is_locked: boolean; has_active_booking: boolean; is_available: boolean }>;
+      }>
+    ).find((d) => d.date_key === targetDate);
+    expect(dayAfterOn?.day_off).toBe(true);
+    expect(dayAfterOn?.slots.find((s) => s.id === IDS.slot1)?.has_active_booking).toBe(true);
+    expect(dayAfterOn?.slots.find((s) => s.id === IDS.slotAdjacent)?.is_locked).toBe(true);
+    expect(dayAfterOn?.slots.find((s) => s.id === IDS.slotFar)?.is_locked).toBe(true);
+    // Booking status remains ACCEPTED (never cancelled by Day Off)
+    expect(mockDb.store.bookings.find((b) => b.id === IDS.booking1)?.status).toBe("ACCEPTED");
+
+    // 2. Homeowner /api/technicians sees 0 available slots on targetDate & includes targetDate in day_off_dates
+    const techResOn = await getTechnicians(
+      new Request("http://localhost/api/technicians?days=7&category=ac")
+    );
+    expect(techResOn.status).toBe(200);
+    const techJsonOn = await techResOn.json();
+    const techAOn = (
+      techJsonOn.data as Array<{
+        id: string;
+        available_dates: string[];
+        day_off_dates: string[];
+        slots: Array<{ date_key: string; is_available: boolean }>;
+      }>
+    ).find((t) => t.id === IDS.techA);
+    expect(techAOn?.day_off_dates).toContain(targetDate);
+    expect(techAOn?.available_dates).not.toContain(targetDate);
+    expect(
+      techAOn?.slots.filter((s) => s.date_key === targetDate && s.is_available)
+    ).toHaveLength(0);
+
+    // 3. Turning Day Off OFF reopens unbooked slots while keeping booked slot locked & active
+    const offRes = await patchSchedule(
+      jsonReq("http://localhost/api/schedule", "PATCH", {
+        action: "toggle_day_off",
+        technician_id: IDS.techA,
+        date: targetDate,
+        day_off: false,
+      })
+    );
+    expect(offRes.status).toBe(200);
+    const offJson = await offRes.json();
+    const dayAfterOff = (
+      offJson.data.days as Array<{
+        date_key: string;
+        day_off: boolean;
+        slots: Array<{ id: string; is_locked: boolean; has_active_booking: boolean; is_available: boolean }>;
+      }>
+    ).find((d) => d.date_key === targetDate);
+    expect(dayAfterOff?.day_off).toBe(false);
+    expect(dayAfterOff?.slots.find((s) => s.id === IDS.slot1)?.has_active_booking).toBe(true);
+    expect(dayAfterOff?.slots.find((s) => s.id === IDS.slot1)?.is_locked).toBe(true);
+    expect(dayAfterOff?.slots.find((s) => s.id === IDS.slotAdjacent)?.is_locked).toBe(false);
+    expect(dayAfterOff?.slots.find((s) => s.id === IDS.slotFar)?.is_locked).toBe(false);
+
+    // 4. Homeowner /api/technicians sees targetDate reopened immediately
+    const techResOff = await getTechnicians(
+      new Request("http://localhost/api/technicians?days=7&category=ac")
+    );
+    const techJsonOff = await techResOff.json();
+    const techAOff = (
+      techJsonOff.data as Array<{
+        id: string;
+        available_dates: string[];
+        day_off_dates: string[];
+      }>
+    ).find((t) => t.id === IDS.techA);
+    expect(techAOff?.day_off_dates).not.toContain(targetDate);
+    expect(techAOff?.available_dates).toContain(targetDate);
+
+    // 5. UI invariants for Day Off on /tech/schedule and /technicians
+    const scheduleSrc = read("app/tech/schedule/page.tsx");
+    const techPageSrc = read("app/technicians/page.tsx");
+    expect(scheduleSrc).toContain('data-testid="tech-schedule-day-off-toggle"');
+    expect(scheduleSrc).toContain('data-testid="tech-schedule-day-off-banner"');
+    expect(scheduleSrc).toContain('data-testid="tech-schedule-booked-protected-note"');
+    expect(scheduleSrc).toContain("Hari Libur aktif — jadwal kosong ditutup untuk pesanan baru");
+    expect(scheduleSrc).toContain("Day Off active — open slots are closed for new bookings");
+    expect(scheduleSrc).toContain("disabled={savingDay || activeDay.day_off}");
+    expect(scheduleSrc).toContain('action: "toggle_day_off"');
+    expect(techPageSrc).toContain("day_off_dates");
+    expect(techPageSrc).toContain('data-testid="tech-date-day-off-notice"');
+  });
+
+  it("G130: Mobile responsive layout & short-viewport (375x667 to 440x956) modal/strip guardrails hold", () => {
+    const globalsCss = read("app/globals.css");
+    const bottomSheet = read("components/FloatingBottomSheet.tsx");
+    const reportModal = read("components/ReportIssueModal.tsx");
+    const midtransSheet = read("components/MidtransPaymentSheet.tsx");
+    const demoDrawer = read("components/DemoToolsDrawer.tsx");
+    const schedulePage = read("app/tech/schedule/page.tsx");
+    const techPage = read("app/technicians/page.tsx");
+
+    // 0px horizontal overflow + full-width mobile shell up to 480px (no 430/440px white gaps)
+    expect(globalsCss).toContain("--tm-shell-w: 100vw;");
+    expect(globalsCss).toContain("overflow-x: clip;");
+
+    // Modals & bottom sheets fit comfortably inside 667px with internal scrolling & sticky footer
+    expect(bottomSheet).toContain("max-h-[88dvh]");
+    expect(bottomSheet).toContain("min-h-0 flex-1 overflow-y-auto");
+    expect(reportModal).toContain("max-h-[85dvh]");
+    expect(reportModal).toContain("flex-1 min-h-0");
+    expect(reportModal).toContain("overflow-y-auto");
+    expect(midtransSheet).toContain("flex-wrap items-center justify-between");
+    expect(midtransSheet).toContain("max-h-[85dvh]");
+    expect(demoDrawer).toContain("min-h-[42px]");
+
+    // 7-day date strips stay horizontally scrollable without widening the viewport
+    expect(schedulePage).toContain("min-w-0 max-w-full gap-2 overflow-x-auto pb-1 touch-pan-x");
+    expect(techPage).toContain("min-w-0 max-w-full gap-1.5 overflow-x-auto pb-1 touch-pan-x");
+  });
+
+  it("G131: Demo payment fast-path renders QRIS & seeded Bank VA in 0ms while keeping regular Midtrans Sandbox intact", () => {
+    expect(isDemoAccountSession(null)).toBe(true);
+    expect(isDemoAccountSession(undefined)).toBe(true);
+    expect(isDemoAccountSession({ email: "rani@toolmate.demo" })).toBe(true);
+    expect(isDemoAccountSession({ email: "user@gmail.com" })).toBe(false);
+
+    const qrisCharge = buildInstantDemoCharge({
+      stage: "INSPECTION_FEE",
+      method: "QRIS",
+      amount: 35000,
+      referenceId: "booking-123",
+    });
+    expect(qrisCharge.mode).toBe("local_fallback");
+    expect(qrisCharge.reason).toBe("demo_fast_path");
+    expect(qrisCharge.payment.qrUrl).toBe(DEMO_QRIS_IMAGE_PATH);
+    expect(qrisCharge.payment.amount).toBe(35000);
+
+    const bcaCharge = buildInstantDemoCharge({
+      stage: "REPAIR_BALANCE",
+      method: "VA",
+      bank: "BCA",
+      amount: 150000,
+      referenceId: "booking-123",
+    });
+    expect(bcaCharge.payment.vaNumber).toBe(DEMO_VA_ACCOUNTS.BCA.vaNumber);
+    expect(bcaCharge.payment.bank).toBe("BCA");
+
+    const mandiriCharge = buildInstantDemoCharge({
+      stage: "ONLINE_CONSULT",
+      method: "VA",
+      bank: "MANDIRI",
+      amount: 15000,
+      referenceId: "req-456",
+    });
+    expect(mandiriCharge.payment.billerCode).toBe(DEMO_VA_ACCOUNTS.MANDIRI.billerCode);
+    expect(mandiriCharge.payment.billKey).toBe(DEMO_VA_ACCOUNTS.MANDIRI.billKey);
+
+    const sheetSrc = read("components/MidtransPaymentSheet.tsx");
+    expect(sheetSrc).toContain('data-testid="demo-payment-badge"');
+    expect(sheetSrc).toContain('data-testid="demo-quick-pay-btn"');
+    expect(sheetSrc).toContain("Simulasi Demo");
+    expect(sheetSrc).toContain("Demo Simulation");
+    expect(sheetSrc).toContain("Simulasi Bayar Cepat");
+    expect(sheetSrc).toContain("Quick Demo Pay");
+    expect(sheetSrc).toContain("quickPayLockRef");
+
+    for (const flowFile of [
+      "app/checkout/page.tsx",
+      "app/bookings/quote/page.tsx",
+      "app/diagnosis/page.tsx",
+    ]) {
+      const src = read(flowFile);
+      expect(src, flowFile).toContain("buildInstantDemoCharge");
+      expect(src, flowFile).toContain("isDemoAccountSession");
+      expect(src, flowFile).toContain("chargingRef");
+      expect(src, flowFile).toContain("isDemoMode={isDemoSession}");
+    }
+  });
+
+  it("G132: Technician profile rating never orphan-wraps star, copy is layman-friendly, Settings sheet & FAB clearances hold", () => {
+    const profileSrc = read("app/profile/page.tsx");
+    expect(profileSrc).toContain('data-testid="profile-tech-rating"');
+    expect(profileSrc).toContain("inline-flex items-center gap-1 whitespace-nowrap");
+    expect(profileSrc).toContain("Accepting New Jobs");
+    expect(profileSrc).toContain("Status Terima Pesanan");
+    expect(profileSrc).toContain("Turn off to pause all new bookings");
+    expect(profileSrc).toContain("Matikan jika sedang tidak terima pesanan baru");
+    expect(profileSrc).toContain("Help homeowners via chat before a visit");
+    expect(profileSrc).toContain("Bantu jawab keluhan ringan lewat chat");
+    expect(profileSrc).toContain('data-testid="profile-settings-btn"');
+
+    const historySrc = read("components/OrderHistoryAndReceiptSection.tsx");
+    expect(historySrc).toContain("Order receipts and payout status");
+    expect(historySrc).toContain("Bukti pesanan dan status pencairan dana");
+
+    const modalsSrc = read("components/ProfileModals.tsx");
+    expect(modalsSrc).toContain("useTheme");
+    expect(modalsSrc).toContain('data-testid="settings-save-btn"');
+    expect(modalsSrc).toContain("Tampilkan Tombol Cepat Handy");
+
+    const fabSrc = read("components/FloatingHandyFAB.tsx");
+    expect(fabSrc).toContain('pathname === "/profile"');
+    expect(fabSrc).toContain('pathname === "/tech/schedule"');
   });
 });

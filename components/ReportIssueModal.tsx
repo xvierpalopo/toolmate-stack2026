@@ -336,14 +336,14 @@ export function ReportIssueModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[14px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
+            className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             {tr("Cancel", "Batal")}
           </button>
           <button
             type="submit"
             disabled={submitting || uploadingPhoto}
-            className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white disabled:opacity-60"
+            className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[13.5px] font-bold leading-tight text-white disabled:opacity-60"
           >
             {uploadingPhoto
               ? tr("Uploading photo...", "Mengunggah foto...")

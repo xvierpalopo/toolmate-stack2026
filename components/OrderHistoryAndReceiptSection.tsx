@@ -473,12 +473,12 @@ export function OrderHistoryAndReceiptSection({
             <p className="text-[11px] text-[var(--text-secondary)]">
               {role === "technician"
                 ? tr(
-                    "Per-order breakdown and escrow payout status",
-                    "Rincian pendapatan & posisi dana escrow tiap pesanan"
+                    "Order receipts and payout status",
+                    "Bukti pesanan dan status pencairan dana"
                   )
                 : tr(
-                    "Check past orders, receipts, and escrow status",
-                    "Cek pesanan sebelumnya, bukti pembayaran, dan posisi dana"
+                    "Order receipts and payment status",
+                    "Bukti pesanan dan status pembayaran"
                   )}
             </p>
           </div>

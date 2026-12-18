@@ -12,6 +12,7 @@ import {
   Lock,
   RefreshCw,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
@@ -66,6 +67,7 @@ interface MidtransPaymentSheetProps {
   onChangeTechnician?: () => void;
   onCancelToBookings?: () => void;
   allowChangeTech?: boolean;
+  isDemoMode?: boolean;
 }
 
 export function MidtransPaymentSheet({
@@ -84,7 +86,7 @@ export function MidtransPaymentSheet({
   onCheckStatus,
   checkingStatus,
   statusMessage,
-  onInstantBackupPay: _onInstantBackupPay,
+  onInstantBackupPay,
   backupSubmitting,
   confirmed,
   confirmedCtaLabel,
@@ -93,8 +95,8 @@ export function MidtransPaymentSheet({
   onChangeTechnician,
   onCancelToBookings,
   allowChangeTech = true,
+  isDemoMode = false,
 }: MidtransPaymentSheetProps) {
-  void _onInstantBackupPay;
   const { locale, t, tr } = useLanguage();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export function MidtransPaymentSheet({
   const [redirectSeconds, setRedirectSeconds] = useState(3);
   const navigatedRef = useRef(false);
   const hasSettledRef = useRef(false);
+  const quickPayLockRef = useRef(false);
   const onConfirmedNavigateRef = useRef(onConfirmedNavigate);
 
   useEffect(() => {
@@ -158,7 +161,8 @@ export function MidtransPaymentSheet({
     return () => window.clearTimeout(timer);
   }, [open, confirmed, stage, handleNavigateOnce]);
 
-  const isSandbox = charge?.mode === "midtrans_sandbox";
+  const isDemoFastPath = Boolean(isDemoMode || charge?.reason === "demo_fast_path");
+  const isSandbox = !isDemoFastPath && charge?.mode === "midtrans_sandbox";
   const isQris = payment?.method === "QRIS";
   const activeBank = payment?.bank ?? selectedBank;
   const isMandiri =
@@ -186,6 +190,18 @@ export function MidtransPaymentSheet({
       setIsChecking(false);
     }
   }, [busy, isChecking, confirmed, onCheckStatus]);
+
+  const handleQuickDemoPayClick = useCallback(async () => {
+    if (busy || quickPayLockRef.current || confirmed || hasSettledRef.current) {
+      return;
+    }
+    quickPayLockRef.current = true;
+    try {
+      await onInstantBackupPay();
+    } finally {
+      quickPayLockRef.current = false;
+    }
+  }, [busy, confirmed, onInstantBackupPay]);
 
   const simulatorCopyFields = payment
     ? getMidtransSimulatorCopyPayload(payment)
@@ -305,6 +321,26 @@ export function MidtransPaymentSheet({
               </button>
             )}
           </div>
+        ) : isDemoFastPath ? (
+          onSwitchPaymentMethod ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onSwitchPaymentMethod}
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+            >
+              {tr("Switch Payment Method", "Ganti Metode Pembayaran")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+            >
+              {tr("Close", "Tutup")}
+            </button>
+          )
         ) : (
           <button
             type="button"
@@ -377,7 +413,7 @@ export function MidtransPaymentSheet({
             className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--bg-inverse)] px-4 font-display text-[13.5px] font-bold text-[var(--text-on-inverse)]"
           >
             <RefreshCw size={14} strokeWidth={2} />
-            <span>Try Again</span>
+            <span>{tr("Try Again", "Coba Lagi")}</span>
           </button>
         </div>
       ) : payment && isPaymentExpired ? (
@@ -441,9 +477,19 @@ export function MidtransPaymentSheet({
           {isQris ? (
             <div className="space-y-3">
               <div className="flex flex-col items-center text-center">
-                <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  {tr("Scan with GoPay, OVO, Dana, or m-Banking", "Scan dengan GoPay, OVO, Dana, atau m-Banking")}
-                </span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                    {tr("Scan with GoPay, OVO, Dana, or m-Banking", "Scan dengan GoPay, OVO, Dana, atau m-Banking")}
+                  </span>
+                  {isDemoFastPath && (
+                    <span
+                      data-testid="demo-payment-badge"
+                      className="inline-flex items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]"
+                    >
+                      {tr("Demo Simulation", "Simulasi Demo")}
+                    </span>
+                  )}
+                </div>
 
                 {/* CRITICAL: QR Code box MUST stay pure #FFFFFF with quiet-zone padding in Dark Mode */}
                 <div
@@ -454,7 +500,7 @@ export function MidtransPaymentSheet({
                   <img
                     key={payment.orderId}
                     src={qrSrc}
-                    alt="Dynamic QRIS code"
+                    alt="QRIS code"
                     width={150}
                     height={150}
                     onError={() => setFailedQrOrderId(payment.orderId)}
@@ -470,9 +516,30 @@ export function MidtransPaymentSheet({
                   <Clock size={12} strokeWidth={1.65} className="shrink-0" />
                   <span>{tr("Expires in", "Berlaku")} {formatCountdown(qrisSeconds)}</span>
                 </div>
+
+                {isDemoFastPath && (
+                  <button
+                    type="button"
+                    data-testid="demo-quick-pay-btn"
+                    disabled={busy || confirmed}
+                    onClick={() => void handleQuickDemoPayClick()}
+                    className="tm-tactile active:scale-[0.97] mt-3 inline-flex h-10 w-full max-w-[260px] items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white transition-opacity disabled:opacity-60"
+                  >
+                    {backupSubmitting ? (
+                      <RefreshCw size={14} strokeWidth={2} className="animate-spin shrink-0" />
+                    ) : (
+                      <Zap size={14} strokeWidth={2.1} className="shrink-0" />
+                    )}
+                    <span>
+                      {backupSubmitting
+                        ? tr("Processing Payment...", "Memproses Pembayaran...")
+                        : tr("Quick Demo Pay", "Simulasi Bayar Cepat")}
+                    </span>
+                  </button>
+                )}
               </div>
 
-              {qrisCopyField && (
+              {!isDemoFastPath && qrisCopyField && (
                 <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-left">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -521,14 +588,23 @@ export function MidtransPaymentSheet({
             </div>
           ) : (
             <div className="space-y-2.5 text-left">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
                   {tr("Virtual Account bank", "Bank Virtual Account")}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
-                  <Lock size={10} strokeWidth={2} />
-                  <span>{tr("Locked while invoice active", "Terkunci selama tagihan aktif")}</span>
-                </span>
+                {isDemoFastPath ? (
+                  <span
+                    data-testid="demo-payment-badge"
+                    className="inline-flex items-center rounded-md border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]"
+                  >
+                    {tr("Demo Simulation", "Simulasi Demo")}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
+                    <Lock size={10} strokeWidth={2} />
+                    <span>{tr("Locked while invoice active", "Terkunci selama tagihan aktif")}</span>
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-4 gap-1.5">
                 {VA_BANKS.map((bank) => {
@@ -537,12 +613,14 @@ export function MidtransPaymentSheet({
                     <button
                       key={bank.id}
                       type="button"
-                      disabled
+                      disabled={isDemoFastPath ? busy : true}
                       onClick={() => onChangeBank(bank.id)}
                       className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-[11px] font-bold transition-all disabled:cursor-not-allowed ${
                         active
                           ? "border-[1.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] opacity-55"
+                          : isDemoFastPath
+                            ? "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] opacity-55"
                       }`}
                     >
                       <BankLogo bank={bank.id} />
@@ -651,6 +729,27 @@ export function MidtransPaymentSheet({
                 </div>
               )}
 
+              {isDemoFastPath && (
+                <button
+                  type="button"
+                  data-testid="demo-quick-pay-btn"
+                  disabled={busy || confirmed}
+                  onClick={() => void handleQuickDemoPayClick()}
+                  className="tm-tactile active:scale-[0.97] flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white transition-opacity disabled:opacity-60"
+                >
+                  {backupSubmitting ? (
+                    <RefreshCw size={14} strokeWidth={2} className="animate-spin shrink-0" />
+                  ) : (
+                    <Zap size={14} strokeWidth={2.1} className="shrink-0" />
+                  )}
+                  <span>
+                    {backupSubmitting
+                      ? tr("Processing Payment...", "Memproses Pembayaran...")
+                      : tr("Quick Demo Pay", "Simulasi Bayar Cepat")}
+                  </span>
+                </button>
+              )}
+
               <div className="flex items-center justify-between border-t border-[var(--border-divider)] pt-2.5 text-[13px]">
                 <span className="text-[var(--text-secondary)]">{tr("Amount Due", "Total Bayar")}</span>
                 <span className="font-display text-[19px] font-extrabold text-[var(--text-primary)]">
@@ -667,7 +766,7 @@ export function MidtransPaymentSheet({
           {/* Simulator Helper Panel */}
           {isSandbox && (
             <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-left">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11.5px] font-bold text-[var(--text-primary)]">
                   {tr("Test Payment Simulator", "Simulator Pembayaran Uji")}
                 </span>
@@ -675,10 +774,10 @@ export function MidtransPaymentSheet({
                   href={payment.simulatorUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
                 >
                   <span>{tr("Open Midtrans Simulator", "Buka Simulator Midtrans")}</span>
-                  <ExternalLink size={12} strokeWidth={1.85} />
+                  <ExternalLink size={12} strokeWidth={1.85} className="shrink-0" />
                 </a>
               </div>
               <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
@@ -749,7 +848,7 @@ export function MidtransPaymentSheet({
           onClick={() => setCancelPromptOpen(false)}
           className="absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/65"
         />
-        <div className="relative z-10 w-full space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left shadow-xl">
+        <div className="relative z-10 max-h-[85dvh] w-full space-y-3 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left shadow-xl">
           <div>
             <h3 className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
               {tr("Why are you cancelling?", "Kenapa Anda membatalkan?")}

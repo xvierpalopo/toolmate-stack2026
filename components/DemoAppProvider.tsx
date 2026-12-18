@@ -1980,7 +1980,18 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setIsOnline = useCallback((online: boolean) => {
-    setState((prev) => ({ ...prev, isOnline: online }));
+    setState((prev) => {
+      const next = { ...prev, isOnline: online };
+      stateRef.current = next;
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
   }, []);
 
   const clearGpsWatcher = useCallback(() => {

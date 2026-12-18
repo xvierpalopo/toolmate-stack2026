@@ -335,12 +335,14 @@ export function DemoToolsDrawer() {
         className={`${
           isPaymentRoute
             ? "fixed right-[max(1.25rem,calc((100vw-var(--tm-shell-w))/2+1.25rem))]"
-            : hasRightHeaderIcon
-              ? "absolute right-[4.25rem]"
-              : "absolute right-5"
+            : pathname === "/profile"
+              ? "absolute right-[7.75rem]"
+              : hasRightHeaderIcon
+                ? "absolute right-[4.25rem]"
+                : "absolute right-5"
         } ${
           pathname === "/profile"
-            ? "top-[max(3.25rem,calc(env(safe-area-inset-top)+1.75rem))]"
+            ? "top-[max(3.15rem,calc(env(safe-area-inset-top)+1.65rem))]"
             : "top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))]"
         } ${pillZIndexClass} inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
       >
@@ -399,7 +401,7 @@ export function DemoToolsDrawer() {
               <button
                 type="button"
                 onClick={() => handleSwitchRole("homeowner", "/home")}
-                className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[12px] font-bold transition-colors ${
+                className={`flex min-h-[42px] items-center justify-center rounded-xl border px-2.5 py-1.5 text-center text-[12px] font-bold leading-tight transition-colors ${
                   activeRole === "homeowner"
                     ? "border-[var(--bg-inverse)] bg-[var(--bg-inverse)] text-[var(--text-on-inverse)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
@@ -410,7 +412,7 @@ export function DemoToolsDrawer() {
               <button
                 type="button"
                 onClick={() => handleSwitchRole("technician", "/tech/jobs")}
-                className={`flex h-10 items-center justify-center rounded-xl border px-3 text-[12px] font-bold transition-colors ${
+                className={`flex min-h-[42px] items-center justify-center rounded-xl border px-2.5 py-1.5 text-center text-[12px] font-bold leading-tight transition-colors ${
                   activeRole === "technician"
                     ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white"
                     : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"

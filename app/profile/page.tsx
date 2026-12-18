@@ -268,7 +268,7 @@ export default function ProfilePage() {
   return (
     <div
       data-i18n-native="true"
-      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(3rem,calc(env(safe-area-inset-top)+1.5rem))] pb-16"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(3rem,calc(env(safe-area-inset-top)+1.5rem))] pb-24"
     >
       {/* Header: same row height as the Demo pill offset so neither touches the status bar */}
       <header className="flex min-h-10 items-center justify-between gap-3 pr-0">
@@ -277,15 +277,14 @@ export default function ProfilePage() {
         </h1>
         <button
           type="button"
+          data-testid="profile-settings-btn"
           onClick={() => setModalKey("preferences")}
-          title={tr("Preferences & Notifications", "Preferensi & Notifikasi")}
-          aria-label={tr(
-            "Open preferences and notifications",
-            "Buka preferensi dan notifikasi"
-          )}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+          title={tr("Settings", "Pengaturan")}
+          aria-label={tr("Open settings", "Buka pengaturan")}
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
-          <SlidersHorizontal size={17} strokeWidth={1.75} />
+          <SlidersHorizontal size={15} strokeWidth={1.85} className="shrink-0" />
+          <span>{tr("Settings", "Atur")}</span>
         </button>
       </header>
 
@@ -392,24 +391,29 @@ export default function ProfilePage() {
                 </div>
 
                 {isTech ? (
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[var(--text-secondary)]">
-                    <span>{localizeSpecialty(locale, technicianProfile.specialty)}</span>
-                    <span>·</span>
-                    <span>{resolvedTechArea}</span>
-                    <span>·</span>
-                    <Star
-                      size={12}
-                      strokeWidth={1.65}
-                      className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
-                    />
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-[var(--text-secondary)]">
                     <span>
-                      {resolvedTechRating.toLocaleString(
-                        locale === "id" ? "id-ID" : "en-US",
-                        { minimumFractionDigits: 1, maximumFractionDigits: 1 }
-                      )}{" "}
-                      ({t("common.jobsCount", { count: resolvedTechJobs })})
+                      {localizeSpecialty(locale, technicianProfile.specialty)} ·{" "}
+                      {resolvedTechArea}
                     </span>
-                  </p>
+                    <span
+                      data-testid="profile-tech-rating"
+                      className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[var(--text-primary)]"
+                    >
+                      <Star
+                        size={12}
+                        strokeWidth={1.65}
+                        className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
+                      />
+                      <span>
+                        {resolvedTechRating.toLocaleString(
+                          locale === "id" ? "id-ID" : "en-US",
+                          { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+                        )}{" "}
+                        ({t("common.jobsCount", { count: resolvedTechJobs })})
+                      </span>
+                    </span>
+                  </div>
                 ) : (
                   <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
                     {tr("Renter", "Penyewa")} · {userLocation.area}
@@ -445,24 +449,45 @@ export default function ProfilePage() {
 
             {isTech && (
               <>
-                <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
-                  <div className="text-[12px]">
+                <div className="mt-3.5 flex items-center justify-between gap-3 border-t border-[var(--border-divider)] pt-3 text-left">
+                  <div className="min-w-0 text-[12px]">
                     <span className="font-bold text-[var(--text-primary)]">
-                      {tr("Availability Status", "Status Ketersediaan")}
+                      {tr("Accepting New Jobs", "Status Terima Pesanan")}
                     </span>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
+                    <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
                       {tr(
-                        "Shown to nearby homeowners",
-                        "Terlihat oleh pemilik rumah di sekitar"
+                        "Turn off to pause all new bookings",
+                        "Matikan jika sedang tidak terima pesanan baru"
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[10.5px] leading-snug text-[var(--text-subtle)]">
+                      {tr(
+                        "For specific dates, set Day Off in Schedule",
+                        "Untuk libur tanggal tertentu, atur di menu Jadwal"
                       )}
                     </p>
                   </div>
                   <button
                     type="button"
                     role="switch"
+                    data-testid="profile-accepting-jobs-toggle"
                     aria-checked={isOnline}
-                    onClick={() => setIsOnline(!isOnline)}
-                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                    onClick={() => {
+                      const nextOnline = !isOnline;
+                      setIsOnline(nextOnline);
+                      showBanner(
+                        nextOnline
+                          ? bi(
+                              "You are accepting new bookings again.",
+                              "Anda kembali menerima pesanan baru."
+                            )
+                          : bi(
+                              "All new bookings paused. Use Schedule for specific days off.",
+                              "Semua pesanan baru dijeda. Untuk libur per tanggal, atur di Jadwal."
+                            )
+                      );
+                    }}
+                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
                     <span
                       className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
@@ -475,19 +500,23 @@ export default function ProfilePage() {
                         }`}
                       />
                     </span>
-                    <span>{isOnline ? "Online" : "Offline"}</span>
+                    <span>
+                      {isOnline
+                        ? tr("Active", "Aktif")
+                        : tr("Paused", "Dijeda")}
+                    </span>
                   </button>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
-                  <div className="text-[12px]">
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--border-divider)] pt-3 text-left">
+                  <div className="min-w-0 text-[12px]">
                     <span className="font-bold text-[var(--text-primary)]">
                       {t("service.onlineConsultName")} ({t("service.onlineConsultPrice")})
                     </span>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
+                    <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
                       {tr(
-                        "Accept paid low-risk remote DIY consults",
-                        "Terima konsultasi jarak jauh berbayar untuk masalah risiko rendah"
+                        "Help homeowners via chat before a visit",
+                        "Bantu jawab keluhan ringan lewat chat"
                       )}
                     </p>
                   </div>
@@ -498,7 +527,7 @@ export default function ProfilePage() {
                     aria-checked={acceptsOnlineConsult}
                     disabled={togglingConsult}
                     onClick={() => void handleToggleOnlineConsult()}
-                    className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
+                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                   >
                     <span
                       className={`relative flex h-5 w-9 items-center rounded-lg p-0.5 transition-colors ${
@@ -934,7 +963,7 @@ export default function ProfilePage() {
             <button
               type="button"
               onClick={() => setModalKey("reset_confirm")}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-center font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
               <RotateCcw
                 size={14}
@@ -950,7 +979,7 @@ export default function ProfilePage() {
               await signOut();
               router.push("/");
             }}
-            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center font-display text-[13px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-center font-display text-[13px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <LogOut size={14} strokeWidth={1.75} className="shrink-0" />
             <span>{t("profile.signOut")}</span>
@@ -966,6 +995,21 @@ export default function ProfilePage() {
         activeModal={modalKey}
         onClose={() => setModalKey(null)}
         onProfileSaved={showBanner}
+        onOpenEditProfile={() => setModalKey("edit_profile")}
+        onOpenWorkBase={
+          isTech
+            ? () => {
+                setModalKey(null);
+                setDraftBase(technicianBaseLocation);
+                setBaseEditorOpen(true);
+                window.setTimeout(() => {
+                  document
+                    .querySelector('[data-testid="tech-work-base-card"]')
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 120);
+              }
+            : undefined
+        }
         onResetConfirmed={async () => {
           const res = await resetDemo();
           showBanner(
