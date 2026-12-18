@@ -3,6 +3,7 @@
 import React from "react";
 import { Building2, Lock, QrCode } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { BankLogo } from "@/components/BankLogo";
 import type { PaymentVaBank } from "@/types/database";
 
@@ -20,20 +21,21 @@ export function PaymentMethodSelector({
   locked?: boolean;
   onCancelActiveInvoice?: () => void;
 }) {
+  const { tr } = useLanguage();
   const { paymentMethod, setPaymentMethod, selectedVaBank, setSelectedVaBank } =
     useDemoApp();
 
   const options = [
     {
       id: "qris" as const,
-      title: "QRIS Instant",
-      subtitle: "GoPay, OVO, Dana, or m-Banking",
+      title: tr("QRIS Instant", "QRIS Instan"),
+      subtitle: tr("GoPay, OVO, Dana, or m-Banking", "GoPay, OVO, Dana, atau m-Banking"),
       icon: QrCode,
     },
     {
       id: "ewallet_va" as const,
       title: "Virtual Account",
-      subtitle: "BCA, Mandiri, BNI, or BRI",
+      subtitle: tr("BCA, Mandiri, BNI, or BRI", "BCA, Mandiri, BNI, atau BRI"),
       icon: Building2,
     },
   ];
@@ -42,7 +44,7 @@ export function PaymentMethodSelector({
     <div>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-left font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-          Payment Method
+          {tr("Payment Method", "Metode Pembayaran")}
         </h2>
         {locked && (
           <div className="flex items-center gap-1.5">
@@ -51,7 +53,7 @@ export function PaymentMethodSelector({
               className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-secondary)]"
             >
               <Lock size={10} strokeWidth={2} />
-              <span>Locked for active invoice</span>
+              <span>{tr("Locked for active invoice", "Terkunci untuk tagihan aktif")}</span>
             </span>
             {onCancelActiveInvoice && (
               <button
@@ -59,7 +61,7 @@ export function PaymentMethodSelector({
                 onClick={onCancelActiveInvoice}
                 className="text-[11px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
               >
-                Switch
+                {tr("Switch", "Ganti")}
               </button>
             )}
           </div>
@@ -121,7 +123,7 @@ export function PaymentMethodSelector({
               {opt.id === "ewallet_va" && selected && (
                 <div className="border-t border-[var(--border-divider)] px-3 pt-2.5 pb-3">
                   <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Select Virtual Account Bank
+                    {tr("Select Virtual Account Bank", "Pilih Bank Virtual Account")}
                   </div>
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     {VA_BANK_OPTIONS.map((bank) => {

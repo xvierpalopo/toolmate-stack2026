@@ -22,11 +22,12 @@ import {
   hasRealHandoverReport,
 } from "@/lib/bookingRoutes";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { localizeSlotLabel } from "@/lib/demoLocalization";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 
 export default function BookingFallbackPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { locale, t, tr } = useLanguage();
   const {
     hydrated,
     activeBookingId,
@@ -60,7 +61,7 @@ export default function BookingFallbackPage() {
     disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
-  });
+  }, locale);
 
   const isBookingNonTerminal = Boolean(
     dbStatus &&
@@ -185,12 +186,15 @@ export default function BookingFallbackPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8"
+    >
       {/* Top Row (leaves right clearance for Demo pill) */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
           href="/bookings"
-          aria-label="Back to bookings"
+          aria-label={tr("Back to bookings", "Kembali ke pesanan")}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -215,7 +219,10 @@ export default function BookingFallbackPage() {
                 {t("refund.fallbackSafeTitle")}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                {selectedTechName} did not confirm in time or declined.{" "}
+                {tr(
+                  `${selectedTechName} did not confirm in time or declined.`,
+                  `${selectedTechName} tidak mengonfirmasi tepat waktu atau menolak.`
+                )}{" "}
                 {t("refund.fallbackBody")}
               </p>
             </div>
@@ -255,11 +262,11 @@ export default function BookingFallbackPage() {
                       {primaryCandidate.tech.name}
                     </span>
                     <span
-                      title="3-Tier Verified"
+                      title={tr("3-Tier Verified", "Terverifikasi 3 Tahap")}
                       className="inline-flex shrink-0 items-center"
                     >
                       <BadgeCheck
-                        aria-label="3-Tier Verified"
+                        aria-label={tr("3-Tier Verified", "Terverifikasi 3 Tahap")}
                         strokeWidth={2}
                         className="h-4 w-4 shrink-0 text-[var(--success-fg)]"
                       />
@@ -275,14 +282,14 @@ export default function BookingFallbackPage() {
                       {primaryCandidate.tech.rating.toFixed(1)}
                     </span>
                     <span>
-                      · {primaryCandidate.tech.distance_km.toFixed(1)} km · Slot{" "}
-                      {primaryCandidate.slotLabel}
+                      · {primaryCandidate.tech.distance_km.toFixed(1)} km · {t("common.slot")}{" "}
+                      {localizeSlotLabel(locale, primaryCandidate.slotLabel)}
                     </span>
                   </div>
                 </div>
               </div>
               <span className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
-                Recommended
+                {tr("Recommended", "Rekomendasi")}
               </span>
             </div>
 
@@ -291,8 +298,8 @@ export default function BookingFallbackPage() {
                 disabled={submittingId !== null}
                 label={
                   submittingId === primaryCandidate.tech.id
-                    ? "Rebooking..."
-                    : `1-Tap Rebook ${primaryCandidate.tech.name}`
+                    ? tr("Rebooking...", "Memindahkan...")
+                    : tr(`1-Tap Rebook ${primaryCandidate.tech.name}`, `Pindah 1-Tap ke ${primaryCandidate.tech.name}`)
                 }
                 onClick={() => handleRebook(primaryCandidate)}
               />
@@ -301,10 +308,13 @@ export default function BookingFallbackPage() {
               ) : techsLoaded ? (
                 <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
                   <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                    No backup technicians open nearby right now
+                    {tr("No backup technicians open nearby right now", "Belum ada teknisi cadangan yang kosong di sekitar Anda")}
                   </div>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                    No other specialists in your area have an open slot at this moment. You can claim an instant full refund of your Rp 35,000 inspection fee below.
+                    {tr(
+                      "No other specialists in your area have an open schedule at this moment. You can claim an instant full refund of your Rp 35,000 inspection fee below.",
+                      "Belum ada teknisi lain di area Anda yang memiliki jadwal kosong saat ini. Anda dapat mengklaim pengembalian penuh biaya pengecekan Rp 35.000 di bawah."
+                    )}
                   </p>
                 </section>
               ) : null}
@@ -337,7 +347,7 @@ export default function BookingFallbackPage() {
                     </span>
                     <span className="truncate">
                       · {secondaryCandidate.tech.distance_km.toFixed(1)} km ·{" "}
-                      {secondaryCandidate.slotLabel}
+                      {localizeSlotLabel(locale, secondaryCandidate.slotLabel)}
                     </span>
                   </div>
                 </div>
@@ -349,8 +359,8 @@ export default function BookingFallbackPage() {
                 className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
               >
                 {submittingId === secondaryCandidate.tech.id
-                  ? "Switching..."
-                  : "Select"}
+                  ? tr("Switching...", "Memindahkan...")
+                  : tr("Select", "Pilih")}
               </button>
             </section>
           )}
@@ -366,12 +376,13 @@ export default function BookingFallbackPage() {
           ) : refundedDone || dbStatus === "REFUNDED" ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <p className="font-display text-[15px] font-bold text-[var(--success-fg)]">
-                Instant Full Refund Processed
+                {tr("Instant Full Refund Processed", "Pengembalian Dana Penuh Diproses")}
               </p>
               <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                Your Rp 35,000 inspection fee has been refunded in full to your
-                original payment method (never locked in a wallet balance), and
-                the time slot was released.
+                {tr(
+                  "Your Rp 35,000 inspection fee has been refunded in full to your original payment method (never locked in a wallet balance), and the schedule was released.",
+                  "Biaya pengecekan Rp 35.000 Anda telah dikembalikan penuh ke metode pembayaran asal, dan jadwal telah dibuka kembali."
+                )}
               </p>
               <div className="mt-3 space-y-2">
                 <button
@@ -382,13 +393,13 @@ export default function BookingFallbackPage() {
                   }}
                   className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13.5px] font-bold text-white"
                 >
-                  Book a New Repair
+                  {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                 </button>
                 <Link
                   href="/home"
                   className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13px] font-bold text-[var(--text-primary)]"
                 >
-                  Back to Home
+                  {tr("Back to Home", "Kembali ke Beranda")}
                 </Link>
               </div>
             </section>
@@ -406,7 +417,7 @@ export default function BookingFallbackPage() {
                   }`}
                 >
                   {refunding
-                    ? "Processing Refund..."
+                    ? tr("Processing Refund...", "Memproses Pengembalian...")
                     : t("refund.cancelAndRefundBtn")}
                 </button>
 
@@ -419,7 +430,7 @@ export default function BookingFallbackPage() {
                     }
                     className="text-[12.5px] font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
                   >
-                    Browse All Verified Technicians
+                    {tr("Browse All Verified Technicians", "Lihat Semua Teknisi Terverifikasi")}
                   </Link>
                 </div>
               </div>

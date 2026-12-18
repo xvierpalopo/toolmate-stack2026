@@ -16,14 +16,27 @@ import { LogoLockup } from "@/components/LogoLockup";
 import { LanguageTogglePill } from "@/components/LanguageTogglePill";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { localizeMessage, localizeSpecialty } from "@/lib/demoLocalization";
 
 export default function DemoRoleSelectorPage() {
   const router = useRouter();
   const { authUser, signOut, setActiveRole, resetDemo, consentAt, recordConsent } =
     useDemoApp();
-  const { t } = useLanguage();
+  const { t, tr, locale } = useLanguage();
   const [resetting, setResetting] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<
+    { ok: true } | { ok: false; error?: string } | null
+  >(null);
+  const toastMsg = !toast
+    ? null
+    : toast.ok
+      ? tr(
+          "Demo data restored to starting state.",
+          "Data demo sudah kembali ke kondisi awal."
+        )
+      : toast.error
+        ? localizeMessage(locale, toast.error)
+        : tr("Unable to reset demo data.", "Data demo belum bisa diatur ulang.");
 
   useEffect(() => {
     if (!authUser) return;
@@ -66,23 +79,19 @@ export default function DemoRoleSelectorPage() {
   async function handleResetDemo() {
     if (resetting) return;
     setResetting(true);
-    setToastMsg(null);
+    setToast(null);
     const res = await resetDemo();
     setResetting(false);
-    setToastMsg(
-      res.ok
-        ? "Demo data restored to starting state."
-        : res.error || "Unable to reset demo data."
-    );
+    setToast(res.ok ? { ok: true } : { ok: false, error: res.error });
   }
 
   return (
-    <div className="flex min-h-dvh w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] pb-8">
+    <div data-i18n-native="true" className="flex min-h-dvh w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] pb-8">
       {/* Top Bar */}
       <header className="relative flex min-h-[40px] items-center justify-center">
         <Link
           href="/"
-          aria-label="Back to sign in"
+          aria-label={tr("Back to sign in", "Kembali ke halaman masuk")}
           className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -152,7 +161,7 @@ export default function DemoRoleSelectorPage() {
                 {t("demo.technician")}
               </div>
               <div className="truncate text-[12.5px] text-[var(--text-secondary)]">
-                Pak Budi · AC Specialist
+                Pak Budi · {localizeSpecialty(locale, "AC Specialist")}
               </div>
             </div>
           </div>
@@ -166,7 +175,7 @@ export default function DemoRoleSelectorPage() {
       <div className="mx-auto my-auto py-4">
         <Image
           src="/mascot/handy-happy.png"
-          alt="Handy mascot"
+          alt={tr("Handy mascot", "Maskot Handy")}
           width={144}
           height={144}
           loading="eager"

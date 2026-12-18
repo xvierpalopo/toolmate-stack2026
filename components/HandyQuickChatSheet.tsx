@@ -88,7 +88,7 @@ function inferOfflineIntent(
 export function HandyQuickChatSheet() {
   const pathname = usePathname();
   const router = useRouter();
-  const { locale, t } = useLanguage();
+  const { locale, t, tr } = useLanguage();
   const {
     quickChatOpen,
     setQuickChatOpen,
@@ -114,6 +114,7 @@ export function HandyQuickChatSheet() {
         estimatedMin: triageResult.estimated_price_min,
         estimatedMax: triageResult.estimated_price_max,
         completionStatus,
+        locale,
       }),
     [
       pathname,
@@ -122,6 +123,7 @@ export function HandyQuickChatSheet() {
       triageResult.estimated_price_min,
       triageResult.estimated_price_max,
       completionStatus,
+      locale,
     ]
   );
 
@@ -345,15 +347,16 @@ export function HandyQuickChatSheet() {
 
   return (
     <div
+      data-i18n-native="true"
       className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] flex-col justify-end px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
-      aria-label="Ask Handy Quick Chat"
+      aria-label={tr("Ask Handy Quick Chat", "Chat Cepat Tanya Handy")}
     >
       {/* Backdrop covers BottomNav (z-30) and FloatingHandyFAB (z-40) */}
       <button
         type="button"
-        aria-label="Close chat"
+        aria-label={tr("Close chat", "Tutup chat")}
         onClick={() => setQuickChatOpen(false)}
         className="tm-plasma-scrim-in absolute inset-0 z-[65] touch-none overscroll-contain bg-[#302421]/45"
       />
@@ -381,14 +384,11 @@ export function HandyQuickChatSheet() {
               </h2>
               {loading && <WaitingDots />}
             </div>
-            <p className="truncate text-[11.5px] font-medium text-[var(--accent-primary)]">
-              {t("handy.helpingWith", { screen: pageConfig.screenName })}
-            </p>
           </div>
           <button
             type="button"
             onClick={() => setQuickChatOpen(false)}
-            aria-label="Close Ask Handy"
+            aria-label={tr("Close Ask Handy", "Tutup Tanya Handy")}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <X size={16} strokeWidth={1.75} />
@@ -470,7 +470,7 @@ export function HandyQuickChatSheet() {
                           <span>112</span>
                         </span>
                         <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                          Emergency
+                          {tr("Emergency", "Darurat")}
                         </span>
                       </a>
                       <a
@@ -482,7 +482,7 @@ export function HandyQuickChatSheet() {
                           <span>113</span>
                         </span>
                         <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                          Fire Dept
+                          {tr("Fire Dept", "Damkar")}
                         </span>
                       </a>
                       <a
@@ -494,7 +494,7 @@ export function HandyQuickChatSheet() {
                           <span>PLN 123</span>
                         </span>
                         <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                          Electricity
+                          {tr("Electricity", "Listrik")}
                         </span>
                       </a>
                     </div>
@@ -512,8 +512,8 @@ export function HandyQuickChatSheet() {
                       <Camera size={15} strokeWidth={2} className="shrink-0" />
                       <span>
                         {pathname !== "/scan"
-                          ? "Scan Issue for Safety Check"
-                          : "Continue to Safety Scan"}
+                          ? tr("Scan Issue for Safety Check", "Foto Masalah untuk Cek Keamanan")
+                          : tr("Continue to Safety Scan", "Lanjut ke Foto Masalah")}
                       </span>
                     </button>
                   </div>
@@ -552,7 +552,7 @@ export function HandyQuickChatSheet() {
                       }}
                       className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-center text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
-                      Scan Issue Photo →
+                      {tr("Scan Issue Photo →", "Foto Masalah Sekarang →")}
                     </button>
                   )}
 
@@ -576,7 +576,7 @@ export function HandyQuickChatSheet() {
                         className="tm-tactile mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                       >
                         <Camera size={14} strokeWidth={2} className="shrink-0" />
-                        <span>Scan Issue Photo</span>
+                        <span>{tr("Scan Issue Photo", "Foto & Cek Masalah")}</span>
                       </button>
                     </div>
                   )}
@@ -620,13 +620,17 @@ export function HandyQuickChatSheet() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={`Ask about ${pageConfig.screenName.toLowerCase()}…`}
+            placeholder={
+              activeRole === "technician"
+                ? tr("Ask about your technician tasks...", "Tanya seputar tugas teknisi Anda...")
+                : tr("Ask about your home repair issue...", "Tanya seputar masalah rumah Anda...")
+            }
             className="h-11 flex-1 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!input.trim() || loading}
-            aria-label="Send message"
+            aria-label={tr("Send message", "Kirim pesan")}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             <Send size={17} strokeWidth={1.75} />

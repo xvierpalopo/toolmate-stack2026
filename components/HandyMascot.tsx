@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export type HandyPose =
   | "idle"
@@ -26,6 +27,7 @@ export function HandyMascot({
   className?: string;
 }) {
   const resolvedPose = pose === "thumbsup" ? "happy" : pose;
+  const { tr } = useLanguage();
 
   return (
     <div
@@ -34,7 +36,7 @@ export function HandyMascot({
     >
       <Image
         src={`/mascot/handy-${resolvedPose}.png`}
-        alt={`Handy mascot (${resolvedPose})`}
+        alt={tr("Handy mascot", "Maskot Handy")}
         width={size}
         height={size}
         loading="eager"
@@ -47,8 +49,12 @@ export function HandyMascot({
 }
 
 export function WaitingDots({ color = "#E63E32" }: { color?: string }) {
+  const { tr } = useLanguage();
   return (
-    <span className="inline-flex items-center gap-1" aria-label="Thinking">
+    <span
+      className="inline-flex items-center gap-1"
+      aria-label={tr("Thinking", "Sedang berpikir")}
+    >
       {[0, 1, 2].map((idx) => (
         <span
           key={idx}

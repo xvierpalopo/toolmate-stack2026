@@ -173,19 +173,19 @@ export function getBookingStatusMeta(
       };
     case "DECLINED_PENDING_REPORT":
       return {
-        label: isId ? "Menunggu laporan pemeriksaan" : "Waiting for handover report",
+        label: isId ? "Menunggu laporan diagnosa" : "Waiting for diagnostic report",
         shortLabel: isId ? "Menunggu laporan" : "Report pending",
         tone: "warning",
       };
     case "HANDOVER_REVIEW":
       return {
-        label: isId ? "Laporan pemeriksaan siap ditinjau" : "Handover report ready for review",
+        label: isId ? "Laporan diagnosa siap ditinjau" : "Diagnostic report ready for review",
         shortLabel: isId ? "Tinjau laporan" : "Review report",
         tone: "info",
       };
     case "HANDOVER_COMPLETED":
       return {
-        label: isId ? "Laporan pemeriksaan disetujui" : "Handover report approved",
+        label: isId ? "Laporan diagnosa disetujui" : "Diagnostic report approved",
         shortLabel: isId ? "Laporan tersimpan" : "Report saved",
         tone: "success",
       };
@@ -247,7 +247,8 @@ export function getBookingStatusMeta(
 export function getRouteMismatchRedirect(
   pathname: string,
   dbStatus?: BookingStatus | null,
-  ctx?: BookingRouteContext
+  ctx?: BookingRouteContext,
+  locale: "en" | "id" = "en"
 ): { mismatch: boolean; targetHref: string; targetLabel: string } {
   if (!dbStatus) {
     return { mismatch: false, targetHref: pathname, targetLabel: "" };
@@ -261,7 +262,7 @@ export function getRouteMismatchRedirect(
     return {
       mismatch: true,
       targetHref: target,
-      targetLabel: getBookingStatusMeta(dbStatus).label,
+      targetLabel: getBookingStatusMeta(dbStatus, locale).label,
     };
   }
 
@@ -273,7 +274,7 @@ export function getRouteMismatchRedirect(
     return {
       mismatch: true,
       targetHref: target,
-      targetLabel: getBookingStatusMeta(dbStatus).label,
+      targetLabel: getBookingStatusMeta(dbStatus, locale).label,
     };
   }
 
@@ -296,7 +297,7 @@ export function getRouteMismatchRedirect(
       return {
         mismatch: true,
         targetHref: "/bookings/complete",
-        targetLabel: getBookingStatusMeta(dbStatus).label,
+        targetLabel: getBookingStatusMeta(dbStatus, locale).label,
       };
     }
     if (allowed.includes(dbStatus)) {
@@ -306,7 +307,7 @@ export function getRouteMismatchRedirect(
     return {
       mismatch: true,
       targetHref: target,
-      targetLabel: getBookingStatusMeta(dbStatus).label,
+      targetLabel: getBookingStatusMeta(dbStatus, locale).label,
     };
   }
 
@@ -329,7 +330,7 @@ export function getRouteMismatchRedirect(
       return {
         mismatch: true,
         targetHref: "/bookings/handover",
-        targetLabel: getBookingStatusMeta(dbStatus).label,
+        targetLabel: getBookingStatusMeta(dbStatus, locale).label,
       };
     }
     if (allowed.includes(dbStatus)) {
@@ -339,7 +340,7 @@ export function getRouteMismatchRedirect(
     return {
       mismatch: true,
       targetHref: target,
-      targetLabel: getBookingStatusMeta(dbStatus).label,
+      targetLabel: getBookingStatusMeta(dbStatus, locale).label,
     };
   }
 
@@ -359,7 +360,7 @@ export function getRouteMismatchRedirect(
     return {
       mismatch: true,
       targetHref: target,
-      targetLabel: getBookingStatusMeta(dbStatus).label,
+      targetLabel: getBookingStatusMeta(dbStatus, locale).label,
     };
   }
 

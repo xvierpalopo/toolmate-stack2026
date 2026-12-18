@@ -307,7 +307,7 @@ export async function POST(request: Request) {
       locale?: unknown;
     };
     locale = sanitizeLocale(body.locale);
-    message = (body.message || "").trim();
+    message = typeof body.message === "string" ? body.message.trim() : "";
     if (message.length > HANDY_CHAT_MAX_MESSAGE_LENGTH) {
       return Response.json(
         {

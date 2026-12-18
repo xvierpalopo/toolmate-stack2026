@@ -59,12 +59,13 @@ const EN_DICT = {
   // Home (/home)
   "home.hi": "Hi, {name}",
   "home.heroTitle": "Safe, verified\nhome repairs.",
-  "home.heroSubtitle": "Rp 35,000 flat inspection. Pay repair after approval.",
-  "home.scanCta": "Scan & Consult Issue",
+  "home.heroSubtitle":
+    "Rp 35,000 inspection fee deducts 100% from your repair bill. Pay repair after approval.",
+  "home.scanCta": "Scan Issue Photo",
   "home.askHandy": "Not sure yet? Ask Handy AI",
   "home.services": "Services",
   "home.activeBooking": "Active Booking",
-  "home.noActiveBooking": "No active booking yet — scan an issue",
+  "home.noActiveBooking": "No active booking yet — pick a service above",
   "home.startNewRepair": "Start a New Home Repair",
   "home.waitingTech": "Waiting for {name} · {time} left",
   "home.acceptedVisit": "{name} accepted · Preparing visit",
@@ -124,19 +125,19 @@ const EN_DICT = {
   "signup.alreadyHaveAccount": "Already have an account?",
 
   // Diagnosis (/diagnosis)
-  "diagnosis.title": "Safety & Job Brief",
+  "diagnosis.title": "Safety & Consultation Report",
   "diagnosis.safetyAlert": "Safety Alert",
   "diagnosis.lowRisk": "Low Safety Risk",
-  "diagnosis.riskScore": "Safety Risk Score: {score}/100",
+  "diagnosis.riskScore": "Risk {score}/100",
   "diagnosis.emergencyHotlines": "Emergency hotlines",
   "diagnosis.lowRiskBody":
-    "No immediate electrical or flood hazard detected. Handy shares possible causes and safe precautions only—never step-by-step repair instructions. Choose Online Tech Consultant (Rp 15,000) or book an On-Site Verified Pro (Rp 35,000) below.",
-  "diagnosis.jobBriefHeader": "PRE-VISIT JOB BRIEF",
+    "No immediate electrical or flood hazard detected. Handy shares possible causes and initial safety steps only—never DIY repair steps. Choose Online Tech Consultant (Rp 15,000) or book an On-Site Verified Pro (Rp 35,000) below.",
+  "diagnosis.jobBriefHeader": "CONSULTATION REPORT",
   "diagnosis.marketPrice": "Estimated Market Price Range",
   "diagnosis.chooseHow": "CHOOSE HOW TO FIX THIS",
-  "diagnosis.bookOnSite": "Book On-Site Verified Pro (Rp 35,000)",
-  "diagnosis.startOnlineConsult": "Start Online Tech Consultant (Rp 15,000)",
-  "diagnosis.resumeOnlineConsult": "Resume Online Tech Consultant",
+  "diagnosis.bookOnSite": "Book Technician (Rp 35,000)",
+  "diagnosis.startOnlineConsult": "Start Online Consultation (Rp 15,000)",
+  "diagnosis.resumeOnlineConsult": "Resume Online Consultation",
   "diagnosis.lockedForSafety":
     "Locked for your safety. High-risk issues require an On-Site Verified Pro so you stay safe.",
   "diagnosis.creditedToRepair": "Credited to repair",
@@ -147,9 +148,8 @@ const EN_DICT = {
 
   // Handy Quick Chat
   "handy.title": "Ask Handy",
-  "handy.helpingWith": "Helping with: {screen}",
   "handy.disclaimer":
-    "Possible causes & safe precautions only — no DIY repair steps",
+    "Handy checks possible causes & initial safety steps only, without DIY repair steps",
   "handy.hazardBanner": "Safety Hazard Detected",
   "handy.scanForSafety": "Scan Issue for Safety Check",
   "handy.scanPhoto": "Scan Issue Photo",
@@ -183,7 +183,7 @@ const EN_DICT = {
   "refund.originalMethodShort":
     "Cancelled or dispute-approved refunds return directly to your original payment method—never forfeited.",
   "refund.fallbackTitle": "Switch Technician (No Extra Fee)",
-  "refund.fallbackSafeTitle": "Your Rp 35,000 is still safe",
+  "refund.fallbackSafeTitle": "Your Rp 35,000 is still protected",
   "refund.fallbackBody":
     "Your fee is never forfeited. Tap 1-Tap Backup Rebook to move this booking to another verified technician at zero extra fee, or cancel for a full refund to your original payment method.",
   "refund.cancelAndRefundBtn": "Cancel & Refund to Original Payment Method",
@@ -204,6 +204,26 @@ const EN_DICT = {
   "proChat.orderChannel": "Order Chat",
   "proChat.supportChannel": "Support Mediation",
   "proChat.placeholder": "Write a message...",
+  // Batch 14B-1 shared wave-1 terms (entry/auth, profile, technician, admin)
+  "common.demo": "Demo",
+  "common.back": "Back",
+  "common.close": "Close",
+  "common.cancel": "Cancel",
+  "common.save": "Save",
+  "common.saving": "Saving...",
+  "common.on": "On",
+  "common.off": "Off",
+  "common.loading": "Loading...",
+  "common.jobsCount": "{count} jobs",
+  "common.slot": "Slot",
+  "common.currentRole": "Currently: {role}",
+  "common.roleHomeowner": "Homeowner",
+  "common.roleTechnician": "Technician",
+  "schedule.weekdayHours": "Mon – Fri Window",
+  "schedule.weekendHours": "Sat – Sun Window",
+  "schedule.travelBuffer": "30-min travel buffer",
+  "profile.workBaseTitle": "Work Base & Service Radius",
+  "profile.coverageUpTo": "Covers up to {km} km",
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;
@@ -257,12 +277,13 @@ const ID_DICT: Record<TranslationKey, string> = {
   // Home (/home)
   "home.hi": "Halo, {name}",
   "home.heroTitle": "Perbaikan rumah\naman & terverifikasi.",
-  "home.heroSubtitle": "Biaya survei tetap Rp 35.000. Bayar perbaikan setelah setuju.",
-  "home.scanCta": "Pindai & Konsultasi Masalah",
+  "home.heroSubtitle":
+    "Biaya pengecekan Rp 35.000 memotong 100% tagihan perbaikan. Bayar perbaikan setelah setuju.",
+  "home.scanCta": "Foto & Cek Masalah",
   "home.askHandy": "Belum yakin? Tanya Handy AI",
   "home.services": "Layanan",
   "home.activeBooking": "Pesanan Aktif",
-  "home.noActiveBooking": "Belum ada pesanan aktif — pindai masalah dulu",
+  "home.noActiveBooking": "Belum ada pesanan aktif — pilih layanan di atas",
   "home.startNewRepair": "Mulai Perbaikan Rumah Baru",
   "home.waitingTech": "Menunggu {name} · sisa {time}",
   "home.acceptedVisit": "{name} menerima · Menyiapkan kunjungan",
@@ -322,19 +343,19 @@ const ID_DICT: Record<TranslationKey, string> = {
   "signup.alreadyHaveAccount": "Sudah punya akun?",
 
   // Diagnosis (/diagnosis)
-  "diagnosis.title": "Ringkasan Keamanan & Pekerjaan",
-  "diagnosis.safetyAlert": "Peringatan Keamanan",
+  "diagnosis.title": "Hasil Cek & Laporan Konsultasi",
+  "diagnosis.safetyAlert": "Peringatan Bahaya",
   "diagnosis.lowRisk": "Risiko Keamanan Rendah",
-  "diagnosis.riskScore": "Skor Risiko Keamanan: {score}/100",
+  "diagnosis.riskScore": "Risiko {score}/100",
   "diagnosis.emergencyHotlines": "Nomor darurat",
   "diagnosis.lowRiskBody":
-    "Tidak terdeteksi bahaya listrik atau banjir langsung. Handy hanya memberikan kemungkinan penyebab dan langkah pengamanan sementara—bukan panduan perbaikan teknis. Pilih Konsultan Teknis Online (Rp 15.000) atau pesan Teknisi Kunjungan Terverifikasi (Rp 35.000) di bawah.",
-  "diagnosis.jobBriefHeader": "RINGKASAN SEBELUM KUNJUNGAN",
-  "diagnosis.marketPrice": "Perkiraan Rentang Harga Pasar",
+    "Tidak ada bahaya listrik atau banjir langsung. Handy hanya membantu cek kemungkinan penyebab dan pengamanan awal—tanpa langkah perbaikan mandiri. Pilih Konsultan Teknis Online (Rp 15.000) atau pesan Teknisi Kunjungan Terverifikasi (Rp 35.000) di bawah.",
+  "diagnosis.jobBriefHeader": "LAPORAN KONSULTASI",
+  "diagnosis.marketPrice": "Perkiraan Harga Pasar",
   "diagnosis.chooseHow": "PILIH CARA PENANGANAN",
-  "diagnosis.bookOnSite": "Pesan Teknisi Kunjungan Terverifikasi (Rp 35.000)",
-  "diagnosis.startOnlineConsult": "Mulai Konsultan Teknis Online (Rp 15.000)",
-  "diagnosis.resumeOnlineConsult": "Lanjutkan Konsultan Teknis Online",
+  "diagnosis.bookOnSite": "Pesan Teknisi (Rp 35.000)",
+  "diagnosis.startOnlineConsult": "Mulai Konsultasi Online (Rp 15.000)",
+  "diagnosis.resumeOnlineConsult": "Lanjutkan Konsultasi Online",
   "diagnosis.lockedForSafety":
     "Dikunci demi keselamatan Anda. Masalah berisiko tinggi memerlukan Teknisi Kunjungan Terverifikasi.",
   "diagnosis.creditedToRepair": "Dipotong dari perbaikan",
@@ -345,9 +366,8 @@ const ID_DICT: Record<TranslationKey, string> = {
 
   // Handy Quick Chat
   "handy.title": "Tanya Handy",
-  "handy.helpingWith": "Membantu di: {screen}",
   "handy.disclaimer":
-    "Hanya kemungkinan penyebab & pengamanan awal — tanpa langkah perbaikan mandiri",
+    "Handy hanya membantu cek kemungkinan penyebab & pengamanan awal, tanpa langkah perbaikan mandiri",
   "handy.hazardBanner": "Potensi Bahaya Terdeteksi",
   "handy.scanForSafety": "Pindai Masalah untuk Cek Keamanan",
   "handy.scanPhoto": "Pindai Foto Masalah",
@@ -381,7 +401,7 @@ const ID_DICT: Record<TranslationKey, string> = {
   "refund.originalMethodShort":
     "Pembatalan atau keputusan pengembalian dana dikembalikan langsung ke metode pembayaran asal—tidak hangus.",
   "refund.fallbackTitle": "Pindah Teknisi (Tanpa Biaya Tambahan)",
-  "refund.fallbackSafeTitle": "Biaya Rp 35.000 Anda tetap aman",
+  "refund.fallbackSafeTitle": "Biaya Rp 35.000 Anda tetap terlindungi",
   "refund.fallbackBody":
     "Dana Anda tidak hangus. Ketuk Pindah Teknisi 1-Tap untuk mengalihkan pesanan ke teknisi terverifikasi cadangan tanpa biaya tambahan, atau batalkan untuk pengembalian dana penuh ke metode pembayaran asal.",
   "refund.cancelAndRefundBtn": "Batalkan & Kembalikan ke Metode Bayar Asal",
@@ -390,24 +410,64 @@ const ID_DICT: Record<TranslationKey, string> = {
   "technicians.title": "Teknisi Terverifikasi",
   "technicians.allPros": "Semua Teknisi",
   "checkout.title": "Pembayaran & Perlindungan Dana",
-  "checkout.payInspection": "Bayar Biaya Survei Terlindungi",
+  "checkout.payInspection": "Bayar Biaya Pengecekan Terlindungi",
   "bookings.title": "Status Pesanan",
   "bookings.feeProtected": "Dana Terlindungi",
   "techJobs.title": "Dasbor Teknisi",
   "techJobs.onsiteTab": "Teknisi Kunjungan Terverifikasi",
   "techJobs.consultTab": "Konsultan Teknis Online",
-  "techJobs.onlineTaking": "Online · Menerima Tugas",
+  "techJobs.onlineTaking": "Online · Terima Tugas",
   "techJobs.offlineNotTaking": "Offline · Tidak Menerima Tugas",
   "techJobs.protectedEarnings": "Pendapatan Terlindungi",
   "proChat.orderChannel": "Chat Pesanan",
   "proChat.supportChannel": "Mediasi Bantuan",
   "proChat.placeholder": "Tulis pesan...",
+  // Batch 14B-1 shared wave-1 terms (entry/auth, profile, technician, admin)
+  "common.demo": "Demo",
+  "common.back": "Kembali",
+  "common.close": "Tutup",
+  "common.cancel": "Batal",
+  "common.save": "Simpan",
+  "common.saving": "Menyimpan...",
+  "common.on": "Aktif",
+  "common.off": "Nonaktif",
+  "common.loading": "Memuat...",
+  "common.jobsCount": "{count} tugas",
+  "common.slot": "Jadwal",
+  "common.currentRole": "Peran saat ini: {role}",
+  "common.roleHomeowner": "Pemilik Rumah",
+  "common.roleTechnician": "Teknisi",
+  "schedule.weekdayHours": "Jam Kerja Sen – Jum",
+  "schedule.weekendHours": "Jam Kerja Sab – Min",
+  "schedule.travelBuffer": "Jeda perjalanan 30 mnt",
+  "profile.workBaseTitle": "Area Kerja & Jangkauan",
+  "profile.coverageUpTo": "Jangkauan hingga {km} km",
 };
 
 export const DICTIONARY: Record<Locale, Record<TranslationKey, string>> = {
   en: EN_DICT,
   id: ID_DICT,
 };
+
+/** Inline bilingual pick for page-specific copy: `pick(locale, "Save", "Simpan")`. */
+export function pick(locale: Locale, en: string, id: string): string {
+  return sanitizeLocale(locale) === "id" ? id : en;
+}
+
+/** A message kept in both languages so stored UI state never goes stale on toggle. */
+export interface BilingualText {
+  en: string;
+  id: string;
+}
+
+export function bi(en: string, id: string): BilingualText {
+  return { en, id };
+}
+
+/** BCP 47 tag for Intl number/date formatting of the active locale. */
+export function intlTag(locale: Locale): "id-ID" | "en-GB" {
+  return sanitizeLocale(locale) === "id" ? "id-ID" : "en-GB";
+}
 
 export function translate(
   locale: Locale,

@@ -132,7 +132,7 @@ flowchart TD
 
 Facts behind the diagram:
 - **Timeout.** Each Gemini model gets 4500 ms (`4.5s`) in `/api/triage` and `/api/handy-chat`. Primary is `gemini-3.5-flash`. Fallbacks are `gemini-2.0-flash` and `gemini-3.1-flash-lite`. If all fail, the local keyword rules still run. There is no blanket High Risk lock on timeout.
-- **Threshold.** `OPTIMAL_HAZARD_THRESHOLD = 40`. This is provisional (`tau* = 40`), pending the 45-photo cost-sensitive calibration in `eval/run_eval.py`.
+- **Threshold.** `OPTIMAL_HAZARD_THRESHOLD = 60` (`tau* = 0.60`), calibrated by Farabi Azzam on a 29-photo set with `eval/run_eval.py`. Cost is flat at its minimum across `tau` 0.55 to 0.65 for both `w_FN = 10` and `w_FN = 5`. At 60: TP 12, FN 0, FP 1, TN 16. Full numbers live in `eval/eval_summary.md`.
 - **Cost model.** `Total Cost(tau) = w_FP * FP(tau) + w_FN * FN(tau)` with `w_FP = 1` and `w_FN` of 5 and 10, tau swept from 10 to 90. A false negative can put a hazard into chat. A false positive only sends the user to On-Site.
 - **Rule override.** If any deterministic rule fires, the result is High Risk with source `deterministic_rule_override`, whatever the AI score says.
 - **Scan-First.** The under 2 minute figure is a product target. It is not enforced in code.
@@ -343,7 +343,7 @@ Facts behind the diagram:
 | 48h auto release | `auto_release_at` is stored as a timestamp. No cron job executes it yet. |
 | Rate limiter | In-memory `Map` in `lib/rateLimit.ts`. It resets on restart and is not shared across instances. |
 | Consult queue SLA | The 15 minute expiry, automatic Rp 15,000 refund and consult payout are not automated. |
-| `tau* = 40` | Provisional. Final value waits for the 45-photo cost-sensitive calibration. |
+| `tau* = 0.60` | Calibrated on 29 photos only (12 hazard, 17 non-hazard): 26 team photos, some with Gemini-edited hazard simulation, 1 fully synthetic and 2 from Pexels. 20 of 29 calls fell back to `gemini-3.1-flash-lite`. Recalibrate on real field photos before scaling. |
 | Scan target | The under 2 minute goal is a UX target, not enforced. |
 | KTP storage | `supabase/storage.sql` makes `issue-photos` public-read. Hiding the `ktp-verification/` prefix from public listing is not defined in the repo SQL. Apply and check it in the Supabase project before real signups. |
 | Pilot data | The seeded technicians and reviews are synthetic and labelled as such. |

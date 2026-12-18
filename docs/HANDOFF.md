@@ -1,3 +1,80 @@
+# ToolMate Session Handoff (Batch 14E: Micro-Polish, Gemini 2.0 Cleanup & Technician Web Guide)
+
+Status: done on `main`, uncommitted. 0 SQL migrations, 0 npm packages, 0 Gemini calls (the eval was only run with `--self-test`). No edits to `lib/safetyRules.ts`, `eval/images/**`, `eval/predictions.csv`, `eval/eval_summary.json`, `eval/threshold_sweep.csv`, `eval/cost_sensitivity_curve.png`, `supabase/**`, `design/**`, `video-demo/Voice/**`, `eslint.config.mjs`, `.env.local`. No git commit/push/reset/checkout.
+
+Gates (2026-12-15): `npm run test:guardrails` 121/121, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors / 20 warnings, `npm run build` exit 0.
+
+## What changed
+- **`.gitignore`.** Removed the `eval/threshold_sweep.csv` and `eval/cost_sensitivity_curve.png` lines, so the cost curve in `README.md` will show on GitHub once the user pushes. `git check-ignore` on both now prints nothing. Added `*.xlsx` / `*.xls` so the survey spreadsheet (PII) can never be tracked; `.env*` / `.env.local` rules are unchanged. This closes 14D open item 1.
+- **`gemini-2.0-flash` removed** (it returns 404 now) from `getTriageModels()` in `app/api/triage/route.ts`, `getHandyChatModels()` in `lib/consultDefaults.ts`, and `FALLBACK_MODELS` plus the self-test in `eval/run_eval.py`. Chain is now `GEMINI_MODEL` or `gemini-3.5-flash`, then `gemini-3.1-flash-lite`, then the local deterministic fallback. Both routes keep the 4500 ms timeout. `python3 eval/run_eval.py --self-test` passes.
+- **Technician guide on `/tech/jobs`.** New `components/TechQuickGuideCard.tsx`: a thin 3-step card under the KPI strip (go Online and read the summary and hazard warning; check location and send an itemized quote for approval; upload a finished-work photo so the protected Rp 35,000 and repair fee are paid out). One tap on X hides it; the state lives in `localStorage` key `toolmate_tech_guide_dismissed` (read via the existing `useStorageFlag`, so SSR renders nothing and there is no hydration mismatch). A new `Guide` / `Panduan` button next to `Quick Tour` / `Tur Singkat` brings it back and scrolls to it. Demo Reset clears the key unless tour flags are preserved.
+- **Tests.** G73 now expects `gemini-2.0-flash` absent and `gemini-3.1-flash-lite` present. New G119 (no 2.0 in any chain, 4500 ms kept), G120 (`.gitignore` unblocks eval charts, keeps `*.xlsx` and `.env.local` ignored), G121 (guide card wiring).
+
+## Open items
+1. 14D items 2-5 still stand (prompt says `< 60` while cached predictions used `< 40`; English DB summaries in `id` mode on tech pages; team contribution lines; root non-code files).
+2. The user still has to `git add` the two eval artifacts and push manually.
+
+---
+
+# ToolMate Session Handoff (Batch 14B-2B: PDF Review Revisions)
+
+Recorded after the fact in Batch 14E from the code and guardrails G116-G118.
+
+- **`/diagnosis` re-scan (option 1).** "Re-upload Photo / Edit Issue" (`Unggah Ulang Foto / Koreksi Masalah`) calls `invalidateTriage()` in `DemoAppProvider`, which resets the triage result and `hasActiveScan`; the page then redirects to `/scan`, which calls `/api/triage` again. The old AI result can no longer be reused after the issue changes. The "Ubah Detail Masalah" path is gone.
+- **Password reset timers.** `lib/auth.ts` exports `PASSWORD_RESET_LINK_TTL_MINUTES = 60` and `PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60`. `/auth/forgot-password` shows the link lifetime and a live resend countdown (also honours `retry-after`); `/auth/reset-password` shows the lifetime.
+- **`/tech/jobs` simplified.** Less text, "Ruang Kerja" removed, the job card ends with one "Open Job Details →" / "Buka Detail Tugas →" link.
+- **Admin technician performance.** New `components/AdminTechPerformancePanel.tsx` inside `/admin`, with customer reviews ("Ulasan Pelanggan") and report/sanction history ("Riwayat Laporan & Sanksi").
+- **Terms.** Admin uses "Kendala & Mediasi" (no more "Sengketa" / "Keberatan"). Also: pending-verification gate copy ("Tahapan Verifikasi", "Muat Ulang Status", "Area Kerja"), UU PDP (UU No. 27/2022) consent on signup, no "Basis" in the base picker, "dipotong dari" wording in onboarding, "Tampilkan Tombol Cepat Handy" in preferences.
+
+---
+
+# ToolMate Session Handoff (Batch 14B-2A: Homeowner Native i18n & UX Revisions)
+
+Recorded after the fact in Batch 14E from the code and guardrails G111, G113-G115.
+
+- **Bridge removed.** `components/LocaleTextBridge.tsx` (MutationObserver) and `lib/idPhrases.ts` are deleted. Indonesian now comes only from `useLanguage()` (`t` / `tr`) and `lib/i18n.ts`.
+- **10 Homeowner routes migrated natively,** each with `data-i18n-native="true"`: `/home`, `/scan`, `/diagnosis`, `/technicians`, `/checkout`, `/bookings`, `/bookings/fallback`, `/bookings/quote`, `/bookings/handover`, `/bookings/complete`, plus their shared components.
+- **`components/HomeownerStepIndicator.tsx`** on `/scan`, `/diagnosis`, `/technicians` and `/checkout`.
+- **`/checkout` hard cue** (`data-testid="checkout-fee-deduction-cue"`) that the Rp 35,000 inspection fee is deducted from the final bill.
+- **Report naming.** On `/checkout` (and `/diagnosis`), direct on-site bookings attach "Consultation Report" / "Laporan Konsultasi"; bookings escalated with Online Tech Consultant credit (`consultCredit > 0`) attach "Pre-Visit Job Brief" / "Ringkasan Tugas Pra-Kunjungan" (matching `/tech/active-job`).
+- **Terminology.** "Biaya Pengecekan", "Pesan Teknisi", "Mulai Konsultasi Online", "Rekomendasi", "Pengalaman", "Pilih Jadwal Kedatangan". Banned: "Biaya Survei", "Kering & Teruji", "Mulai Konsultan", "Membantu di:". Also: "Pesanan #" on `/bookings`, "mnt" ETA on the map, "Laporan Diagnosa" on handover, waiting state with a clock on the completion proof card, dashed border in the pro chat.
+
+---
+
+# ToolMate Session Handoff (Batch 14D: Hazard Threshold Calibration, Eval Cleanup & Final Docs)
+
+Status: done on `main`, uncommitted. 0 SQL migrations, 0 npm packages, 0 Gemini re-runs, 0 edits in `app/**`, `components/**`, `supabase/**`, `design/**`, `video-demo/Voice/**`, `eslint.config.mjs`, `.env.local`. No git commit/push/reset/checkout.
+
+Gates (2026-12-15): `npm run test:guardrails` 118/118, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors / 20 warnings, `npm run build` exit 0 (56/56 static pages).
+
+## What changed
+- **Eval folder.** There was no `eval/eval/` on disk; the duplicate was `eval/eval-20261215T095258Z-1-001.zip` (25.7 MB, byte-identical to the extracted `eval/` contents, checked with `diff -rq`). Deleted the zip and `.DS_Store`. Kept the file names `run_eval.py` actually reads and writes (`predictions.csv`, `eval_summary.json`) rather than the older `raw_predictions.csv` / `summary_metrics.json` names.
+- **Photos.** 29 photos resized to 1024 px max side, JPEG q82 (`sips`), then APP1/APP13/COM segments stripped with a stdlib script (EXIF/XMP/IPTC/GPS gone, ICC kept). All 29 decode. `eval/` went from 49 MB to 3.7 MB (images 24 MB to 3.2 MB). No source photo had GPS or a rotated orientation tag.
+- **New `eval/source.txt`.** It did not exist; written from the Batch 14D brief (26 team photos with some Gemini hazard edits, `plumbing_h_1` fully synthetic, `plumbing_nh_3` by aamir dukanwala and `electrical_nh_3` by Paul Seling on Pexels).
+- **`eval/README.md`** rewritten with results and real file names. `eval/eval_summary.md` row label "Produksi Saat Ini" renamed to "Provisional Sebelumnya" (numbers untouched).
+- **Threshold.** `lib/safetyRules.ts` `OPTIMAL_HAZARD_THRESHOLD` 40 to 60. `eval/run_eval.py` mirror set to 60, with `PROVISIONAL_HAZARD_THRESHOLD = 40` kept for the comparison row; self-test updated and passing.
+- **Tests.** G13 expects 60 and cross-checks `eval/eval_summary.json` (`recommended_threshold_int`, 29 samples, FN 0). G87 now expects zero `[TBD]`, `τ* = 0.60` in README, and no `45-photo` / `tau* = 40` in README or FLOWCHART.
+- **Docs.** README: closed the last `[TBD]`, results table, embedded cost curve, Farabi Azzam credit, n = 22 survey section, team contributions, Pexels/synthetic attribution, 3-part AI disclosure, eval limits, progress rows, 118/118. FLOWCHART: threshold and limitations rows synced to 60 / 29 photos. `.env.example`: `NEXT_PUBLIC_SITE_URL` (used by `app/api/auth/forgot-password/route.ts`).
+
+## Eval facts (Farabi Azzam, 29 photos)
+- AC 10 (5 H / 5 NH), Electrical 9 (5 / 4), Plumbing 10 (2 / 8): 12 H, 17 NH.
+- `tau* = 0.60`, plateau [0.55, 0.65] for `w_FN` 10 and 5 (`w_FP = 1`). TP 12, FN 0, FP 1, TN 16.
+- Recall 100.00%, precision 92.31%, binary accuracy 96.55% (28/29), category accuracy 93.10% (27/29, both misses still High Risk).
+- Cost 3 to 1 vs 0.50 (-66.67%), 4 to 1 vs 0.40 (-75.00%).
+- `models_used_breakdown`: `gemini-3.5-flash` 9, `gemini-3.1-flash-lite` 20 (fallback). Disclosed in README.
+
+## Survey (n = 22)
+AC top category 72.7%; 95.5% fear "harga tembak"; Rp 35,000 deposit validated (>90%, Van Westendorp); Rp 15,000 consult is an intro pilot rate with room to Rp 20,000-25,000; 40.9% unsure whether the deposit is deducted from the final bill.
+
+## Open items
+1. `.gitignore` lines 57-58 ignore `eval/threshold_sweep.csv` and `eval/cost_sensitivity_curve.png`, so the README image breaks on GitHub unless those lines are removed or the files are `git add -f`'d. `.gitignore` was outside this batch's edit zone.
+2. The `/api/triage` prompt interpolates the threshold (`hazard_score < ${OPTIMAL_HAZARD_THRESHOLD}`), so production now says `< 60`, while the cached eval predictions were made with `< 40` in the prompt.
+3. Batch 14B-1 leftover: English AI triage summaries stored in the DB still show in `id` mode on `/tech/jobs` and `/tech/active-job`. Batch 14B-2A/2B details were not in XERJ or this file; add them if needed.
+4. README team contribution lines were written from roles; each member should confirm theirs.
+5. Root non-code files (tracked): `01A_Login.pdf` 6.1 MB, `Referensi/` 17 MB, two `ToolMate AI Repair Payment Flow-*.png` (948 KB, 656 KB), `daftar_revisi_proposal_technical_design_appendix_a_c.md`, `LOGO.png`. Not deleted; user decides.
+
+---
+
 # ToolMate Session Handoff (Batch 11F-E2E-Demo-Smoke: Live Demo Final Day Verification & Pre-τ* Code-Freeze)
 
 Status: Part 5/5 (`11F-E2E-Demo-Smoke`) is complete on `main` and the repo is ready for pre-`τ*` code-freeze (0 new SQL migrations, 0 new npm packages, 0 untracked `.png` files in the repo, 0 edits in forbidden zones, no git commit/push/reset/checkout). All 4 CLI gates passed (`npm run test:guardrails` 87/87, `npx tsc --noEmit` 0 errors, `npx eslint app components lib types` 0 errors / 19 warnings, `npm run build` 55/55).

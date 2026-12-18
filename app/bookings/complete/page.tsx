@@ -32,7 +32,14 @@ import {
 } from "@/lib/bookingRoutes";
 import { useLiveSync } from "@/lib/useLiveSync";
 import { CompletionProofCard } from "@/components/CompletionProofCard";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import {
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeSpecialty,
+  localizeUiText,
+} from "@/lib/demoLocalization";
 import {
   canConfirmBookingCompletion,
   isRepairBalancePaid,
@@ -72,6 +79,7 @@ const QUICK_FAQS = [
 
 export default function BookingCompletePage() {
   const router = useRouter();
+  const { locale, tr } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -218,7 +226,7 @@ export default function BookingCompletePage() {
     disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
-  });
+  }, locale);
   const isBookingNonTerminal = Boolean(
     dbStatus &&
       dbStatus !== "COMPLETED" &&
@@ -270,13 +278,22 @@ export default function BookingCompletePage() {
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
     : "TM-ORDER";
 
+  const proofState: "completed" | "ready" | "in_progress" | "waiting" =
+    isCompleted
+      ? "completed"
+      : isReadyToConfirm
+        ? "ready"
+        : isInProgress
+          ? "in_progress"
+          : "waiting";
+
   const proofStatusLabel = isCompleted
-    ? "Repair confirmed"
+    ? tr("Repair confirmed", "Perbaikan dikonfirmasi")
     : isReadyToConfirm
-      ? "Proof of completion"
+      ? tr("Proof of completion", "Bukti selesai")
       : isInProgress
-        ? "Repair in progress"
-        : "Waiting for repair proof";
+        ? tr("Repair in progress", "Perbaikan berlangsung")
+        : tr("Waiting for repair proof", "Menunggu bukti perbaikan");
 
   function toggleTag(tag: string) {
     setSelectedTags((prev) =>
@@ -334,14 +351,17 @@ export default function BookingCompletePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-36">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-36"
+    >
       {/* Top Bar (leaves right clearance for Demo pill) */}
       <div
         className={`flex items-center justify-between gap-2 ${!authUser ? "pr-[84px]" : ""}`}
       >
         <Link
           href="/bookings"
-          aria-label="Back to order tracking"
+          aria-label={tr("Back to order tracking", "Kembali ke lacak pesanan")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -372,10 +392,10 @@ export default function BookingCompletePage() {
 
       <div className="mt-3 text-left">
         <h1 className="font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-          Completion &amp; Review
+          {tr("Completion & Review", "Selesai & Ulasan")}
         </h1>
         <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-          Order #{shortOrderId} · {selectedTechName} ({selectedTechSpecialty})
+          {tr(`Order #${shortOrderId}`, `Pesanan #${shortOrderId}`)} · {selectedTechName} ({localizeSpecialty(locale, selectedTechSpecialty)})
         </p>
       </div>
 
@@ -392,6 +412,7 @@ export default function BookingCompletePage() {
           <CompletionProofCard
             category={category}
             isInProgress={isInProgress}
+            proofState={proofState}
             issuePhotoUrl={
               liveBooking?.service_request?.photo_url ||
               triageInput.photoUrl ||
@@ -408,40 +429,45 @@ export default function BookingCompletePage() {
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Itemized Repair Summary
+                {tr("Itemized Repair Summary", "Rincian Biaya Perbaikan")}
               </h2>
               <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                {summaryItems.length} item{summaryItems.length === 1 ? "" : "s"}
+                {locale === "id"
+                  ? `${summaryItems.length} item`
+                  : `${summaryItems.length} item${summaryItems.length === 1 ? "" : "s"}`}
               </span>
             </div>
 
             {summaryItems.length === 0 ? (
               <p className="mt-3 text-[12px] text-[var(--text-secondary)]">
-                Itemized breakdown will appear once the repair quote is finalized.
+                {tr(
+                  "Itemized breakdown will appear once the repair quote is finalized.",
+                  "Rincian biaya akan muncul setelah penawaran perbaikan disetujui."
+                )}
               </p>
             ) : (
             <div className="mt-3 space-y-2 text-[12.5px]">
               {summaryItems.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2.5"
+                  className="flex items-start justify-between gap-2.5"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <span
-                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
                         item.section === "parts"
                           ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                           : "border-[#E63E32]/25 bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                       }`}
                     >
-                      {item.section === "parts" ? "Parts" : "Labor"}
+                      {item.section === "parts" ? tr("Parts", "Suku Cadang") : tr("Labor", "Jasa")}
                     </span>
-                    <span className="truncate font-medium text-[var(--text-primary)]">
-                      {item.label}
+                    <span className="font-medium leading-snug break-words text-[var(--text-primary)]">
+                      {localizeComplaint(locale, item.label)}
                     </span>
                   </div>
                   <span className="shrink-0 font-semibold text-[var(--text-primary)]">
-                    {formatRupiah(item.amount)}
+                    {formatRupiahLocale(locale, item.amount)}
                   </span>
                 </div>
               ))}
@@ -452,15 +478,15 @@ export default function BookingCompletePage() {
 
             <div className="flex items-center justify-between text-[12.5px] font-semibold text-[var(--text-secondary)]">
               <span>Subtotal</span>
-              <span className="text-[var(--text-primary)]">{formatRupiah(totalPaid)}</span>
+              <span className="text-[var(--text-primary)]">{formatRupiahLocale(locale, totalPaid)}</span>
             </div>
 
             <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-[12px] font-bold text-[var(--success-fg)]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 size={13} strokeWidth={2} className="shrink-0" />
-                <span>Inspection Fee Credited</span>
+                <span>{tr("Inspection Fee Credited", "Biaya Pengecekan Dipotong")}</span>
               </span>
-              <span>-Rp 35,000</span>
+              <span>-{formatRupiahLocale(locale, 35000)}</span>
             </div>
 
             <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5">
@@ -469,11 +495,11 @@ export default function BookingCompletePage() {
                   Total
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)]">
-                  Repair balance after inspection credit
+                  {tr("Repair balance after inspection credit", "Sisa biaya setelah potongan pengecekan")}
                 </div>
               </div>
               <span className="shrink-0 whitespace-nowrap font-display text-[18px] font-extrabold text-[var(--text-primary)]">
-                {formatRupiah(balanceAfterCredit)}
+                {formatRupiahLocale(locale, balanceAfterCredit)}
               </span>
             </div>
           </section>
@@ -502,11 +528,13 @@ export default function BookingCompletePage() {
                 <HandyMascot pose="happy" size={56} className="shrink-0" />
                 <div>
                   <div className="font-display text-[15px] font-extrabold text-[var(--success-fg)]">
-                    Payment Released to {selectedTechName} ✓
+                    {tr(`Payment Released to ${selectedTechName} ✓`, `Pembayaran Dicairkan ke ${selectedTechName} ✓`)}
                   </div>
                   <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
-                    {formatRupiah(totalPaid)} released safely after your
-                    confirmation. Thank you for booking with ToolMate!
+                    {tr(
+                      `${formatRupiahLocale(locale, totalPaid)} released after your confirmation. Thank you for booking with ToolMate!`,
+                      `${formatRupiahLocale(locale, totalPaid)} dicairkan setelah konfirmasi Anda. Terima kasih telah memesan di ToolMate!`
+                    )}
                   </p>
                 </div>
               </div>
@@ -519,14 +547,14 @@ export default function BookingCompletePage() {
                   }}
                   className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
                 >
-                  Book a New Repair
+                  {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                 </button>
                 <div className="flex flex-wrap gap-2">
                   <Link
                     href="/home"
                     className="flex h-10 flex-1 items-center justify-center rounded-xl border border-[var(--success-border)] bg-[var(--bg-card)] px-4 text-center font-display text-[13px] font-bold text-[var(--success-fg)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
-                    Back to Home
+                    {tr("Back to Home", "Kembali ke Beranda")}
                   </Link>
                   <button
                     type="button"
@@ -534,7 +562,7 @@ export default function BookingCompletePage() {
                     className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 text-center text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
                     <MessageSquare size={13} strokeWidth={1.75} />
-                    <span>Need Help? Ask Handy</span>
+                    <span>{tr("Need Help? Ask Handy", "Butuh Bantuan? Tanya Handy")}</span>
                   </button>
                 </div>
               </div>
@@ -549,10 +577,13 @@ export default function BookingCompletePage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-[14px] font-extrabold text-[var(--warning-title)]">
-                    Under ToolMate Support Review
+                    {tr("Under ToolMate Support Review", "Dalam Tinjauan Tim Bantuan ToolMate")}
                   </div>
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                    Our support team is mediating this case while your funds remain safely frozen.
+                    {tr(
+                      "Our support team is mediating this case while your funds remain frozen.",
+                      "Tim bantuan kami sedang memediasi kasus ini sementara dana Anda tetap ditahan."
+                    )}
                   </p>
                 </div>
               </div>
@@ -563,7 +594,7 @@ export default function BookingCompletePage() {
                   className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white"
                 >
                   <MessageSquare size={13} strokeWidth={1.75} />
-                  <span>Chat with Handy Support</span>
+                  <span>{tr("Chat with Handy Support", "Chat Bantuan Handy")}</span>
                 </button>
                 <button
                   type="button"
@@ -573,23 +604,26 @@ export default function BookingCompletePage() {
                   }}
                   className="flex h-10 w-full items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 font-display text-[12.5px] font-bold text-[var(--text-primary)]"
                 >
-                  Book a New Repair
+                  {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                 </button>
               </div>
             </section>
           ) : isRefunded ? (
             <section className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--success-fg)]">
-                Payment Refunded to Your Account
+                {tr("Payment Refunded to Your Account", "Dana Dikembalikan ke Metode Bayar Asal")}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                Your held payment has been returned in full. You can book another verified technician anytime.
+                {tr(
+                  "Your held payment has been returned in full. You can book another verified technician anytime.",
+                  "Pembayaran Anda telah dikembalikan penuh. Anda dapat memesan teknisi terverifikasi lain kapan saja."
+                )}
               </p>
               <Link
                 href="/technicians"
                 className="mt-3 flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[13px] font-bold text-white"
               >
-                Find Another Technician
+                {tr("Find Another Technician", "Cari Teknisi Lain")}
               </Link>
             </section>
           ) : isDisputed ? (
@@ -602,12 +636,12 @@ export default function BookingCompletePage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-[14px] font-extrabold text-[var(--danger-fg)]">
-                    Payout Paused · Issue Open
+                    {tr("Payout Paused · Issue Open", "Pencairan Ditahan · Kendala Aktif")}
                   </div>
                   <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-primary)]">
                     <span className="font-bold">{issueReport?.category}:</span>{" "}
                     {issueReport?.description ||
-                      "Submitted for ToolMate Payment Protection review."}
+                      tr("Submitted for ToolMate Payment Protection review.", "Dikirim untuk tinjauan Perlindungan Pembayaran ToolMate.")}
                   </p>
                 </div>
               </div>
@@ -618,7 +652,7 @@ export default function BookingCompletePage() {
                   onClick={() => void handleWithdrawDispute()}
                   className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                 >
-                  {withdrawing ? "Restoring..." : "Withdraw Issue Report"}
+                  {withdrawing ? tr("Restoring...", "Memulihkan...") : tr("Withdraw Issue Report", "Tarik Laporan Kendala")}
                 </button>
                 <button
                   type="button"
@@ -626,7 +660,7 @@ export default function BookingCompletePage() {
                   className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--bg-header)] px-3 text-[12px] font-bold text-white"
                 >
                   <MessageSquare size={13} strokeWidth={1.75} />
-                  <span>Chat Support</span>
+                  <span>{tr("Chat Support", "Chat Bantuan")}</span>
                 </button>
               </div>
             </section>
@@ -640,20 +674,22 @@ export default function BookingCompletePage() {
                 />
                 <div>
                   <div className="text-[14px] font-bold text-[var(--text-primary)]">
-                    Total paid {formatRupiah(totalPaid)} · Protected
+                    {tr(`Total paid ${formatRupiahLocale(locale, totalPaid)} · Protected`, `Total dibayar ${formatRupiahLocale(locale, totalPaid)} · Terlindungi`)}
                   </div>
                   <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                    Payment releases automatically in 48 hours if no issue is
-                    reported.
+                    {tr(
+                      "Payment releases automatically in 48 hours if no issue is reported.",
+                      "Pembayaran cair otomatis dalam 48 jam jika tidak ada kendala yang dilaporkan."
+                    )}
                   </p>
                 </div>
               </div>
 
               <div className="mt-4 space-y-2.5">
                 <SwipeToConfirm
-                  label="Swipe to Release Payment"
-                  submittingLabel="Releasing protected payment..."
-                  fallbackButtonLabel="Or tap to confirm repair complete"
+                  label={tr("Swipe to Release Payment", "Geser untuk Cairkan Pembayaran")}
+                  submittingLabel={tr("Releasing protected payment...", "Mencairkan pembayaran...")}
+                  fallbackButtonLabel={tr("Or tap to confirm repair complete", "Atau ketuk untuk konfirmasi selesai")}
                   disabled={confirming || isMutating}
                   submitting={confirming}
                   onConfirm={handleConfirmComplete}
@@ -666,57 +702,63 @@ export default function BookingCompletePage() {
                   className="tm-tactile flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   <AlertTriangle size={14} strokeWidth={1.9} />
-                  <span>Report Issue / Contact Admin</span>
+                  <span>{tr("Report Issue / Contact Admin", "Laporkan Kendala / Hubungi Admin")}</span>
                 </button>
               </div>
             </section>
           ) : isInProgress ? (
             <section className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left">
               <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Waiting for {selectedTechName} to Mark Complete
+                {tr(`Waiting for ${selectedTechName} to Mark Complete`, `Menunggu ${selectedTechName} Menandai Selesai`)}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                Remaining balance ({formatRupiah(balanceAfterCredit)}) stays held safely
-                until repair completion proof is uploaded.
+                {tr(
+                  `Remaining balance (${formatRupiahLocale(locale, balanceAfterCredit)}) stays held until repair completion proof is uploaded.`,
+                  `Sisa biaya (${formatRupiahLocale(locale, balanceAfterCredit)}) tetap ditahan sampai bukti selesai diunggah.`
+                )}
               </p>
               <Link
                 href="/bookings"
                 className="mt-3 flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
               >
-                Back to Live Tracking
+                {tr("Back to Live Tracking", "Kembali ke Lacak Pesanan")}
               </Link>
             </section>
           ) : isQuoteWaiting ? (
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Quote Waiting for Your Approval
+                {tr("Quote Waiting for Your Approval", "Penawaran Menunggu Persetujuan Anda")}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                Approve the itemized quote first before repair completion can be
-                confirmed.
+                {tr(
+                  "Approve the itemized quote first before repair completion can be confirmed.",
+                  "Setujui rincian penawaran terlebih dahulu sebelum perbaikan dapat dikonfirmasi selesai."
+                )}
               </p>
               <Link
                 href="/bookings/quote"
                 className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white"
               >
-                Review Itemized Quote
+                {tr("Review Itemized Quote", "Tinjau Rincian Penawaran")}
               </Link>
             </section>
           ) : (
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Repair Not Ready for Confirmation Yet
+                {tr("Repair Not Ready for Confirmation Yet", "Perbaikan Belum Siap Dikonfirmasi")}
               </div>
               <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                Your technician needs to accept the booking, send a quote, and
-                upload completion proof before payment release unlocks.
+                {tr(
+                  "Your technician needs to accept the booking, send a quote, and upload completion proof before payment release unlocks.",
+                  "Teknisi perlu menerima pesanan, mengirim penawaran, dan mengunggah bukti selesai sebelum pencairan dana dibuka."
+                )}
               </p>
               <div className="mt-3">
                 <Link
                   href="/bookings"
                   className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-display text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                 >
-                  Back to Live Tracking
+                  {tr("Back to Live Tracking", "Kembali ke Lacak Pesanan")}
                 </Link>
               </div>
             </section>
@@ -733,26 +775,31 @@ export default function BookingCompletePage() {
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
             >
               <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Rate {selectedTechName}
+                {tr(`Rate ${selectedTechName}`, `Beri Nilai untuk ${selectedTechName}`)}
               </h2>
               <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                Your verified review helps homeowners near you pick trusted pros.
+                {tr(
+                  "Your verified review helps homeowners near you pick trusted pros.",
+                  "Ulasan terverifikasi Anda membantu pemilik rumah lain memilih teknisi tepercaya."
+                )}
               </p>
 
               {!repairBalancePaid ? (
                 <div className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-left">
                   <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-                    Complete your repair payment first
+                    {tr("Complete your repair payment first", "Selesaikan pembayaran perbaikan dulu")}
                   </div>
                   <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                    Reviews unlock after you approve the quote and pay the
-                    remaining repair balance.
+                    {tr(
+                      "Reviews unlock after you approve the quote and pay the remaining repair balance.",
+                      "Ulasan terbuka setelah Anda menyetujui penawaran dan melunasi sisa biaya perbaikan."
+                    )}
                   </p>
                   <Link
                     href="/bookings/quote"
                     className="tm-tactile mt-3.5 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
                   >
-                    Go to Quote &amp; Pay
+                    {tr("Go to Quote & Pay", "Lihat Penawaran & Bayar")}
                   </Link>
                 </div>
               ) : (
@@ -760,11 +807,11 @@ export default function BookingCompletePage() {
                   {/* Interactive 1-5 Star Rating (default 0/5, required >= 1 star) */}
                   <div>
                     <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Overall Rating *
+                      {tr("Overall Rating *", "Penilaian Keseluruhan *")}
                     </div>
                     <div
                       role="radiogroup"
-                      aria-label="Star rating"
+                      aria-label={tr("Star rating", "Penilaian bintang")}
                       className="relative z-10 mt-2 flex items-center gap-1.5"
                     >
                       {[1, 2, 3, 4, 5].map((star) => {
@@ -812,7 +859,7 @@ export default function BookingCompletePage() {
                   {/* Balanced 2x2 Optional Highlights */}
                   <div>
                     <div className="text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Highlights (Optional)
+                      {tr("Highlights (Optional)", "Keunggulan (Opsional)")}
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2.5">
                       {PRAISE_CHIPS.map((tag) => {
@@ -832,7 +879,7 @@ export default function BookingCompletePage() {
                                 : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                             }`}
                           >
-                            {tag}
+                            {localizeUiText(locale, tag)}
                           </button>
                         );
                       })}
@@ -846,7 +893,7 @@ export default function BookingCompletePage() {
                     >
                       <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--success-fg)]">
                         <CheckCircle2 size={15} strokeWidth={1.75} />
-                        <span>Review Submitted</span>
+                        <span>{tr("Review Submitted", "Ulasan Terkirim")}</span>
                       </div>
                       {reviewComment ? (
                         <p className="mt-1 text-[12.5px] text-[var(--text-primary)]">
@@ -854,8 +901,10 @@ export default function BookingCompletePage() {
                         </p>
                       ) : (
                         <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                          Rating &amp; highlights saved with your completed
-                          order.
+                          {tr(
+                            "Rating & highlights saved with your completed order.",
+                            "Rating & keunggulan tersimpan di pesanan Anda."
+                          )}
                         </p>
                       )}
                     </div>
@@ -870,12 +919,12 @@ export default function BookingCompletePage() {
                             htmlFor="review-comment-input"
                             className="text-[11.5px] font-bold text-[var(--text-secondary)]"
                           >
-                            Comment (Optional)
+                            {tr("Comment (Optional)", "Komentar (Opsional)")}
                           </label>
                           <VoiceMicButton
                             value={note}
                             onChange={setNote}
-                            ariaLabel="Speak review comment"
+                            ariaLabel={tr("Speak review comment", "Ucapkan komentar ulasan")}
                           />
                         </div>
                         <textarea
@@ -884,7 +933,7 @@ export default function BookingCompletePage() {
                           rows={2}
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
-                          placeholder="Share how the repair went (optional)..."
+                          placeholder={tr("Share how the repair went (optional)...", "Ceritakan pengalaman perbaikan Anda (opsional)...")}
                           className="min-h-[72px] max-h-[140px] w-full resize-none overflow-y-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                         />
                       </div>
@@ -895,10 +944,10 @@ export default function BookingCompletePage() {
                         className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         {submittingReview
-                          ? "Submitting Review..."
+                          ? tr("Submitting Review...", "Mengirim Ulasan...")
                           : rating < 1
-                            ? "Select a Star Rating to Submit"
-                            : "Submit Review"}
+                            ? tr("Select a Star Rating to Submit", "Pilih Bintang untuk Mengirim")
+                            : tr("Submit Review", "Kirim Ulasan")}
                       </button>
                     </form>
                   )}
@@ -940,10 +989,10 @@ export default function BookingCompletePage() {
       <FloatingBottomSheet
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
-        title="Completion Help"
-        subtitle="Payment protection & dispute support"
-        statusBadge="48h Protection"
-        ariaLabel="Completion help"
+        title={tr("Completion Help", "Bantuan Penyelesaian")}
+        subtitle={tr("Payment protection & dispute support", "Perlindungan pembayaran & bantuan kendala")}
+        statusBadge={tr("48h Protection", "Perlindungan 48 Jam")}
+        ariaLabel={tr("Completion help", "Bantuan penyelesaian")}
         footer={
           <div className="space-y-2">
             <button
@@ -955,14 +1004,14 @@ export default function BookingCompletePage() {
               className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
             >
               <MessageSquare size={16} strokeWidth={1.75} />
-              <span>Chat with Handy</span>
+              <span>{tr("Chat with Handy", "Chat dengan Handy")}</span>
             </button>
             <button
               type="button"
               onClick={() => setHelpOpen(false)}
               className="flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[13px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
-              Done
+              {tr("Done", "Selesai")}
             </button>
           </div>
         }
@@ -974,10 +1023,14 @@ export default function BookingCompletePage() {
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
             >
               <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                {item.q}
+                {item.q === QUICK_FAQS[0].q
+                  ? tr(item.q, "Apa yang terjadi setelah saya konfirmasi selesai?")
+                  : tr(item.q, "Bagaimana jika masalah muncul lagi sebelum 48 jam?")}
               </div>
               <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
-                {item.a}
+                {item.q === QUICK_FAQS[0].q
+                  ? tr(item.a, "Sisa pembayaran perbaikan langsung diteruskan ke teknisi terverifikasi Anda.")
+                  : tr(item.a, "Ketuk Laporkan Kendala sebelum 48 jam berakhir untuk menahan pencairan dan melampirkan bukti.")}
               </p>
             </div>
           ))}

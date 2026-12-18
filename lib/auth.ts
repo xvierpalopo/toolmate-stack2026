@@ -2,6 +2,13 @@ import type { TradeCategory, UserRole } from "@/types/database";
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const OTP_LENGTH = 6;
+/**
+ * Password reset link lifetime. Mirrors Supabase Auth "Email OTP Expiration"
+ * (hosted default 3600 s). Update both together if the dashboard value changes.
+ */
+export const PASSWORD_RESET_LINK_TTL_MINUTES = 60;
+/** Supabase Auth only sends one recovery email per address every 60 s. */
+export const PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60;
 export const PENDING_VERIFY_STORAGE_KEY = "toolmate_pending_verify_v1";
 export const KTP_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_KTP_MIME_TYPES = [

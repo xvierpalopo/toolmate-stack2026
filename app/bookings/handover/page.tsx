@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronLeft,
   Clock,
   FileText,
   Flag,
@@ -17,6 +17,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { localizeComplaint, localizeSlotLabel } from "@/lib/demoLocalization";
 import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { ReportIssueModal } from "@/components/ReportIssueModal";
 import {
@@ -37,6 +39,7 @@ import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function HomeownerHandoverPage() {
   const router = useRouter();
+  const { locale, tr } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -107,7 +110,7 @@ export default function HomeownerHandoverPage() {
     disputeOrigin,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
-  });
+  }, locale);
 
   const serverReport =
     liveBooking?.escrow_transactions?.find((tx) =>
@@ -175,24 +178,27 @@ export default function HomeownerHandoverPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] pb-28">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] pb-28"
+    >
       <header
         className={`sticky top-0 z-20 flex items-center gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5 ${!authUser ? "pr-[84px]" : ""}`}
       >
         <button
           type="button"
           onClick={() => router.push("/bookings")}
-          aria-label="Back to bookings"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+          aria-label={tr("Back to bookings", "Kembali ke pesanan")}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
         >
-          <ArrowLeft size={18} strokeWidth={1.75} />
+          <ChevronLeft size={18} strokeWidth={1.75} />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-[17px] font-bold text-[var(--text-primary)]">
-            Diagnostic Handover Report
+          <h1 className="font-display text-[17px] font-bold text-[var(--text-primary)]">
+            {tr("Diagnostic Report", "Laporan Diagnosa")}
           </h1>
           <p className="truncate text-[12px] text-[var(--text-secondary)]">
-            {selectedTechName} · {selectedSlotLabel}
+            {selectedTechName} · {localizeSlotLabel(locale, selectedSlotLabel)}
           </p>
         </div>
       </header>
@@ -237,10 +243,13 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--warning-title)]">
-                      Waiting for {selectedTechName}&apos;s handover report
+                      {tr(`Waiting for ${selectedTechName}'s diagnostic report`, `Menunggu laporan diagnosa dari ${selectedTechName}`)}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      Your Rp 35,000 inspection fee stays protected until the technician uploads clear diagnostic notes and you review them.
+                      {tr(
+                        "Your Rp 35,000 inspection fee stays protected until the technician uploads clear diagnostic notes and you review them.",
+                        "Biaya pengecekan Rp 35.000 Anda tetap terlindungi sampai teknisi mengunggah catatan diagnosa yang jelas dan Anda meninjaunya."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -255,10 +264,13 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-                      Review report before releasing Rp 35,000
+                      {tr("Review report before releasing Rp 35,000", "Tinjau laporan sebelum mencairkan Rp 35.000")}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      Check the root cause, parts spec, and fault photo below. Only release the inspection fee if the diagnosis is complete and accurate.
+                      {tr(
+                        "Check the root cause, findings & repair needs, and fault photo below. Only release the inspection fee if the diagnosis is complete and accurate.",
+                        "Periksa penyebab utama, rincian temuan & kebutuhan perbaikan, serta foto kerusakan di bawah. Cairkan biaya pengecekan hanya jika diagnosa lengkap dan sesuai."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -274,14 +286,20 @@ export default function HomeownerHandoverPage() {
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--success-fg)]">
                       {isQuoteOriginNoReport
-                        ? "Inspection Fee Released — Resolved by Admin"
-                        : "Rp 35,000 released · Report saved"}
+                        ? tr("Inspection Fee Released — Resolved by Admin", "Biaya Pengecekan Dicairkan — Diselesaikan Admin")
+                        : tr("Rp 35,000 released · Report saved", "Rp 35.000 dicairkan · Laporan tersimpan")}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                       {isQuoteOriginNoReport
                         ? liveBooking?.issue_report?.admin_mediation?.decision_note ||
-                          "ToolMate Admin reviewed your quote dispute and released the Rp 35,000 inspection fee to the technician."
-                        : "This diagnostic report is yours to keep. Bring it to another verified technician so you do not start from scratch."}
+                          tr(
+                            "ToolMate Admin reviewed your quote dispute and released the Rp 35,000 inspection fee to the technician.",
+                            "Admin ToolMate telah meninjau kendala penawaran Anda dan mencairkan biaya pengecekan Rp 35.000 ke teknisi."
+                          )
+                        : tr(
+                            "This diagnostic report is yours to keep. Bring it to another verified technician so you do not start from scratch.",
+                            "Laporan diagnosa ini dapat Anda simpan. Bawa ke teknisi terverifikasi lain agar tidak perlu mengulang pengecekan dari awal."
+                          )}
                     </p>
                   </div>
                 </div>
@@ -296,10 +314,13 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--danger-title)]">
-                      Payout paused while your issue is open
+                      {tr("Payout paused while your issue is open", "Pencairan ditahan selama kendala diproses")}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      Your Rp 35,000 inspection fee is frozen. {selectedTechName} can approve a refund or request ToolMate Support mediation.
+                      {tr(
+                        `Your Rp 35,000 inspection fee is frozen. ${selectedTechName} can approve a refund or request ToolMate Support mediation.`,
+                        `Biaya pengecekan Rp 35.000 Anda ditahan. ${selectedTechName} dapat menyetujui pengembalian dana atau meminta mediasi Tim Bantuan ToolMate.`
+                      )}
                     </p>
                     {issueReport && (
                       <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[12.5px]">
@@ -320,8 +341,8 @@ export default function HomeownerHandoverPage() {
                       <RotateCcw size={15} />
                       <span>
                         {withdrawing
-                          ? "Restoring review..."
-                          : "Withdraw Issue Report"}
+                          ? tr("Restoring review...", "Memulihkan tinjauan...")
+                          : tr("Withdraw Issue Report", "Tarik Laporan Kendala")}
                       </span>
                     </button>
                   </div>
@@ -337,10 +358,13 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--warning-title)]">
-                      Under ToolMate Support review
+                      {tr("Under ToolMate Support review", "Dalam tinjauan Tim Bantuan ToolMate")}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      Our support team is reviewing the handover report and your notes. Your Rp 35,000 remains safely held until mediation finishes.
+                      {tr(
+                        "Our support team is reviewing the diagnostic report and your notes. Your Rp 35,000 remains held until mediation finishes.",
+                        "Tim bantuan kami sedang meninjau laporan diagnosa dan catatan Anda. Biaya Rp 35.000 tetap ditahan sampai mediasi selesai."
+                      )}
                     </p>
                     <div className="mt-3 space-y-2">
                       <button
@@ -349,7 +373,7 @@ export default function HomeownerHandoverPage() {
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)]"
                       >
                         <MessageSquare size={15} />
-                        <span>Ask Handy Support</span>
+                        <span>{tr("Ask Handy Support", "Tanya Bantuan Handy")}</span>
                       </button>
                       <button
                         type="button"
@@ -359,7 +383,7 @@ export default function HomeownerHandoverPage() {
                         }}
                         className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 py-2.5 text-[13px] font-bold text-white"
                       >
-                        Book a New Repair
+                        {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                       </button>
                     </div>
                   </div>
@@ -375,10 +399,13 @@ export default function HomeownerHandoverPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-                      Rp 35,000 refunded to your account
+                      {tr("Rp 35,000 refunded to your account", "Rp 35.000 dikembalikan ke metode bayar asal")}
                     </h2>
                     <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                      Your inspection fee has been returned in full. You can book another verified technician whenever you are ready.
+                      {tr(
+                        "Your inspection fee has been returned in full. You can book another verified technician whenever you are ready.",
+                        "Biaya pengecekan Anda telah dikembalikan penuh. Anda dapat memesan teknisi terverifikasi lain kapan saja."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -390,10 +417,10 @@ export default function HomeownerHandoverPage() {
               <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-                    Inspection Findings
+                    {tr("Inspection Findings", "Temuan Pengecekan")}
                   </h3>
                   <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Carry-forward ready
+                    {tr("Carry-forward ready", "Siap dibawa ke teknisi lain")}
                   </span>
                 </div>
 
@@ -401,7 +428,7 @@ export default function HomeownerHandoverPage() {
                   <div className="mb-3 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
                     <img
                       src={photoUrl}
-                      alt="Diagnostic fault evidence"
+                      alt={tr("Diagnostic fault evidence", "Foto bukti temuan diagnosa")}
                       className="h-44 w-full object-cover"
                     />
                   </div>
@@ -410,17 +437,20 @@ export default function HomeownerHandoverPage() {
                 <div className="space-y-3 text-[13.5px]">
                   <div>
                     <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
-                      Root cause found
+                      {tr("Root cause found", "Penyebab utama")}
                     </p>
                     <p className="mt-1 leading-relaxed text-[var(--text-primary)]">
-                      {rootCause || "Diagnostic summary attached by technician."}
+                      {localizeComplaint(
+                        locale,
+                        rootCause || tr("Diagnostic summary attached by technician.", "Ringkasan diagnosa dilampirkan oleh teknisi.")
+                      )}
                     </p>
                   </div>
 
                   {checkedComponents.length > 0 && (
                     <div>
                       <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
-                        Components checked
+                        {tr("Components checked", "Komponen yang diperiksa")}
                       </p>
                       <ul className="mt-1.5 space-y-1.5">
                         {checkedComponents.map((item) => (
@@ -432,7 +462,7 @@ export default function HomeownerHandoverPage() {
                               size={14}
                               className="shrink-0 text-[var(--success-fg)]"
                             />
-                            <span>{item}</span>
+                            <span>{localizeComplaint(locale, item)}</span>
                           </li>
                         ))}
                       </ul>
@@ -441,20 +471,23 @@ export default function HomeownerHandoverPage() {
 
                   <div>
                     <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
-                      Recommended spare parts & specs
+                      {tr("Findings & repair needs", "Rincian temuan & kebutuhan perbaikan")}
                     </p>
                     <p className="mt-1 leading-relaxed text-[var(--text-primary)]">
-                      {recommendedParts || "See technician notes above."}
+                      {localizeComplaint(
+                        locale,
+                        recommendedParts || tr("See technician notes above.", "Lihat catatan teknisi di atas.")
+                      )}
                     </p>
                   </div>
 
                   {safetyNotes && (
                     <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3">
                       <p className="text-[11.5px] font-semibold text-[var(--warning-title)]">
-                        Safety note
+                        {tr("Safety note", "Catatan keamanan")}
                       </p>
                       <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                        {safetyNotes}
+                        {localizeComplaint(locale, safetyNotes)}
                       </p>
                     </div>
                   )}
@@ -472,9 +505,9 @@ export default function HomeownerHandoverPage() {
             {isReviewReady && (
               <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
                 <SwipeToConfirm
-                  label="Swipe to Release Rp 35,000"
-                  submittingLabel="Releasing Rp 35,000..."
-                  fallbackButtonLabel="Or tap to approve report & release Rp 35,000"
+                  label={tr("Swipe to Release Rp 35,000", "Geser untuk Cairkan Rp 35.000")}
+                  submittingLabel={tr("Releasing Rp 35,000...", "Mencairkan Rp 35.000...")}
+                  fallbackButtonLabel={tr("Or tap to approve report & release Rp 35,000", "Atau ketuk untuk setujui laporan & cairkan Rp 35.000")}
                   disabled={releasing || isMutating}
                   submitting={releasing}
                   onConfirm={handleConfirmHandover}
@@ -487,7 +520,7 @@ export default function HomeownerHandoverPage() {
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-4 py-3 text-[13.5px] font-semibold text-[var(--danger-fg)] transition-colors hover:bg-[var(--danger-bg)] disabled:opacity-50"
                 >
                   <Flag size={16} />
-                  <span>Report an Issue</span>
+                  <span>{tr("Report an Issue", "Laporkan Kendala")}</span>
                 </button>
               </section>
             )}
@@ -501,7 +534,7 @@ export default function HomeownerHandoverPage() {
                     className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3.5 text-[14px] font-bold text-white transition-transform active:scale-[0.98]"
                   >
                     <Wrench size={17} />
-                    <span>Book Another Tech with This Report</span>
+                    <span>{tr("Book Another Tech with This Report", "Pesan Teknisi Lain dengan Laporan Ini")}</span>
                     <ArrowRight size={16} />
                   </Link>
                 )}
@@ -517,7 +550,7 @@ export default function HomeownerHandoverPage() {
                       : "border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   }`}
                 >
-                  Book a New Repair
+                  {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                 </button>
               </div>
             )}

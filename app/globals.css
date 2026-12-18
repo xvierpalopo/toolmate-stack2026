@@ -1299,3 +1299,26 @@ html.tm-theme-snap .tm-mcb-lever {
 html[data-theme="dark"] .toolmate-leaflet-container .leaflet-tile-pane {
   filter: brightness(0.84) contrast(1.06);
 }
+
+/* Technician KPI elevated Warm Espresso surfaces (Light & Dark parity, zero foreign hues) */
+.tm-kpi-earnings {
+  background-color: #FFFDFC;
+  border-color: rgba(230, 62, 50, 0.24);
+}
+
+.tm-kpi-jobs {
+  background-color: #FFFDF9;
+  border-color: rgba(217, 119, 6, 0.26);
+}
+
+html[data-theme="dark"] .tm-kpi-earnings {
+  background-color: #2B211F;
+  border-color: rgba(242, 84, 72, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme="dark"] .tm-kpi-jobs {
+  background-color: #2B231D;
+  border-color: rgba(245, 158, 11, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}

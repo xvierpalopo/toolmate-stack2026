@@ -16,12 +16,19 @@ import { LogoLockup } from "@/components/LogoLockup";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { DEFAULT_TECH_RADIUS_KM } from "@/lib/technicianLocation";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import {
+  localizeExperience,
+  localizeSpecialty,
+  resolveText,
+} from "@/lib/demoLocalization";
 
-const TRADE_LABELS: Record<string, string> = {
-  ac: "AC Repair",
-  plumbing: "Plumbing",
-  electrical: "Electrical",
-};
+const TRADE_KEYS = {
+  ac: "service.ac",
+  plumbing: "service.plumbing",
+  electrical: "service.electrical",
+} as const;
 
 export function TechPendingVerificationGate() {
   const router = useRouter();
@@ -33,8 +40,11 @@ export function TechPendingVerificationGate() {
     signOut,
   } = useDemoApp();
 
+  const { t, tr, locale } = useLanguage();
   const [checking, setChecking] = useState(false);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<
+    string | BilingualText | null
+  >(null);
 
   useEffect(() => {
     if (authUser?.role === "technician" && authUser.isVerified === true) {
@@ -42,15 +52,33 @@ export function TechPendingVerificationGate() {
     }
   }, [authUser?.isVerified, authUser?.role, router]);
 
-  const displayName = authUser?.fullName || technicianProfile.fullName || "Technician";
-  const tradeLabel = authUser?.tradeCategory
-    ? TRADE_LABELS[authUser.tradeCategory] || authUser.tradeCategory
-    : technicianProfile.specialty || "AC Repair";
+  const displayName =
+    authUser?.fullName || technicianProfile.fullName || t("common.roleTechnician");
+  const tradeKey = authUser?.tradeCategory
+    ? TRADE_KEYS[authUser.tradeCategory as keyof typeof TRADE_KEYS]
+    : undefined;
+  const tradeLabel = tradeKey
+    ? t(tradeKey)
+    : authUser?.tradeCategory
+      ? localizeSpecialty(locale, authUser.tradeCategory)
+      : technicianProfile.specialty
+        ? localizeSpecialty(locale, technicianProfile.specialty)
+        : t("service.ac");
   const areaLabel = authUser?.serviceArea || "Kukusan, Depok";
   const radiusKm = authUser?.serviceRadiusKm ?? DEFAULT_TECH_RADIUS_KM;
-  const experienceLabel = authUser?.experienceYears || "Submitted";
-  const certLabel = authUser?.certification || "None provided";
-  const recommenderLabel = authUser?.recommenderName || "Submitted for review";
+  const rawExperience = authUser?.experienceYears;
+  const experienceLabel = rawExperience
+    ? locale === "id"
+      ? localizeExperience("id", rawExperience)
+      : rawExperience
+    : tr("Not specified yet", "Belum diisi");
+  const rawCert = authUser?.certification;
+  const certLabel =
+    !rawCert || rawCert === "None"
+      ? tr("None provided", "Tidak dilampirkan")
+      : rawCert;
+  const recommenderLabel =
+    authUser?.recommenderName || tr("Submitted for review", "Terkirim untuk ditinjau");
   const isRejected = authUser?.verificationStatus === "REJECTED";
   const rejectionReason = authUser?.rejectionReason || null;
 
@@ -61,21 +89,35 @@ export function TechPendingVerificationGate() {
     const res = await refreshVerificationStatus();
     setChecking(false);
     if (res.ok && res.data?.isVerified) {
-      setStatusNotice("Your technician account is now verified. Opening your dashboard...");
+      setStatusNotice(
+        bi(
+          "Your technician account is now verified. Opening your dashboard...",
+          "Akun teknisi Anda sudah terverifikasi. Membuka dasbor..."
+        )
+      );
       router.push("/tech/jobs");
       return;
     }
     if (res.ok && res.data?.verificationStatus === "REJECTED") {
       setStatusNotice(
         res.data.rejectionReason
-          ? `Application rejected by Admin: ${res.data.rejectionReason}`
-          : "Your technician application was rejected. Review the Admin feedback below."
+          ? bi(
+              `Application rejected by Admin: ${res.data.rejectionReason}`,
+              `Pendaftaran ditolak Admin: ${res.data.rejectionReason}`
+            )
+          : bi(
+              "Your technician application was rejected. Review the Admin feedback below.",
+              "Pendaftaran teknisi Anda ditolak. Cek catatan Admin di bawah."
+            )
       );
       return;
     }
     setStatusNotice(
       res.error ||
-        "Still under review. ToolMate verifies KTP and community references within 24 hours."
+        bi(
+          "Still under review. ToolMate verifies KTP and community references within 24 hours.",
+          "Masih ditinjau. ToolMate memverifikasi KTP dan rekomendasi warga dalam 24 jam."
+        )
     );
   }
 
@@ -95,6 +137,7 @@ export function TechPendingVerificationGate() {
   return (
     <div
       data-testid="tech-pending-verification-gate"
+      data-i18n-native="true"
       className="flex min-h-dvh w-full flex-1 flex-col bg-[var(--bg-canvas)] pb-28"
     >
       {/* Dark Cocoa Header */}
@@ -113,7 +156,11 @@ export function TechPendingVerificationGate() {
             ) : (
               <Clock size={12} strokeWidth={2} />
             )}
-            <span>{isRejected ? "Application Rejected" : "Pending Review"}</span>
+            <span>
+              {isRejected
+                ? tr("Application Rejected", "Pendaftaran Ditolak")
+                : tr("Pending Review", "Menunggu Tinjauan")}
+            </span>
           </span>
         </div>
 
@@ -126,17 +173,23 @@ export function TechPendingVerificationGate() {
           />
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-semibold text-[#D6CFCB]">
-              Hi, {displayName}
+              {tr(`Hi, ${displayName}`, `Halo, ${displayName}`)}
             </p>
             <h1 className="mt-0.5 font-display text-[21px] font-extrabold leading-tight tracking-tight text-white">
               {isRejected
-                ? "Application Needs Attention"
-                : "Verification Under Review"}
+                ? tr("Application Needs Attention", "Pendaftaran Perlu Diperbaiki")
+                : tr("Verification Under Review", "Verifikasi Sedang Ditinjau")}
             </h1>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#E6E1DE]">
               {isRejected
-                ? "ToolMate Admin could not approve your verification yet. Review the feedback below before re-applying."
-                : "To keep homeowners safe, new technicians cannot accept bookings or publish live slots until identity and community checks are approved."}
+                ? tr(
+                    "ToolMate Admin could not approve your verification yet. Review the feedback below before re-applying.",
+                    "Admin ToolMate belum bisa menyetujui verifikasi Anda. Baca catatan di bawah sebelum mendaftar ulang."
+                  )
+                : tr(
+                    "To keep homeowners safe, new technicians cannot accept bookings or publish live slots until identity and community checks are approved.",
+                    "Demi keamanan pemilik rumah, teknisi baru belum bisa menerima pesanan atau membuka jadwal sampai cek identitas dan rekomendasi warga disetujui."
+                  )}
             </p>
           </div>
         </div>
@@ -157,11 +210,14 @@ export function TechPendingVerificationGate() {
               />
               <div className="min-w-0">
                 <h2 className="font-display text-[14px] font-extrabold text-[var(--danger-title)]">
-                  Admin Rejection Reason
+                  {tr("Admin Rejection Reason", "Alasan Penolakan dari Admin")}
                 </h2>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
                   {rejectionReason ||
-                    "Your submitted KTP photo or community reference could not be verified. Contact ToolMate Support with clearer documents."}
+                    tr(
+                      "Your submitted KTP photo or community reference could not be verified. Contact ToolMate Support with clearer documents.",
+                      "Foto KTP atau rekomendasi warga yang Anda kirim belum bisa diverifikasi. Hubungi tim bantuan ToolMate dengan dokumen yang lebih jelas."
+                    )}
                 </p>
               </div>
             </div>
@@ -175,10 +231,13 @@ export function TechPendingVerificationGate() {
             </span>
             <div>
               <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Verification Checklist
+                {tr("Verification Steps", "Tahapan Verifikasi")}
               </h2>
               <p className="text-[11.5px] text-[var(--text-secondary)]">
-                3 steps before your account goes live
+                {tr(
+                  "3 steps before your account goes live",
+                  "3 langkah sebelum akun Anda aktif"
+                )}
               </p>
             </div>
           </div>
@@ -192,10 +251,13 @@ export function TechPendingVerificationGate() {
               />
               <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                  Email verified
+                  {tr("Email verified", "Email terverifikasi")}
                 </div>
                 <div className="text-[11.5px] text-[var(--success-fg)]">
-                  Completed · Account email confirmed
+                  {tr(
+                    "Completed · Account email confirmed",
+                    "Selesai · Email akun sudah dikonfirmasi"
+                  )}
                 </div>
               </div>
             </li>
@@ -222,7 +284,10 @@ export function TechPendingVerificationGate() {
               )}
               <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                  KTP photo &amp; community reference review
+                  {tr(
+                    "KTP photo & community reference review",
+                    "Peninjauan foto KTP & rekomendasi warga"
+                  )}
                 </div>
                 <div
                   className={`text-[11.5px] ${
@@ -232,8 +297,14 @@ export function TechPendingVerificationGate() {
                   }`}
                 >
                   {isRejected
-                    ? "Rejected · Review the Admin note above"
-                    : "In progress · Our team is reviewing your documents"}
+                    ? tr(
+                        "Rejected · Review the Admin note above",
+                        "Ditolak · Baca catatan Admin di atas"
+                      )
+                    : tr(
+                        "In progress · Our team is reviewing your documents",
+                        "Sedang diproses · Tim kami meninjau dokumen Anda"
+                      )}
                 </div>
               </div>
             </li>
@@ -246,10 +317,13 @@ export function TechPendingVerificationGate() {
               />
               <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                  Account activation
+                  {tr("Account activation", "Aktivasi akun")}
                 </div>
                 <div className="text-[11.5px] text-[var(--text-secondary)]">
-                  Awaiting approval · Unlocks live jobs &amp; schedule slots
+                  {tr(
+                    "Awaiting approval · Unlocks live jobs & schedule slots",
+                    "Menunggu persetujuan · Membuka tugas & jadwal kerja"
+                  )}
                 </div>
               </div>
             </li>
@@ -259,43 +333,49 @@ export function TechPendingVerificationGate() {
         {/* Registration Summary */}
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <h2 className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-            Submitted Application
+            {tr("Submitted Application", "Data Pendaftaran")}
           </h2>
           <dl className="mt-2.5 divide-y divide-[var(--border-divider)] text-[12.5px]">
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[var(--text-secondary)]">Trade Category</dt>
+              <dt className="text-[var(--text-secondary)]">{t("signup.tradeCategory")}</dt>
               <dd className="font-bold text-[var(--text-primary)]">
                 {tradeLabel}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[var(--text-secondary)]">Base Area</dt>
+              <dt className="text-[var(--text-secondary)]">
+                {tr("Work Area", "Area Kerja")}
+              </dt>
               <dd className="font-bold text-[var(--text-primary)]">
                 {areaLabel}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
               <dt className="text-[var(--text-secondary)]">
-                Max Service Radius
+                {tr("Max Service Radius", "Jangkauan Layanan Maksimal")}
               </dt>
               <dd className="font-bold text-[var(--text-primary)]">
                 {radiusKm} km
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[var(--text-secondary)]">Experience</dt>
+              <dt className="text-[var(--text-secondary)]">{t("signup.experience")}</dt>
               <dd className="font-bold text-[var(--text-primary)]">
                 {experienceLabel}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[var(--text-secondary)]">Certification</dt>
+              <dt className="text-[var(--text-secondary)]">
+                {tr("Certification", "Sertifikat")}
+              </dt>
               <dd className="font-bold text-[var(--text-primary)]">
                 {certLabel}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[var(--text-secondary)]">Recommender</dt>
+              <dt className="text-[var(--text-secondary)]">
+                {tr("Recommender", "Pemberi Rekomendasi")}
+              </dt>
               <dd className="truncate font-bold text-[var(--text-primary)]">
                 {recommenderLabel}
               </dd>
@@ -308,7 +388,7 @@ export function TechPendingVerificationGate() {
             role="status"
             className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--text-primary)]"
           >
-            {statusNotice}
+            {resolveText(locale, statusNotice)}
           </div>
         )}
 
@@ -325,7 +405,11 @@ export function TechPendingVerificationGate() {
               strokeWidth={2}
               className={checking ? "animate-spin shrink-0" : "shrink-0"}
             />
-            <span>{checking ? "Checking Status..." : "Refresh Status"}</span>
+            <span>
+              {checking
+                ? tr("Checking Status...", "Memeriksa Status...")
+                : tr("Reload Status", "Muat Ulang Status")}
+            </span>
           </button>
 
           <button
@@ -338,7 +422,12 @@ export function TechPendingVerificationGate() {
               strokeWidth={1.85}
               className="shrink-0 text-[var(--accent-primary)]"
             />
-            <span>Try Instant Demo (Verified Pro)</span>
+            <span>
+              {tr(
+                "Try Instant Demo (Verified Pro)",
+                "Coba Demo Instan (Teknisi Terverifikasi)"
+              )}
+            </span>
           </button>
 
           <button
@@ -347,7 +436,7 @@ export function TechPendingVerificationGate() {
             className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-[13px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
             <LogOut size={14} strokeWidth={1.85} />
-            <span>Sign Out</span>
+            <span>{t("profile.signOut")}</span>
           </button>
         </div>
       </main>

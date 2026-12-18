@@ -2,7 +2,9 @@
 
 import React, { useState } from "react";
 import { Check, ChevronDown, Copy, ShieldCheck } from "lucide-react";
-import { formatRupiah } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { formatDateTimeLocale, formatRupiahLocale } from "@/lib/demoLocalization";
+import type { Locale } from "@/lib/i18n";
 import type { EscrowStatus, EscrowTransaction } from "@/types/database";
 
 interface EscrowAuditTrailProps {
@@ -19,114 +21,121 @@ const STATUS_STYLE: Record<EscrowStatus, string> = {
   FAILED: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]",
 };
 
-function formatPaymentStatus(status: EscrowStatus, amount?: number): string {
+function formatPaymentStatus(
+  status: EscrowStatus,
+  amount: number | undefined,
+  locale: Locale
+): string {
+  const isId = locale === "id";
   switch (status) {
     case "HELD_IN_ESCROW":
-      return `${formatRupiah(amount ?? 35000)} held safely`;
+      return isId
+        ? `${formatRupiahLocale("id", amount ?? 35000)} ditahan`
+        : `${formatRupiahLocale("en", amount ?? 35000)} held`;
     case "PAID_OUT":
-      return "Payment released";
+      return isId ? "Dana dicairkan" : "Payment released";
     case "DISPUTED":
-      return "Under review";
+      return isId ? "Sedang ditinjau" : "Under review";
     case "PENDING":
-      return "Waiting for payment";
+      return isId ? "Menunggu pembayaran" : "Waiting for payment";
     case "REFUNDED":
-      return "Refunded";
+      return isId ? "Dana dikembalikan" : "Refunded";
     case "EXPIRED":
-      return "Expired";
+      return isId ? "Kedaluwarsa" : "Expired";
     case "FAILED":
-      return "Payment failed";
+      return isId ? "Pembayaran gagal" : "Payment failed";
     default:
-      return "Payment update";
+      return isId ? "Pembaruan pembayaran" : "Payment update";
   }
 }
 
-const EVENT_LABELS: Record<string, string> = {
-  midtrans_charge_created: "Payment created",
-  midtrans_recharge_created: "New payment created",
-  midtrans_webhook_settled: "Payment confirmed",
-  midtrans_status_poll: "Payment confirmed",
-  pay_inspection: "Inspection fee held",
-  submit_quote: "Itemized quote sent",
-  approve_quote: "Repair balance held",
-  decline_quote: "Quote declined — handover requested",
-  submit_handover_report: "Handover report submitted for review",
-  confirm_handover: "Handover approved — Rp 35,000 released",
-  confirm_complete: "Payment released",
-  submit_review: "Verified review posted",
-  report_issue: "Payout paused for review",
-  withdraw_dispute: "Issue report withdrawn",
-  accept_refund: "Refund approved by technician",
-  escalate_cs: "Escalated to ToolMate Support",
-  cancel_refund: "Booking cancelled — full refund",
-  cancel_unpaid: "Unpaid booking request cancelled",
-  expire_sla: "Response window ended — rebook unlocked",
-  sla_expired: "Response window ended — rebook unlocked",
-  rebook_technician: "Booking transferred to replacement technician",
-  rebook: "Booking transferred to replacement technician",
-  refund: "Payment refunded",
-  admin_release_to_technician: "Dispute resolved — payment released to technician",
-  release_to_technician: "Dispute resolved — payment released to technician",
-  admin_refund_to_homeowner: "Dispute resolved — refunded to homeowner",
-  refund_to_homeowner: "Dispute resolved — refunded to homeowner",
-  admin_send_note: "Support mediation note added",
-  send_note: "Support mediation note added",
-  admin_escalate_cs: "Escalated to ToolMate Support",
-  admin_resolve_dispute: "Dispute resolved by ToolMate Support",
-  admin_approve_technician: "Technician verified by ToolMate",
-  approve_technician: "Technician verified by ToolMate",
-  admin_revoke_technician: "Technician verification updated",
-  revoke_technician: "Technician verification updated",
+const EVENT_LABELS: Record<string, { en: string; id: string }> = {
+  midtrans_charge_created: { en: "Payment created", id: "Pembayaran dibuat" },
+  midtrans_recharge_created: { en: "New payment created", id: "Pembayaran baru dibuat" },
+  midtrans_webhook_settled: { en: "Payment confirmed", id: "Pembayaran dikonfirmasi" },
+  midtrans_status_poll: { en: "Payment confirmed", id: "Pembayaran dikonfirmasi" },
+  pay_inspection: { en: "Inspection fee held", id: "Biaya pengecekan ditahan" },
+  submit_quote: { en: "Itemized quote sent", id: "Penawaran rinci dikirim" },
+  approve_quote: { en: "Repair balance held", id: "Sisa biaya perbaikan ditahan" },
+  decline_quote: { en: "Quote declined — report requested", id: "Penawaran ditolak — laporan diminta" },
+  submit_handover_report: { en: "Diagnostic report submitted for review", id: "Laporan diagnosa dikirim untuk tinjauan" },
+  confirm_handover: { en: "Report approved — Rp 35,000 released", id: "Laporan disetujui — Rp 35.000 dicairkan" },
+  confirm_complete: { en: "Payment released", id: "Pembayaran dicairkan" },
+  submit_review: { en: "Verified review posted", id: "Ulasan terverifikasi dikirim" },
+  report_issue: { en: "Payout paused for review", id: "Pencairan ditahan untuk tinjauan" },
+  withdraw_dispute: { en: "Issue report withdrawn", id: "Laporan kendala ditarik" },
+  accept_refund: { en: "Refund approved by technician", id: "Pengembalian disetujui teknisi" },
+  escalate_cs: { en: "Escalated to ToolMate Support", id: "Diteruskan ke Tim Bantuan ToolMate" },
+  cancel_refund: { en: "Booking cancelled — full refund", id: "Pesanan dibatalkan — dana kembali penuh" },
+  cancel_unpaid: { en: "Unpaid booking request cancelled", id: "Permintaan belum dibayar dibatalkan" },
+  expire_sla: { en: "Response window ended — rebook unlocked", id: "Batas waktu habis — pindah teknisi terbuka" },
+  sla_expired: { en: "Response window ended — rebook unlocked", id: "Batas waktu habis — pindah teknisi terbuka" },
+  rebook_technician: { en: "Booking transferred to replacement technician", id: "Pesanan dialihkan ke teknisi pengganti" },
+  rebook: { en: "Booking transferred to replacement technician", id: "Pesanan dialihkan ke teknisi pengganti" },
+  refund: { en: "Payment refunded", id: "Pembayaran dikembalikan" },
+  admin_release_to_technician: { en: "Dispute resolved — payment released to technician", id: "Kendala selesai — dana dicairkan ke teknisi" },
+  release_to_technician: { en: "Dispute resolved — payment released to technician", id: "Kendala selesai — dana dicairkan ke teknisi" },
+  admin_refund_to_homeowner: { en: "Dispute resolved — refunded to homeowner", id: "Kendala selesai — dikembalikan ke pemilik rumah" },
+  refund_to_homeowner: { en: "Dispute resolved — refunded to homeowner", id: "Kendala selesai — dikembalikan ke pemilik rumah" },
+  admin_send_note: { en: "Support mediation note added", id: "Catatan mediasi ditambahkan" },
+  send_note: { en: "Support mediation note added", id: "Catatan mediasi ditambahkan" },
+  admin_escalate_cs: { en: "Escalated to ToolMate Support", id: "Diteruskan ke Tim Bantuan ToolMate" },
+  admin_resolve_dispute: { en: "Dispute resolved by ToolMate Support", id: "Kendala diselesaikan Tim Bantuan ToolMate" },
+  admin_approve_technician: { en: "Technician verified by ToolMate", id: "Teknisi diverifikasi ToolMate" },
+  approve_technician: { en: "Technician verified by ToolMate", id: "Teknisi diverifikasi ToolMate" },
+  admin_revoke_technician: { en: "Technician verification updated", id: "Verifikasi teknisi diperbarui" },
+  revoke_technician: { en: "Technician verification updated", id: "Verifikasi teknisi diperbarui" },
 };
 
-function formatActorRole(role?: string | null): string {
+function formatActorRole(role: string | null | undefined, locale: Locale): string {
+  const isId = locale === "id";
   switch ((role || "").trim().toLowerCase()) {
     case "homeowner":
-      return "Homeowner";
+      return isId ? "Pemilik Rumah" : "Homeowner";
     case "technician":
-      return "Technician";
+      return isId ? "Teknisi" : "Technician";
     case "admin":
-      return "ToolMate Support";
+      return isId ? "Tim Bantuan ToolMate" : "ToolMate Support";
     case "gateway":
-      return "Payment Partner";
+      return isId ? "Mitra Pembayaran" : "Payment Partner";
     default:
       return "ToolMate";
   }
 }
 
-function formatEventLabel(raw: string, txStatus?: string): string {
+function formatEventLabel(raw: string, txStatus: string | undefined, locale: Locale): string {
+  const isId = locale === "id";
   const key = raw.trim().toLowerCase();
   if (key === "midtrans_webhook" || key === "midtrans_status_poll") {
     const st = (txStatus || "").trim().toLowerCase();
-    if (!st && key === "midtrans_status_poll") return "Payment confirmed";
-    if (st === "settlement" || st === "capture") return "Payment confirmed";
-    if (st === "expire") return "Payment expired";
+    if (!st && key === "midtrans_status_poll") return isId ? "Pembayaran dikonfirmasi" : "Payment confirmed";
+    if (st === "settlement" || st === "capture") return isId ? "Pembayaran dikonfirmasi" : "Payment confirmed";
+    if (st === "expire") return isId ? "Pembayaran kedaluwarsa" : "Payment expired";
     if (st === "cancel" || st === "deny" || st === "failure") {
-      return "Payment failed";
+      return isId ? "Pembayaran gagal" : "Payment failed";
     }
-    if (st === "refund" || st === "partial_refund") return "Payment refunded";
-    if (st === "pending") return "Status checked";
-    return "Payment update";
+    if (st === "refund" || st === "partial_refund") return isId ? "Pembayaran dikembalikan" : "Payment refunded";
+    if (st === "pending") return isId ? "Status diperiksa" : "Status checked";
+    return isId ? "Pembaruan pembayaran" : "Payment update";
   }
-  if (EVENT_LABELS[key]) return EVENT_LABELS[key];
-  if (key.startsWith("admin_")) return "ToolMate Support update";
-  return "Payment update";
+  const entry = EVENT_LABELS[key];
+  if (entry) return isId ? entry.id : entry.en;
+  if (key.startsWith("admin_")) return isId ? "Pembaruan Tim Bantuan ToolMate" : "ToolMate Support update";
+  return isId ? "Pembaruan pembayaran" : "Payment update";
 }
 
-function formatAuditTime(iso: string): string {
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleTimeString("en-GB", {
+function formatAuditTime(iso: string, locale: Locale): string {
+  return (
+    formatDateTimeLocale(locale, iso, {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
+    }) || iso
+  );
 }
 
 export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
+  const { locale, tr } = useLanguage();
   const [open, setOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -160,22 +169,24 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
           </span>
           <div className="min-w-0">
             <div className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
-              Payment Timeline
+              {tr("Payment Timeline", "Riwayat Pembayaran")}
             </div>
-            <div className="truncate text-[11px] text-[var(--text-secondary)]">
-              {transactions.length} stage{transactions.length > 1 ? "s" : ""} ·{" "}
-              {latest.gateway_order_id || "Payment record"}
+            <div className="text-[11px] leading-snug break-words text-[var(--text-secondary)]">
+              {locale === "id"
+                ? `${transactions.length} tahap`
+                : `${transactions.length} stage${transactions.length > 1 ? "s" : ""}`}{" "}
+              · {latest.gateway_order_id || tr("Payment record", "Catatan pembayaran")}
             </div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span
-            className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
+            className={`whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
               STATUS_STYLE[latest.status] ||
               "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
             }`}
           >
-            {formatPaymentStatus(latest.status, latest.amount)}
+            {formatPaymentStatus(latest.status, latest.amount, locale)}
           </span>
           <ChevronDown
             size={15}
@@ -195,8 +206,8 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
               : [];
             const seenConfirmedOrders = new Set<string>();
             const events = rawEvents.filter((ev) => {
-              const label = formatEventLabel(ev.event, ev.transaction_status);
-              if (label === "Payment confirmed") {
+              const label = formatEventLabel(ev.event, ev.transaction_status, locale);
+              if (label === tr("Payment confirmed", "Pembayaran dikonfirmasi")) {
                 const key = ev.gateway_order_id || tx.gateway_order_id || tx.id;
                 if (seenConfirmedOrders.has(key)) return false;
                 seenConfirmedOrders.add(key);
@@ -212,20 +223,20 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                   <div>
                     <div className="text-[11px] font-bold text-[var(--text-secondary)]">
                       {tx.stage === "INSPECTION_FEE"
-                        ? "Stage 1 · Inspection Fee"
-                        : "Stage 2 · Repair Balance"}
+                        ? tr("Stage 1 · Inspection Fee", "Tahap 1 · Biaya Pengecekan")
+                        : tr("Stage 2 · Repair Balance", "Tahap 2 · Sisa Biaya Perbaikan")}
                     </div>
                     <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-                      {formatRupiah(tx.amount)}
+                      {formatRupiahLocale(locale, tx.amount)}
                     </div>
                   </div>
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
+                    className={`whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${
                       STATUS_STYLE[tx.status] ||
                       "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                     }`}
                   >
-                    {formatPaymentStatus(tx.status, tx.amount)}
+                    {formatPaymentStatus(tx.status, tx.amount, locale)}
                   </span>
                 </div>
 
@@ -239,7 +250,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                       onClick={() =>
                         handleCopyOrderId(tx.gateway_order_id as string)
                       }
-                      aria-label="Copy payment reference ID"
+                      aria-label={tr("Copy payment reference ID", "Salin ID referensi pembayaran")}
                       className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       {copiedId === tx.gateway_order_id ? (
@@ -248,7 +259,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                         <Copy size={11} strokeWidth={1.75} />
                       )}
                       <span>
-                        {copiedId === tx.gateway_order_id ? "Copied" : "Copy"}
+                        {copiedId === tx.gateway_order_id ? tr("Copied", "Disalin") : tr("Copy", "Salin")}
                       </span>
                     </button>
                   </div>
@@ -257,7 +268,7 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                 {events.length > 0 && (
                   <div className="mt-2.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
                     <div className="text-[10px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
-                      Activity ({events.length})
+                      {tr("Activity", "Aktivitas")} ({events.length})
                     </div>
                     {events.map((ev, idx) => (
                       <div
@@ -266,14 +277,14 @@ export function EscrowAuditTrail({ transactions }: EscrowAuditTrailProps) {
                       >
                         <div className="min-w-0">
                           <span className="font-semibold text-[var(--text-primary)]">
-                            {formatEventLabel(ev.event, ev.transaction_status)}
+                            {formatEventLabel(ev.event, ev.transaction_status, locale)}
                           </span>
                           <span className="ml-1.5 text-[var(--text-secondary)]">
-                            · {formatActorRole(ev.actor_role)}
+                            · {formatActorRole(ev.actor_role, locale)}
                           </span>
                         </div>
                         <span className="shrink-0 font-mono text-[10.5px] text-[var(--text-secondary)]">
-                          {formatAuditTime(ev.timestamp)}
+                          {formatAuditTime(ev.timestamp, locale)}
                         </span>
                       </div>
                     ))}

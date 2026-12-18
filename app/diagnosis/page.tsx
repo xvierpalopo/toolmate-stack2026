@@ -13,18 +13,24 @@ import {
   MessageSquare,
   Phone,
   ShieldAlert,
-  ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
+import { HomeownerStepIndicator } from "@/components/HomeownerStepIndicator";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { OnlineConsultSheet } from "@/components/OnlineConsultSheet";
 import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
 } from "@/components/MidtransPaymentSheet";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import {
+  formatRupiahLocale,
+  localizeCategory,
+  localizeComplaint,
+  localizeSymptom,
+} from "@/lib/demoLocalization";
 import {
   isTriageHighRisk,
   type OnlineConsultRecord,
@@ -41,12 +47,15 @@ const TRADE_LABELS: Record<string, string> = {
 
 export default function DiagnosisPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { locale, t, tr } = useLanguage();
   const {
     authUser,
     triageInput,
     triageResult,
     setTriageResult,
+    invalidateTriage,
+    hasActiveScan,
+    hydrated,
     serviceRequestId,
     setServiceRequestId,
     preferredTechId,
@@ -85,7 +94,6 @@ export default function DiagnosisPage() {
   const [overrideError, setOverrideError] = useState<string | null>(null);
 
   const isHazard = isTriageHighRisk(triageResult);
-  const decisionSource = triageResult.decision_source;
   const resolvedScore =
     typeof triageResult.hazard_score === "number"
       ? Math.max(0, Math.min(100, Math.round(triageResult.hazard_score)))
@@ -322,6 +330,14 @@ export default function DiagnosisPage() {
     }
   }, [authFetch, payBackupSubmitting, payConfirmed, serviceRequestId]);
 
+  // No fresh /api/triage result (e.g. after "Re-upload Photo / Edit Issue"):
+  // send the homeowner back to the scan so risk is always re-scored.
+  useEffect(() => {
+    if (hydrated && !hasActiveScan) {
+      router.replace("/scan");
+    }
+  }, [hydrated, hasActiveScan, router]);
+
   const demoInstantPayRef = useRef(handleConsultDemoInstantPay);
   useEffect(() => {
     demoInstantPayRef.current = handleConsultDemoInstantPay;
@@ -386,12 +402,15 @@ export default function DiagnosisPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28"
+    >
       {/* Top Row */}
       <div className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}>
         <Link
           href="/scan"
-          aria-label="Back to issue scan"
+          aria-label={tr("Back to issue scan", "Kembali ke foto masalah")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -401,6 +420,8 @@ export default function DiagnosisPage() {
         </h1>
       </div>
 
+      <HomeownerStepIndicator currentStep={2} className="mt-3" />
+
       <div className="mt-4 grid grid-cols-1 gap-3.5">
         {/* Safety Banner & Issue Summary */}
         <div className="space-y-3.5">
@@ -409,51 +430,68 @@ export default function DiagnosisPage() {
               data-testid="diagnosis-hazard-banner"
               className="rounded-2xl border border-[var(--accent-primary)] bg-[var(--accent-tint)] p-4 text-left"
             >
-              <div className="flex items-center gap-3.5">
+              <div className="flex items-center gap-3">
                 <HandyMascot
                   pose="panic"
-                  size={76}
+                  size={64}
                   className="tm-handy-startle self-center shrink-0"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-primary)] px-2 py-0.5 text-[11px] font-extrabold text-white">
-                      <AlertTriangle size={12} strokeWidth={2} />
+                  <div className="flex flex-nowrap items-center gap-1.5">
+                    <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-[var(--accent-primary)] px-1.5 py-0.5 text-[10.5px] font-extrabold text-white">
+                      <AlertTriangle size={11} strokeWidth={2.2} className="shrink-0" />
                       <span>{t("diagnosis.safetyAlert")}</span>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#E63E32]/30 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--danger-fg)]">
+                    <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md border border-[#E63E32]/30 bg-[var(--bg-card)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--danger-fg)]">
                       <span>{t("diagnosis.riskScore", { score: resolvedScore })}</span>
                     </span>
-                    {decisionSource === "deterministic_rule_override" && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#302421]/20 bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-primary)]">
-                        <ShieldCheck
-                          size={11}
-                          strokeWidth={2}
-                          className="shrink-0 text-[var(--accent-primary)]"
-                        />
-                        <span>Safety Rule Applied</span>
-                      </span>
-                    )}
                   </div>
-                  <p className="mt-1.5 text-[13px] font-semibold leading-[1.45] text-[var(--text-primary)]">
-                    {triageResult.safety_alert ||
-                      "Potential safety hazard detected. Stay clear of the area and wait for a verified technician."}
+                  <p className="mt-1.5 text-[13.5px] font-extrabold leading-[1.35] text-[var(--text-primary)]">
+                    {tr(
+                      "High Safety Risk — Do Not Touch or Fix Yourself",
+                      "Bahaya Tinggi — Jangan Sentuh atau Perbaiki Sendiri"
+                    )}
                   </p>
                 </div>
               </div>
-              {hazardReasons.length > 0 && (
-                <ul className="mt-2.5 space-y-1.5 border-t border-[#E63E32]/15 pt-2.5 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
-                  {hazardReasons.map((reason) => (
-                    <li key={reason} className="flex items-start gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
-                      />
-                      <span>{reason}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul className="mt-2.5 space-y-1.5 border-t border-[#E63E32]/15 pt-2.5 text-[12px] leading-[1.45] text-[var(--text-primary)]">
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                  <span>
+                    {tr(
+                      "Turn off the room MCB or gas valve only if dry and safe to reach.",
+                      "Matikan MCB ruangan atau katup gas hanya jika kering dan bisa dijangkau dengan aman."
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                  <span>
+                    {tr(
+                      "Stay clear of wet walls, outlets, sparks, or burning smells.",
+                      "Jauhi dinding basah, stopkontak, percikan api, atau bau gosong."
+                    )}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span aria-hidden="true" className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                  <span>
+                    {tr(
+                      "Wait for an On-Site Verified Pro to inspect safely.",
+                      "Tunggu Teknisi Kunjungan Terverifikasi untuk pengecekan langsung."
+                    )}
+                  </span>
+                </li>
+                {hazardReasons.slice(0, 2).map((reason) => (
+                  <li key={reason} className="flex items-start gap-2 text-[var(--text-secondary)]">
+                    <span
+                      aria-hidden="true"
+                      className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
+                    />
+                    <span>{localizeComplaint(locale, reason)}</span>
+                  </li>
+                ))}
+              </ul>
               <div className="mt-3 border-t border-[#E63E32]/20 pt-3">
                 <div className="text-[11px] font-bold text-[var(--danger-title)]">
                   {t("diagnosis.emergencyHotlines")}
@@ -468,7 +506,7 @@ export default function DiagnosisPage() {
                       <span>112</span>
                     </span>
                     <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                      Emergency
+                      {tr("Emergency", "Darurat")}
                     </span>
                   </a>
                   <a
@@ -480,7 +518,7 @@ export default function DiagnosisPage() {
                       <span>113</span>
                     </span>
                     <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                      Fire Dept
+                      {tr("Fire Dept", "Damkar")}
                     </span>
                   </a>
                   <a
@@ -492,7 +530,7 @@ export default function DiagnosisPage() {
                       <span>PLN 123</span>
                     </span>
                     <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                      Electricity
+                      {tr("Electricity", "Listrik")}
                     </span>
                   </a>
                 </div>
@@ -531,7 +569,7 @@ export default function DiagnosisPage() {
                   className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--danger-fg)] underline underline-offset-2 hover:opacity-80"
                 >
                   <ShieldAlert size={13} strokeWidth={2} />
-                  <span>See sparks, smell gas, or feels unsafe?</span>
+                  <span>{tr("See sparks, smell gas, or feels unsafe?", "Lihat percikan api, bau gas, atau terasa berbahaya?")}</span>
                 </button>
               ) : (
                 <form
@@ -539,14 +577,17 @@ export default function DiagnosisPage() {
                   className="space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] p-3"
                 >
                   <div className="text-[12px] font-bold text-[var(--danger-title)]">
-                    Flag a missed safety hazard
+                    {tr("Flag a missed safety hazard", "Laporkan bahaya yang terlewat")}
                   </div>
                   <input
                     type="text"
                     value={overrideReason}
                     onChange={(e) => setOverrideReason(e.target.value)}
                     maxLength={200}
-                    placeholder="Optional: e.g., burning smell or sparks near outlet"
+                    placeholder={tr(
+                      "Optional: e.g., burning smell or sparks near outlet",
+                      "Opsional: mis. bau gosong atau percikan dekat stopkontak"
+                    )}
                     className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   {overrideError && (
@@ -560,7 +601,7 @@ export default function DiagnosisPage() {
                       onClick={() => setOverrideOpen(false)}
                       className="flex h-8 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[11.5px] font-bold text-[var(--text-secondary)]"
                     >
-                      Cancel
+                      {t("common.cancel")}
                     </button>
                     <button
                       type="submit"
@@ -568,8 +609,8 @@ export default function DiagnosisPage() {
                       className="flex h-8 flex-[1.5] items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[11.5px] font-bold text-white disabled:opacity-60"
                     >
                       {overrideSubmitting
-                        ? "Updating..."
-                        : "Flag Hazard & Lock Online DIY"}
+                        ? tr("Updating...", "Memperbarui...")
+                        : tr("Flag Hazard & Lock Online DIY", "Tandai Bahaya & Kunci Konsultasi")}
                     </button>
                   </div>
                 </form>
@@ -587,19 +628,19 @@ export default function DiagnosisPage() {
               <div className="h-24 w-24 aspect-square shrink-0 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
                 <img
                   src={thumbUrl}
-                  alt="Submitted issue photo"
+                  alt={tr("Submitted issue photo", "Foto masalah yang dikirim")}
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="min-w-0 flex-1">
                 <span className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
-                  {TRADE_LABELS[triageResult.trade_category] || "Home Repair"}
+                  {localizeCategory(locale, TRADE_LABELS[triageResult.trade_category] || "General Repair")}
                 </span>
                 <h2 className="mt-1 font-display text-[15.5px] font-extrabold text-[var(--text-primary)]">
-                  {triageResult.issue_summary}
+                  {localizeComplaint(locale, triageResult.issue_summary)}
                 </h2>
                 <p className="mt-1 text-[12.5px] leading-[1.45] text-[var(--text-secondary)]">
-                  {triageResult.job_brief}
+                  {localizeComplaint(locale, triageResult.job_brief)}
                 </p>
               </div>
             </div>
@@ -607,7 +648,7 @@ export default function DiagnosisPage() {
             {userNote && (
               <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] leading-[1.4] text-[var(--text-primary)]">
                 <span className="font-bold text-[var(--text-secondary)]">
-                  Your note:{" "}
+                  {tr("Your note: ", "Catatan Anda: ")}
                 </span>
                 <span>{userNote}</span>
               </div>
@@ -625,7 +666,7 @@ export default function DiagnosisPage() {
                       strokeWidth={2.2}
                       className="shrink-0 text-[var(--accent-primary)]"
                     />
-                    <span>{sym}</span>
+                    <span>{localizeSymptom(locale, sym)}</span>
                   </span>
                 ))}
               </div>
@@ -649,12 +690,14 @@ export default function DiagnosisPage() {
             <span>{t("diagnosis.marketPrice")}</span>
           </div>
           <div className="mt-1.5 font-display text-[20px] font-extrabold text-[var(--text-primary)]">
-            {formatRupiah(triageResult.estimated_price_min)} –{" "}
-            {formatRupiah(triageResult.estimated_price_max)}
+            {formatRupiahLocale(locale, triageResult.estimated_price_min)} –{" "}
+            {formatRupiahLocale(locale, triageResult.estimated_price_max)}
           </div>
           <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-            Based on verified pros near you. Actual parts &amp; labor are locked
-            in an itemized quote before work begins.
+            {tr(
+              "Based on nearby pros. Final price is locked in the technician's quote before repair begins.",
+              "Referensi dari teknisi terdekat. Harga pasti dikunci lewat penawaran teknisi sebelum perbaikan dimulai."
+            )}
           </p>
         </section>
 
@@ -679,13 +722,15 @@ export default function DiagnosisPage() {
                   )}
                 </div>
                 <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                  3-Tier Verified specialist visits your home and sends an
-                  itemized quote before repair.
+                  {tr(
+                    "3-Tier Verified specialist visits your home and sends an itemized quote before repair.",
+                    "Teknisi terverifikasi datang ke rumah dan mengirim rincian biaya sebelum perbaikan dimulai."
+                  )}
                 </p>
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Rp 35,000
+                  {formatRupiahLocale(locale, 35000)}
                 </div>
                 <div className="text-[10.5px] font-semibold text-[var(--success-fg)]">
                   {t("diagnosis.creditedToRepair")}
@@ -696,8 +741,10 @@ export default function DiagnosisPage() {
             <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
               <EscrowLockBadge size="sm" />
               <span>
-                Held safely with Payment Protection until inspection or repair
-                is confirmed.
+                {tr(
+                  "Held with Payment Protection until inspection or repair is confirmed.",
+                  "Ditahan lewat Perlindungan Pembayaran sampai pengecekan atau perbaikan Anda setujui."
+                )}
               </span>
             </div>
 
@@ -750,17 +797,19 @@ export default function DiagnosisPage() {
                       {t("service.onlineConsultName")}
                     </span>
                     <span className="rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
-                      Low Risk
+                      {tr("Low Risk", "Risiko Rendah")}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                    Live human chat with a verified specialist for safe checks.
-                    Full Rp 15,000 credited if you book an On-Site Verified Pro.
+                    {tr(
+                      "Live chat with a verified specialist. If you book an On-Site Pro later, Rp 15,000 deducts from the Rp 35,000 fee—just pay the remaining Rp 20,000.",
+                      "Chat langsung dengan teknisi terverifikasi. Jika lanjut panggil teknisi, Rp 15.000 langsung memotong biaya pengecekan—cukup bayar sisa Rp 20.000."
+                    )}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    Rp 15,000
+                    {formatRupiahLocale(locale, 15000)}
                   </div>
                   <div className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
                     {t("diagnosis.liveHumanPro")}
@@ -777,7 +826,7 @@ export default function DiagnosisPage() {
               {diySolvedRating !== null && (
                 <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                   <CheckCircle2 size={12} strokeWidth={2} />
-                  <span>DIY Complete · Rated {diySolvedRating}/5</span>
+                  <span>{tr(`DIY Complete · Rated ${diySolvedRating}/5`, `Selesai Sendiri · Nilai ${diySolvedRating}/5`)}</span>
                 </div>
               )}
 
@@ -790,7 +839,7 @@ export default function DiagnosisPage() {
               >
                 <span>
                   {checkingAvailability
-                    ? "Checking available specialists..."
+                    ? tr("Checking available specialists...", "Mengecek teknisi yang tersedia...")
                     : activeConsult?.payment_status === "PAID"
                       ? t("diagnosis.resumeOnlineConsult")
                       : t("diagnosis.startOnlineConsult")}
@@ -799,12 +848,18 @@ export default function DiagnosisPage() {
             </div>
           )}
 
-          <Link
-            href="/scan"
+          <button
+            type="button"
+            data-testid="diagnosis-rescan"
+            onClick={() => {
+              // Any edit to photo or details must be re-scored by /api/triage.
+              invalidateTriage();
+              router.push("/scan");
+            }}
             className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            Edit Issue Details
-          </Link>
+            {tr("Re-upload Photo / Edit Issue", "Unggah Ulang Foto / Koreksi Masalah")}
+          </button>
         </section>
       </div>
 
@@ -814,7 +869,7 @@ export default function DiagnosisPage() {
         onClose={() => setPaySheetOpen(false)}
         stage="ONLINE_CONSULT"
         amount={15000}
-        technicianName="Verified Specialist"
+        technicianName={tr("Verified Specialist", "Teknisi Terverifikasi")}
         qrisSeconds={qrisSeconds}
         charge={payCharge}
         charging={payCharging}
@@ -841,7 +896,7 @@ export default function DiagnosisPage() {
         onInstantBackupPay={handleConsultDemoInstantPay}
         backupSubmitting={payBackupSubmitting}
         confirmed={payConfirmed}
-        confirmedCtaLabel="Open Consultation Chat"
+        confirmedCtaLabel={tr("Open Consultation Chat", "Buka Chat Konsultasi")}
         onConfirmedNavigate={() => {
           setPaySheetOpen(false);
           setConsultOpen(true);

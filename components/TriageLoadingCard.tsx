@@ -2,17 +2,25 @@
 
 import React, { useEffect, useState } from "react";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
+import { useLanguage } from "@/components/LanguageProvider";
 
-const DEFAULT_MESSAGES = [
-  "Checking photo for electrical and water hazards…",
-  "Matching service category and required tools…",
-  "Estimating fair local repair price range…",
-];
+const DEFAULT_MESSAGES = {
+  en: [
+    "Checking photo for electrical and water hazards…",
+    "Matching service category and required tools…",
+    "Estimating fair local repair price range…",
+  ],
+  id: [
+    "Mengecek foto untuk potensi bahaya listrik dan air…",
+    "Mencocokkan kategori layanan dan peralatan yang dibutuhkan…",
+    "Memperkirakan kisaran harga perbaikan wajar…",
+  ],
+};
 
 export function TriageLoadingCard({
   variant = "full",
-  title = "Handy is reviewing your issue",
-  messages = DEFAULT_MESSAGES,
+  title,
+  messages,
   className = "",
 }: {
   variant?: "full" | "compact";
@@ -20,16 +28,21 @@ export function TriageLoadingCard({
   messages?: string[];
   className?: string;
 }) {
+  const { locale, tr } = useLanguage();
+  const resolvedTitle =
+    title ?? tr("Handy is reviewing your issue", "Handy sedang memeriksa masalah Anda");
+  const resolvedMessages =
+    messages ?? (locale === "id" ? DEFAULT_MESSAGES.id : DEFAULT_MESSAGES.en);
   const [msgIdx, setMsgIdx] = useState(0);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    if (variant !== "full" || messages.length <= 1) return;
+    if (variant !== "full" || resolvedMessages.length <= 1) return;
     let swapTimer: number | null = null;
     const interval = window.setInterval(() => {
       setFading(true);
       swapTimer = window.setTimeout(() => {
-        setMsgIdx((prev) => (prev + 1) % messages.length);
+        setMsgIdx((prev) => (prev + 1) % resolvedMessages.length);
         setFading(false);
       }, 200);
     }, 2600);
@@ -38,12 +51,12 @@ export function TriageLoadingCard({
       window.clearInterval(interval);
       if (swapTimer !== null) window.clearTimeout(swapTimer);
     };
-  }, [variant, messages.length]);
+  }, [variant, resolvedMessages.length]);
 
   if (variant === "compact") {
     return (
       <div className={className}>
-        <ToolParadeLoader size="sm" label={title} />
+        <ToolParadeLoader size="sm" label={resolvedTitle} />
       </div>
     );
   }
@@ -54,7 +67,7 @@ export function TriageLoadingCard({
       aria-live="polite"
       className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-6 text-center ${className}`}
     >
-      <ToolParadeLoader size="md" label={title} />
+      <ToolParadeLoader size="md" label={resolvedTitle} />
 
       <div className="mt-1.5 flex min-h-[40px] items-center justify-center">
         <p
@@ -62,7 +75,7 @@ export function TriageLoadingCard({
             fading ? "opacity-0" : "opacity-100"
           }`}
         >
-          {messages[msgIdx % messages.length]}
+          {resolvedMessages[msgIdx % resolvedMessages.length]}
         </p>
       </div>
     </div>

@@ -387,7 +387,6 @@ export function getHandyChatModels(): string[] {
     new Set([
       primary,
       "gemini-3.5-flash",
-      "gemini-2.0-flash",
       "gemini-3.1-flash-lite",
       "gemini-3.6-flash",
     ])

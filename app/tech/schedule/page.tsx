@@ -1,17 +1,25 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   CalendarDays,
   Check,
   ChevronLeft,
+  ChevronRight,
   Clock,
   Lock,
   Plus,
 } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import {
+  localizeScheduleDay,
+  localizeWeekday,
+  resolveText,
+} from "@/lib/demoLocalization";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { isTechnicianPendingVerification } from "@/lib/auth";
@@ -19,7 +27,6 @@ import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import {
   STANDARD_WIB_BLOCKS,
   WEEKDAY_KEYS,
-  WEEKDAY_LABELS,
   buildDefaultWorkingHoursForTechnician,
   formatBlockLabel,
   isRealAuthenticatedUser,
@@ -53,17 +60,35 @@ interface ScheduleApiResponse {
   };
 }
 
-const MODE_OPTIONS: Array<{ id: WorkingHoursMode; label: string }> = [
-  { id: "same_every_day", label: "Same every day" },
-  { id: "weekdays_weekend", label: "Weekdays & Weekends" },
-  { id: "custom", label: "Custom per day" },
+const MODE_OPTIONS: Array<{ id: WorkingHoursMode; label: string; labelId: string }> = [
+  { id: "same_every_day", label: "Same every day", labelId: "Sama setiap hari" },
+  { id: "weekdays_weekend", label: "Weekdays & Weekends", labelId: "Hari kerja & akhir pekan" },
+  { id: "custom", label: "Custom per day", labelId: "Atur per hari" },
 ];
+
+const LOAD_ERROR = bi(
+  "Could not load your schedule right now.",
+  "Jadwal belum bisa dimuat sekarang."
+);
+const WEEKLY_ERROR = bi(
+  "Could not save weekly hours.",
+  "Jam kerja mingguan belum bisa disimpan."
+);
+const DAY_ERROR = bi(
+  "Could not update this day's schedule.",
+  "Jadwal hari ini belum bisa diperbarui."
+);
+const SLOT_ERROR = bi(
+  "Could not update this time slot.",
+  "Jadwal ini belum bisa diperbarui."
+);
 
 const WEEKDAYS: readonly WeekdayKey[] = ["mon", "tue", "wed", "thu", "fri"];
 const WEEKENDS: readonly WeekdayKey[] = ["sat", "sun"];
 
 export default function TechSchedulePage() {
   const { authUser, authFetch, selectedTechId } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
 
   const isPendingVerification = isTechnicianPendingVerification(authUser);
   const isRealTechnician = authUser?.role === "technician";
@@ -74,6 +99,11 @@ export default function TechSchedulePage() {
   const [loading, setLoading] = useState(
     () => !isPendingVerification && Boolean(ownTechId)
   );
+  const dateStripRef = useRef<HTMLDivElement | null>(null);
+  const [dateStripScroll, setDateStripScroll] = useState<{
+    canLeft: boolean;
+    canRight: boolean;
+  }>({ canLeft: false, canRight: false });
   const [serverRealMode, setServerRealMode] = useState<boolean | null>(null);
   const realMode = serverRealMode ?? isRealAuthenticatedUser(authUser);
   const [workingHours, setWorkingHours] = useState<WorkingHoursConfig>(() =>
@@ -92,7 +122,9 @@ export default function TechSchedulePage() {
   const [optimisticSlotLocks, setOptimisticSlotLocks] = useState<
     Record<string, boolean>
   >({});
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
 
   useEffect(() => {
     if (isPendingVerification || !ownTechId) return;
@@ -110,7 +142,7 @@ export default function TechSchedulePage() {
       .then(({ ok, json }) => {
         if (!active) return;
         if (!ok || !json?.ok || !json.data) {
-          setErrorMsg(json?.error || "Could not load your schedule right now.");
+          setErrorMsg(json?.error || LOAD_ERROR);
           return;
         }
         setServerRealMode(Boolean(json.data.real_mode));
@@ -126,7 +158,7 @@ export default function TechSchedulePage() {
       })
       .catch(() => {
         if (active) {
-          setErrorMsg("Could not load your schedule right now.");
+          setErrorMsg(LOAD_ERROR);
         }
       })
       .finally(() => {
@@ -136,6 +168,57 @@ export default function TechSchedulePage() {
       active = false;
     };
   }, [authFetch, isPendingVerification, ownTechId]);
+
+  const syncDateStripScroll = useCallback(() => {
+    const el = dateStripRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const nextCanLeft = el.scrollLeft > 2;
+    const nextCanRight = maxScroll > 2 && el.scrollLeft < maxScroll - 2;
+    setDateStripScroll((prev) =>
+      prev.canLeft === nextCanLeft && prev.canRight === nextCanRight
+        ? prev
+        : { canLeft: nextCanLeft, canRight: nextCanRight }
+    );
+  }, []);
+
+  const scrollDateStrip = useCallback((direction: -1 | 1) => {
+    const el = dateStripRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 180, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    if (isPendingVerification) return;
+    const el = dateStripRef.current;
+    if (!el) return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      syncDateStripScroll();
+    });
+
+    const handleWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const atStart = el.scrollLeft <= 0 && event.deltaY < 0;
+      const atEnd =
+        el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 &&
+        event.deltaY > 0;
+      if (atStart || atEnd) return;
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+      syncDateStripScroll();
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    window.addEventListener("resize", syncDateStripScroll);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("resize", syncDateStripScroll);
+    };
+  }, [days.length, isPendingVerification, loading, syncDateStripScroll]);
 
   if (isPendingVerification) {
     return <TechPendingVerificationGate />;
@@ -257,7 +340,7 @@ export default function TechSchedulePage() {
         | ScheduleApiResponse
         | null;
       if (!res.ok || !json?.ok || !json.data) {
-        setErrorMsg(json?.error || "Could not save weekly hours.");
+        setErrorMsg(json?.error || WEEKLY_ERROR);
         return;
       }
       setWorkingHours(json.data.working_hours);
@@ -265,7 +348,7 @@ export default function TechSchedulePage() {
       setOptimisticSlotLocks({});
       setWeeklySavedToast(true);
     } catch {
-      setErrorMsg("Could not save weekly hours.");
+      setErrorMsg(WEEKLY_ERROR);
     } finally {
       setSavingWeekly(false);
     }
@@ -295,14 +378,14 @@ export default function TechSchedulePage() {
         | ScheduleApiResponse
         | null;
       if (!res.ok || !json?.ok || !json.data) {
-        setErrorMsg(json?.error || "Could not update this day's schedule.");
+        setErrorMsg(json?.error || DAY_ERROR);
         return;
       }
       setDays(json.data.days);
       setOptimisticSlotLocks({});
       setAddSlotOpen(false);
     } catch {
-      setErrorMsg("Could not update this day's schedule.");
+      setErrorMsg(DAY_ERROR);
     } finally {
       setSavingDay(false);
     }
@@ -311,7 +394,12 @@ export default function TechSchedulePage() {
   async function handleToggleSlotLock(slot: ScheduleSlotView) {
     if (!ownTechId || savingSlotId) return;
     if (slot.has_active_booking) {
-      setErrorMsg("A booked slot cannot be removed.");
+      setErrorMsg(
+        bi(
+          "A booked slot cannot be removed.",
+          "Jadwal yang sudah dipesan tidak bisa dihapus."
+        )
+      );
       return;
     }
     if (realMode && slot.is_passed) return;
@@ -347,7 +435,7 @@ export default function TechSchedulePage() {
           ...prev,
           [slot.id]: currentLocked,
         }));
-        setErrorMsg(json?.error || "Could not update this time slot.");
+        setErrorMsg(json?.error || SLOT_ERROR);
         return;
       }
 
@@ -381,7 +469,7 @@ export default function TechSchedulePage() {
         ...prev,
         [slot.id]: currentLocked,
       }));
-      setErrorMsg("Could not update this time slot.");
+      setErrorMsg(SLOT_ERROR);
     } finally {
       setSavingSlotId(null);
     }
@@ -436,28 +524,37 @@ export default function TechSchedulePage() {
   );
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2 pr-[84px]">
+    <div
+      data-i18n-native="true"
+      className="flex w-full min-w-0 flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28"
+    >
+      {/* Top Bar: back button only; the Demo pill owns the right edge */}
+      <div className="flex min-h-9 items-center pr-[96px]">
         <Link
           href="/tech/jobs"
-          aria-label="Back to technician jobs"
+          aria-label={tr("Back to technician jobs", "Kembali ke daftar tugas")}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
-          <CalendarDays size={13} strokeWidth={1.65} />
-          <span>30-min travel buffer</span>
-        </span>
       </div>
 
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-        My Schedule
+        {tr("My Schedule", "Jadwal Saya")}
       </h1>
       <p className="mt-0.5 text-left text-[12px] text-[var(--text-secondary)]">
-        Set your weekly hours and fine-tune availability for the next 7 days.
+        {tr(
+          "Set your weekly hours and fine-tune availability for the next 7 days.",
+          "Atur jam kerja mingguan dan sesuaikan ketersediaan untuk 7 hari ke depan."
+        )}
       </p>
+      <span
+        data-testid="tech-schedule-travel-buffer"
+        className="mt-2 inline-flex h-7 max-w-full items-center gap-1 self-start whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]"
+      >
+        <CalendarDays size={13} strokeWidth={1.65} className="shrink-0" />
+        <span>{t("schedule.travelBuffer")}</span>
+      </span>
 
       {errorMsg && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
@@ -466,26 +563,29 @@ export default function TechSchedulePage() {
             strokeWidth={1.75}
             className="mt-0.5 shrink-0"
           />
-          <span>{errorMsg}</span>
+          <span>{resolveText(locale, errorMsg)}</span>
         </div>
       )}
 
       {loading ? (
         <div className="mt-6">
-          <ToolParadeLoader size="sm" label="Loading your schedule..." />
+          <ToolParadeLoader
+            size="sm"
+            label={tr("Loading your schedule...", "Memuat jadwal Anda...")}
+          />
         </div>
       ) : (
-        <div className="mt-4 space-y-5">
+        <div className="mt-4 min-w-0 space-y-5">
           {/* Section 1: Weekly Hours */}
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Weekly Hours
+                {tr("Weekly Hours", "Jam Kerja Mingguan")}
               </h2>
               {weeklySavedToast && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
                   <Check size={12} strokeWidth={2.2} />
-                  <span>Saved</span>
+                  <span>{tr("Saved", "Tersimpan")}</span>
                 </span>
               )}
             </div>
@@ -505,7 +605,7 @@ export default function TechSchedulePage() {
                         : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    {opt.label}
+                    {locale === "id" ? opt.labelId : opt.label}
                   </button>
                 );
               })}
@@ -536,9 +636,9 @@ export default function TechSchedulePage() {
                           : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                     }`}
                   >
-                    <span>{WEEKDAY_LABELS[dayKey]}</span>
+                    <span>{localizeWeekday(locale, dayKey)}</span>
                     <span className="text-[9px] font-semibold opacity-80">
-                      {cfg.enabled ? `${cfg.blocks.length}` : "Off"}
+                      {cfg.enabled ? `${cfg.blocks.length}` : t("common.off")}
                     </span>
                   </button>
                 );
@@ -550,7 +650,10 @@ export default function TechSchedulePage() {
               {workingHours.mode === "same_every_day" && (
                 <div>
                   <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
-                    Active 2-hour windows for open days
+                    {tr(
+                      "Active 2-hour windows for open days",
+                      "Jam kerja aktif (per 2 jam) untuk hari buka"
+                    )}
                   </p>
                   {renderBlockChips(WEEKDAY_KEYS, sameDayRefBlocks)}
                 </div>
@@ -560,13 +663,13 @@ export default function TechSchedulePage() {
                 <>
                   <div>
                     <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Mon – Fri windows
+                      {t("schedule.weekdayHours")}
                     </p>
                     {renderBlockChips(WEEKDAYS, weekdayRefBlocks)}
                   </div>
                   <div>
                     <p className="mb-1.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
-                      Sat – Sun windows
+                      {t("schedule.weekendHours")}
                     </p>
                     {renderBlockChips(WEEKENDS, weekendRefBlocks)}
                   </div>
@@ -577,7 +680,10 @@ export default function TechSchedulePage() {
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                      {WEEKDAY_LABELS[customDay]} availability
+                      {tr(
+                        `${localizeWeekday(locale, customDay)} availability`,
+                        `Ketersediaan ${localizeWeekday(locale, customDay)}`
+                      )}
                     </span>
                     <button
                       type="button"
@@ -588,7 +694,9 @@ export default function TechSchedulePage() {
                           : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                       }`}
                     >
-                      {workingHours.days[customDay].enabled ? "Open" : "Day off"}
+                      {workingHours.days[customDay].enabled
+                        ? tr("Open", "Buka")
+                        : tr("Day off", "Libur")}
                     </button>
                   </div>
                   {workingHours.days[customDay].enabled ? (
@@ -598,7 +706,10 @@ export default function TechSchedulePage() {
                     )
                   ) : (
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Marked off. Tap above to open {WEEKDAY_LABELS[customDay]}.
+                      {tr(
+                        `Marked off. Tap above to open ${localizeWeekday(locale, customDay)}.`,
+                        `Ditandai libur. Ketuk di atas untuk membuka ${localizeWeekday(locale, customDay)}.`
+                      )}
                     </p>
                   )}
                 </div>
@@ -611,47 +722,79 @@ export default function TechSchedulePage() {
               onClick={() => void handleSaveWeeklyHours()}
               className="mt-4 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white transition-opacity disabled:opacity-60"
             >
-              {savingWeekly ? "Saving Weekly Hours..." : "Save Weekly Hours"}
+              {savingWeekly
+                ? tr("Saving...", "Menyimpan…")
+                : tr("Save", "Simpan")}
             </button>
           </section>
 
           {/* Section 2: Upcoming 7 Days */}
-          <section className="space-y-3 text-left">
+          <section className="min-w-0 space-y-3 text-left">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Upcoming 7 Days
+              <h2 className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                {tr("Upcoming 7 Days", "7 Hari ke Depan")}
               </h2>
-              {activeDay && (
-                <button
-                  type="button"
-                  disabled={savingDay}
-                  onClick={() => {
-                    const nextOff = !activeDay.day_off;
-                    const templateBlocks =
-                      workingHours.days[activeDay.weekday]?.blocks ?? [];
-                    const restoreBlocks =
-                      templateBlocks.length > 0
-                        ? templateBlocks
-                        : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
-                    void handleSaveDayOverride(
-                      activeDay.date_key,
-                      nextOff,
-                      nextOff ? [] : restoreBlocks
-                    );
-                  }}
-                  className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${
-                    activeDay.day_off
-                      ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  {activeDay.day_off ? "Day off · On" : "Day off"}
-                </button>
-              )}
+              <div className="flex shrink-0 items-center gap-1.5">
+                {(dateStripScroll.canLeft || dateStripScroll.canRight) && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => scrollDateStrip(-1)}
+                      disabled={!dateStripScroll.canLeft}
+                      aria-label={tr("Previous dates", "Tanggal sebelumnya")}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
+                    >
+                      <ChevronLeft size={14} strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollDateStrip(1)}
+                      disabled={!dateStripScroll.canRight}
+                      aria-label={tr("More dates", "Tanggal berikutnya")}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
+                    >
+                      <ChevronRight size={14} strokeWidth={2} />
+                    </button>
+                  </div>
+                )}
+                {activeDay && (
+                  <button
+                    type="button"
+                    disabled={savingDay}
+                    onClick={() => {
+                      const nextOff = !activeDay.day_off;
+                      const templateBlocks =
+                        workingHours.days[activeDay.weekday]?.blocks ?? [];
+                      const restoreBlocks =
+                        templateBlocks.length > 0
+                          ? templateBlocks
+                          : ["08:00-10:00", "10:00-12:00", "13:00-15:00"];
+                      void handleSaveDayOverride(
+                        activeDay.date_key,
+                        nextOff,
+                        nextOff ? [] : restoreBlocks
+                      );
+                    }}
+                    className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[11.5px] font-bold transition-colors disabled:opacity-60 ${
+                      activeDay.day_off
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {activeDay.day_off
+                      ? tr("Day off · On", "Libur · Aktif")
+                      : tr("Day off", "Libur")}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* 7-Day Horizontal Date Strip */}
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div
+              ref={dateStripRef}
+              onScroll={syncDateStripScroll}
+              className="flex min-w-0 max-w-full gap-2 overflow-x-auto pb-1 touch-pan-x scroll-smooth"
+            >
               {days.map((d) => {
                 const selected = activeDay?.date_key === d.date_key;
                 const openCount = d.slots.filter((s) => {
@@ -680,7 +823,9 @@ export default function TechSchedulePage() {
                         : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    <span className="text-[12px] font-bold">{d.label}</span>
+                    <span className="text-[12px] font-bold">
+                      {localizeScheduleDay(locale, d)}
+                    </span>
                     <span
                       className={`mt-0.5 text-[10px] font-semibold ${
                         selected
@@ -691,10 +836,8 @@ export default function TechSchedulePage() {
                       }`}
                     >
                       {d.day_off
-                        ? "Off"
-                        : openCount > 0
-                          ? `${openCount} open`
-                          : "0 open"}
+                        ? t("common.off")
+                        : tr(`${openCount} open`, `${openCount} buka`)}
                     </span>
                   </button>
                 );
@@ -703,7 +846,10 @@ export default function TechSchedulePage() {
 
             {!realMode && (
               <p className="text-[11.5px] text-[var(--text-secondary)]">
-                Demo preview — all time slots stay open.
+                {tr(
+                  "Demo preview — all time slots stay open.",
+                  "Pratinjau demo — semua jadwal tetap terbuka."
+                )}
               </p>
             )}
 
@@ -717,11 +863,20 @@ export default function TechSchedulePage() {
                   >
                     <p className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                       {activeDay.day_off
-                        ? `${activeDay.label} is marked as a day off`
-                        : `No slots open for ${activeDay.label}`}
+                        ? tr(
+                            `${activeDay.label} is marked as a day off`,
+                            `${localizeScheduleDay(locale, activeDay)} ditandai libur`
+                          )
+                        : tr(
+                            `No slots open for ${activeDay.label}`,
+                            `Belum ada jadwal terbuka untuk ${localizeScheduleDay(locale, activeDay)}`
+                          )}
                     </p>
                     <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                      Use Add slot below to open a 2-hour window for this day.
+                      {tr(
+                        "Use Add slot below to open a 2-hour window for this day.",
+                        "Ketuk Tambah jadwal di bawah untuk membuka jam kerja 2 jam di hari ini."
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -754,23 +909,23 @@ export default function TechSchedulePage() {
                           </div>
                           <div className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
                             {isBooked
-                              ? "Reserved by an active booking"
+                              ? tr("Reserved by an active booking", "Sudah dipesan pelanggan")
                               : isPassedReadOnly
-                                ? "Time window has passed"
+                                ? tr("Time window has passed", "Waktunya sudah lewat")
                                 : effectiveLocked
-                                  ? "Blocked for offline work"
-                                  : "Open for homeowner bookings"}
+                                  ? tr("Blocked for offline work", "Ditutup untuk kerja di luar aplikasi")
+                                  : tr("Open for homeowner bookings", "Terbuka untuk pesanan pemilik rumah")}
                           </div>
                         </div>
 
                         {isBooked ? (
                           <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]">
                             <Lock size={12} strokeWidth={2} />
-                            <span>Booked</span>
+                            <span>{tr("Booked", "Dipesan")}</span>
                           </span>
                         ) : isPassedReadOnly ? (
                           <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-secondary)]">
-                            Passed
+                            {tr("Passed", "Lewat")}
                           </span>
                         ) : (
                           <button
@@ -785,10 +940,10 @@ export default function TechSchedulePage() {
                             }`}
                           >
                             {busy
-                              ? "Saving..."
+                              ? t("common.saving")
                               : effectiveLocked
-                                ? "Blocked"
-                                : "Open"}
+                                ? tr("Blocked", "Ditutup")
+                                : tr("Open", "Buka")}
                           </button>
                         )}
                       </div>
@@ -806,7 +961,7 @@ export default function TechSchedulePage() {
                       className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                     >
                       <Plus size={14} strokeWidth={2} />
-                      <span>Add slot</span>
+                      <span>{tr("Add slot", "Tambah jadwal")}</span>
                     </button>
 
                     {addSlotOpen && (

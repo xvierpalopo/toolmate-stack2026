@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BadgeCheck,
+  BookOpen,
   CalendarDays,
   ChevronRight,
   Clock,
@@ -22,6 +23,7 @@ import { NotificationBell } from "@/components/NotificationCenter";
 import { HandyMascot } from "@/components/HandyMascot";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { TechGuidedTourModal } from "@/components/TechGuidedTourModal";
+import { TechQuickGuideCard, openTechQuickGuide } from "@/components/TechQuickGuideCard";
 import { TechPendingVerificationGate } from "@/components/TechPendingVerificationGate";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
@@ -36,7 +38,6 @@ import { UserAvatar } from "@/components/UserAvatar";
 import {
   HAZARD_FLAG_CATEGORY_OPTIONS,
   extractBookingHazardFlag,
-  getHazardCategoryLabel,
   resolveAcceptsOnlineConsult,
   type HazardFlagCategory,
   type OnlineConsultRecord,
@@ -50,18 +51,28 @@ import {
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import {
   formatCountdown,
-  formatRupiah,
   getInitials,
   useDemoApp,
 } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import {
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeHazardCategory,
+  localizeHazardNote,
+  localizeSlotLabel,
+  localizeSpecialty,
+  localizeTechSafetyChips,
+  resolveText,
+} from "@/lib/demoLocalization";
 import { isTechnicianPendingVerification } from "@/lib/auth";
 import { getBookingStatusMeta, getTechBookingRoute } from "@/lib/bookingRoutes";
 import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function TechJobsPage() {
   const router = useRouter();
-  const { t, locale } = useLanguage();
+  const { t, tr, locale } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -94,8 +105,9 @@ export default function TechJobsPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [manualTourOpen, setManualTourOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInitialChannel, setChatInitialChannel] = useState<
     "order" | "support"
@@ -124,7 +136,7 @@ export default function TechJobsPage() {
     currentTechRecord?.name ||
     selectedTechName ||
     technicianProfile.fullName ||
-    "Verified Technician";
+    t("common.roleTechnician");
   const [acceptsConsult, setAcceptsConsult] = useState<boolean>(() =>
     resolveAcceptsOnlineConsult(
       activeTechId,
@@ -133,7 +145,9 @@ export default function TechJobsPage() {
     )
   );
   const [togglingConsult, setTogglingConsult] = useState(false);
-  const [consultNotice, setConsultNotice] = useState<string | null>(null);
+  const [consultNotice, setConsultNotice] = useState<
+    string | BilingualText | null
+  >(null);
   const [consultQueue, setConsultQueue] = useState<
     Array<{
       request_id: string;
@@ -156,15 +170,27 @@ export default function TechJobsPage() {
   const [bookingHazardOpen, setBookingHazardOpen] = useState(false);
   const [bookingHazardCategory, setBookingHazardCategory] =
     useState<HazardFlagCategory>("live_electrical");
-  const [bookingHazardNote, setBookingHazardNote] = useState(
-    HAZARD_FLAG_CATEGORY_OPTIONS[0].defaultNote
-  );
+  // null = untouched default note, rendered in the active language
+  const [bookingHazardNoteDraft, setBookingHazardNote] = useState<
+    string | null
+  >(null);
+  const bookingHazardOption =
+    HAZARD_FLAG_CATEGORY_OPTIONS.find(
+      (opt) => opt.value === bookingHazardCategory
+    ) ?? HAZARD_FLAG_CATEGORY_OPTIONS[0];
+  const bookingHazardNote =
+    bookingHazardNoteDraft ??
+    localizeHazardNote(
+      locale,
+      bookingHazardOption.value,
+      bookingHazardOption.defaultNote
+    );
   const [flaggingBookingHazard, setFlaggingBookingHazard] = useState(false);
   const techArea =
     currentTechRecord?.area ||
     liveBooking?.technician?.area ||
     userLocation.area ||
-    "Service Area";
+    tr("Service Area", "Area Layanan");
   const techJobsCount =
     typeof currentTechRecord?.jobs_count === "number"
       ? currentTechRecord.jobs_count
@@ -177,7 +203,7 @@ export default function TechJobsPage() {
         : !authUser && selectedTechRating > 0
           ? selectedTechRating
           : null;
-  const homeownerName = homeownerProfile.fullName || "Homeowner";
+  const homeownerName = homeownerProfile.fullName || t("common.roleHomeowner");
   const dbStatus = liveBooking?.status ?? null;
   const statusMeta = getBookingStatusMeta(dbStatus, locale);
   const activeJobHref = dbStatus
@@ -186,13 +212,22 @@ export default function TechJobsPage() {
       ? "/tech/inspection-report"
       : "/tech/active-job";
 
+  const jobsLabel = (count: number) =>
+    locale === "id"
+      ? t("common.jobsCount", { count })
+      : `${count} job${count === 1 ? "" : "s"}`;
+
   async function handleAcceptRefund() {
     if (resolving || isMutating) return;
     setErrorMsg(null);
     setResolving("refund");
     const res = await acceptDisputeRefund();
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi("Could not process refund.", "Pengembalian dana belum bisa diproses.")
+      );
   }
 
   async function handleEscalateCs() {
@@ -203,7 +238,14 @@ export default function TechJobsPage() {
       "Technician requested ToolMate Support mediation."
     );
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Could not escalate to support.",
+            "Belum bisa meneruskan ke tim bantuan."
+          )
+      );
   }
 
   const isPendingVerification = isTechnicianPendingVerification(authUser);
@@ -282,16 +324,15 @@ export default function TechJobsPage() {
       } | null;
       if (!res.ok || !json?.ok) {
         setConsultNotice(
-          json?.error || "Unable to update Online Tech Consultant setting."
+          json?.error ||
+            bi(
+              "Unable to update Online Tech Consultant setting.",
+              "Pengaturan Konsultan Teknis Online belum bisa diperbarui."
+            )
         );
         return;
       }
       setAcceptsConsult(nextVal);
-      setConsultNotice(
-        nextVal
-          ? "Online Tech Consultant (Rp 15,000) enabled."
-          : "Online Tech Consultant paused."
-      );
     } finally {
       setTogglingConsult(false);
     }
@@ -318,7 +359,11 @@ export default function TechJobsPage() {
       } | null;
       if (!res.ok || !json?.ok) {
         setConsultNotice(
-          json?.error || "Already taken by another Online Tech Consultant."
+          json?.error ||
+            bi(
+              "Already taken by another Online Tech Consultant.",
+              "Sudah diambil Konsultan Teknis Online lain."
+            )
         );
         await fetchConsultQueue();
         return;
@@ -377,7 +422,13 @@ export default function TechJobsPage() {
         error?: string;
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to send safety hazard alert.");
+        setErrorMsg(
+          json?.error ||
+            bi(
+              "Unable to send safety hazard alert.",
+              "Peringatan bahaya belum bisa dikirim."
+            )
+        );
         return;
       }
       setBookingHazardOpen(false);
@@ -401,7 +452,10 @@ export default function TechJobsPage() {
   const homeownerAvatarUrl =
     homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
   const canOpenOrderChat = canOpenOrderChatForStatus(dbStatus);
-  const chatShortHomeownerName = getChatShortName(homeownerName, "Homeowner");
+  const chatShortHomeownerName = getChatShortName(
+    homeownerName,
+    t("common.roleHomeowner")
+  );
   const issuePhoto = triageInput.photoUrl || "/demo/ac-leaking.jpg";
   const shortOrderId = activeBookingId
     ? `TM-${activeBookingId.slice(0, 6).toUpperCase()}`
@@ -426,7 +480,9 @@ export default function TechJobsPage() {
     (bookingStage === "waiting_confirmation" ||
       bookingStage === "fallback_rebook");
   const displayMaskedArea =
-    techBooking?.masked_area?.trim() || userLocation.area || "Nearby Area";
+    techBooking?.masked_area?.trim() ||
+    userLocation.area ||
+    tr("Nearby Area", "Area Sekitar");
   const displayFullAddress =
     !isAddressMasked && techBooking?.full_address?.trim()
       ? techBooking.full_address.trim()
@@ -439,12 +495,23 @@ export default function TechJobsPage() {
     try {
       const res = await acceptIncomingJob();
       if (!res.ok) {
-        setErrorMsg(res.error || "Unable to accept job right now.");
+        setErrorMsg(
+          res.error ||
+            bi(
+              "Unable to accept job right now.",
+              "Tugas belum bisa diterima sekarang."
+            )
+        );
         return;
       }
       router.push("/tech/active-job");
     } catch {
-      setErrorMsg("Connection issue while accepting this job. Please try again.");
+      setErrorMsg(
+        bi(
+          "Connection issue while accepting this job. Please try again.",
+          "Koneksi terganggu saat menerima tugas. Silakan coba lagi."
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -457,17 +524,31 @@ export default function TechJobsPage() {
     try {
       const res = await declineIncomingJob();
       if (!res.ok) {
-        setErrorMsg(res.error || "Unable to decline job right now.");
+        setErrorMsg(
+          res.error ||
+            bi(
+              "Unable to decline job right now.",
+              "Tugas belum bisa ditolak sekarang."
+            )
+        );
       }
     } catch {
-      setErrorMsg("Connection issue while declining this job. Please try again.");
+      setErrorMsg(
+        bi(
+          "Connection issue while declining this job. Please try again.",
+          "Koneksi terganggu saat menolak tugas. Silakan coba lagi."
+        )
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]"
+    >
       {/* Solid Dark Cocoa Header */}
       <header className="w-full bg-[var(--bg-header)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
         <div className="w-full">
@@ -482,7 +563,9 @@ export default function TechJobsPage() {
                   isOnline ? "bg-[#15803D]" : "bg-[#6B625E]"
                 }`}
               />
-              <span>{isOnline ? "Online · Taking Jobs" : "Offline"}</span>
+              <span>
+                {isOnline ? t("techJobs.onlineTaking") : tr("Offline · Not Taking Jobs", "Offline · Tidak Terima Tugas")}
+              </span>
             </button>
 
             <div className="shrink-0">
@@ -505,155 +588,207 @@ export default function TechJobsPage() {
                   {resolvedTechName}
                 </h1>
                 <span
-                  title="3-Tier Verified"
+                  title={tr("3-Tier Verified", "Terverifikasi 3 Tahap")}
                   className="inline-flex shrink-0 items-center"
                 >
                   <BadgeCheck
-                    aria-label="3-Tier Verified"
+                    aria-label={tr("3-Tier Verified", "Terverifikasi 3 Tahap")}
                     strokeWidth={2}
                     className="h-4 w-4 shrink-0 text-[#22C55E]"
                   />
                 </span>
               </div>
-              <p className="mt-0.5 text-[12.5px] text-white/80">
-                {technicianProfile.specialty} · {techArea}
+              <p className="mt-0.5 truncate text-[12.5px] text-white/80">
+                {localizeSpecialty(locale, technicianProfile.specialty)} · {techArea}
               </p>
             </div>
+            <button
+              type="button"
+              data-testid="tech-guide-trigger"
+              onClick={openTechQuickGuide}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 text-[11.5px] font-bold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            >
+              <BookOpen size={13} strokeWidth={2} className="shrink-0 text-white/90" />
+              <span>{tr("Guide", "Panduan")}</span>
+            </button>
           </div>
         </div>
       </header>
 
       {/* Overlapping Flat Sheet */}
       <main className="-mt-5 w-full flex-1 rounded-t-[20px] bg-[var(--bg-canvas)] px-5 pt-5 pb-28">
-        {/* Flat KPI Strip */}
+        {/* Elevated Tonal KPI Strip */}
         <section className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left">
-            <div className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-              Protected Earnings
+          <div className="tm-kpi-earnings relative overflow-hidden rounded-xl border p-3.5 text-left">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px] bg-[#E63E32]/80"
+            />
+            <div className="flex items-start gap-1.5 text-[11px] font-semibold leading-tight text-[var(--text-secondary)]">
+              <span
+                aria-hidden="true"
+                className="mt-[4px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
+              />
+              <span>{t("techJobs.protectedEarnings")}</span>
             </div>
-            <div className="mt-0.5 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
-              {formatRupiah(pendingPayout)}
+            <div className="mt-1 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
+              {formatRupiahLocale(locale, pendingPayout)}
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left">
-            <div className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-              Verified Jobs Done
+          <div className="tm-kpi-jobs relative overflow-hidden rounded-xl border p-3.5 text-left">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 h-[3px] bg-[#F59E0B]/80"
+            />
+            <div className="flex items-start gap-1.5 text-[11px] font-semibold leading-tight text-[var(--text-secondary)]">
+              <span
+                aria-hidden="true"
+                className="mt-[4px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"
+              />
+              <span>
+                {tr("Verified Jobs Done", "Tugas Selesai Terverifikasi")}
+              </span>
             </div>
-            <div className="mt-0.5 flex items-center gap-1.5 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 font-display text-[18px] font-extrabold text-[var(--text-primary)]">
               {techJobsCount > 0 && techRating !== null ? (
                 <>
-                  <span>
-                    {techJobsCount} job{techJobsCount === 1 ? "" : "s"} ·{" "}
-                    {techRating.toFixed(1)}
+                  <span className="whitespace-nowrap">{jobsLabel(techJobsCount)}</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-bold text-[var(--text-secondary)]">
+                    {techRating.toLocaleString(locale === "id" ? "id-ID" : "en-US", {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}
+                    <Star
+                      size={13}
+                      strokeWidth={1.75}
+                      className="fill-[#F59E0B] text-[#F59E0B]"
+                    />
                   </span>
-                  <Star
-                    size={15}
-                    strokeWidth={1.75}
-                    className="fill-[#F59E0B] text-[#F59E0B]"
-                  />
                 </>
               ) : techJobsCount > 0 ? (
-                <span>
-                  {techJobsCount} job{techJobsCount === 1 ? "" : "s"}
-                </span>
+                <span>{jobsLabel(techJobsCount)}</span>
               ) : (
-                <span>0 jobs · New</span>
+                <span className="whitespace-nowrap">{tr("0 jobs · New", "0 tugas · Baru")}</span>
               )}
             </div>
           </div>
         </section>
 
-        {/* Online Tech Consultant Toggle + 2-Tab Queue Switcher */}
-        <section className="mt-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
-            <div className="min-w-0">
-              <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                Online Tech Consultant (Rp 15,000)
-              </div>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Receive paid low-risk DIY chat requests
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              data-testid="tech-jobs-consult-toggle"
-              aria-checked={acceptsConsult}
-              disabled={togglingConsult}
-              onClick={() => void handleToggleAcceptsConsult()}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11.5px] font-bold text-[var(--text-primary)] disabled:opacity-60"
-            >
-              <span
-                className={`relative flex h-4 w-7 items-center rounded-md p-0.5 transition-colors ${
-                  acceptsConsult ? "bg-[#15803D]" : "bg-[#6B625E]"
+        <TechQuickGuideCard className="mt-3.5" />
+
+        {/* Unified 2-Tab Queue Panel (tab switcher seamlessly attached to queue content) */}
+        <section
+          data-testid="tech-jobs-queue-panel"
+          className="mt-3.5 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
+        >
+          <div className="border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] p-1.5">
+            <div className="grid grid-cols-2 gap-1.5" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "onsite"}
+                data-testid="tech-onsite-tab"
+                onClick={() => setActiveTab("onsite")}
+                className={`flex min-h-10 items-center justify-center rounded-xl px-2.5 py-1.5 text-center font-display text-[12.5px] font-bold leading-tight transition-all focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                  activeTab === "onsite"
+                    ? "bg-[#E63E32] text-white shadow-[0_4px_12px_rgba(230,62,50,0.28)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)]/70 hover:text-[var(--text-primary)]"
                 }`}
               >
-                <span
-                  className={`h-3 w-2.5 rounded-sm bg-[var(--bg-card)] transition-transform ${
-                    acceptsConsult ? "translate-x-3" : "translate-x-0"
-                  }`}
-                />
-              </span>
-              <span>{acceptsConsult ? "On" : "Off"}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("onsite")}
-              className={`h-9 rounded-lg font-display text-[12.5px] font-bold transition-colors ${
-                activeTab === "onsite"
-                  ? "bg-[var(--bg-header)] text-white"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-              }`}
-            >
-              {t("techJobs.onsiteTab")}
-            </button>
-            <button
-              type="button"
-              data-testid="tech-online-consult-tab"
-              onClick={() => setActiveTab("consult")}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg font-display text-[12.5px] font-bold transition-colors ${
-                activeTab === "consult"
-                  ? "bg-[var(--bg-header)] text-white"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-              }`}
-            >
-              <span>{t("techJobs.consultTab")}</span>
-              {consultQueue.length > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10.5px] font-extrabold text-white">
-                  {consultQueue.length}
-                </span>
-              )}
-            </button>
+                {t("techJobs.onsiteTab")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "consult"}
+                data-testid="tech-online-consult-tab"
+                onClick={() => setActiveTab("consult")}
+                className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-center font-display text-[12.5px] font-bold leading-tight transition-all focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
+                  activeTab === "consult"
+                    ? "bg-[#E63E32] text-white shadow-[0_4px_12px_rgba(230,62,50,0.28)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)]/70 hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span>{t("techJobs.consultTab")}</span>
+                {consultQueue.length > 0 && (
+                  <span
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10.5px] font-extrabold ${
+                      activeTab === "consult"
+                        ? "bg-white text-[#E63E32]"
+                        : "bg-[#E63E32] text-white"
+                    }`}
+                  >
+                    {consultQueue.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {consultNotice && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--text-primary)]">
-              {consultNotice}
+            <div className="mx-3.5 mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-left text-[12px] font-semibold text-[var(--text-primary)]">
+              {resolveText(locale, consultNotice)}
             </div>
           )}
-        </section>
 
-        <div className="mt-4 grid grid-cols-1 gap-4">
+          <div className="p-3.5">
           {activeTab === "consult" ? (
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-left">
+                <span className="min-w-0 text-[12.5px] font-bold text-[var(--text-primary)]">
+                  {tr("Accept consults", "Terima konsultasi")} ·{" "}
+                  <span className="whitespace-nowrap text-[var(--text-secondary)]">
+                    {t("service.onlineConsultPrice")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  data-testid="tech-jobs-consult-toggle"
+                  aria-checked={acceptsConsult}
+                  aria-label={tr("Accept online consults", "Terima konsultasi online")}
+                  disabled={togglingConsult}
+                  onClick={() => void handleToggleAcceptsConsult()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[11.5px] font-bold text-[var(--text-primary)] disabled:opacity-60"
+                >
+                  <span
+                    className={`relative flex h-4 w-7 items-center rounded-md p-0.5 transition-colors ${
+                      acceptsConsult ? "bg-[#15803D]" : "bg-[#6B625E]"
+                    }`}
+                  >
+                    <span
+                      className={`h-3 w-2.5 rounded-sm bg-[var(--bg-card)] transition-transform ${
+                        acceptsConsult ? "translate-x-3" : "translate-x-0"
+                      }`}
+                    />
+                  </span>
+                  <span>{acceptsConsult ? t("common.on") : t("common.off")}</span>
+                </button>
+              </div>
               {consultQueue.length === 0 ? (
-                <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+                <div className="py-1.5 text-left">
                   <div className="flex items-center gap-3">
                     <HandyMascot pose="idle" size={52} className="shrink-0" />
                     <div>
                       <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                        No Online Consults Waiting
+                        {acceptsConsult
+                          ? tr("No Online Consults Waiting", "Belum Ada Konsultasi Online")
+                          : tr("Online Consults Paused", "Konsultasi Online Dijeda")}
                       </h2>
                       <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                        Paid low-risk consult requests in your trade category
-                        will appear here automatically.
+                        {acceptsConsult
+                          ? tr(
+                              "Paid low-risk consult requests in your trade category will appear here automatically.",
+                              "Permintaan konsultasi berbayar sesuai keahlian Anda akan muncul di sini otomatis."
+                            )
+                          : tr(
+                              "Turn it on above to receive paid chat requests for safe, minor fixes.",
+                              "Nyalakan di atas untuk menerima chat berbayar perbaikan ringan yang aman."
+                            )}
                       </p>
                     </div>
                   </div>
-                </section>
+                </div>
               ) : (
                 consultQueue.map((item) => {
                   const isMineActive =
@@ -661,28 +796,28 @@ export default function TechJobsPage() {
                   return (
                     <section
                       key={item.request_id}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
                           {item.homeowner_name}
                         </span>
                         <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
-                          Rp 15,000 Paid
+                          {tr("Rp 15,000 Paid", "Rp 15.000 Lunas")}
                         </span>
                       </div>
                       <div className="mt-2.5 flex items-start gap-3">
                         <img
                           src={item.photo_url}
-                          alt="Homeowner issue"
+                          alt={tr("Homeowner issue", "Masalah dari pemilik rumah")}
                           className="h-14 w-14 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                            {item.issue_summary}
+                            {localizeComplaint(locale, item.issue_summary)}
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-secondary)]">
-                            {item.job_brief}
+                          <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                            {localizeComplaint(locale, item.job_brief)}
                           </p>
                         </div>
                       </div>
@@ -699,7 +834,7 @@ export default function TechJobsPage() {
                           className="tm-tactile mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white"
                         >
                           <MessageSquare size={14} strokeWidth={2} />
-                          <span>Resume Consult Chat</span>
+                          <span>{tr("Resume Consult Chat", "Lanjutkan Chat Konsultasi")}</span>
                         </button>
                       ) : (
                         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -709,7 +844,7 @@ export default function TechJobsPage() {
                             onClick={() => void handleSkipConsult(item.request_id)}
                             className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 font-display text-[13px] font-bold text-[var(--text-primary)] disabled:opacity-60"
                           >
-                            Skip
+                            {tr("Skip", "Lewati")}
                           </button>
                           <button
                             type="button"
@@ -718,8 +853,8 @@ export default function TechJobsPage() {
                             className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                           >
                             {consultActionId === item.request_id
-                              ? "Joining..."
-                              : "Accept & Chat"}
+                              ? tr("Joining...", "Bergabung...")
+                              : tr("Accept & Chat", "Terima & Chat")}
                           </button>
                         </div>
                       )}
@@ -732,49 +867,53 @@ export default function TechJobsPage() {
           /* Incoming or Active Job Card */
           <div>
             {bookingStage === "idle" ? (
-              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+              <div className="py-1.5 text-left">
                 <div className="flex items-center gap-3">
                   <HandyMascot pose="idle" size={56} className="shrink-0" />
                   <div>
                     <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      Waiting for New Requests
+                      {tr("Waiting for New Requests", "Menunggu Permintaan Baru")}
                     </h2>
                     <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                      No incoming jobs right now. Stay online and new nearby
-                      requests will appear here.
+                      {tr(
+                        "No incoming jobs right now. Stay online and new nearby requests will appear here.",
+                        "Belum ada tugas masuk. Tetap online, permintaan baru di sekitar Anda akan muncul di sini."
+                      )}
                     </p>
                   </div>
                 </div>
-              </section>
+              </div>
             ) : bookingStage === "fallback_rebook" ? (
-              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 text-left">
+              <div className="py-1.5 text-left">
                 <div className="flex items-center gap-3">
                   <HandyMascot pose="waiting" size={56} className="shrink-0" />
                   <div>
                     <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      Request Reassigned
+                      {tr("Request Reassigned", "Permintaan Dialihkan")}
                     </h2>
                     <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                      Order #{shortOrderId} is queued for 1-Tap Rebook to
-                      another nearby specialist.
+                      {tr(
+                        `Order #${shortOrderId} is queued for 1-Tap Rebook to another nearby specialist.`,
+                        `Pesanan #${shortOrderId} sedang dialihkan ke teknisi lain di sekitar.`
+                      )}
                     </p>
                   </div>
                 </div>
-              </section>
+              </div>
             ) : (
-              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+              <div className="text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                     {dbStatus === "WAITING_TECH"
-                      ? "New Job Request"
+                      ? tr("New Job Request", "Permintaan Tugas Baru")
                       : dbStatus === "ACCEPTED"
-                        ? "Job Accepted · Send Quote"
+                        ? tr("Job Accepted · Send Quote", "Tugas Diterima · Kirim Penawaran")
                         : dbStatus === "QUOTE_SENT"
-                          ? "Quote Sent · Awaiting Approval"
+                          ? tr("Quote Sent · Awaiting Approval", "Penawaran Terkirim · Menunggu Persetujuan")
                           : dbStatus === "IN_PROGRESS"
-                            ? "Repair Approved · Upload Proof"
+                            ? tr("Repair Approved · Upload Proof", "Perbaikan Disetujui · Unggah Bukti")
                             : dbStatus === "DECLINED_PENDING_REPORT"
-                              ? "Quote Declined · Report Needed"
+                              ? tr("Quote Declined · Report Needed", "Penawaran Ditolak · Perlu Laporan")
                               : statusMeta.label}
                   </span>
                   {dbStatus === "WAITING_TECH" && (
@@ -794,17 +933,20 @@ export default function TechJobsPage() {
                       size="xs"
                       tone="accent"
                     />
-                    <div className="truncate font-bold text-[var(--text-primary)]">
-                      {homeownerName} · {displayMaskedArea} (#{shortOrderId})
+                    <div className="min-w-0 font-bold text-[var(--text-primary)]">
+                      {homeownerName} · {displayMaskedArea}{" "}
+                      <span className="whitespace-nowrap font-semibold text-[var(--text-secondary)]">
+                        #{shortOrderId}
+                      </span>
                     </div>
                   </div>
                   {isWaitingUnpaidPayment ? (
                     <span className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--warning-fg)]">
-                      Waiting for homeowner payment
+                      {tr("Waiting for homeowner payment", "Menunggu pembayaran pemilik rumah")}
                     </span>
                   ) : (
                     <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
-                      Rp 35,000 Paid · Protected
+                      {tr("Rp 35,000 Paid · Protected", "Rp 35.000 Lunas · Terlindungi")}
                     </span>
                   )}
                 </div>
@@ -815,7 +957,7 @@ export default function TechJobsPage() {
                     className="shrink-0 text-[var(--accent-primary)]"
                   />
                   <span>
-                    Slot {selectedSlotLabel} · {displayMaskedArea}
+                    {t("common.slot")} {localizeSlotLabel(locale, selectedSlotLabel)} · {displayMaskedArea}
                   </span>
                 </div>
 
@@ -850,13 +992,18 @@ export default function TechJobsPage() {
                 {isAddressMasked ? (
                   <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-bold text-[var(--danger-fg)]">
                     <Lock size={12} strokeWidth={1.85} className="shrink-0" />
-                    <span>Exact street hidden until you accept</span>
+                    <span>
+                      {tr(
+                        "Exact street hidden until you accept",
+                        "Alamat lengkap tersembunyi sampai Anda menerima pesanan"
+                      )}
+                    </span>
                   </div>
                 ) : displayFullAddress ? (
                   <div className="mt-2 rounded-lg border border-[#15803D]/30 bg-[var(--success-bg)] px-3 py-2 text-left">
                     <div className="flex items-center gap-1 text-[10.5px] font-bold text-[var(--success-fg)]">
                       <ShieldCheck size={12} strokeWidth={1.9} />
-                      <span>Full address unlocked</span>
+                      <span>{tr("Full address unlocked", "Alamat lengkap terbuka")}</span>
                     </div>
                     <p className="mt-0.5 text-[12px] font-semibold text-[var(--text-primary)]">
                       {displayFullAddress}
@@ -866,18 +1013,21 @@ export default function TechJobsPage() {
 
                 {/* Field Photo & Handy AI Brief Box */}
                 <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                  <div className="mb-2 text-[10.5px] font-extrabold tracking-wide text-[var(--text-secondary)]">
+                    {tr("PRE-VISIT JOB BRIEF", "RINGKASAN TUGAS PRA-KUNJUNGAN")}
+                  </div>
                   <div className="flex items-start gap-3">
                     <img
                       src={issuePhoto}
-                      alt="Homeowner uploaded issue"
+                      alt={tr("Homeowner uploaded issue", "Foto masalah dari pemilik rumah")}
                       className="h-16 w-16 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                        {triageResult.issue_summary}
+                        {localizeComplaint(locale, triageResult.issue_summary)}
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[12px] leading-[1.4] text-[var(--text-secondary)]">
-                        {triageResult.job_brief}
+                      <p className="mt-0.5 text-[12px] leading-[1.4] text-[var(--text-secondary)]">
+                        {localizeComplaint(locale, triageResult.job_brief)}
                       </p>
                     </div>
                   </div>
@@ -888,17 +1038,23 @@ export default function TechJobsPage() {
                         strokeWidth={1.75}
                         className="mt-0.5 shrink-0 text-[var(--danger-fg)]"
                       />
-                      <span>{triageResult.safety_alert}</span>
+                      <span>{localizeComplaint(locale, triageResult.safety_alert)}</span>
                     </div>
                   )}
                   {bookingHazardFlag?.flagged && (
                     <div className="mt-2.5 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-2.5 text-[11.5px]">
                       <div className="font-bold text-[var(--danger-title)]">
-                        Safety Hazard Flagged ·{" "}
-                        {getHazardCategoryLabel(bookingHazardFlag.category)}
+                        {tr("Safety Hazard Flagged", "Bahaya Keselamatan Ditandai")} ·{" "}
+                        {localizeHazardCategory(
+                          locale,
+                          bookingHazardFlag.category,
+                          HAZARD_FLAG_CATEGORY_OPTIONS.find(
+                            (opt) => opt.value === bookingHazardFlag.category
+                          )?.label ?? "Safety Hazard"
+                        )}
                       </div>
                       <p className="mt-0.5 text-[var(--text-primary)]">
-                        {bookingHazardFlag.stabilization_note}
+                        {localizeComplaint(locale, bookingHazardFlag.stabilization_note)}
                       </p>
                     </div>
                   )}
@@ -910,7 +1066,7 @@ export default function TechJobsPage() {
                       className="mt-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--danger-fg)] underline underline-offset-2"
                     >
                       <ShieldAlert size={13} strokeWidth={2} />
-                      <span>Flag Safety Hazard</span>
+                      <span>{tr("Flag Safety Hazard", "Tandai Bahaya Keselamatan")}</span>
                     </button>
                   )}
                   {bookingHazardOpen && (
@@ -919,7 +1075,10 @@ export default function TechJobsPage() {
                       className="mt-2.5 space-y-2 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-2.5"
                     >
                       <div className="text-[12px] font-bold text-[var(--danger-title)]">
-                        Send Safety Alert (Order Stays Active)
+                        {tr(
+                          "Send Safety Alert (Order Stays Active)",
+                          "Kirim Peringatan Bahaya (Pesanan Tetap Berjalan)"
+                        )}
                       </div>
                       <div className="grid grid-cols-1 gap-1">
                         {HAZARD_FLAG_CATEGORY_OPTIONS.map((opt) => (
@@ -928,7 +1087,7 @@ export default function TechJobsPage() {
                             type="button"
                             onClick={() => {
                               setBookingHazardCategory(opt.value);
-                              setBookingHazardNote(opt.defaultNote);
+                              setBookingHazardNote(null);
                             }}
                             className={`rounded-md border px-2.5 py-1.5 text-left text-[11.5px] font-bold ${
                               bookingHazardCategory === opt.value
@@ -936,7 +1095,7 @@ export default function TechJobsPage() {
                                 : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                             }`}
                           >
-                            {opt.label}
+                            {localizeHazardCategory(locale, opt.value, opt.label)}
                           </button>
                         ))}
                       </div>
@@ -952,7 +1111,7 @@ export default function TechJobsPage() {
                           onClick={() => setBookingHazardOpen(false)}
                           className="h-8 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[11.5px] font-bold text-[var(--text-secondary)]"
                         >
-                          Cancel
+                          {t("common.cancel")}
                         </button>
                         <button
                           type="submit"
@@ -962,7 +1121,9 @@ export default function TechJobsPage() {
                           }
                           className="h-8 flex-[1.5] rounded-lg bg-[var(--accent-primary)] text-[11.5px] font-bold text-white disabled:opacity-60"
                         >
-                          {flaggingBookingHazard ? "Sending..." : "Send Safety Alert"}
+                          {flaggingBookingHazard
+                            ? tr("Sending...", "Mengirim...")
+                            : tr("Send Safety Alert", "Kirim Peringatan")}
                         </button>
                       </div>
                     </form>
@@ -976,7 +1137,7 @@ export default function TechJobsPage() {
                       strokeWidth={1.75}
                       className="mt-0.5 shrink-0"
                     />
-                    <span>{errorMsg}</span>
+                    <span>{resolveText(locale, errorMsg)}</span>
                   </div>
                 )}
 
@@ -984,7 +1145,7 @@ export default function TechJobsPage() {
                   <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
                     <ToolParadeLoader
                       size="sm"
-                      label="Updating job status..."
+                      label={tr("Updating job status...", "Memperbarui status tugas...")}
                     />
                   </div>
                 )}
@@ -992,12 +1153,18 @@ export default function TechJobsPage() {
                 {dbStatus === "DISPUTED" && (
                   <div className="mt-3 space-y-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5 text-left">
                     <div className="text-[13px] font-extrabold text-[var(--danger-title)]">
-                      Issue Reported by {homeownerName} · Payout Paused
+                      {tr(
+                        `Issue Reported by ${homeownerName} · Payout Paused`,
+                        `${homeownerName} Melaporkan Masalah · Pencairan Ditahan`
+                      )}
                     </div>
                     <p className="text-[12px] text-[var(--text-primary)]">
                       {issueReport?.description ||
                         liveBooking?.issue_report?.reason ||
-                        "The homeowner reported an issue. Choose how to resolve below."}
+                        tr(
+                          "The homeowner reported an issue. Choose how to resolve below.",
+                          "Pemilik rumah melaporkan masalah. Pilih cara penyelesaian di bawah."
+                        )}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -1006,7 +1173,9 @@ export default function TechJobsPage() {
                         onClick={() => void handleAcceptRefund()}
                         className="flex h-10 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
                       >
-                        {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                        {resolving === "refund"
+                          ? tr("Refunding...", "Memproses pengembalian...")
+                          : tr("Accept Refund", "Setujui Pengembalian Dana")}
                       </button>
                       <button
                         type="button"
@@ -1014,7 +1183,9 @@ export default function TechJobsPage() {
                         onClick={() => void handleEscalateCs()}
                         className="flex h-10 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 text-[12px] font-bold text-white disabled:opacity-60"
                       >
-                        {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                        {resolving === "cs"
+                          ? tr("Escalating...", "Meneruskan...")
+                          : tr("Escalate to Support", "Teruskan ke Tim Bantuan")}
                       </button>
                     </div>
                   </div>
@@ -1023,10 +1194,13 @@ export default function TechJobsPage() {
                 {dbStatus === "UNDER_CS_REVIEW" && (
                   <div className="mt-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3 text-left text-[12px]">
                     <p className="font-bold text-[var(--warning-title)]">
-                      Under ToolMate Support Review
+                      {tr("Under ToolMate Support Review", "Sedang Ditinjau Tim Bantuan ToolMate")}
                     </p>
                     <p className="mt-0.5 text-[var(--text-secondary)]">
-                      Support is reviewing this dispute while funds remain protected.
+                      {tr(
+                        "Support is reviewing this dispute while funds remain protected.",
+                        "Tim bantuan sedang meninjau kendala ini, dana tetap terlindungi."
+                      )}
                     </p>
                   </div>
                 )}
@@ -1035,8 +1209,10 @@ export default function TechJobsPage() {
                   <div className="mt-4 space-y-2">
                     {isWaitingUnpaidPayment && (
                       <p className="text-[11.5px] font-semibold text-[var(--warning-fg)]">
-                        Accept unlocks automatically once the homeowner finishes
-                        payment.
+                        {tr(
+                          "Accept unlocks automatically once the homeowner finishes payment.",
+                          "Tombol Terima aktif otomatis setelah pemilik rumah selesai membayar."
+                        )}
                       </p>
                     )}
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1046,7 +1222,7 @@ export default function TechJobsPage() {
                         onClick={handleDecline}
                         className="flex h-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                       >
-                        Decline
+                        {tr("Decline", "Tolak")}
                       </button>
                       <button
                         type="button"
@@ -1062,10 +1238,10 @@ export default function TechJobsPage() {
                         className="flex h-12 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
                       >
                         {submitting
-                          ? "Accepting..."
+                          ? tr("Accepting...", "Menerima...")
                           : isWaitingUnpaidPayment
-                            ? "Awaiting Payment"
-                            : "Accept Job"}
+                            ? tr("Awaiting Payment", "Menunggu Pembayaran")
+                            : tr("Accept Job", "Terima Tugas")}
                       </button>
                     </div>
                   </div>
@@ -1076,31 +1252,25 @@ export default function TechJobsPage() {
                       className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
                     >
                       {dbStatus === "DECLINED_PENDING_REPORT"
-                        ? "Submit Diagnostic Handover Report →"
-                        : "Open Active Job Workspace →"}
+                        ? tr("Submit Diagnostic Handover Report →", "Kirim Laporan Pemeriksaan →")
+                        : tr("Open Job Details →", "Buka Detail Tugas →")}
                     </Link>
                   </div>
                 )}
-              </section>
+              </div>
             )}
           </div>
           )}
+          </div>
+        </section>
 
-          {/* Quick Links */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-left font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Technician Tools
-              </h2>
-              <button
-                type="button"
-                data-testid="tech-tour-trigger"
-                onClick={() => setManualTourOpen(true)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-              >
-                Quick Tour
-              </button>
-            </div>
+        {/* Quick Links */}
+        <section className="mt-5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-left font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+              {tr("Technician Tools", "Alat Teknisi")}
+            </h2>
+          </div>
             <div className="divide-y divide-[var(--border-divider)] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
               <Link
                 href="/tech/active-job"
@@ -1112,10 +1282,13 @@ export default function TechJobsPage() {
                   </span>
                   <div>
                     <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                      Active Job &amp; Quote Builder
+                      {tr("Active Job & Quote Builder", "Tugas Berjalan & Penawaran")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-secondary)]">
-                      Send itemized quote &amp; upload completion proof
+                      {tr(
+                        "Send itemized quote & upload completion proof",
+                        "Kirim penawaran rinci & unggah bukti selesai"
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1132,10 +1305,13 @@ export default function TechJobsPage() {
                   </span>
                   <div>
                     <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                      Diagnostic Handover Report
+                      {tr("Diagnostic Handover Report", "Laporan Pemeriksaan")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-secondary)]">
-                      Inspection protection &amp; carry-forward proof (Rp 35,000)
+                      {tr(
+                        "Inspection protection & carry-forward proof (Rp 35,000)",
+                        "Bukti survei yang bisa dibawa pelanggan (Rp 35.000)"
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1152,10 +1328,13 @@ export default function TechJobsPage() {
                   </span>
                   <div>
                     <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                      Manage Schedule Blocks
+                      {tr("Manage Schedule Blocks", "Atur Jadwal")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-secondary)]">
-                      1-tap block offline jobs &amp; working hours
+                      {tr(
+                        "1-tap block offline jobs & working hours",
+                        "Tutup jadwal & atur jam kerja sekali ketuk"
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1166,21 +1345,19 @@ export default function TechJobsPage() {
             <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left text-[12px] text-[var(--text-secondary)]">
               <ShieldCheck size={16} strokeWidth={1.75} className="shrink-0 text-[var(--success-fg)]" />
               <span>
-                Rp 35,000 inspection fees are protected even if homeowner
-                declines full repair.
+                {tr(
+                  "Rp 35,000 inspection fees are protected even if homeowner declines full repair.",
+                  "Biaya survei Rp 35.000 tetap terlindungi meski pemilik rumah menolak perbaikan penuh."
+                )}
               </span>
             </div>
-          </div>
-        </div>
+        </section>
 
         {/* 2.5D Tactile MCB Breaker Lever Switch (Very Bottom of Technician Home) */}
         <LightSwitchToggle className="mt-6" />
       </main>
 
-      <TechGuidedTourModal
-        forceOpen={manualTourOpen}
-        onManualClose={() => setManualTourOpen(false)}
-      />
+      <TechGuidedTourModal />
 
       <ProChatSheet
         open={chatOpen}
@@ -1196,7 +1373,7 @@ export default function TechJobsPage() {
             triageResult.is_hazard ??
             triageResult.safety_alert
         )}
-        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+        quickChips={localizeTechSafetyChips(locale, TECH_PRE_ARRIVAL_SAFETY_CHIPS)}
       />
 
       <OnlineConsultSheet
@@ -1208,7 +1385,10 @@ export default function TechJobsPage() {
         role="technician"
         requestId={activeConsultItem?.requestId ?? null}
         tradeCategory={activeConsultItem?.tradeCategory ?? "ac"}
-        issueSummary={activeConsultItem?.issueSummary ?? "Home Repair Issue"}
+        issueSummary={
+          activeConsultItem?.issueSummary ??
+          tr("Home Repair Issue", "Masalah Perbaikan Rumah")
+        }
         technicianId={authUser?.technicianId || selectedTechId}
         technicianName={selectedTechName || technicianProfile.fullName}
       />

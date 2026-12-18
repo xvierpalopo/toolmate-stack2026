@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { buildKtpSpecimenData } from "@/lib/ktpSpecimen";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export interface DynamicKtpSpecimenCardProps {
   technicianId: string;
@@ -44,6 +45,7 @@ export function DynamicKtpSpecimenCard({
   className = "",
 }: DynamicKtpSpecimenCardProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const { tr } = useLanguage();
 
   const data = useMemo(
     () =>
@@ -194,7 +196,7 @@ export function DynamicKtpSpecimenCard({
                 {showPhoto ? (
                   <img
                     src={cleanAvatar}
-                    alt={`ID portrait for ${fullName}`}
+                    alt={tr(`ID portrait for ${fullName}`, `Foto KTP ${fullName}`)}
                     onError={() => setFailedSrc(cleanAvatar)}
                     className="h-full w-full object-cover object-top"
                   />
@@ -259,14 +261,17 @@ export function DynamicKtpSpecimenCard({
                 : "px-2.5 py-0.5 text-[10px] sm:text-[12px]"
             }`}
           >
-            SPECIMEN • DEMO ONLY
+            {tr("SPECIMEN • DEMO ONLY", "SPESIMEN • KHUSUS DEMO")}
           </span>
         </div>
       </div>
 
       {showCaption && (
         <p className="mt-1.5 text-[11px] text-[var(--text-subtle)]">
-          Sample ID card generated for demo verification review.
+          {tr(
+            "Sample ID card generated for demo verification review.",
+            "Contoh KTP yang dibuat untuk peninjauan verifikasi demo."
+          )}
         </p>
       )}
     </div>

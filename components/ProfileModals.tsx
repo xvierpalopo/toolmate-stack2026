@@ -16,7 +16,10 @@ import {
   UserCheck,
 } from "lucide-react";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { formatRupiahLocale, resolveText } from "@/lib/demoLocalization";
 
 export type ProfileModalKey =
   | "edit_profile"
@@ -32,18 +35,26 @@ const FAQ_ITEMS = [
   {
     q: "What if the technician cancels?",
     a: "If your technician cancels or does not respond within 15 minutes, 1-Tap Rebook switches you to the next nearest verified pro at no extra fee, or you can cancel for a full refund.",
+    qId: "Bagaimana jika teknisi membatalkan?",
+    aId: "Jika teknisi membatalkan atau tidak merespons dalam 15 menit, fitur Pindah Teknisi 1 Ketuk mengalihkan pesanan ke teknisi terverifikasi terdekat berikutnya tanpa biaya tambahan. Anda juga bisa membatalkan dengan pengembalian dana penuh.",
   },
   {
     q: "When is my Rp 35,000 fee released?",
     a: "Your Rp 35,000 on-site inspection fee stays protected until the pro completes an approved repair (with Rp 35,000 credited toward the total) or submits a Verified Handover Report.",
+    qId: "Kapan biaya Rp 35.000 saya diteruskan?",
+    aId: "Biaya survei Rp 35.000 tetap terlindungi sampai teknisi menyelesaikan perbaikan yang Anda setujui (Rp 35.000 dipotong dari total) atau mengirim Laporan Serah Terima Terverifikasi.",
   },
   {
     q: "What if I decline the quote?",
     a: "You never have to accept a repair quote. If you decline after inspection, the pro must submit a photo and root-cause Verified Handover Report so you keep the findings for any future visit.",
+    qId: "Bagaimana jika saya menolak penawaran?",
+    aId: "Anda tidak wajib menerima penawaran perbaikan. Jika menolak setelah survei, teknisi wajib mengirim Laporan Serah Terima Terverifikasi berisi foto dan penyebab masalah, jadi temuan itu tetap Anda simpan untuk kunjungan berikutnya.",
   },
   {
     q: "Is it safe to touch a leaking AC near a socket?",
     a: "Never touch wet walls, plugs, or breakers near electrical outlets. Turn off the room breaker from the main panel if safely reachable and wait for a skill-vetted on-site pro.",
+    qId: "Amankah menyentuh AC bocor di dekat stopkontak?",
+    aId: "Jangan menyentuh dinding basah, colokan, atau MCB di dekat stopkontak. Matikan MCB ruangan dari panel utama bila aman dijangkau, lalu tunggu teknisi kunjungan yang keahliannya sudah teruji.",
   },
 ];
 
@@ -68,6 +79,7 @@ function ModalShell({
 }) {
   return (
     <FloatingBottomSheet
+      nativeI18n
       open
       onClose={onClose}
       title={title}
@@ -130,7 +142,7 @@ export function ProfileModals({
 }: {
   activeModal: ProfileModalKey;
   onClose: () => void;
-  onProfileSaved: (msg: string) => void;
+  onProfileSaved: (msg: BilingualText) => void;
   onResetConfirmed: () => void;
 }) {
   if (!activeModal) return null;
@@ -140,7 +152,9 @@ export function ProfileModals({
       <EditProfileModal
         onClose={onClose}
         onSaved={(name) => {
-          onProfileSaved(`Profile updated for ${name}`);
+          onProfileSaved(
+            bi(`Profile updated for ${name}`, `Profil ${name} sudah diperbarui`)
+          );
           onClose();
         }}
       />
@@ -193,6 +207,7 @@ function EditProfileModal({
     updateTechnicianProfile,
   } = useDemoApp();
   const isTech = activeRole === "technician";
+  const { tr, locale } = useLanguage();
 
   const initialName = isTech
     ? technicianProfile.fullName
@@ -207,7 +222,7 @@ function EditProfileModal({
   const [email, setEmail] = useState(initialEmail);
   const [fee, setFee] = useState(initialFee);
   const [bio, setBio] = useState(initialBio);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BilingualText | null>(null);
 
   const isDirty =
     fullName !== initialName ||
@@ -217,11 +232,11 @@ function EditProfileModal({
 
   function saveForm() {
     if (!fullName.trim()) {
-      setError("Full name is required.");
+      setError(bi("Full name is required.", "Nama lengkap wajib diisi."));
       return;
     }
     if (!email.trim()) {
-      setError("Email address is required.");
+      setError(bi("Email address is required.", "Alamat email wajib diisi."));
       return;
     }
     if (isTech) {
@@ -245,11 +260,17 @@ function EditProfileModal({
 
   return (
     <ModalShell
-      title="Edit Profile"
+      title={tr("Edit Profile", "Ubah Profil")}
       subtitle={
         isTech
-          ? "Updates your public technician card & dashboard"
-          : "Updates your homeowner name across bookings"
+          ? tr(
+              "Updates your public technician card & dashboard",
+              "Memperbarui kartu teknisi publik & dasbor Anda"
+            )
+          : tr(
+              "Updates your homeowner name across bookings",
+              "Memperbarui nama Anda di semua pesanan"
+            )
       }
       hasUnsavedChanges={isDirty}
       onClose={onClose}
@@ -260,14 +281,14 @@ function EditProfileModal({
             onClick={requestClose}
             className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            Cancel
+            {tr("Cancel", "Batal")}
           </button>
           <button
             type="button"
             onClick={saveForm}
             className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
           >
-            Save Changes
+            {tr("Save Changes", "Simpan Perubahan")}
           </button>
         </div>
       )}
@@ -275,7 +296,7 @@ function EditProfileModal({
       <div className="space-y-3 text-left">
         <label className="block">
           <span className="text-[12px] font-bold text-[var(--text-primary)]">
-            Full Name *
+            {tr("Full Name *", "Nama Lengkap *")}
           </span>
           <input
             type="text"
@@ -290,7 +311,7 @@ function EditProfileModal({
 
         <label className="block">
           <span className="text-[12px] font-bold text-[var(--text-primary)]">
-            Phone Number
+            {tr("Phone Number", "Nomor HP")}
           </span>
           <input
             type="tel"
@@ -302,7 +323,7 @@ function EditProfileModal({
 
         <label className="block">
           <span className="text-[12px] font-bold text-[var(--text-primary)]">
-            Email Address *
+            {tr("Email Address *", "Alamat Email *")}
           </span>
           <input
             type="email"
@@ -319,7 +340,7 @@ function EditProfileModal({
           <>
             <label className="block">
               <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                Base Inspection Fee (Rp)
+                {tr("Base Inspection Fee (Rp)", "Biaya Survei Dasar (Rp)")}
               </span>
               <input
                 type="number"
@@ -333,7 +354,7 @@ function EditProfileModal({
 
             <label className="block">
               <span className="text-[12px] font-bold text-[var(--text-primary)]">
-                Short Bio
+                {tr("Short Bio", "Bio Singkat")}
               </span>
               <textarea
                 rows={2}
@@ -346,7 +367,9 @@ function EditProfileModal({
         )}
 
         {error && (
-          <p className="text-[12px] font-semibold text-[var(--danger-fg)]">{error}</p>
+          <p className="text-[12px] font-semibold text-[var(--danger-fg)]">
+            {resolveText(locale, error)}
+          </p>
         )}
       </div>
     </ModalShell>
@@ -354,28 +377,44 @@ function EditProfileModal({
 }
 
 function VerificationStandardModal({ onClose }: { onClose: () => void }) {
+  const { tr } = useLanguage();
   const layers = [
     {
       icon: UserCheck,
-      title: "1. KTP Legal Identity Check",
-      desc: "KTP checks confirm legal identity and live selfie match before listing. Identity verification alone never certifies technical skill.",
+      title: tr("1. KTP Legal Identity Check", "1. Cek Identitas Resmi (KTP)"),
+      desc: tr(
+        "KTP checks confirm legal identity and live selfie match before listing. Identity verification alone never certifies technical skill.",
+        "Cek KTP memastikan identitas resmi dan kecocokan selfie sebelum teknisi tampil. Verifikasi identitas saja tidak berarti keahlian teknisnya sudah teruji."
+      ),
     },
     {
       icon: Award,
-      title: "2. Trade Skill & Portfolio Vetting",
-      desc: "Operations reviewers check trade experience, tool kits, certifications, and community references across AC, plumbing, and electrical work.",
+      title: tr("2. Trade Skill & Portfolio Vetting", "2. Uji Keahlian & Portofolio"),
+      desc: tr(
+        "Operations reviewers check trade experience, tool kits, certifications, and community references across AC, plumbing, and electrical work.",
+        "Tim peninjau memeriksa pengalaman kerja, peralatan, sertifikat, dan rekomendasi warga untuk pekerjaan AC, pipa, dan listrik."
+      ),
     },
     {
       icon: BadgeCheck,
-      title: "3. Verified Handover Reports & Ratings",
-      desc: "Ratings and handover reports come only from completed bookings, building a traceable track record over time.",
+      title: tr(
+        "3. Verified Handover Reports & Ratings",
+        "3. Laporan Serah Terima & Rating Terverifikasi"
+      ),
+      desc: tr(
+        "Ratings and handover reports come only from completed bookings, building a traceable track record over time.",
+        "Rating dan laporan serah terima hanya berasal dari pesanan yang selesai, sehingga rekam jejak teknisi bisa ditelusuri."
+      ),
     },
   ];
 
   return (
     <ModalShell
-      title="ToolMate Verification Standard"
-      subtitle="Multi-tier identity, skill, and track-record checks"
+      title={tr("ToolMate Verification Standard", "Standar Verifikasi ToolMate")}
+      subtitle={tr(
+        "Multi-tier identity, skill, and track-record checks",
+        "Cek berlapis untuk identitas, keahlian, dan rekam jejak"
+      )}
       onClose={onClose}
       footer={
         <button
@@ -383,7 +422,7 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
           onClick={onClose}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
-          Got it
+          {tr("Got it", "Mengerti")}
         </button>
       }
     >
@@ -415,34 +454,59 @@ function VerificationStandardModal({ onClose }: { onClose: () => void }) {
 }
 
 function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
+  const { tr } = useLanguage();
   const steps = [
     {
       num: "1",
-      title: "Flat Rp 35,000 inspection fee held safely",
-      desc: "Your booking deposit stays protected until the pro completes work or submits a handover report.",
+      title: tr(
+        "Flat Rp 35,000 inspection fee held safely",
+        "Biaya survei tetap Rp 35.000 ditahan dengan aman"
+      ),
+      desc: tr(
+        "Your booking deposit stays protected until the pro completes work or submits a handover report.",
+        "Uang muka pesanan tetap terlindungi sampai teknisi menyelesaikan pekerjaan atau mengirim laporan serah terima."
+      ),
     },
     {
       num: "2",
-      title: "Approve itemized quote before repair starts",
-      desc: "Review parts & labor upfront against Handy's reference estimate. Decline with zero repair obligation.",
+      title: tr(
+        "Approve itemized quote before repair starts",
+        "Setujui rincian penawaran sebelum perbaikan dimulai"
+      ),
+      desc: tr(
+        "Review parts & labor upfront against Handy's reference estimate. Decline with zero repair obligation.",
+        "Cek dulu biaya suku cadang & jasa dibandingkan perkiraan Handy. Anda boleh menolak tanpa kewajiban perbaikan."
+      ),
     },
     {
       num: "3",
-      title: "Remaining balance held until done",
-      desc: "After approving the quote, remaining funds stay held safely while work happens.",
+      title: tr("Remaining balance held until done", "Sisa biaya ditahan sampai selesai"),
+      desc: tr(
+        "After approving the quote, remaining funds stay held safely while work happens.",
+        "Setelah penawaran disetujui, sisa dana tetap ditahan dengan aman selama pekerjaan berlangsung."
+      ),
     },
     {
       num: "4",
-      title: "48-hour confirmation window or instant dispute hold",
-      desc: "Confirm when the repair works properly, or report an issue to pause technician payout immediately.",
+      title: tr(
+        "48-hour confirmation window or instant dispute hold",
+        "Konfirmasi dalam 48 jam atau tahan dana saat ada kendala"
+      ),
+      desc: tr(
+        "Confirm when the repair works properly, or report an issue to pause technician payout immediately.",
+        "Konfirmasi jika perbaikan sudah berfungsi baik, atau laporkan masalah agar pembayaran ke teknisi langsung ditahan."
+      ),
     },
   ];
 
   return (
     <ModalShell
-      title="How Payment Protection Works"
-      subtitle="Zero surprise fees · Protected from visit to completion"
-      statusBadge="Protected"
+      title={tr("How Payment Protection Works", "Cara Kerja Perlindungan Pembayaran")}
+      subtitle={tr(
+        "Zero surprise fees · Protected from visit to completion",
+        "Tanpa biaya kejutan · Terlindungi dari kunjungan sampai selesai"
+      )}
+      statusBadge={tr("Protected", "Terlindungi")}
       onClose={onClose}
       footer={
         <button
@@ -450,7 +514,7 @@ function EscrowHowItWorksModal({ onClose }: { onClose: () => void }) {
           onClick={onClose}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] font-display text-[14px] font-bold text-white"
         >
-          Close
+          {tr("Close", "Tutup")}
         </button>
       }
     >
@@ -491,6 +555,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
     pendingPayout,
   } = useDemoApp();
   const isTech = activeRole === "technician";
+  const { tr, locale } = useLanguage();
   const [draftMethod, setDraftMethod] = useState(paymentMethod);
   const [adding, setAdding] = useState(false);
   const [bankName, setBankName] = useState("Bank Mandiri");
@@ -507,11 +572,21 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      title={isTech ? "Payout Accounts" : "Payment & Refunds"}
+      title={
+        isTech
+          ? tr("Payout Accounts", "Rekening Pencairan")
+          : tr("Payment & Refunds", "Pembayaran & Pengembalian Dana")
+      }
       subtitle={
         isTech
-          ? `Pending balance: ${formatRupiah(pendingPayout)}`
-          : "Choose your default checkout option"
+          ? tr(
+              `Pending balance: ${formatRupiahLocale(locale, pendingPayout)}`,
+              `Saldo tertunda: ${formatRupiahLocale(locale, pendingPayout)}`
+            )
+          : tr(
+              "Choose your default checkout option",
+              "Pilih metode pembayaran utama Anda"
+            )
       }
       hasUnsavedChanges={isDirty}
       onClose={onClose}
@@ -526,7 +601,9 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
           }}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
-          {isDirty && !isTech ? "Save Changes" : "Done"}
+          {isDirty && !isTech
+            ? tr("Save Changes", "Simpan Perubahan")
+            : tr("Done", "Selesai")}
         </button>
       }
     >
@@ -553,12 +630,12 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                       </span>
                       {acc.isPrimary && (
                         <span className="rounded-md bg-[#15803D] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          Primary
+                          {tr("Primary", "Utama")}
                         </span>
                       )}
                     </div>
                     <p className="text-[11.5px] text-[var(--text-secondary)]">
-                      Account holder: {acc.holderName}
+                      {tr("Account holder:", "Pemilik rekening:")} {acc.holderName}
                     </p>
                   </div>
                 </div>
@@ -568,7 +645,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                     onClick={() => setPrimaryPayoutAccount(acc.id)}
                     className="h-9 shrink-0 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
                   >
-                    Set Primary
+                    {tr("Set Primary", "Jadikan Utama")}
                   </button>
                 )}
               </div>
@@ -581,14 +658,14 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
               className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5"
             >
               <div className="text-[12px] font-bold text-[var(--text-primary)]">
-                Add Simulated Payout Account
+                {tr("Add Simulated Payout Account", "Tambah Rekening Simulasi")}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
-                  placeholder="Bank / E-Wallet"
+                  placeholder={tr("Bank / E-Wallet", "Bank / Dompet Digital")}
                   className="h-10 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
                 <input
@@ -598,7 +675,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                   onChange={(e) =>
                     setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))
                   }
-                  placeholder="Last 4 digits"
+                  placeholder={tr("Last 4 digits", "4 digit terakhir")}
                   className="h-10 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12.5px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
@@ -608,13 +685,13 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
                   onClick={() => setAdding(false)}
                   className="h-9 flex-1 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
                 >
-                  Cancel
+                  {tr("Cancel", "Batal")}
                 </button>
                 <button
                   type="submit"
                   className="h-9 flex-1 rounded-[10px] bg-[var(--accent-primary)] text-[12px] font-bold text-white"
                 >
-                  Add &amp; Set Primary
+                  {tr("Add & Set Primary", "Tambah & Jadikan Utama")}
                 </button>
               </div>
             </form>
@@ -625,7 +702,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
               className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               <Plus size={14} strokeWidth={1.65} className="shrink-0" />
-              <span>Add Simulated Account</span>
+              <span>{tr("Add Simulated Account", "Tambah Rekening Simulasi")}</span>
             </button>
           )}
         </div>
@@ -634,14 +711,14 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
           {[
             {
               id: "qris" as const,
-              title: "QRIS Instant",
-              desc: "GoPay, OVO, Dana, or m-Banking",
+              title: tr("QRIS Instant", "QRIS Instan"),
+              desc: tr("GoPay, OVO, Dana, or m-Banking", "GoPay, OVO, Dana, atau m-Banking"),
               icon: QrCode,
             },
             {
               id: "ewallet_va" as const,
               title: "Virtual Account",
-              desc: "BCA, Mandiri, BNI, or BRI",
+              desc: tr("BCA, Mandiri, BNI, or BRI", "BCA, Mandiri, BNI, atau BRI"),
               icon: Building2,
             },
           ].map((opt) => {
@@ -697,6 +774,7 @@ function PaymentPayoutModal({ onClose }: { onClose: () => void }) {
 
 function PreferencesModal({ onClose }: { onClose: () => void }) {
   const { preferences, updatePreferences } = useDemoApp();
+  const { tr } = useLanguage();
   const [draft, setDraft] = useState(preferences);
 
   const isDirty =
@@ -706,8 +784,11 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalShell
-      title="Preferences & Notifications"
-      subtitle="Saved on this device for your ToolMate session"
+      title={tr("Preferences & Notifications", "Preferensi & Notifikasi")}
+      subtitle={tr(
+        "Saved on this device for your ToolMate session",
+        "Tersimpan di perangkat ini untuk sesi ToolMate Anda"
+      )}
       hasUnsavedChanges={isDirty}
       onClose={onClose}
       footer={
@@ -719,14 +800,19 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
           }}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
-          {isDirty ? "Save Preferences" : "Done"}
+          {isDirty
+            ? tr("Save Preferences", "Simpan Preferensi")
+            : tr("Done", "Selesai")}
         </button>
       }
     >
       <div className="space-y-2.5 text-left">
         <ToggleRow
-          label="Order & Quote Alerts"
-          description="Show unread badges and live alerts for bookings, quotes, and payment updates."
+          label={tr("Order & Quote Alerts", "Notifikasi Pesanan & Penawaran")}
+          description={tr(
+            "Show notification dots and live alerts for bookings, quotes, and payment updates.",
+            "Tampilkan tanda notifikasi dan pemberitahuan langsung untuk pesanan, penawaran, dan pembayaran."
+          )}
           checked={draft.orderAlerts}
           onChange={(orderAlerts) =>
             setDraft((prev) => ({ ...prev, orderAlerts }))
@@ -734,8 +820,11 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
         />
 
         <ToggleRow
-          label="Show Floating Handy Assistant"
-          description="Show the Ask Handy button across homeowner and technician pages."
+          label={tr("Show Handy Quick Button", "Tampilkan Tombol Cepat Handy")}
+          description={tr(
+            "Show the Ask Handy button across homeowner and technician pages.",
+            "Tampilkan tombol Tanya Handy di halaman pemilik rumah dan teknisi."
+          )}
           checked={draft.showFloatingHandy}
           onChange={(showFloatingHandy) =>
             setDraft((prev) => ({ ...prev, showFloatingHandy }))
@@ -743,8 +832,11 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
         />
 
         <ToggleRow
-          label="Subtle UI Animations"
-          description="Enable smooth transitions (turn off for reduced motion)."
+          label={tr("Subtle UI Animations", "Animasi Halus")}
+          description={tr(
+            "Enable smooth transitions (turn off for reduced motion).",
+            "Aktifkan transisi halus (matikan untuk mengurangi gerakan)."
+          )}
           checked={draft.subtleAnimations}
           onChange={(subtleAnimations) =>
             setDraft((prev) => ({ ...prev, subtleAnimations }))
@@ -754,7 +846,17 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
 
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-left text-[11.5px] text-[var(--text-secondary)]">
         <Bell size={13} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
-        <span>Tap Save Preferences to apply changes on this device.</span>
+        <span>
+          {isDirty
+            ? tr(
+                "Tap Save Preferences to apply changes on this device.",
+                "Ketuk Simpan Preferensi untuk menerapkan perubahan di perangkat ini."
+              )
+            : tr(
+                "No changes yet. Tap Done to close.",
+                "Belum ada perubahan. Ketuk Selesai untuk menutup."
+              )}
+        </span>
       </div>
     </ModalShell>
   );
@@ -762,12 +864,17 @@ function PreferencesModal({ onClose }: { onClose: () => void }) {
 
 function HelpSafetyModal({ onClose }: { onClose: () => void }) {
   const { setQuickChatOpen } = useDemoApp();
+  const { tr, locale } = useLanguage();
+  const isId = locale === "id";
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
   return (
     <ModalShell
-      title="Help & Safety Center"
-      subtitle="Answers on payment protection, cancellations & home safety"
+      title={tr("Help & Safety Center", "Pusat Bantuan & Keamanan")}
+      subtitle={tr(
+        "Answers on payment protection, cancellations & home safety",
+        "Jawaban seputar perlindungan pembayaran, pembatalan & keamanan rumah"
+      )}
       onClose={onClose}
       footer={
         <button
@@ -779,7 +886,7 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
         >
           <MessageSquare size={16} strokeWidth={1.75} className="shrink-0" />
-          <span>Chat with Handy</span>
+          <span>{tr("Chat with Handy", "Chat dengan Handy")}</span>
         </button>
       }
     >
@@ -792,12 +899,16 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
           />
           <div>
             <div className="font-display text-[13px] font-extrabold text-[var(--danger-title)]">
-              Electrical emergency? Turn off your MCB breaker first
+              {tr(
+                "Electrical emergency? Turn off your MCB breaker first",
+                "Darurat listrik? Matikan MCB terlebih dahulu"
+              )}
             </div>
             <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--warning-title)]">
-              Keep away from water near wall sockets or sparks. Call 112, 113,
-              or PLN 123 in an emergency, and wait for a skill-vetted on-site
-              pro.
+              {tr(
+                "Keep away from water near wall sockets or sparks. Call 112, 113, or PLN 123 in an emergency, and wait for a skill-vetted on-site pro.",
+                "Jauhi air di dekat stopkontak atau percikan api. Hubungi 112, 113, atau PLN 123 saat darurat, lalu tunggu teknisi kunjungan yang keahliannya sudah teruji."
+              )}
             </p>
           </div>
         </div>
@@ -822,7 +933,7 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
                     strokeWidth={1.65}
                     className="shrink-0 text-[var(--accent-primary)]"
                   />
-                  <span>{item.q}</span>
+                  <span>{isId ? item.qId : item.q}</span>
                 </span>
                 <ChevronDown
                   size={15}
@@ -834,7 +945,7 @@ function HelpSafetyModal({ onClose }: { onClose: () => void }) {
               </button>
               {isOpen && (
                 <div className="border-t border-[var(--border-divider)] bg-[var(--bg-card)] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                  {item.a}
+                  {isId ? item.aId : item.a}
                 </div>
               )}
             </div>
@@ -852,10 +963,14 @@ function ResetConfirmModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { tr } = useLanguage();
   return (
     <ModalShell
-      title="Reset Demo Data?"
-      subtitle="Restore clean starting demo state"
+      title={tr("Reset Demo Data?", "Atur Ulang Data Demo?")}
+      subtitle={tr(
+        "Restore clean starting demo state",
+        "Kembalikan demo ke kondisi awal"
+      )}
       onClose={onClose}
       footer={
         <div className="flex gap-2.5">
@@ -864,14 +979,14 @@ function ResetConfirmModal({
             onClick={onClose}
             className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            Cancel
+            {tr("Cancel", "Batal")}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="h-12 flex-[1.4] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white"
           >
-            Reset Everything
+            {tr("Reset Everything", "Atur Ulang Semua")}
           </button>
         </div>
       }
@@ -881,9 +996,10 @@ function ResetConfirmModal({
           <RotateCcw size={16} strokeWidth={1.75} />
         </span>
         <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-          This resets booking progress, itemized quotes, dispute status,
-          reviews, schedules, profile edits, and notifications back to the
-          clean starting state.
+          {tr(
+            "This resets booking progress, itemized quotes, dispute status, reviews, schedules, profile edits, and notifications back to the clean starting state.",
+            "Ini mengembalikan progres pesanan, rincian penawaran, status kendala, ulasan, jadwal, perubahan profil, dan notifikasi ke kondisi awal."
+          )}
         </p>
       </div>
     </ModalShell>

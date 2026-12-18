@@ -2,6 +2,8 @@
 
 import React, { useMemo } from "react";
 import { Award } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
+import { localizeCertification } from "@/lib/demoLocalization";
 
 export interface DynamicCertSpecimenCardProps {
   technicianId: string;
@@ -48,6 +50,7 @@ export function DynamicCertSpecimenCard({
   }, [technicianId, fullName, tradeCategory]);
 
   const isFull = variant === "full";
+  const { tr, locale } = useLanguage();
 
   return (
     <div className={`w-full text-left ${className}`}>
@@ -120,8 +123,12 @@ export function DynamicCertSpecimenCard({
               isFull ? "text-[10px] sm:text-[11.5px]" : "text-[7.5px]"
             }`}
           >
-            <span className="truncate">{certificationLabel}</span>
-            <span className="shrink-0">Valid: {certMeta.validUntil}</span>
+            <span className="truncate">
+              {localizeCertification(locale, certificationLabel)}
+            </span>
+            <span className="shrink-0">
+              {tr("Valid:", "Berlaku:")} {certMeta.validUntil}
+            </span>
           </div>
         </div>
 
@@ -137,7 +144,7 @@ export function DynamicCertSpecimenCard({
                 : "px-2.5 py-0.5 text-[9.5px]"
             }`}
           >
-            SPECIMEN • DEMO ONLY
+            {tr("SPECIMEN • DEMO ONLY", "SPESIMEN • KHUSUS DEMO")}
           </span>
         </div>
       </div>

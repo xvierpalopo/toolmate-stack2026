@@ -54,5 +54,7 @@ design/exports/*.zip
 # eval generated outputs
 eval/raw_predictions.csv
 eval/summary_metrics.json
-eval/threshold_sweep.csv
-eval/cost_sensitivity_curve.png
+
+# survey/PII spreadsheets (never track)
+*.xlsx
+*.xls

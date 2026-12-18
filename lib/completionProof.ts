@@ -82,8 +82,10 @@ export function resolveBookingCategory(params: {
 
 export function getCompletionProofMeta(
   category: TradeCategory,
-  customPhotoUrl?: string | null
+  customPhotoUrl?: string | null,
+  locale: "en" | "id" = "en"
 ): CompletionProofMeta {
+  const isId = locale === "id";
   const cleanedPhoto =
     typeof customPhotoUrl === "string" && customPhotoUrl.trim()
       ? customPhotoUrl.trim()
@@ -96,10 +98,14 @@ export function getCompletionProofMeta(
       category,
       photoUrl: hasCustomNonAcPhoto ? cleanedPhoto : null,
       useIllustration: !hasCustomNonAcPhoto,
-      badgeLabel: "Pressure Tested",
-      title: "Pipe joint resealed and tested dry",
-      subtitle: "Drain flow cleared and shutoff valve checked",
-      alt: "Completed plumbing repair proof",
+      badgeLabel: isId ? "Sudah Diuji" : "Verified Complete",
+      title: isId
+        ? "Sambungan pipa dirapatkan dan diuji bebas bocor"
+        : "Pipe joint resealed and tested dry",
+      subtitle: isId
+        ? "Aliran pembuangan lancar dan katup air sudah diperiksa"
+        : "Drain flow cleared and shutoff valve checked",
+      alt: isId ? "Bukti perbaikan saluran dan pipa selesai" : "Completed plumbing repair proof",
     };
   }
 
@@ -108,10 +114,14 @@ export function getCompletionProofMeta(
       category,
       photoUrl: hasCustomNonAcPhoto ? cleanedPhoto : null,
       useIllustration: !hasCustomNonAcPhoto,
-      badgeLabel: "Load & Safety Tested",
-      title: "Circuit isolated, terminal secured and tested",
-      subtitle: "MCB load and outlet grounding verified safe",
-      alt: "Completed electrical repair proof",
+      badgeLabel: isId ? "Sudah Diuji" : "Verified Complete",
+      title: isId
+        ? "Jalur listrik dirapikan dan diuji sesuai beban"
+        : "Circuit isolated, terminal secured and tested",
+      subtitle: isId
+        ? "Beban MCB dan grounding stopkontak sudah diperiksa"
+        : "MCB load and outlet grounding verified safe",
+      alt: isId ? "Bukti perbaikan kelistrikan selesai" : "Completed electrical repair proof",
     };
   }
 
@@ -119,10 +129,14 @@ export function getCompletionProofMeta(
     category: "ac",
     photoUrl: cleanedPhoto || "/demo/ac-fixed.jpg",
     useIllustration: false,
-    badgeLabel: "Dry & Tested",
-    title: "AC drain flushed and tested leak-free",
-    subtitle: "Indoor unit sealed and cooling checked",
-    alt: "Completed AC repair proof",
+    badgeLabel: isId ? "Terverifikasi Selesai" : "Verified Complete",
+    title: isId
+      ? "Saluran AC dibersihkan dan diuji bebas bocor"
+      : "AC drain flushed and tested leak-free",
+    subtitle: isId
+      ? "Unit indoor dirapikan dan hembusan dingin sudah diperiksa"
+      : "Indoor unit sealed and cooling checked",
+    alt: isId ? "Bukti perbaikan AC selesai" : "Completed AC repair proof",
   };
 }
 

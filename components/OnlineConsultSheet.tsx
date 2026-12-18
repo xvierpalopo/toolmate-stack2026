@@ -14,9 +14,17 @@ import {
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, intlTag, type BilingualText, type Locale } from "@/lib/i18n";
+import {
+  localizeComplaint,
+  localizeHazardCategory,
+  localizeHazardNote,
+  localizeMessage,
+  resolveText,
+} from "@/lib/demoLocalization";
 import {
   HAZARD_FLAG_CATEGORY_OPTIONS,
-  getHazardCategoryLabel,
   type HazardFlagCategory,
   type OnlineConsultRecord,
 } from "@/lib/consultDefaults";
@@ -39,10 +47,16 @@ interface OnlineConsultSheetProps {
   onConsultUpdated?: (consult: OnlineConsultRecord) => void;
 }
 
-function formatMessageTime(iso: string): string {
+const TRADE_LABEL: Record<string, { en: string; id: string }> = {
+  ac: { en: "AC", id: "AC" },
+  plumbing: { en: "Plumbing", id: "Pipa & Air" },
+  electrical: { en: "Electrical", id: "Kelistrikan" },
+};
+
+function formatMessageTime(locale: Locale, iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-GB", {
+  return d.toLocaleTimeString(intlTag(locale), {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -70,20 +84,30 @@ export function OnlineConsultSheet({
     selectedTechName,
     setOnlineConsultOpen,
   } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
 
   const [consult, setConsult] = useState<OnlineConsultRecord | null>(null);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
 
   // Exit 1: Technician Flag Safety Hazard form
   const [hazardFormOpen, setHazardFormOpen] = useState(false);
   const [hazardCategory, setHazardCategory] =
     useState<HazardFlagCategory>("live_electrical");
-  const [stabilizationNote, setStabilizationNote] = useState(
-    HAZARD_FLAG_CATEGORY_OPTIONS[0].defaultNote
-  );
+  // null = untouched default note, rendered in the active language
+  const [stabilizationNoteDraft, setStabilizationNote] = useState<
+    string | null
+  >(null);
+  const hazardOption =
+    HAZARD_FLAG_CATEGORY_OPTIONS.find((opt) => opt.value === hazardCategory) ??
+    HAZARD_FLAG_CATEGORY_OPTIONS[0];
+  const stabilizationNote =
+    stabilizationNoteDraft ??
+    localizeHazardNote(locale, hazardOption.value, hazardOption.defaultNote);
   const [flaggingHazard, setFlaggingHazard] = useState(false);
 
   // Exit 2: Homeowner Problem Solved (DIY) rating form
@@ -168,8 +192,11 @@ export function OnlineConsultSheet({
 
   const senderName =
     role === "technician"
-      ? technicianName || selectedTechName || technicianProfile.fullName || "Specialist"
-      : homeownerProfile.fullName || "Homeowner";
+      ? technicianName ||
+        selectedTechName ||
+        technicianProfile.fullName ||
+        t("common.roleTechnician")
+      : homeownerProfile.fullName || t("common.roleHomeowner");
 
   async function handleSendMessage(e: React.FormEvent) {
     e.preventDefault();
@@ -196,7 +223,10 @@ export function OnlineConsultSheet({
         data?: { online_consult?: OnlineConsultRecord };
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to send message right now.");
+        setErrorMsg(
+          json?.error ||
+            bi("Unable to send message right now.", "Pesan belum bisa dikirim sekarang.")
+        );
         return;
       }
       setDraft("");
@@ -233,7 +263,13 @@ export function OnlineConsultSheet({
         data?: { online_consult?: OnlineConsultRecord };
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to submit safety hazard alert.");
+        setErrorMsg(
+          json?.error ||
+            bi(
+              "Unable to submit safety hazard alert.",
+              "Peringatan bahaya belum bisa dikirim."
+            )
+        );
         return;
       }
       setHazardFormOpen(false);
@@ -268,7 +304,10 @@ export function OnlineConsultSheet({
         data?: { online_consult?: OnlineConsultRecord };
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to save your rating.");
+        setErrorMsg(
+          json?.error ||
+            bi("Unable to save your rating.", "Penilaian Anda belum bisa disimpan.")
+        );
         return;
       }
       setDiyFormOpen(false);
@@ -304,7 +343,13 @@ export function OnlineConsultSheet({
         };
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to switch to on-site booking.");
+        setErrorMsg(
+          json?.error ||
+            bi(
+              "Unable to switch to on-site booking.",
+              "Belum bisa beralih ke pesanan teknisi kunjungan."
+            )
+        );
         return;
       }
       if (json.data?.online_consult) {
@@ -324,13 +369,21 @@ export function OnlineConsultSheet({
 
   const sheetTitle =
     role === "technician"
-      ? "Online Tech Consultant"
+      ? t("service.onlineConsultName")
       : consult?.technician_name
-        ? `Consult · ${consult.technician_name}`
-        : "Online Tech Consultant";
+        ? tr(
+            `Consult · ${consult.technician_name}`,
+            `Konsultasi · ${consult.technician_name}`
+          )
+        : t("service.onlineConsultName");
+  const tradeLabel =
+    TRADE_LABEL[tradeCategory]?.[locale === "id" ? "id" : "en"] ??
+    tradeCategory.toUpperCase();
+  const issueLabel = localizeComplaint(locale, issueSummary);
 
   return (
     <FloatingBottomSheet
+      nativeI18n
       open={open}
       onClose={onClose}
       title={sheetTitle}
@@ -347,15 +400,18 @@ export function OnlineConsultSheet({
                 maxLength={500}
                 placeholder={
                   status === "WAITING_TECH" && role === "homeowner"
-                    ? "Add a note while waiting for a specialist..."
-                    : "Write a message..."
+                    ? tr(
+                        "Add a note while waiting for a specialist...",
+                        "Tambahkan catatan sambil menunggu teknisi..."
+                      )
+                    : tr("Write a message...", "Tulis pesan...")
                 }
                 className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
-                aria-label="Send message"
+                aria-label={tr("Send message", "Kirim pesan")}
                 className="tm-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white disabled:opacity-50"
               >
                 <Send size={16} strokeWidth={2} />
@@ -379,8 +435,11 @@ export function OnlineConsultSheet({
                   <Wrench size={14} strokeWidth={2} />
                   <span>
                     {escalating
-                      ? "Applying credit..."
-                      : "Book On-Site Tech (-Rp 15,000 Credit)"}
+                      ? tr("Applying credit...", "Memakai potongan...")
+                      : tr(
+                          "Book On-Site Tech (-Rp 15,000 Credit)",
+                          "Pesan Teknisi Kunjungan (Potongan Rp 15.000)"
+                        )}
                   </span>
                 </button>
                 {status !== "HAZARD_FLAGGED" && !diyFormOpen && (
@@ -391,7 +450,7 @@ export function OnlineConsultSheet({
                     className="tm-tactile flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 text-[12.5px] font-bold text-[var(--success-fg)]"
                   >
                     <CheckCircle2 size={14} strokeWidth={2} />
-                    <span>Problem Solved (DIY)</span>
+                    <span>{tr("Problem Solved (DIY)", "Masalah Beres Sendiri")}</span>
                   </button>
                 )}
               </div>
@@ -405,13 +464,13 @@ export function OnlineConsultSheet({
               className="tm-tactile flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 text-[12.5px] font-bold text-[var(--danger-fg)]"
             >
               <ShieldAlert size={14} strokeWidth={2} />
-              <span>Flag Safety Hazard</span>
+              <span>{tr("Flag Safety Hazard", "Tandai Bahaya Keselamatan")}</span>
             </button>
           )}
         </div>
       }
     >
-      <div className="space-y-3 text-left">
+      <div className="space-y-3 text-left" data-i18n-native="true">
         {/* Session Status Banner */}
         {status === "HAZARD_FLAGGED" && consult?.hazard_flag ? (
           <div
@@ -421,16 +480,24 @@ export function OnlineConsultSheet({
             <div className="flex items-center gap-1.5 font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
               <AlertTriangle size={15} strokeWidth={2} className="shrink-0" />
               <span>
-                Safety Hazard Flagged ·{" "}
-                {getHazardCategoryLabel(consult.hazard_flag.category)}
+                {tr("Safety Hazard Flagged", "Bahaya Keselamatan Ditandai")} ·{" "}
+                {localizeHazardCategory(
+                  locale,
+                  consult.hazard_flag.category,
+                  HAZARD_FLAG_CATEGORY_OPTIONS.find(
+                    (opt) => opt.value === consult.hazard_flag?.category
+                  )?.label ?? "Safety Hazard"
+                )}
               </span>
             </div>
             <p className="text-[12.5px] font-semibold leading-snug text-[var(--text-primary)]">
-              {consult.hazard_flag.stabilization_note}
+              {localizeComplaint(locale, consult.hazard_flag.stabilization_note)}
             </p>
             <p className="text-[11.5px] text-[var(--text-secondary)]">
-              This chat is locked for your safety. Your Rp 15,000 credit stays
-              active for an On-Site Verified Pro.
+              {tr(
+                "This chat is locked for your safety. Your Rp 15,000 credit stays active for an On-Site Verified Pro.",
+                "Chat ini dikunci demi keamanan Anda. Potongan Rp 15.000 tetap berlaku untuk Teknisi Kunjungan Terverifikasi."
+              )}
             </p>
           </div>
         ) : status === "WAITING_TECH" ? (
@@ -445,11 +512,16 @@ export function OnlineConsultSheet({
             />
             <div className="min-w-0 text-[12px]">
               <div className="font-bold text-[var(--warning-title)]">
-                Waiting for a verified specialist to join…
+                {tr(
+                  "Waiting for a verified specialist to join…",
+                  "Menunggu teknisi terverifikasi bergabung…"
+                )}
               </div>
               <p className="mt-0.5 text-[var(--text-secondary)]">
-                Your scan for {issueSummary} ({tradeCategory.toUpperCase()}) is
-                live in our specialist queue. This is a 100% human consultation.
+                {tr(
+                  `Your scan for ${issueLabel} (${tradeLabel}) is live in our specialist queue. This is a 100% human consultation.`,
+                  `Hasil pindai ${issueLabel} (${tradeLabel}) sudah masuk antrean teknisi. Konsultasi ini 100% dengan manusia.`
+                )}
               </p>
             </div>
           </div>
@@ -459,27 +531,38 @@ export function OnlineConsultSheet({
               <span className="h-2 w-2 rounded-full bg-[#15803D]" />
               <span>
                 {role === "homeowner"
-                  ? `Connected with ${consult?.technician_name || "Verified Specialist"}`
-                  : "Live consultation active"}
+                  ? tr(
+                      `Connected with ${consult?.technician_name || "Verified Specialist"}`,
+                      `Terhubung dengan ${consult?.technician_name || "Teknisi Terverifikasi"}`
+                    )
+                  : tr("Live consultation active", "Konsultasi sedang berjalan")}
               </span>
             </span>
             <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-              Live human chat
+              {tr("Live human chat", "Chat langsung dengan manusia")}
             </span>
           </div>
         ) : status === "COMPLETED_DIY" ? (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-[12px] font-semibold text-[var(--success-fg)]">
             <CheckCircle2 size={15} strokeWidth={2} className="shrink-0" />
             <span>
-              Marked resolved via DIY
-              {consult?.diy_rating ? ` · Rated ${consult.diy_rating.rating}/5` : ""}
+              {tr("Marked resolved via DIY", "Ditandai beres sendiri")}
+              {consult?.diy_rating
+                ? tr(
+                    ` · Rated ${consult.diy_rating.rating}/5`,
+                    ` · Nilai ${consult.diy_rating.rating}/5`
+                  )
+                : ""}
             </span>
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[12px] font-semibold text-[var(--text-secondary)]">
             <Lock size={14} strokeWidth={2} className="shrink-0" />
             <span>
-              Switched to On-Site Verified Pro (-Rp 15,000 credit ready).
+              {tr(
+                "Switched to On-Site Verified Pro (-Rp 15,000 credit ready).",
+                "Beralih ke Teknisi Kunjungan Terverifikasi (potongan Rp 15.000 siap)."
+              )}
             </span>
           </div>
         )}
@@ -491,7 +574,7 @@ export function OnlineConsultSheet({
             className="space-y-2.5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5"
           >
             <div className="font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
-              Flag Safety Hazard
+              {tr("Flag Safety Hazard", "Tandai Bahaya Keselamatan")}
             </div>
             <div className="grid grid-cols-1 gap-1.5">
               {HAZARD_FLAG_CATEGORY_OPTIONS.map((opt) => (
@@ -500,7 +583,7 @@ export function OnlineConsultSheet({
                   type="button"
                   onClick={() => {
                     setHazardCategory(opt.value);
-                    setStabilizationNote(opt.defaultNote);
+                    setStabilizationNote(null);
                   }}
                   className={`rounded-lg border px-3 py-2 text-left text-[12px] font-bold transition-colors ${
                     hazardCategory === opt.value
@@ -508,7 +591,7 @@ export function OnlineConsultSheet({
                       : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                   }`}
                 >
-                  {opt.label}
+                  {localizeHazardCategory(locale, opt.value, opt.label)}
                 </button>
               ))}
             </div>
@@ -516,7 +599,10 @@ export function OnlineConsultSheet({
               rows={2}
               value={stabilizationNote}
               onChange={(e) => setStabilizationNote(e.target.value)}
-              placeholder="Write clear stabilization instructions for the homeowner..."
+              placeholder={tr(
+                "Write clear stabilization instructions for the homeowner...",
+                "Tulis langkah pengamanan yang jelas untuk pemilik rumah..."
+              )}
               className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             <div className="flex gap-2">
@@ -525,14 +611,16 @@ export function OnlineConsultSheet({
                 onClick={() => setHazardFormOpen(false)}
                 className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={flaggingHazard || stabilizationNote.trim().length < 5}
                 className="flex h-9 flex-[1.5] items-center justify-center rounded-lg bg-[var(--accent-primary)] text-[12px] font-bold text-white disabled:opacity-60"
               >
-                {flaggingHazard ? "Locking..." : "Confirm Safety Hazard"}
+                {flaggingHazard
+                  ? tr("Locking...", "Mengunci...")
+                  : tr("Confirm Safety Hazard", "Konfirmasi Bahaya")}
               </button>
             </div>
           </form>
@@ -545,7 +633,7 @@ export function OnlineConsultSheet({
             className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5"
           >
             <div className="font-display text-[13.5px] font-extrabold text-[var(--success-fg)]">
-              Rate Your Online Specialist
+              {tr("Rate Your Online Specialist", "Beri Nilai Konsultan Online")}
             </div>
             <div className="flex items-center gap-1.5">
               {[1, 2, 3, 4, 5].map((star) => (
@@ -553,7 +641,7 @@ export function OnlineConsultSheet({
                   key={star}
                   type="button"
                   onClick={() => setDiyRating(star)}
-                  aria-label={`Rate ${star} stars`}
+                  aria-label={tr(`Rate ${star} stars`, `Beri ${star} bintang`)}
                   className="p-1"
                 >
                   <Star
@@ -572,7 +660,10 @@ export function OnlineConsultSheet({
               rows={2}
               value={diyComment}
               onChange={(e) => setDiyComment(e.target.value)}
-              placeholder="Optional note on how the guidance helped..."
+              placeholder={tr(
+                "Optional note on how the guidance helped...",
+                "Catatan opsional, seberapa membantu arahannya..."
+              )}
               className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             <div className="flex gap-2">
@@ -581,14 +672,16 @@ export function OnlineConsultSheet({
                 onClick={() => setDiyFormOpen(false)}
                 className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={savingDiy}
                 className="flex h-9 flex-[1.5] items-center justify-center rounded-lg bg-[#15803D] text-[12px] font-bold text-white disabled:opacity-60"
               >
-                {savingDiy ? "Saving..." : "Save Rating & Finish"}
+                {savingDiy
+                  ? t("common.saving")
+                  : tr("Save Rating & Finish", "Simpan Nilai & Selesai")}
               </button>
             </div>
           </form>
@@ -596,7 +689,7 @@ export function OnlineConsultSheet({
 
         {errorMsg && (
           <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-title)]">
-            {errorMsg}
+            {resolveText(locale, errorMsg)}
           </div>
         )}
 
@@ -604,12 +697,14 @@ export function OnlineConsultSheet({
         <div className="max-h-[260px] space-y-2 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
           {loading && !consult ? (
             <p className="py-6 text-center text-[12px] text-[var(--text-secondary)]">
-              Loading consultation…
+              {tr("Loading consultation…", "Memuat konsultasi…")}
             </p>
           ) : !consult || consult.messages.length === 0 ? (
             <p className="py-6 text-center text-[12px] text-[var(--text-secondary)]">
-              No messages yet. A verified specialist will reply here once they
-              join.
+              {tr(
+                "No messages yet. A verified specialist will reply here once they join.",
+                "Belum ada pesan. Teknisi terverifikasi akan membalas di sini setelah bergabung."
+              )}
             </p>
           ) : (
             consult.messages.map((m) => {
@@ -619,7 +714,7 @@ export function OnlineConsultSheet({
                     key={m.id}
                     className="rounded-lg border border-[var(--border-divider)] bg-[var(--bg-card)] px-2.5 py-1.5 text-center text-[11px] font-medium text-[var(--text-secondary)]"
                   >
-                    {m.content}
+                    {localizeMessage(locale, m.content)}
                   </div>
                 );
               }
@@ -641,7 +736,7 @@ export function OnlineConsultSheet({
                         isMine ? "text-white/75" : "text-[var(--text-secondary)]"
                       }`}
                     >
-                      {m.sender_name} · {formatMessageTime(m.created_at)}
+                      {m.sender_name} · {formatMessageTime(locale, m.created_at)}
                     </div>
                     <div>{m.content}</div>
                   </div>

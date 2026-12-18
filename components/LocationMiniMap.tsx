@@ -3,18 +3,24 @@
 import React from "react";
 import dynamic from "next/dynamic";
 import { Loader2, MapPin, Move } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
+
+function MapLoadingLabel() {
+  const { tr } = useLanguage();
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-subtle)]">
+      <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+        {tr("Loading map preview...", "Memuat pratinjau peta...")}
+      </span>
+    </div>
+  );
+}
 
 const LocationMiniMapInner = dynamic(
   () => import("@/components/LocationMiniMapInner"),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-subtle)]">
-        <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-          Loading map preview...
-        </span>
-      </div>
-    ),
+    loading: () => <MapLoadingLabel />,
   }
 );
 
@@ -35,6 +41,7 @@ export function LocationMiniMap({
   isGeocoding?: boolean;
   onPickCoords?: (coords: { lat: number; lng: number }) => void;
 }) {
+  const { tr } = useLanguage();
   return (
     <div
       className={`relative isolate z-0 w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${
@@ -54,12 +61,12 @@ export function LocationMiniMap({
           {isGeocoding ? (
             <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2 py-1 text-[10.5px] font-bold text-[var(--accent-primary)] backdrop-blur-xs">
               <Loader2 size={11} strokeWidth={2.2} className="animate-spin" />
-              <span>Updating address...</span>
+              <span>{tr("Updating address...", "Memperbarui alamat...")}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2 py-1 text-[10.5px] font-semibold text-[var(--text-secondary)] backdrop-blur-xs">
               <Move size={11} strokeWidth={2} />
-              <span>Drag pin or tap map</span>
+              <span>{tr("Drag pin or tap map", "Geser pin atau ketuk peta")}</span>
             </span>
           )}
         </div>
@@ -81,7 +88,7 @@ export function LocationMiniMap({
         {isLiveGps && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)]/95 px-2 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" />
-            Live GPS
+            {tr("Live GPS", "GPS Langsung")}
           </span>
         )}
       </div>

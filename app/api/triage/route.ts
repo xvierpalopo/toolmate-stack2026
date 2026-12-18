@@ -44,7 +44,6 @@ function getTriageModels(): string[] {
     new Set([
       primary,
       "gemini-3.5-flash",
-      "gemini-2.0-flash",
       "gemini-3.1-flash-lite",
     ])
   );
@@ -349,21 +348,48 @@ export async function POST(request: Request) {
           : "";
       symptoms = Array.isArray(body.symptoms) ? body.symptoms.map(String) : [];
       if (body.photoUrl) photoUrl = body.photoUrl;
-      if (body.photoBase64) {
-        const parsedInline = parseDataUrl(body.photoBase64);
+      if (typeof body.photoBase64 === "string" && body.photoBase64.trim()) {
+        const trimmedBase64 = body.photoBase64.trim();
+        const parsedInline = parseDataUrl(trimmedBase64);
         if (parsedInline) {
           imageBase64 = parsedInline.base64;
           imageMimeType = parsedInline.mimeType;
+        } else if (trimmedBase64.startsWith("data:")) {
+          return apiError(
+            "Please upload a valid JPG, PNG, or WebP photo.",
+            "INVALID_PHOTO",
+            400
+          );
         } else {
-          imageBase64 = body.photoBase64;
-          imageMimeType = body.mimeType || "image/jpeg";
+          const requestedMime = (body.mimeType || "image/jpeg").toLowerCase();
+          if (
+            requestedMime !== "image/jpeg" &&
+            requestedMime !== "image/png" &&
+            requestedMime !== "image/webp"
+          ) {
+            return apiError(
+              "Please upload a valid JPG, PNG, or WebP photo.",
+              "INVALID_PHOTO",
+              400
+            );
+          }
+          imageBase64 = trimmedBase64;
+          imageMimeType = requestedMime;
         }
-      } else if (body.photoDataUrl) {
-        const parsedData = parseDataUrl(body.photoDataUrl);
-        if (parsedData) {
-          imageBase64 = parsedData.base64;
-          imageMimeType = parsedData.mimeType;
+      } else if (
+        typeof body.photoDataUrl === "string" &&
+        body.photoDataUrl.trim()
+      ) {
+        const parsedData = parseDataUrl(body.photoDataUrl.trim());
+        if (!parsedData) {
+          return apiError(
+            "Please upload a valid JPG, PNG, or WebP photo.",
+            "INVALID_PHOTO",
+            400
+          );
         }
+        imageBase64 = parsedData.base64;
+        imageMimeType = parsedData.mimeType;
       }
     }
   } catch {

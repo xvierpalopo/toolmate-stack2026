@@ -25,7 +25,7 @@ import { isTechnicianPendingVerification } from "@/lib/auth";
 export function BottomNav() {
   const pathname = usePathname();
   const { activeRole, authUser, setActiveRole, liveBooking } = useDemoApp();
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   const isTechRoute = pathname === "/tech" || pathname.startsWith("/tech/");
   if (isTechRoute && isTechnicianPendingVerification(authUser)) {
@@ -82,7 +82,8 @@ export function BottomNav() {
 
     return (
       <nav
-        aria-label="Mobile technician navigation"
+        aria-label={tr("Mobile technician navigation", "Navigasi teknisi")}
+        data-i18n-native="true"
         className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 tm-shell-frame tm-shell-bordered border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex h-[68px] items-center justify-around px-2">
@@ -155,7 +156,7 @@ export function BottomNav() {
 
   return (
     <nav
-      aria-label="Mobile navigation"
+      aria-label={tr("Mobile navigation", "Navigasi utama")}
       className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 tm-shell-frame tm-shell-bordered border-t border-[var(--border-subtle)] bg-[var(--bg-card)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex h-[68px] items-end justify-between px-1.5 pb-2">

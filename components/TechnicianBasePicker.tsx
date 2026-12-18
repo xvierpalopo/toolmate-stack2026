@@ -10,6 +10,9 @@ import {
   Search,
 } from "lucide-react";
 import { LocationMiniMap } from "@/components/LocationMiniMap";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { resolveText } from "@/lib/demoLocalization";
 import {
   DEPOK_PILOT_CENTER,
   reverseGeocodeNominatim,
@@ -33,12 +36,13 @@ export function TechnicianBasePicker({
   defaultMapExpanded = false,
   compact = false,
 }: TechnicianBasePickerProps) {
+  const { tr, locale } = useLanguage();
   const [mapOpen, setMapOpen] = useState(defaultMapExpanded);
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
-  const [helperMsg, setHelperMsg] = useState<string | null>(null);
+  const [helperMsg, setHelperMsg] = useState<BilingualText | null>(null);
 
   const geocodeTimerRef = useRef<number | null>(null);
   const valueRef = useRef(value);
@@ -86,7 +90,12 @@ export function TechnicianBasePicker({
   function handleUseGps() {
     setHelperMsg(null);
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setHelperMsg("GPS is unavailable in this browser. Search or adjust the pin.");
+      setHelperMsg(
+        bi(
+          "GPS is unavailable in this browser. Search or adjust the pin.",
+          "GPS tidak tersedia di browser ini. Cari area atau geser pin di peta."
+        )
+      );
       setMapOpen(true);
       return;
     }
@@ -118,7 +127,12 @@ export function TechnicianBasePicker({
       () => {
         setGpsLoading(false);
         setMapOpen(true);
-        setHelperMsg("Location permission declined. Search your area or drag the map pin.");
+        setHelperMsg(
+          bi(
+            "Location permission declined. Search your area or drag the map pin.",
+            "Izin lokasi ditolak. Cari area Anda atau geser pin di peta."
+          )
+        );
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
     );
@@ -160,10 +174,20 @@ export function TechnicianBasePicker({
         });
         setMapOpen(true);
       } else {
-        setHelperMsg("Area not found. Try a district + city name like Beji, Depok.");
+        setHelperMsg(
+          bi(
+            "Area not found. Try a district + city name like Beji, Depok.",
+            "Area tidak ditemukan. Coba nama kecamatan + kota, misalnya Beji, Depok."
+          )
+        );
       }
     } catch {
-      setHelperMsg("Could not search area right now. Adjust the pin on the map instead.");
+      setHelperMsg(
+        bi(
+          "Could not search area right now. Adjust the pin on the map instead.",
+          "Pencarian area sedang tidak bisa dipakai. Silakan geser pin di peta."
+        )
+      );
       setMapOpen(true);
     } finally {
       setSearching(false);
@@ -184,7 +208,7 @@ export function TechnicianBasePicker({
               strokeWidth={1.85}
               className="text-[var(--accent-primary)]"
             />
-            <span>Base Location</span>
+            <span>{tr("Work Area", "Area Kerja")}</span>
           </span>
           <button
             type="button"
@@ -202,7 +226,7 @@ export function TechnicianBasePicker({
                 className="text-[var(--accent-primary)]"
               />
             )}
-            <span>Use Current GPS</span>
+            <span>{tr("Use Current GPS", "Pakai GPS Saat Ini")}</span>
           </button>
         </div>
 
@@ -217,7 +241,10 @@ export function TechnicianBasePicker({
             <input
               type="text"
               data-testid="tech-area-search-input"
-              placeholder="Search area (e.g. Kukusan, Depok)"
+              placeholder={tr(
+                "Search area (e.g. Kukusan, Depok)",
+                "Cari area (mis. Kukusan, Depok)"
+              )}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -235,7 +262,11 @@ export function TechnicianBasePicker({
             onClick={() => void handleAreaSearch()}
             className="tm-tactile flex h-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-canvas)] disabled:opacity-50"
           >
-            {searching ? <Loader2 size={14} className="animate-spin" /> : "Find"}
+            {searching ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              tr("Find", "Cari")
+            )}
           </button>
         </div>
 
@@ -243,7 +274,7 @@ export function TechnicianBasePicker({
         <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2">
           <div className="min-w-0">
             <div className="text-[10.5px] font-bold text-[var(--text-secondary)]">
-              Public Area Label
+              {tr("Public Area Label", "Label Area Publik")}
             </div>
             <div
               data-testid="tech-base-area-label"
@@ -258,7 +289,9 @@ export function TechnicianBasePicker({
             onClick={() => setMapOpen((v) => !v)}
             className="shrink-0 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--accent-primary)]"
           >
-            {mapOpen ? "Hide Map" : "Adjust Pin on Map"}
+            {mapOpen
+              ? tr("Hide Map", "Sembunyikan Peta")
+              : tr("Adjust Pin on Map", "Atur Pin di Peta")}
           </button>
         </div>
 
@@ -277,7 +310,7 @@ export function TechnicianBasePicker({
 
         {helperMsg && (
           <p className="mt-1.5 text-[11px] font-semibold text-[var(--warning-title)]">
-            {helperMsg}
+            {resolveText(locale, helperMsg)}
           </p>
         )}
       </div>
@@ -288,14 +321,17 @@ export function TechnicianBasePicker({
           htmlFor="tech-private-base-address"
           className="block text-[12px] font-bold text-[var(--text-primary)]"
         >
-          Complete Base Address (Private)
+          {tr("Home Address (Private)", "Alamat Domisili (Privat)")}
         </label>
         <textarea
           id="tech-private-base-address"
           data-testid="tech-private-base-address"
           rows={2}
           required
-          placeholder="Street name, house/workshop number, and landmark for ToolMate verification..."
+          placeholder={tr(
+            "Street name, house/workshop number, and landmark for ToolMate verification...",
+            "Nama jalan, nomor rumah/bengkel, dan patokan untuk verifikasi ToolMate..."
+          )}
           value={value.privateBaseAddress}
           onChange={(e) =>
             onChange({
@@ -312,8 +348,10 @@ export function TechnicianBasePicker({
             className="mt-0.5 shrink-0 text-[var(--success-fg)]"
           />
           <span>
-            Private under UU PDP: Your full address is never shown publicly.
-            Homeowners only see your general area label and coverage radius.
+            {tr(
+              "Private under UU PDP: Your full address is never shown publicly. Homeowners only see your general area label and coverage radius.",
+              "Dilindungi UU PDP: alamat lengkap Anda tidak pernah ditampilkan ke publik. Pemilik rumah hanya melihat nama area dan jangkauan layanan Anda."
+            )}
           </span>
         </div>
       </div>
@@ -326,7 +364,7 @@ export function TechnicianBasePicker({
             strokeWidth={1.85}
             className="text-[var(--accent-primary)]"
           />
-          <span>Max Service Radius</span>
+          <span>{tr("Max Service Radius", "Jangkauan Layanan Maksimal")}</span>
         </span>
         <div className="mt-1.5 grid grid-cols-4 gap-1.5">
           {TECH_SERVICE_RADIUS_OPTIONS.map((km) => {
@@ -354,7 +392,10 @@ export function TechnicianBasePicker({
           })}
         </div>
         <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-          You only appear in homeowner recommendations within {value.serviceRadiusKm} km of your base.
+          {tr(
+            `You only appear in homeowner recommendations within ${value.serviceRadiusKm} km of your base.`,
+            `Anda hanya muncul di rekomendasi pemilik rumah dalam ${value.serviceRadiusKm} km dari area kerja Anda.`
+          )}
         </p>
       </div>
     </div>

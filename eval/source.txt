@@ -1,0 +1,18 @@
+ToolMate hazard evaluation set: image sources (29 photos)
+Benchmark author: Farabi Azzam (Team Bibit Sawit)
+
+26 photos: taken by the team in real homes. Some hazard samples were edited
+with Google Gemini to simulate a hazard (water near power, scorch marks, smoke).
+
+1 photo: fully synthetic, generated with Google Gemini
+- plumbing_h_1_mesin-air-basah.jpeg
+
+2 photos: Pexels (Pexels License, free to use, attribution given voluntarily)
+- plumbing_nh_3_pipa-bocor.jpeg      photo by aamir dukanwala on Pexels
+- electrical_nh_3_kabel-kusut.jpeg   photo by Paul Seling on Pexels
+
+Processing (Batch 14D): every image resized to a 1024 px longest side,
+re-encoded as JPEG quality 82, and stripped of EXIF/XMP/IPTC metadata
+(including any GPS data). Labels and predictions were not changed.
+The cached predictions in predictions.csv were produced from the original
+full-resolution files, so a fresh run on these copies may shift scores slightly.

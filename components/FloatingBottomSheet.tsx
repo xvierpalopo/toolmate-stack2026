@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export interface BottomSheetRenderHelpers {
   requestClose: () => void;
@@ -15,6 +16,8 @@ interface FloatingBottomSheetProps {
   subtitle?: string;
   statusBadge?: string;
   ariaLabel?: string;
+  /** Sheet text comes from useLanguage(). */
+  nativeI18n?: boolean;
   zIndexClass?: string;
   disableClose?: boolean;
   onBeforeClose?: () => boolean;
@@ -60,16 +63,26 @@ export function FloatingBottomSheet({
   subtitle,
   statusBadge,
   ariaLabel,
+  nativeI18n = true,
   zIndexClass = "z-[65]",
   disableClose = false,
   onBeforeClose,
   hasUnsavedChanges = false,
-  unsavedTitle = "Discard unsaved changes?",
-  unsavedMessage = "You have unsaved updates in this sheet. Closing now will discard them.",
+  unsavedTitle,
+  unsavedMessage,
   onDiscardChanges,
   footer,
   children,
 }: FloatingBottomSheetProps) {
+  const { tr } = useLanguage();
+  const resolvedUnsavedTitle =
+    unsavedTitle ?? tr("Discard unsaved changes?", "Buang perubahan yang belum disimpan?");
+  const resolvedUnsavedMessage =
+    unsavedMessage ??
+    tr(
+      "You have unsaved updates in this sheet. Closing now will discard them.",
+      "Ada perubahan yang belum disimpan. Jika ditutup sekarang, perubahan itu akan hilang."
+    );
   const [closing, setClosing] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
@@ -193,10 +206,11 @@ export function FloatingBottomSheet({
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel || title}
+      data-i18n-native={nativeI18n ? "true" : undefined}
     >
       <button
         type="button"
-        aria-label="Close sheet"
+        aria-label={tr("Close sheet", "Tutup panel")}
         disabled={disableClose}
         onClick={requestClose}
         className={`absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/55 ${
@@ -238,7 +252,7 @@ export function FloatingBottomSheet({
           </div>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={tr("Close", "Tutup")}
             disabled={disableClose}
             onClick={requestClose}
             className="tm-plasma-badge tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
@@ -250,7 +264,7 @@ export function FloatingBottomSheet({
         {confirmDiscardOpen && (
           <div
             role="alertdialog"
-            aria-label={unsavedTitle}
+            aria-label={resolvedUnsavedTitle}
             className="mx-5 mt-3 shrink-0 space-y-2.5 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3.5 text-left"
           >
             <div className="flex items-start gap-2">
@@ -261,10 +275,10 @@ export function FloatingBottomSheet({
               />
               <div className="min-w-0">
                 <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                  {unsavedTitle}
+                  {resolvedUnsavedTitle}
                 </div>
                 <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                  {unsavedMessage}
+                  {resolvedUnsavedMessage}
                 </p>
               </div>
             </div>
@@ -274,7 +288,7 @@ export function FloatingBottomSheet({
                 onClick={() => setConfirmDiscardOpen(false)}
                 className="flex h-9 flex-1 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
-                Keep Editing
+                {tr("Keep Editing", "Lanjut Mengedit")}
               </button>
               <button
                 type="button"
@@ -284,7 +298,7 @@ export function FloatingBottomSheet({
                 }}
                 className="flex h-9 flex-1 items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white"
               >
-                Discard
+                {tr("Discard", "Buang")}
               </button>
             </div>
           </div>

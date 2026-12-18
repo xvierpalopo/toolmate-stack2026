@@ -12,7 +12,7 @@ export function LanguageTogglePill({
   variant = "dark",
   className = "",
 }: LanguageTogglePillProps) {
-  const { locale, setLocale } = useLanguage();
+  const { locale, setLocale, tr } = useLanguage();
 
   const containerCls =
     variant === "dark"
@@ -28,7 +28,7 @@ export function LanguageTogglePill({
   return (
     <div
       role="group"
-      aria-label="Language switcher"
+      aria-label={tr("Language switcher", "Pilihan bahasa")}
       data-testid="language-toggle-pill"
       className={`inline-flex h-8 items-center rounded-lg border p-0.5 text-[11px] font-extrabold ${containerCls} ${className}`}
     >

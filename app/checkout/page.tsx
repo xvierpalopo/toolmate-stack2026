@@ -10,12 +10,18 @@ import {
   ChevronLeft,
   FileText,
 } from "lucide-react";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import { HomeownerStepIndicator } from "@/components/HomeownerStepIndicator";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import { EscrowLockBadge } from "@/components/EscrowLockBadge";
 import { UserAvatar } from "@/components/UserAvatar";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import {
+  formatRupiahLocale,
+  localizeSlotLabel,
+  localizeSpecialty,
+} from "@/lib/demoLocalization";
 import {
   MidtransPaymentSheet,
   type MidtransChargeBundle,
@@ -39,7 +45,7 @@ interface CheckoutDraftRecord {
 function CheckoutPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useLanguage();
+  const { locale, t, tr } = useLanguage();
   const carryReportMode = searchParams.get("carryReport") === "1";
   const rawConsultCredit = Number(searchParams.get("consultCredit") || 0);
   const queryRequestId = searchParams.get("requestId")?.trim() || null;
@@ -376,11 +382,15 @@ function CheckoutPageInner() {
     }, 650);
   }
 
+  const chargingRef = useRef(false);
+
   async function runChargeFlow(
     existingBookingId: string | null,
     method: PaymentGatewayMethod,
     bank: PaymentVaBank
   ) {
+    if (chargingRef.current) return;
+    chargingRef.current = true;
     setCharging(true);
     setChargeError(null);
     setStatusMessage(null);
@@ -450,11 +460,13 @@ function CheckoutPageInner() {
         // Ignore storage errors
       }
     } finally {
+      chargingRef.current = false;
       setCharging(false);
     }
   }
 
   function handleOpenPaymentSheet() {
+    if (charging || chargingRef.current || backupSubmitting) return;
     if (confirmed) {
       router.push("/bookings");
       return;
@@ -646,23 +658,37 @@ function CheckoutPageInner() {
     router.push(destination);
   }
 
+  const backToTechHref = (() => {
+    const p = new URLSearchParams();
+    if (carryReportMode) p.set("carryReport", "1");
+    if (hasConsultCredit) p.set("consultCredit", String(ONLINE_CONSULT_FEE_IDR));
+    if (effectiveRequestId) p.set("requestId", effectiveRequestId);
+    const qs = p.toString();
+    return qs ? `/technicians?${qs}` : "/technicians";
+  })();
+
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16"
+    >
       {/* Top Row */}
       <div
         className={`flex items-center justify-between ${!authUser ? "pr-[84px]" : ""}`}
       >
         <Link
-          href="/technicians"
-          aria-label="Back to technician picker"
+          href={backToTechHref}
+          aria-label={tr("Back to technician picker", "Kembali ke pilih teknisi")}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
       </div>
 
+      <HomeownerStepIndicator currentStep={4} className="mt-3" />
+
       <h1 className="mt-3 text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-        Booking Summary
+        {tr("Booking Summary", "Ringkasan Pesanan")}
       </h1>
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
@@ -683,10 +709,10 @@ function CheckoutPageInner() {
                 />
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Technician
+                    {tr("Technician", "Teknisi")}
                   </div>
                   <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                    {selectedTechName} · {selectedTechSpecialty}
+                    {selectedTechName} · {localizeSpecialty(locale, selectedTechSpecialty)}
                   </div>
                 </div>
               </div>
@@ -697,10 +723,10 @@ function CheckoutPageInner() {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Schedule &amp; Area
+                    {tr("Schedule & Area", "Jadwal & Area")}
                   </div>
                   <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                    {selectedSlotLabel} · {userLocation.area}
+                    {localizeSlotLabel(locale, selectedSlotLabel)} · {userLocation.area}
                   </div>
                 </div>
               </div>
@@ -711,10 +737,12 @@ function CheckoutPageInner() {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    Attachment
+                    {tr("Attachment", "Lampiran")}
                   </div>
                   <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                    Pre-Visit Job Brief + 1 Photo attached
+                    {stage1Pricing.consultCredit > 0
+                      ? tr("Pre-Visit Job Brief + 1 Photo attached", "Ringkasan Tugas Pra-Kunjungan + 1 Foto terlampir")
+                      : tr("Consultation Report + 1 Photo attached", "Laporan Konsultasi + 1 Foto terlampir")}
                   </div>
                 </div>
               </div>
@@ -723,8 +751,12 @@ function CheckoutPageInner() {
             <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
             <div className="flex items-center justify-between text-[13px]">
-              <span className="text-[var(--text-secondary)]">On-Site Inspection Fee</span>
-              <span className="font-semibold text-[var(--text-primary)]">Rp 35,000</span>
+              <span className="text-[var(--text-secondary)]">
+                {tr("On-Site Inspection Fee", "Biaya Pengecekan di Lokasi")}
+              </span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {formatRupiahLocale(locale, 35000)}
+              </span>
             </div>
             {stage1Pricing.consultCredit > 0 && (
               <div
@@ -733,9 +765,9 @@ function CheckoutPageInner() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
-                  <span>Online Tech Consultant Credit</span>
+                  <span>{tr("Online Tech Consultant Credit", "Potongan Konsultan Teknis Online")}</span>
                 </span>
-                <span>-Rp 15,000</span>
+                <span>-{formatRupiahLocale(locale, 15000)}</span>
               </div>
             )}
             <div className="mt-2 flex items-center justify-between">
@@ -746,15 +778,21 @@ function CheckoutPageInner() {
                 data-testid="checkout-total-amount"
                 className="font-display text-[18px] font-extrabold text-[var(--text-primary)]"
               >
-                {formatRupiah(stage1Pricing.payableAmount)}
+                {formatRupiahLocale(locale, stage1Pricing.payableAmount)}
               </span>
             </div>
             <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
               <EscrowLockBadge size="sm" />
               <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
                 {stage1Pricing.consultCredit > 0
-                  ? "Your Rp 15,000 Online Tech Consultant fee is credited toward the Rp 35,000 inspection fee, so you pay Rp 20,000 now. If you approve the repair quote, the full Rp 35,000 still deducts from your repair total."
-                  : `Held safely with Payment Protection. Credited in full toward your repair quote if you approve. ${t("refund.originalMethodShort")}`}
+                  ? tr(
+                      "Your Rp 15,000 Online Tech Consultant fee is credited toward the Rp 35,000 inspection fee, so you pay Rp 20,000 now. If you approve the repair quote, the full Rp 35,000 still deducts from your repair total.",
+                      "Biaya Konsultan Teknis Online Rp 15.000 langsung memotong biaya pengecekan Rp 35.000, sehingga Anda cukup bayar Rp 20.000 sekarang. Jika penawaran perbaikan disetujui, penuh Rp 35.000 tetap memotong total tagihan."
+                    )
+                  : tr(
+                      "Held with Payment Protection. Deducts 100% from your repair quote when approved.",
+                      "Ditahan lewat Perlindungan Pembayaran dan memotong 100% tagihan perbaikan saat disetujui."
+                    )}
               </p>
             </div>
           </section>
@@ -786,21 +824,57 @@ function CheckoutPageInner() {
                   href="/technicians"
                   className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12px] font-bold text-[var(--danger-fg)]"
                 >
-                  Choose Another Slot
+                  {tr("Choose Another Schedule", "Pilih Jadwal Lain")}
                 </Link>
               )}
             </div>
           )}
 
+          {/* Hard-cue highlight box directly above Pay CTA */}
+          <div
+            data-testid="checkout-fee-deduction-cue"
+            className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left"
+          >
+            <div className="flex items-center gap-2 text-[12.5px] font-extrabold text-[var(--success-fg)]">
+              <CheckCircle2 size={15} strokeWidth={2.2} className="shrink-0" />
+              <span>
+                {tr(
+                  "Rp 35,000 deducts 100% from your repair bill (not an extra fee)",
+                  "Rp 35.000 memotong tagihan perbaikan 100% (bukan biaya tambahan)"
+                )}
+              </span>
+            </div>
+            <ul className="mt-2 space-y-1 text-[11.5px] leading-snug text-[var(--text-primary)]">
+              <li className="flex items-start gap-1.5">
+                <span aria-hidden="true" className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-[var(--success-fg)]" />
+                <span>
+                  {tr(
+                    "If the technician declines or misses the 15-minute window, switch pros for free or cancel.",
+                    "Jika teknisi menolak atau lewat 15 menit, pindah teknisi gratis atau batalkan."
+                  )}
+                </span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span aria-hidden="true" className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-[var(--success-fg)]" />
+                <span>
+                  {t("refund.originalMethodShort")}
+                </span>
+              </li>
+            </ul>
+          </div>
+
           <button
             type="button"
+            disabled={charging || backupSubmitting}
             onClick={handleOpenPaymentSheet}
             data-testid="checkout-pay-cta"
-            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32]"
+            className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[15px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {hasActiveInvoice
-              ? `Resume Payment (${formatRupiah(stage1Pricing.payableAmount)})`
-              : `Pay ${formatRupiah(stage1Pricing.payableAmount)}`}
+            {charging || backupSubmitting
+              ? tr("Preparing payment...", "Menyiapkan pembayaran...")
+              : hasActiveInvoice
+                ? `${tr("Resume Payment", "Lanjutkan Pembayaran")} (${formatRupiahLocale(locale, stage1Pricing.payableAmount)})`
+                : `${tr("Pay", "Bayar")} ${formatRupiahLocale(locale, stage1Pricing.payableAmount)}`}
           </button>
         </div>
       </div>
@@ -827,7 +901,7 @@ function CheckoutPageInner() {
         onInstantBackupPay={handleInstantBackupPay}
         backupSubmitting={backupSubmitting}
         confirmed={confirmed}
-        confirmedCtaLabel="View Booking"
+        confirmedCtaLabel={tr("View Booking", "Lihat Pesanan")}
         onConfirmedNavigate={() => router.push("/bookings")}
         onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}
         onChangeTechnician={() => {
@@ -845,7 +919,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16" />
+        <div data-i18n-native="true" className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16" />
       }
     >
       <CheckoutPageInner />

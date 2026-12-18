@@ -266,6 +266,95 @@ export function getWibBlockKeyFromIso(
   return `${startStr}-${endStr}`;
 }
 
+export function getStartOfTodayWibIso(now: Date = new Date()): string {
+  const todayKey = getWibDateKey(now);
+  return `${todayKey}T00:00:00+07:00`;
+}
+
+export interface DeduplicableAvailabilitySlot {
+  id: string;
+  technician_id?: string;
+  slot_start: string;
+  slot_end: string;
+  is_locked?: boolean;
+  has_active_booking?: boolean;
+}
+
+export interface DeduplicateSlotsOptions {
+  technicianIdFallback?: string;
+  activeSlotIds?: ReadonlySet<string>;
+  referencedSlotIds?: ReadonlySet<string>;
+}
+
+function normalizeSlotTimestampKey(iso: string): string {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? String(ms) : iso;
+}
+
+function getSlotDedupePriority(
+  slot: DeduplicableAvailabilitySlot,
+  activeSlotIds?: ReadonlySet<string>,
+  referencedSlotIds?: ReadonlySet<string>
+): number {
+  let score = 0;
+  if (slot.has_active_booking || activeSlotIds?.has(slot.id)) {
+    score += 4;
+  }
+  if (referencedSlotIds?.has(slot.id)) {
+    score += 2;
+  }
+  if (slot.is_locked) {
+    score += 1;
+  }
+  return score;
+}
+
+/**
+ * Pure deterministic deduplication for availability_slots by
+ * (technician_id, slot_start, slot_end). Preserves rows with an active booking
+ * or booking reference or lock; breaks ties deterministically by earliest id.
+ */
+export function deduplicateAvailabilitySlots<T extends DeduplicableAvailabilitySlot>(
+  slots: readonly T[],
+  options?: DeduplicateSlotsOptions
+): T[] {
+  const bestByKey = new Map<string, { slot: T; priority: number }>();
+  const activeSlotIds = options?.activeSlotIds;
+  const referencedSlotIds = options?.referencedSlotIds;
+  const fallbackTechId = options?.technicianIdFallback ?? "";
+
+  for (const slot of slots) {
+    const techId = slot.technician_id ?? fallbackTechId;
+    const key = `${techId}|${normalizeSlotTimestampKey(slot.slot_start)}|${normalizeSlotTimestampKey(slot.slot_end)}`;
+    const priority = getSlotDedupePriority(slot, activeSlotIds, referencedSlotIds);
+    const existing = bestByKey.get(key);
+
+    if (
+      !existing ||
+      priority > existing.priority ||
+      (priority === existing.priority && slot.id.localeCompare(existing.slot.id) < 0)
+    ) {
+      bestByKey.set(key, { slot, priority });
+    }
+  }
+
+  return Array.from(bestByKey.values())
+    .map((entry) => entry.slot)
+    .sort((a, b) => {
+      const aStart = Date.parse(a.slot_start);
+      const bStart = Date.parse(b.slot_start);
+      if (Number.isFinite(aStart) && Number.isFinite(bStart) && aStart !== bStart) {
+        return aStart - bStart;
+      }
+      const aEnd = Date.parse(a.slot_end);
+      const bEnd = Date.parse(b.slot_end);
+      if (Number.isFinite(aEnd) && Number.isFinite(bEnd) && aEnd !== bEnd) {
+        return aEnd - bEnd;
+      }
+      return a.id.localeCompare(b.id);
+    });
+}
+
 export function isSlotPassedWib(
   slotStartIso: string,
   now: Date = new Date(),
@@ -627,6 +716,8 @@ export async function ensureUpcomingSlotsForTechnician(params: {
   workingHours: WorkingHoursConfig;
   dayOverrides?: Record<string, ScheduleDayOverride>;
   existingSlots: AvailabilitySlot[];
+  activeSlotIds?: ReadonlySet<string>;
+  referencedSlotIds?: ReadonlySet<string>;
   days?: number;
   now?: Date;
 }): Promise<AvailabilitySlot[]> {
@@ -644,16 +735,26 @@ export async function ensureUpcomingSlotsForTechnician(params: {
       workingHours,
       dayOverrides = {},
       existingSlots,
+      activeSlotIds,
+      referencedSlotIds,
       days = 7,
       now = new Date(),
     } = params;
+
+    const dedupedExisting = deduplicateAvailabilitySlots(
+      existingSlots.filter((slot) => slot.technician_id === technicianId),
+      {
+        technicianIdFallback: technicianId,
+        activeSlotIds,
+        referencedSlotIds,
+      }
+    );
 
     const dates = getNextWibDates(days, now);
     const existingDateKeys = new Set<string>();
     const existingStartMs = new Set<number>();
 
-    for (const slot of existingSlots) {
-      if (slot.technician_id !== technicianId) continue;
+    for (const slot of dedupedExisting) {
       existingDateKeys.add(getWibDateKey(slot.slot_start));
       const ms = new Date(slot.slot_start).getTime();
       if (Number.isFinite(ms)) {
@@ -696,7 +797,7 @@ export async function ensureUpcomingSlotsForTechnician(params: {
     }
 
     if (rowsToInsert.length === 0) {
-      return existingSlots;
+      return dedupedExisting;
     }
 
     try {
@@ -708,13 +809,20 @@ export async function ensureUpcomingSlotsForTechnician(params: {
         );
 
       if (!error && Array.isArray(data) && data.length > 0) {
-        return [...existingSlots, ...(data as AvailabilitySlot[])];
+        return deduplicateAvailabilitySlots(
+          [...dedupedExisting, ...(data as AvailabilitySlot[])],
+          {
+            technicianIdFallback: technicianId,
+            activeSlotIds,
+            referencedSlotIds,
+          }
+        );
       }
     } catch {
       // Safe fallback for read-only or mock environments
     }
 
-    return existingSlots;
+    return dedupedExisting;
   })();
 
   inFlightSlotEnsure.set(inFlightKey, run);

@@ -17,10 +17,12 @@ import {
   resolveOptionalAuth,
 } from "@/lib/authGuard";
 import {
+  deduplicateAvailabilitySlots,
   ensureUpcomingSlotsForTechnician,
   extractDayOverrides,
   formatWorkingHoursSummary,
   getNextWibDates,
+  getStartOfTodayWibIso,
   getWibBlockKeyFromIso,
   getWibDateKey,
   isRealAuthenticatedUser,
@@ -244,6 +246,7 @@ async function buildTechnicianSchedulePayload(params: {
   const dayOverrides = extractDayOverrides(tech.verification_profile);
   const dates = getNextWibDates(7, now);
   const windowDateSet = new Set(dates.map((d) => d.dateKey));
+  const startOfTodayWib = getStartOfTodayWibIso(now);
 
   const { data: rawSlots, error: slotsErr } = await admin
     .from("availability_slots")
@@ -251,71 +254,80 @@ async function buildTechnicianSchedulePayload(params: {
       "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
     )
     .eq("technician_id", tech.id)
+    .gte("slot_start", startOfTodayWib)
     .order("slot_start", { ascending: true });
 
   if (slotsErr) {
     throw new Error(slotsErr.message || "Failed to load availability slots.");
   }
 
-  const materializedSlots = await ensureUpcomingSlotsForTechnician({
-    admin,
-    technicianId: tech.id,
-    workingHours,
-    dayOverrides,
-    existingSlots: (rawSlots ?? []) as AvailabilitySlot[],
-    days: 7,
-    now,
-  });
-
-  const windowSlots = materializedSlots
-    .filter((s) => windowDateSet.has(getWibDateKey(s.slot_start)))
-    .sort(
-      (a, b) =>
-        new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime()
-    );
-
-  const slotIds = windowSlots.map((s) => s.id);
+  const typedRawSlots = (rawSlots ?? []) as AvailabilitySlot[];
   const activeSlotIds = new Set<string>();
 
-  if (slotIds.length > 0) {
+  if (typedRawSlots.length > 0) {
+    const rawSlotIdSet = new Set(typedRawSlots.map((s) => s.id));
     const { data: activeBookings } = await admin
       .from("bookings")
       .select("slot_id")
-      .in("slot_id", slotIds)
+      .eq("technician_id", tech.id)
       .in("status", ALL_ACTIVE_STATUSES);
 
     for (const b of activeBookings ?? []) {
-      if (b.slot_id) {
+      if (b.slot_id && rawSlotIdSet.has(String(b.slot_id))) {
         activeSlotIds.add(String(b.slot_id));
       }
     }
   }
 
-  const slotViews: ScheduleSlotView[] = windowSlots.map((slot) => {
-    const dateKey = getWibDateKey(slot.slot_start);
-    const blockKey = getWibBlockKeyFromIso(slot.slot_start, slot.slot_end);
-    const isLocked = Boolean(slot.is_locked);
-    const hasActiveBooking = activeSlotIds.has(slot.id);
-    const isPassed = isSlotPassedWib(slot.slot_start, now, 30);
-
-    return {
-      id: slot.id,
-      technician_id: slot.technician_id,
-      date_key: dateKey,
-      block_key: blockKey,
-      label: formatSlotRangeWib(slot.slot_start, slot.slot_end),
-      slot_start: slot.slot_start,
-      slot_end: slot.slot_end,
-      is_locked: isLocked,
-      has_active_booking: hasActiveBooking,
-      is_passed: isPassed,
-      is_available:
-        !isLocked && !hasActiveBooking && (!realMode || !isPassed),
-      travel_buffer_minutes: Number(
-        slot.travel_buffer_minutes ?? TRAVEL_BUFFER_MINUTES
-      ),
-    };
+  const dedupedRawSlots = deduplicateAvailabilitySlots(typedRawSlots, {
+    technicianIdFallback: tech.id,
+    activeSlotIds,
   });
+
+  const materializedSlots = await ensureUpcomingSlotsForTechnician({
+    admin,
+    technicianId: tech.id,
+    workingHours,
+    dayOverrides,
+    existingSlots: dedupedRawSlots,
+    activeSlotIds,
+    days: 7,
+    now,
+  });
+
+  const windowSlots = deduplicateAvailabilitySlots(
+    materializedSlots.filter((s) => windowDateSet.has(getWibDateKey(s.slot_start))),
+    { technicianIdFallback: tech.id, activeSlotIds }
+  );
+
+  const slotViews: ScheduleSlotView[] = deduplicateAvailabilitySlots(
+    windowSlots.map((slot) => {
+      const dateKey = getWibDateKey(slot.slot_start);
+      const blockKey = getWibBlockKeyFromIso(slot.slot_start, slot.slot_end);
+      const isLocked = Boolean(slot.is_locked);
+      const hasActiveBooking = activeSlotIds.has(slot.id);
+      const isPassed = isSlotPassedWib(slot.slot_start, now, 30);
+
+      return {
+        id: slot.id,
+        technician_id: slot.technician_id,
+        date_key: dateKey,
+        block_key: blockKey,
+        label: formatSlotRangeWib(slot.slot_start, slot.slot_end),
+        slot_start: slot.slot_start,
+        slot_end: slot.slot_end,
+        is_locked: isLocked,
+        has_active_booking: hasActiveBooking,
+        is_passed: isPassed,
+        is_available:
+          !isLocked && !hasActiveBooking && (!realMode || !isPassed),
+        travel_buffer_minutes: Number(
+          slot.travel_buffer_minutes ?? TRAVEL_BUFFER_MINUTES
+        ),
+      };
+    }),
+    { technicianIdFallback: tech.id, activeSlotIds }
+  );
 
   const slotsByDate = new Map<string, ScheduleSlotView[]>();
   for (const view of slotViews) {
@@ -493,13 +505,15 @@ export async function PATCH(request: Request) {
       const now = new Date();
       const dates = getNextWibDates(7, now);
       const windowDateSet = new Set(dates.map((d) => d.dateKey));
+      const startOfTodayWib = getStartOfTodayWibIso(now);
 
       const { data: existingRows } = await admin
         .from("availability_slots")
         .select(
           "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
         )
-        .eq("technician_id", tech.id);
+        .eq("technician_id", tech.id)
+        .gte("slot_start", startOfTodayWib);
 
       const windowSlots = ((existingRows ?? []) as AvailabilitySlot[]).filter(
         (s) => windowDateSet.has(getWibDateKey(s.slot_start))
@@ -673,13 +687,15 @@ export async function PATCH(request: Request) {
       });
       if (resolved.errorResponse) return resolved.errorResponse;
       const tech = resolved.tech;
+      const startOfTodayWib = getStartOfTodayWibIso(now);
 
       const { data: existingRows } = await admin
         .from("availability_slots")
         .select(
           "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
         )
-        .eq("technician_id", tech.id);
+        .eq("technician_id", tech.id)
+        .gte("slot_start", startOfTodayWib);
 
       const allTechSlots = (existingRows ?? []) as AvailabilitySlot[];
       const dateSlots = allTechSlots.filter(

@@ -317,7 +317,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     icon: "escrow",
     title: "ToolMate Pilot Ready",
     body: "Scan an issue or choose a multi-tier verified on-site pro near you. Your Rp 35,000 inspection fee stays protected.",
-    timeLabel: "Now",
+    timeLabel: "Just now",
     href: "/home",
     read: false,
   },
@@ -327,7 +327,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
     icon: "job",
     title: "Ready for Nearby Requests",
     body: "Stay online to receive live homeowner bookings and quote approvals.",
-    timeLabel: "Now",
+    timeLabel: "Just now",
     href: "/tech/jobs",
     read: false,
   },
@@ -565,6 +565,8 @@ interface DemoAppContextValue extends PersistedDemoState {
   setUserLocation: (loc: UserLocationState) => void;
   setTriageInput: (updater: (prev: TriageInputState) => TriageInputState) => void;
   setTriageResult: (result: HandyTriageResult) => void;
+  /** Drops the current AI result so /diagnosis requires a fresh /api/triage scan. */
+  invalidateTriage: () => void;
   setPreferredTechId: (techId: string | null) => void;
   setServiceRequestId: (id: string | null) => void;
   selectTechnician: (tech: TechnicianDirectoryItem) => void;
@@ -2157,6 +2159,15 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       triageResult: result,
       hasActiveScan: true,
+    }));
+  }, []);
+
+  const invalidateTriage = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      triageResult: DEFAULT_TRIAGE_RESULT,
+      hasActiveScan: false,
+      serviceRequestId: null,
     }));
   }, []);
 
@@ -4794,6 +4805,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
                   "toolmate_onboarding_done",
                   "toolmate_tour_done",
                   "toolmate_tech_tour_done",
+                  "toolmate_tech_guide_dismissed",
                 ]),
           ];
           for (const key of lsKeys) {
@@ -5347,6 +5359,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      invalidateTriage,
       setPreferredTechId,
       setServiceRequestId,
       selectTechnician,
@@ -5450,6 +5463,7 @@ export function DemoAppProvider({ children }: { children: React.ReactNode }) {
       setUserLocation,
       setTriageInput,
       setTriageResult,
+      invalidateTriage,
       setPreferredTechId,
       setServiceRequestId,
       selectTechnician,

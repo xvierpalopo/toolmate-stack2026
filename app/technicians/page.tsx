@@ -1,6 +1,13 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -13,16 +20,24 @@ import {
   Star,
 } from "lucide-react";
 import { DepokMap } from "@/components/DepokMap";
+import { HomeownerStepIndicator } from "@/components/HomeownerStepIndicator";
 import { TechnicianTrustSheet } from "@/components/TechnicianTrustSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import {
+  formatRupiahLocale,
+  localizeExperience,
+  localizeScheduleDay,
+  localizeSpecialty,
+} from "@/lib/demoLocalization";
 import { isTechniciansBrowseMode } from "@/lib/bookingRoutes";
 import { canUseOnlineConsult, ONLINE_CONSULT_FEE_IDR } from "@/lib/consultSafety";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { SERVICE_RADIUS_KM } from "@/lib/geo";
 import {
+  deduplicateAvailabilitySlots,
   getNextWibDates,
   getWibDateKey,
   isRealAuthenticatedUser,
@@ -65,7 +80,7 @@ const FILTER_OPTIONS: { id: CategoryFilter; label: string }[] = [
 function TechnicianPickerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useLanguage();
+  const { locale, t, tr } = useLanguage();
   const queryCategory = searchParams.get("category") as TradeCategory | null;
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
   const queryRequestId = searchParams.get("requestId")?.trim() || null;
@@ -131,6 +146,11 @@ function TechnicianPickerInner() {
   const [serverCreditEligible, setServerCreditEligible] = useState<boolean | null>(
     null
   );
+  const dateStripRef = useRef<HTMLDivElement | null>(null);
+  const [dateStripScroll, setDateStripScroll] = useState<{
+    canLeft: boolean;
+    canRight: boolean;
+  }>({ canLeft: false, canRight: false });
 
   const effectiveRequestId = queryRequestId || serviceRequestId;
 
@@ -285,9 +305,19 @@ function TechnicianPickerInner() {
   ]);
 
   const filteredTechs = useMemo<ExtendedTechnicianItem[]>(() => {
+    const normalizeTechSlots = (
+      list: ExtendedTechnicianItem[]
+    ): ExtendedTechnicianItem[] =>
+      list.map((tech) => ({
+        ...tech,
+        slots: deduplicateAvailabilitySlots(tech.slots, {
+          technicianIdFallback: tech.id,
+        }),
+      }));
+
     const cachedTarget = categoryCache[cacheKey];
     if (cachedTarget !== undefined) {
-      return cachedTarget;
+      return normalizeTechSlots(cachedTarget);
     }
 
     const cachedPrev =
@@ -295,7 +325,7 @@ function TechnicianPickerInner() {
         ? categoryCache[displayedCacheKey]
         : undefined;
     if (cachedPrev !== undefined) {
-      return cachedPrev;
+      return normalizeTechSlots(cachedPrev);
     }
 
     const filterByCategory = (
@@ -305,7 +335,7 @@ function TechnicianPickerInner() {
 
     const fromLive = filterByCategory(liveTechnicians, category);
     if (fromLive.length > 0) {
-      return fromLive;
+      return normalizeTechSlots(fromLive);
     }
 
     const fromFallback = getFallbackTechniciansForCoords(
@@ -313,7 +343,7 @@ function TechnicianPickerInner() {
       category,
       techBaseOverrides
     );
-    return fromFallback;
+    return normalizeTechSlots(fromFallback);
   }, [
     cacheKey,
     category,
@@ -382,14 +412,18 @@ function TechnicianPickerInner() {
         )
       );
       if (nextDateOpt) {
+        const nextLabel = localizeScheduleDay(locale, nextDateOpt);
         return {
           effectiveDateKey: nextDateOpt.dateKey,
-          notice: `Today's time slots have passed — showing ${nextDateOpt.label}.`,
+          notice:
+            locale === "id"
+              ? `Jadwal hari ini sudah lewat — menampilkan ${nextLabel}.`
+              : `Today's time slots have passed — showing ${nextLabel}.`,
         };
       }
     }
     return { effectiveDateKey: todayDateKey, notice: null as string | null };
-  }, [activeTech, dateOptions, realMode, selectedDateKey, todayDateKey]);
+  }, [activeTech, dateOptions, locale, realMode, selectedDateKey, todayDateKey]);
 
   const effectiveDateKey = autoAdvanceResult.effectiveDateKey;
   const autoAdvancedNotice = autoAdvanceResult.notice;
@@ -410,7 +444,7 @@ function TechnicianPickerInner() {
   const formatSelectedSlotWithDay = (slot: ExtendedSlotItem) => {
     const dk = getSlotDateKey(slot);
     const opt = dateOptions.find((d) => d.dateKey === dk);
-    return opt ? `${opt.label} · ${slot.label}` : slot.label;
+    return opt ? `${localizeScheduleDay(locale, opt)} · ${slot.label}` : slot.label;
   };
 
   function handleSelectTech(tech: ExtendedTechnicianItem) {
@@ -453,6 +487,56 @@ function TechnicianPickerInner() {
     carryReportMode,
     hasConsultCredit,
   });
+
+  const syncDateStripScroll = useCallback(() => {
+    const el = dateStripRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const nextCanLeft = el.scrollLeft > 2;
+    const nextCanRight = maxScroll > 2 && el.scrollLeft < maxScroll - 2;
+    setDateStripScroll((prev) =>
+      prev.canLeft === nextCanLeft && prev.canRight === nextCanRight
+        ? prev
+        : { canLeft: nextCanLeft, canRight: nextCanRight }
+    );
+  }, []);
+
+  const scrollDateStrip = useCallback((direction: -1 | 1) => {
+    const el = dateStripRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 180, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const el = dateStripRef.current;
+    if (!el) return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      syncDateStripScroll();
+    });
+
+    const handleWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const atStart = el.scrollLeft <= 0 && event.deltaY < 0;
+      const atEnd =
+        el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 &&
+        event.deltaY > 0;
+      if (atStart || atEnd) return;
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+      syncDateStripScroll();
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    window.addEventListener("resize", syncDateStripScroll);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      el.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("resize", syncDateStripScroll);
+    };
+  }, [activeTech?.id, browseMode, dateOptions.length, hasVisibleTechs, syncDateStripScroll]);
 
   async function handleContinue() {
     if (!activeTech) return;
@@ -499,7 +583,10 @@ function TechnicianPickerInner() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+    <div
+      data-i18n-native="true"
+      className="flex w-full min-w-0 flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8"
+    >
       {/* Top Row (leaves right clearance for Demo pill) */}
       <div className="flex items-center justify-between gap-2 pr-[84px]">
         <Link
@@ -512,7 +599,7 @@ function TechnicianPickerInner() {
                   ? "/home"
                   : "/diagnosis"
           }
-          aria-label={browseMode ? "Back to home" : "Back"}
+          aria-label={browseMode ? tr("Back to home", "Kembali ke beranda") : t("common.back")}
           className="tm-tactile flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -526,18 +613,25 @@ function TechnicianPickerInner() {
           <span className="truncate">{userLocation.area}</span>
           {liveGpsActive && (
             <span className="shrink-0 rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
-              Live GPS
+              {tr("Live GPS", "GPS Aktif")}
             </span>
           )}
         </button>
       </div>
+
+      {!browseMode && !isRebookMode && (
+        <HomeownerStepIndicator currentStep={3} className="mt-3" />
+      )}
 
       <div className="mt-3 w-full text-left">
         <h1 className="w-full font-display text-[22px] font-extrabold leading-tight text-[var(--text-primary)]">
           {t("technicians.title")}
         </h1>
         <p className="mt-1 text-xs leading-[18px] text-[var(--text-secondary)]">
-          All pros pass 3-Tier Identity, Competency &amp; Track Record checks
+          {tr(
+            "Compare verified skills, ratings, and distance so you can pick the pro you trust.",
+            "Bandingkan keahlian terverifikasi, rating, dan jarak agar Anda bebas memilih teknisi yang paling pas."
+          )}
         </p>
       </div>
 
@@ -549,11 +643,17 @@ function TechnicianPickerInner() {
       {hasConsultCredit && (
         <div className="mt-2.5 space-y-1 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--success-fg)]">
           <div>
-            Online Tech Consultant credit (-Rp 15,000) active · Pay Rp 20,000 for your Rp 35,000 on-site inspection.
+            {tr(
+              "Online Tech Consultant credit (-Rp 15,000) active · Pay Rp 20,000 for your Rp 35,000 on-site inspection.",
+              "Potongan Konsultan Teknis Online (-Rp 15.000) aktif · Cukup bayar Rp 20.000 untuk biaya pengecekan Rp 35.000."
+            )}
           </div>
           {preferredConsultantOutOfRadius && (
             <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-              Your online specialist is outside your service area, so your -Rp 15,000 credit still applies to any nearby verified pro below.
+              {tr(
+                "Your online specialist is outside your service area, so your -Rp 15,000 credit still applies to any nearby verified pro below.",
+                "Konsultan online Anda berada di luar area layanan, namun potongan Rp 15.000 tetap berlaku untuk teknisi terdekat di bawah."
+              )}
             </div>
           )}
         </div>
@@ -563,7 +663,12 @@ function TechnicianPickerInner() {
         <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3.5 py-2.5 text-left text-[12px] font-semibold text-[var(--warning-title)]">
           <div className="flex items-center gap-2">
             <AlertCircle size={15} strokeWidth={1.75} className="shrink-0" />
-            <span>{fetchError}</span>
+            <span>
+              {tr(
+                "Live availability could not refresh right now. Showing saved technician directory.",
+                "Ketersediaan langsung belum bisa dimuat. Menampilkan daftar teknisi tersimpan."
+              )}
+            </span>
           </div>
           <button
             type="button"
@@ -571,7 +676,7 @@ function TechnicianPickerInner() {
             className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#302421]/20 bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)]"
           >
             <RefreshCw size={12} strokeWidth={1.75} />
-            <span>Retry</span>
+            <span>{tr("Retry", "Coba Lagi")}</span>
           </button>
         </div>
       )}
@@ -607,7 +712,7 @@ function TechnicianPickerInner() {
 
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {/* Map & Technician Cards */}
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <DepokMap
             technicians={filteredTechs}
             selectedTechId={activeTech.id}
@@ -622,14 +727,14 @@ function TechnicianPickerInner() {
           {isOutsideDepokPilot && (
             <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
               <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
-                Showing nearest service hub · {nearestServiceHub.hubName}
+                {tr("Showing nearest service hub", "Menampilkan pusat layanan terdekat")} · {nearestServiceHub.hubName}
               </p>
               <button
                 type="button"
                 onClick={() => setLocationModalOpen(true)}
                 className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
               >
-                Switch City
+                {tr("Switch City", "Ganti Kota")}
               </button>
             </div>
           )}
@@ -641,10 +746,13 @@ function TechnicianPickerInner() {
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
               >
                 <p className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-                  No technicians cover this distance yet
+                  {tr("No technicians cover this distance yet", "Belum ada teknisi yang menjangkau jarak ini")}
                 </p>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  Try switching to another category or picking a nearby area in your service hub.
+                  {tr(
+                    "Try switching to another category or picking a nearby area in your service hub.",
+                    "Coba pilih kategori lain atau ubah area terdekat di lokasi layanan."
+                  )}
                 </p>
               </div>
             )}
@@ -720,6 +828,14 @@ function TechnicianPickerInner() {
                           <span className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
                             {tech.name}
                           </span>
+                          {idx === 0 && (
+                            <span
+                              data-testid="tech-recommended-badge"
+                              className="inline-flex shrink-0 items-center rounded-md bg-[var(--accent-tint)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--accent-primary)]"
+                            >
+                              {tr("Recommended", "Rekomendasi")}
+                            </span>
+                          )}
                           {certBadge && (
                             <span
                               data-testid="tech-cert-badge"
@@ -731,7 +847,7 @@ function TechnicianPickerInner() {
                           )}
                         </div>
                         <div className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
-                          {tech.specialty} · {tech.area}
+                          {localizeSpecialty(locale, tech.specialty)} · {tech.area}
                         </div>
                       </div>
                     </button>
@@ -739,14 +855,14 @@ function TechnicianPickerInner() {
                     <button
                       type="button"
                       onClick={() => handleSelectTech(tech)}
-                      aria-label={`Select ${tech.name}`}
+                      aria-label={tr(`Select ${tech.name}`, `Pilih ${tech.name}`)}
                       className="tm-tactile shrink-0 rounded-lg px-1.5 py-0.5 text-right focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                     >
                       <div className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
-                        Rp 35,000
+                        {formatRupiahLocale(locale, 35000)}
                       </div>
                       <div className="text-[10.5px] font-medium text-[var(--text-secondary)]">
-                        inspection
+                        {tr("Inspection", "Biaya Pengecekan")}
                       </div>
                     </button>
                   </div>
@@ -769,12 +885,14 @@ function TechnicianPickerInner() {
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span className="text-[var(--text-secondary)]">
                         {browseMode
-                          ? `~${tech.distance_km.toFixed(1)} km area`
+                          ? tr(`~${tech.distance_km.toFixed(1)} km area`, `Area ~${tech.distance_km.toFixed(1)} km`)
                           : `${tech.distance_km.toFixed(1)} km`}
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span className="text-[var(--text-secondary)]">
-                        {experienceYears}
+                        {locale === "id"
+                          ? `Pengalaman ${localizeExperience("id", experienceYears)}`
+                          : experienceYears}
                       </span>
                       <span className="text-[var(--text-secondary)]">·</span>
                       <span
@@ -783,8 +901,10 @@ function TechnicianPickerInner() {
                         }
                       >
                         {openCount > 0
-                          ? `${openCount} slot${openCount > 1 ? "s" : ""} open`
-                          : "Full"}
+                          ? locale === "id"
+                            ? `${openCount} jadwal terbuka`
+                            : `${openCount} slot${openCount > 1 ? "s" : ""} open`
+                          : tr("Full", "Penuh")}
                       </span>
                     </div>
 
@@ -795,7 +915,7 @@ function TechnicianPickerInner() {
                           : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       }`}
                     >
-                      {isSelected ? "Selected" : "Choose"}
+                      {isSelected ? tr("Selected", "Dipilih") : tr("Choose", "Pilih")}
                     </span>
                   </button>
                 </div>
@@ -806,21 +926,52 @@ function TechnicianPickerInner() {
 
         {/* Time Slot Picker & CTA */}
         {hasVisibleTechs && activeTech && (
-          <div className="space-y-3.5">
+          <div className="min-w-0 space-y-3.5">
           {!browseMode && (
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
-            <div className="flex items-center gap-2">
-              <Clock size={15} strokeWidth={1.75} className="text-[var(--accent-primary)]" />
-              <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                Pick a 2-Hour Arrival Slot
-              </h2>
+          <section className="min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <Clock size={15} strokeWidth={1.75} className="shrink-0 text-[var(--accent-primary)]" />
+                <h2 className="truncate font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
+                  {tr("Pick Arrival Schedule", "Pilih Jadwal Kedatangan")}
+                </h2>
+              </div>
+              {(dateStripScroll.canLeft || dateStripScroll.canRight) && (
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollDateStrip(-1)}
+                    disabled={!dateStripScroll.canLeft}
+                    aria-label={tr("Previous dates", "Tanggal sebelumnya")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
+                  >
+                    <ChevronLeft size={14} strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollDateStrip(1)}
+                    disabled={!dateStripScroll.canRight}
+                    aria-label={tr("More dates", "Tanggal berikutnya")}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-35"
+                  >
+                    <ChevronRight size={14} strokeWidth={2} />
+                  </button>
+                </div>
+              )}
             </div>
             <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-              Live availability with a 30-min travel buffer for {activeTech.name}.
+              {tr(
+                `Live availability with a 30-min travel buffer for ${activeTech.name}.`,
+                `Jadwal tersedia dengan jeda perjalanan 30 mnt untuk ${activeTech.name}.`
+              )}
             </p>
 
             {/* 7-Day Date Strip */}
-            <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+            <div
+              ref={dateStripRef}
+              onScroll={syncDateStripScroll}
+              className="mt-3 flex min-w-0 max-w-full gap-1.5 overflow-x-auto pb-1 touch-pan-x scroll-smooth"
+            >
               {dateOptions.map((opt) => {
                 const isActiveDay = opt.dateKey === activeDateOption?.dateKey;
                 const dayOpenCount = getSlotsForDate(
@@ -853,7 +1004,9 @@ function TechnicianPickerInner() {
                           : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] opacity-60"
                     }`}
                   >
-                    <span className="text-[11.5px] font-bold">{opt.label}</span>
+                    <span className="text-[11.5px] font-bold">
+                      {localizeScheduleDay(locale, opt)}
+                    </span>
                     <span
                       className={`text-[9.5px] font-semibold ${
                         isActiveDay
@@ -863,7 +1016,11 @@ function TechnicianPickerInner() {
                             : "text-[var(--text-secondary)]"
                       }`}
                     >
-                      {dayOpenCount > 0 ? `${dayOpenCount} open` : "Off"}
+                      {dayOpenCount > 0
+                        ? locale === "id"
+                          ? `${dayOpenCount} buka`
+                          : `${dayOpenCount} open`
+                        : tr("Off", "Tutup")}
                     </span>
                   </button>
                 );
@@ -903,7 +1060,7 @@ function TechnicianPickerInner() {
                     </span>
                     {unavailable && (
                       <span className="mt-0.5 text-[10px] font-semibold">
-                        Unavailable
+                        {tr("Unavailable", "Tidak tersedia")}
                       </span>
                     )}
                   </button>
@@ -914,15 +1071,17 @@ function TechnicianPickerInner() {
             <div className="mt-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-secondary)]">
               {pickedSlotObj ? (
                 <>
-                  Selected:{" "}
+                  {tr("Selected:", "Jadwal dipilih:")}{" "}
                   <span className="font-bold text-[var(--text-primary)]">
                     {activeTech.name} · {formatSelectedSlotWithDay(pickedSlotObj)}
                   </span>
                 </>
               ) : (
                 <span className="font-semibold text-[var(--danger-fg)]">
-                  No open slots on {activeDateOption?.label || "this day"} for{" "}
-                  {activeTech.name}. Pick another day or technician.
+                  {tr(
+                    `No open slots on ${activeDateOption ? localizeScheduleDay(locale, activeDateOption) : "this day"} for ${activeTech.name}. Pick another day or technician.`,
+                    `Tidak ada jadwal kosong pada ${activeDateOption ? localizeScheduleDay(locale, activeDateOption) : "hari ini"} untuk ${activeTech.name}. Pilih hari atau teknisi lain.`
+                  )}
                 </span>
               )}
             </div>
@@ -931,9 +1090,12 @@ function TechnicianPickerInner() {
 
           {isRebookMode && (
             <div className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-left text-[12px] text-[var(--success-fg)]">
-              <p className="font-bold">Rebook Mode · Zero Extra Fee</p>
+              <p className="font-bold">{tr("Rebook Mode · Zero Extra Fee", "Mode Pindah Teknisi · Tanpa Biaya Tambahan")}</p>
               <p className="mt-0.5 text-[var(--text-secondary)]">
-                Your Rp 35,000 inspection fee carries over automatically to the replacement technician you choose.
+                {tr(
+                  "Your Rp 35,000 inspection fee carries over automatically to the replacement technician you choose.",
+                  "Biaya pengecekan Rp 35.000 Anda otomatis diteruskan ke teknisi pengganti yang dipilih."
+                )}
               </p>
             </div>
           )}
@@ -941,7 +1103,7 @@ function TechnicianPickerInner() {
           {carryReportMode && inspectionReport.rootCause && (
             <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] p-3 text-left text-[12px]">
               <p className="font-bold text-[var(--text-primary)]">
-                Diagnostic Handover Report Attached
+                {tr("Diagnostic Report Attached", "Laporan Diagnosa Terlampir")}
               </p>
               <p className="mt-0.5 line-clamp-2 text-[var(--text-secondary)]">
                 {inspectionReport.rootCause}
@@ -961,11 +1123,13 @@ function TechnicianPickerInner() {
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-left text-[12px]"
             >
               <p className="font-display text-[13px] font-bold text-[var(--text-primary)]">
-                Browsing nearby pros
+                {tr("Browsing nearby pros", "Melihat teknisi terdekat")}
               </p>
               <p className="mt-0.5 text-[var(--text-secondary)]">
-                Run a quick Scan &amp; Consult so {activeTech.name} gets a clear
-                pre-visit brief and safety check before booking.
+                {tr(
+                  `Run a quick Scan & Consult so ${activeTech.name} gets a clear consultation report and safety check before booking.`,
+                  `Foto masalah Anda dulu agar ${activeTech.name} menerima laporan konsultasi & cek keamanan sebelum pemesanan.`
+                )}
               </p>
             </div>
           )}
@@ -985,12 +1149,12 @@ function TechnicianPickerInner() {
             className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-50"
           >
             {browseMode
-              ? `Scan & Consult with ${activeTech.name}`
+              ? tr(`Scan & Consult with ${activeTech.name}`, `Foto Masalah untuk ${activeTech.name}`)
               : isRebookMode
                 ? rebooking
-                  ? "Transferring Booking..."
-                  : "Confirm 1-Tap Rebook (Rp 0 Extra)"
-                : "Continue to Payment"}
+                  ? tr("Transferring Booking...", "Memindahkan Pesanan...")
+                  : tr("Confirm 1-Tap Rebook (Rp 0 Extra)", "Konfirmasi Pindah Teknisi (Rp 0)")
+                : tr("Continue to Payment", "Lanjut ke Pembayaran")}
           </button>
           </div>
         )}
@@ -1017,7 +1181,7 @@ export default function TechniciansPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
+        <div data-i18n-native="true" className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-8">
           <div className="h-9 w-9 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)]" />
         </div>
       }

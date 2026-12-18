@@ -20,6 +20,7 @@ import {
   isAddressFarFromGps,
 } from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   DEPOK_PILOT_CENTER,
   DEPOK_PILOT_LOCATION,
@@ -121,6 +122,7 @@ function LocationPickerModalInner({
     alsoSaveAsHome: boolean
   ) => Promise<void>;
 }) {
+  const { tr } = useLanguage();
   const matchedPreset = SERVICE_CITY_PRESETS.find(
     (p) => p.area === liveLocation.area
   );
@@ -238,14 +240,14 @@ function LocationPickerModalInner({
     <FloatingBottomSheet
       open
       onClose={onClose}
-      title={isHomeMode ? "Saved Home Location" : "Service Location"}
+      title={isHomeMode ? tr("Saved Home Location", "Lokasi Rumah Tersimpan") : tr("Service Location", "Lokasi Layanan")}
       subtitle={
         isHomeMode
-          ? "Default home pin for quick bookings"
-          : "Synced across nearby technician search & dispatch"
+          ? tr("Default home pin for quick bookings", "Pin rumah utama untuk pemesanan cepat")
+          : tr("Synced across nearby technician search & dispatch", "Dipakai untuk mencari teknisi terdekat & kunjungan")
       }
       ariaLabel={
-        isHomeMode ? "Set Saved Home Location" : "Choose Service Location"
+        isHomeMode ? tr("Set Saved Home Location", "Atur Lokasi Rumah") : tr("Choose Service Location", "Pilih Lokasi Layanan")
       }
       hasUnsavedChanges={isDirty && !(isHomeMode && !savedHomeLocation && !manualEdited)}
       footer={({ requestClose }) => (
@@ -256,7 +258,7 @@ function LocationPickerModalInner({
               onClick={requestClose}
               className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[13.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
             >
-              Cancel
+              {tr("Cancel", "Batal")}
             </button>
             <button
               type="button"
@@ -281,10 +283,10 @@ function LocationPickerModalInner({
               className="h-12 flex-[1.6] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
             >
               {isHomeMode
-                ? "Save Home Location"
+                ? tr("Save Home Location", "Simpan Lokasi Rumah")
                 : !isDirty
-                  ? "Done"
-                  : "Save Location"}
+                  ? tr("Done", "Selesai")
+                  : tr("Save Location", "Simpan Lokasi")}
             </button>
           </div>
           {isHomeMode && savedHomeLocation && (
@@ -294,7 +296,7 @@ function LocationPickerModalInner({
               className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[12px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--danger-bg)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
             >
               <Trash2 size={13} strokeWidth={1.85} />
-              <span>Clear Saved Home</span>
+              <span>{tr("Clear Saved Home", "Hapus Rumah Tersimpan")}</span>
             </button>
           )}
         </div>
@@ -321,7 +323,7 @@ function LocationPickerModalInner({
               </span>
               <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                  Use Saved Home
+                  {tr("Use Saved Home", "Pakai Rumah Tersimpan")}
                 </div>
                 <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
                   {savedHomeLocation.area} · {savedHomeLocation.address}
@@ -329,7 +331,7 @@ function LocationPickerModalInner({
               </div>
             </div>
             <span className="shrink-0 rounded-lg bg-[var(--accent-primary)] px-2.5 py-1 text-[11px] font-bold text-white">
-              Apply
+              {tr("Apply", "Pakai")}
             </span>
           </button>
         )}
@@ -346,7 +348,10 @@ function LocationPickerModalInner({
             onPickCoords={handlePickMapCoords}
           />
           <p className="mt-1.5 text-left text-[11px] text-[var(--text-secondary)]">
-            Drag the pin or tap anywhere on the map to place your exact spot.
+            {tr(
+              "Drag the pin or tap anywhere on the map to place your exact spot.",
+              "Geser pin atau ketuk peta untuk menandai titik lokasi Anda."
+            )}
           </p>
         </div>
 
@@ -364,11 +369,11 @@ function LocationPickerModalInner({
                 }
               />
               <span className="font-display text-[13px] font-bold text-[var(--text-primary)]">
-                Use Current GPS (Optional)
+                {tr("Use Current GPS (Optional)", "Pakai GPS Saat Ini (Opsional)")}
               </span>
             </div>
             <span className="inline-flex items-center rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
-              {liveGpsActive && !manualEdited ? "Live GPS" : activeArea}
+              {liveGpsActive && !manualEdited ? tr("Live GPS", "GPS Aktif") : activeArea}
             </span>
           </div>
 
@@ -401,7 +406,9 @@ function LocationPickerModalInner({
               className={liveGpsLoading ? "animate-spin shrink-0" : "shrink-0"}
             />
             <span>
-              {liveGpsLoading ? "Detecting GPS..." : "Use Current GPS"}
+              {liveGpsLoading
+                ? tr("Detecting GPS...", "Mendeteksi GPS...")
+                : tr("Use Current GPS", "Pakai GPS Saat Ini")}
             </span>
           </button>
 
@@ -416,16 +423,22 @@ function LocationPickerModalInner({
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-left">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-bold text-[var(--text-primary)]">
-              Quick Area Presets
+              {tr("Quick Area Presets", "Pilih Area Cepat")}
             </span>
             <span className="text-[10.5px] font-semibold text-[var(--text-secondary)]">
-              1-tap jump
+              {tr("1-tap jump", "1 ketuk")}
             </span>
           </div>
           <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
             {outsideServiceArea
-              ? `Outside active hubs. Nearest hub is ${nearestHub.hub.area}, or pick an area below.`
-              : "Jump the map pin to an active service area anytime."}
+              ? tr(
+                  `Outside active hubs. Nearest hub is ${nearestHub.hub.area}, or pick an area below.`,
+                  `Di luar area aktif. Area terdekat adalah ${nearestHub.hub.area}, atau pilih di bawah.`
+                )
+              : tr(
+                  "Jump the map pin to an active service area anytime.",
+                  "Pindahkan pin peta ke area layanan aktif kapan saja."
+                )}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {SERVICE_CITY_PRESETS.map((preset) => {
@@ -472,12 +485,12 @@ function LocationPickerModalInner({
                   strokeWidth={1.65}
                   className="shrink-0 text-[var(--accent-primary)]"
                 />
-                Street Address Detail
+                {tr("Street Address Detail", "Detail Alamat Jalan")}
               </span>
               {isGeocoding && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-primary)]">
                   <Loader2 size={11} className="animate-spin" />
-                  <span>Looking up...</span>
+                  <span>{tr("Looking up...", "Mencari alamat...")}</span>
                 </span>
               )}
             </span>
@@ -488,7 +501,10 @@ function LocationPickerModalInner({
                 setManualEdited(true);
                 setStreetAddress(e.target.value);
               }}
-              placeholder="Enter street address, house or unit number..."
+              placeholder={tr(
+                "Enter street address, house or unit number...",
+                "Masukkan nama jalan, nomor rumah, atau unit..."
+              )}
               className="mt-1.5 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
             />
           </label>
@@ -510,8 +526,10 @@ function LocationPickerModalInner({
                 className="mt-0.5 shrink-0"
               />
               <span>
-                Your typed address seems far from your GPS pin. Double-check so
-                your technician arrives at the right place.
+                {tr(
+                  "Your typed address seems far from your GPS pin. Double-check so your technician arrives at the right place.",
+                  "Alamat yang diketik tampak jauh dari pin GPS Anda. Periksa kembali agar teknisi datang ke lokasi yang tepat."
+                )}
               </span>
             </div>
           )}
@@ -531,7 +549,7 @@ function LocationPickerModalInner({
               className="h-4 w-4 shrink-0 rounded border-[var(--border-subtle)] accent-[#E63E32]"
             />
             <span className="text-[12px] font-semibold text-[var(--text-primary)]">
-              Save as my default home location
+              {tr("Save as my default home location", "Simpan sebagai alamat rumah utama")}
             </span>
           </label>
         )}
@@ -544,15 +562,17 @@ function LocationPickerModalInner({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                Address Privacy Protected
+                {tr("Address Privacy Protected", "Privasi Alamat Terlindungi")}
               </span>
               <span className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--success-fg)]">
-                Always On · UU PDP
+                {tr("Always On · UU PDP", "Selalu Aktif · UU PDP")}
               </span>
             </div>
             <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-secondary)]">
-              Your exact street stays hidden until a verified technician accepts
-              your order.
+              {tr(
+                "Your exact street stays hidden until a verified technician accepts your order.",
+                "Alamat lengkap Anda tetap tersembunyi sampai teknisi terverifikasi menerima pesanan."
+              )}
             </p>
           </div>
         </div>

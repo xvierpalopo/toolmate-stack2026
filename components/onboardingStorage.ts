@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 export const ONBOARDING_DONE_KEY = "toolmate_onboarding_done";
 export const TOUR_DONE_KEY = "toolmate_tour_done";
 export const TECH_TOUR_DONE_KEY = "toolmate_tech_tour_done";
+export const TECH_GUIDE_DISMISSED_KEY = "toolmate_tech_guide_dismissed";
 const TECH_TOUR_DEMO_SUPPRESS_KEY = "toolmate_tech_tour_demo_suppress";
 
 const SYNC_EVENT = "toolmate:onboarding-sync";

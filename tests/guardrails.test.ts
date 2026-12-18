@@ -27,7 +27,9 @@ import {
   PATCH as patchSchedule,
 } from "@/app/api/schedule/route";
 import {
+  deduplicateAvailabilitySlots,
   getNextWibDates,
+  getStartOfTodayWibIso,
   wibBlockToIsoRange,
 } from "@/lib/scheduleConfig";
 import { POST as postMidtransWebhook } from "@/app/api/webhooks/midtrans/route";
@@ -1078,7 +1080,13 @@ describe("ToolMate Server Guardrails (G01-G14)", () => {
   });
 
   it("G13: Cost-Sensitive Threshold Calibration (tau*) applies OPTIMAL_HAZARD_THRESHOLD", () => {
-    expect(OPTIMAL_HAZARD_THRESHOLD).toBe(40);
+    expect(OPTIMAL_HAZARD_THRESHOLD).toBe(60);
+    const evalSummary = JSON.parse(
+      readFileSync(resolve(process.cwd(), "eval/eval_summary.json"), "utf8")
+    );
+    expect(evalSummary.recommended_threshold_int).toBe(OPTIMAL_HAZARD_THRESHOLD);
+    expect(evalSummary.dataset.n_samples).toBe(29);
+    expect(evalSummary.optimal_decision.metrics.FN).toBe(0);
     const cleanRule = evaluateDeterministicSafety([], "AC kurang dingin");
     expect(cleanRule.triggered).toBe(false);
 
@@ -1350,11 +1358,11 @@ describe("Batch 5 Logic & Feature Guardrails (G15-G18)", () => {
     const plumbingProof = getCompletionProofMeta("plumbing", "/demo/ac-fixed.jpg");
     expect(plumbingProof.useIllustration).toBe(true);
     expect(plumbingProof.photoUrl).toBeNull();
-    expect(plumbingProof.badgeLabel).toBe("Pressure Tested");
+    expect(plumbingProof.badgeLabel).toBe("Verified Complete");
 
     const electricalProof = getCompletionProofMeta("electrical", "/demo/ac-fixed.jpg");
     expect(electricalProof.useIllustration).toBe(true);
-    expect(electricalProof.badgeLabel).toBe("Load & Safety Tested");
+    expect(electricalProof.badgeLabel).toBe("Verified Complete");
 
     const acProof = getCompletionProofMeta("ac", "/demo/ac-fixed.jpg");
     expect(acProof.useIllustration).toBe(false);
@@ -4030,7 +4038,7 @@ describe("Batch 10E Stress Test & Edge-Case Hardening Guardrails (G36-G39)", () 
       resolve(process.cwd(), "app/home/page.tsx"),
       "utf8"
     );
-    expect(homeSource).toContain("Scan &amp; Consult Issue");
+    expect(homeSource).toContain('t("home.scanCta")');
     expect(homeSource).not.toContain("Scan Issue Photo");
   });
 
@@ -6593,7 +6601,8 @@ describe("Batch 11C Live Human-Only Online Tech Consultant, Hazard Flag & gemini
     try {
       const models = getHandyChatModels();
       expect(models[0]).toBe("gemini-3.5-flash");
-      expect(models).toContain("gemini-2.0-flash");
+      expect(models).not.toContain("gemini-2.0-flash");
+      expect(models).toContain("gemini-3.1-flash-lite");
     } finally {
       if (prevModel !== undefined) {
         process.env.GEMINI_MODEL = prevModel;
@@ -8075,7 +8084,7 @@ describe("Batch 11E-Guardrails & Submission Hygiene (G85-G87)", () => {
     ).toBeNull();
   });
 
-  it("G87: Zero legacy ADMIN_ACCESS_PIN refs, zero forbidden developer jargon in UI copy, zero stale 8s timeouts, and single [TBD] in README", () => {
+  it("G87: Zero legacy ADMIN_ACCESS_PIN refs, zero forbidden developer jargon in UI copy, zero stale 8s timeouts, and zero [TBD] in README", () => {
     const rootDir = process.cwd();
 
     const walkFiles = (
@@ -8142,17 +8151,20 @@ describe("Batch 11E-Guardrails & Submission Hygiene (G85-G87)", () => {
       }
     }
 
-    // 3. Zero stale 8s timeout references in README.md and docs/FLOWCHART.md, and exact 1 [TBD] in README.md
+    // 3. Zero stale 8s timeout references in README.md and docs/FLOWCHART.md, and zero [TBD] in README.md (closed in Batch 14D)
     const readme = readFileSync(resolve(rootDir, "README.md"), "utf8");
     const flowchart = readFileSync(resolve(rootDir, "docs/FLOWCHART.md"), "utf8");
     expect(readme).not.toMatch(/\b8s\b|8\s*seconds?/i);
     expect(flowchart).not.toMatch(/\b8s\b|8\s*seconds?/i);
 
+    // Batch 14D: the last [TBD] is closed with the 29-photo calibration (tau* = 0.60)
     const tbdLines = readme
       .split("\n")
       .filter((line) => line.includes("TBD"));
-    expect(tbdLines).toHaveLength(1);
-    expect(tbdLines[0]).toContain("τ*");
+    expect(tbdLines).toHaveLength(0);
+    expect(readme).toContain("τ* = 0.60");
+    expect(readme).not.toMatch(/45-photo/i);
+    expect(flowchart).not.toMatch(/tau\* = 40|45-photo/);
   });
 });
 
@@ -11203,7 +11215,7 @@ describe("Batch 14A Full Bahasa Indonesia Coverage (G105-G108)", () => {
 
     expect(localizeSpecialty("id", "AC Specialist")).toBe("Spesialis AC");
     expect(localizeSpecialty("id", "Pak Budi · AC Specialist")).toBe("Pak Budi · Spesialis AC");
-    expect(localizeCategory("id", "Plumbing")).toBe("Pipa & Air");
+    expect(localizeCategory("id", "Plumbing")).toBe("Saluran & Pipa");
     expect(localizeCategory("id", "Electrical")).toBe("Kelistrikan");
     expect(localizeCategory("id", "AC Repair")).toBe("Servis AC");
     expect(localizeSymptom("id", "Water dripping from indoor unit")).toBe("Air menetes dari unit indoor");
@@ -11224,7 +11236,7 @@ describe("Batch 14A Full Bahasa Indonesia Coverage (G105-G108)", () => {
     expect(localizeUiText("id", "New Job Request")).toBe("Permintaan Pekerjaan Baru");
     expect(localizeUiText("id", "Waiting for homeowner payment")).toBe("Menunggu pembayaran pemilik rumah");
     expect(localizeUiText("id", "Exact street hidden until you accept")).toBe(
-      "Alamat lengkap tersembunyi sampai Anda menerima"
+      "Alamat lengkap tersembunyi sampai Anda menerima pesanan"
     );
     expect(localizeUiText("id", "Receive paid low-risk DIY chat requests")).not.toBe(
       "Receive paid low-risk DIY chat requests"
@@ -11246,33 +11258,838 @@ describe("Batch 14A Full Bahasa Indonesia Coverage (G105-G108)", () => {
     expect(localizeUiText("en", "Rp 15,000")).toBe("Rp 15,000");
   });
 
-  it("G107: Indonesian phrase map has no empty values, no raw enums, no engineering jargon, no comma rupiah and no stray Slot", async () => {
-    const { ID_PHRASES } = await import("@/lib/idPhrases");
-    expect(ID_PHRASES.length).toBeGreaterThan(1500);
+  it("G107: Indonesian dictionaries and demo localizer have no empty values, no raw enums, no engineering jargon, no comma rupiah and no stray Slot", async () => {
+    expect(existsSync(resolve(process.cwd(), "lib/idPhrases.ts"))).toBe(false);
+    const { DICTIONARY } = await import("@/lib/i18n");
     const jargon =
       /\b(WAITING_TECH|PENDING_CONFIRMATION|HAZARD_FLAGGED|HTTP\s?\d{3}|webhook|JSONB|UUID|blob|idempotency|HMAC|JWT|fail-closed|hazard_score|gemini|escrow)\b/i;
-    const enSeen = new Set<string>();
-    for (const [en, id] of ID_PHRASES) {
-      expect(id.trim().length, en).toBeGreaterThan(0);
-      expect(enSeen.has(en), `duplicate ${en}`).toBe(false);
-      enSeen.add(en);
-      expect((en.match(/\{\}/g) ?? []).length, en).toBe((id.match(/\{\}/g) ?? []).length);
+    for (const [key, id] of Object.entries(DICTIONARY.id)) {
+      expect(id.trim().length, key).toBeGreaterThan(0);
       expect(jargon.test(id), id).toBe(false);
       expect(/Rp\s?\d{1,3},\d{3}/.test(id), id).toBe(false);
       expect(/\bSlot\b/.test(id), id).toBe(false);
-      expect(/konsultan[^.]*teknisi kunjungan[^.]*konsultan/i.test(id), id).toBe(false);
     }
   });
 
-  it("G108: Indonesian display layer is wired for every route including /admin without touching forbidden zones", () => {
+  it("G108: Indonesian display layer is wired natively via LanguageProvider without LocaleTextBridge", () => {
     const provider = readFileSync(resolve(process.cwd(), "components/LanguageProvider.tsx"), "utf8");
-    expect(provider).toContain("<LocaleTextBridge />");
-    const bridge = readFileSync(resolve(process.cwd(), "components/LocaleTextBridge.tsx"), "utf8");
-    expect(bridge).toContain("localizeUiText");
-    expect(bridge).toContain("MutationObserver");
+    expect(provider).not.toContain("LocaleTextBridge");
+    expect(existsSync(resolve(process.cwd(), "components/LocaleTextBridge.tsx"))).toBe(false);
     const admin = readFileSync(resolve(process.cwd(), "app/admin/page.tsx"), "utf8");
     expect((admin.match(/<LanguageTogglePill/g) ?? []).length).toBeGreaterThanOrEqual(2);
     const layout = readFileSync(resolve(process.cwd(), "app/layout.tsx"), "utf8");
     expect(layout).toContain("<LanguageProvider>");
+  });
+});
+
+describe("Batch 14B-1 Native useLanguage Wave 1 (G109-G112)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  const NATIVE_SOURCES: Record<string, string> = {
+    "/": "app/page.tsx",
+    "/signup": "app/signup/page.tsx",
+    "/demo": "app/demo/page.tsx",
+    "/auth/forgot-password": "app/auth/forgot-password/page.tsx",
+    "/auth/reset-password": "app/auth/reset-password/page.tsx",
+    "/auth/verify-email": "app/auth/verify-email/page.tsx",
+    "/profile": "app/profile/page.tsx",
+    "/tech/jobs": "app/tech/jobs/page.tsx",
+    "/tech/active-job": "app/tech/active-job/page.tsx",
+    "/tech/inspection-report": "app/tech/inspection-report/page.tsx",
+    "/tech/schedule": "app/tech/schedule/page.tsx",
+    "/tech/pending-verification": "components/TechPendingVerificationGate.tsx",
+    "/admin": "app/admin/page.tsx",
+  };
+
+  const REDIRECT_STUBS: Record<string, { file: string; target: string }> = {
+    "/login": { file: "app/login/page.tsx", target: "/" },
+    "/tech/quote": { file: "app/tech/quote/page.tsx", target: "/tech/active-job" },
+    "/tech/report": { file: "app/tech/report/page.tsx", target: "/tech/inspection-report" },
+  };
+
+  it("G109: all 16 wave-1 routes render natively via useLanguage with the data-i18n-native marker", () => {
+    expect(Object.keys(NATIVE_SOURCES).length + Object.keys(REDIRECT_STUBS).length).toBe(16);
+    for (const [route, file] of Object.entries(NATIVE_SOURCES)) {
+      const src = read(file);
+      expect(src, route).toMatch(/useLanguage\(\)/);
+      expect(src, route).toMatch(/data-i18n-native="true"|\[I18N_NATIVE_ATTR\]/);
+      expect(src, route).not.toMatch(/toLocale(?:Date|Time)?String\("en-(?:US|GB)"/);
+    }
+    // Server redirect stubs have no UI of their own; they must land on a native route.
+    for (const [route, { file, target }] of Object.entries(REDIRECT_STUBS)) {
+      const src = read(file);
+      expect(src, route).toContain(`redirect("${target}")`);
+      expect(Object.keys(NATIVE_SOURCES), route).toContain(target);
+    }
+    expect(read("app/tech/pending-verification/page.tsx")).toContain("<TechPendingVerificationGate");
+    // Shared components owned by wave-1 pages are native too.
+    for (const file of [
+      "components/AdminProfileModal.tsx",
+      "components/NotificationCenter.tsx",
+      "components/DemoToolsDrawer.tsx",
+      "components/TechGuidedTourModal.tsx",
+      "components/OnlineConsultSheet.tsx",
+      "components/ProChatSheet.tsx",
+      "components/PrivacyEthicsModal.tsx",
+      "components/ProfileModals.tsx",
+    ]) {
+      const src = read(file);
+      expect(src, file).toMatch(/useLanguage\(\)/);
+      expect(src, file).toMatch(/data-i18n-native="true"|\[I18N_NATIVE_ATTR\]|<FloatingBottomSheet\s+nativeI18n/);
+    }
+    // The shared sheet stays bridge-compatible for homeowner pages and opts in per caller.
+    expect(read("components/FloatingBottomSheet.tsx")).toContain('data-i18n-native={nativeI18n ? "true" : undefined}');
+    for (const file of [
+      "components/AdminMediationBanner.tsx",
+      "components/DynamicKtpSpecimenCard.tsx",
+      "components/DynamicCertSpecimenCard.tsx",
+      "components/RouteStateGuard.tsx",
+      "components/BottomNav.tsx",
+      "components/LanguageTogglePill.tsx",
+    ]) {
+      expect(read(file), file).toMatch(/useLanguage\(\)/);
+    }
+  });
+
+  it("G110: en/id dictionaries stay in parity with standard wave-1 terms and no legacy wording", async () => {
+    const { DICTIONARY } = await import("@/lib/i18n");
+    const enKeys = Object.keys(DICTIONARY.en).sort();
+    expect(Object.keys(DICTIONARY.id).sort()).toEqual(enKeys);
+    for (const key of enKeys) {
+      const k = key as keyof typeof DICTIONARY.en;
+      expect(DICTIONARY.en[k].trim().length, `en ${key}`).toBeGreaterThan(0);
+      const id = DICTIONARY.id[k];
+      expect(id.trim().length, `id ${key}`).toBeGreaterThan(0);
+      expect(id, `id ${key}`).not.toMatch(/Jendela Sen|Basis Kerja|Currently:/);
+      expect(/Rp\s?\d{1,3},\d{3}/.test(id), `id ${key}`).toBe(false);
+    }
+    const id = DICTIONARY.id;
+    expect(id["schedule.weekdayHours"]).toBe("Jam Kerja Sen – Jum");
+    expect(id["schedule.weekendHours"]).toBe("Jam Kerja Sab – Min");
+    expect(id["schedule.travelBuffer"]).toBe("Jeda perjalanan 30 mnt");
+    expect(id["profile.workBaseTitle"]).toBe("Area Kerja & Jangkauan");
+    expect(id["profile.coverageUpTo"].replace("{km}", "15")).toBe("Jangkauan hingga 15 km");
+    expect(id["common.currentRole"].replace("{role}", id["common.roleTechnician"])).toBe("Peran saat ini: Teknisi");
+    expect(id["common.currentRole"].replace("{role}", id["common.roleHomeowner"])).toBe("Peran saat ini: Pemilik Rumah");
+    expect(id["techJobs.onlineTaking"]).toBe("Online · Terima Tugas");
+    expect(id["common.off"]).toBe("Nonaktif");
+    expect(id["common.jobsCount"].replace("{count}", "35")).toBe("35 tugas");
+    expect(id["common.slot"]).toBe("Jadwal");
+    expect(`${id["service.onlineConsultName"]} (${id["service.onlineConsultPrice"]})`).toBe(
+      "Konsultan Teknis Online (Rp 15.000)"
+    );
+    expect(`${id["service.onSiteProName"]} (${id["service.onSiteProPrice"]})`).toBe(
+      "Teknisi Kunjungan Terverifikasi (Rp 35.000)"
+    );
+  });
+
+  it("G111: LocaleTextBridge and lib/idPhrases.ts are completely removed", () => {
+    expect(existsSync(resolve(process.cwd(), "components/LocaleTextBridge.tsx"))).toBe(false);
+    expect(existsSync(resolve(process.cwd(), "lib/idPhrases.ts"))).toBe(false);
+    expect(read("components/LanguageProvider.tsx")).not.toContain("LocaleTextBridge");
+  });
+
+  it("G112: wave-1 locale helpers render id dates, rupiah and admin labels without English leftovers", async () => {
+    const { formatRupiahLocale, formatDateTimeLocale, localizeWeekday, localizeExperience, resolveText } =
+      await import("@/lib/demoLocalization");
+    const { bi } = await import("@/lib/i18n");
+    expect(formatRupiahLocale("id", 1250000)).toBe("Rp 1.250.000");
+    expect(formatRupiahLocale("en", 1250000)).toBe("Rp 1,250,000");
+    const iso = "2026-12-15T05:45:00.000Z";
+    expect(formatDateTimeLocale("id", iso, { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })).toMatch(/Des/);
+    expect(formatDateTimeLocale("en", iso, { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })).toMatch(/Dec/);
+    expect(localizeWeekday("id", "mon")).toBe("Sen");
+    expect(localizeExperience("id", "5+ years")).toMatch(/tahun/);
+    expect(resolveText("id", bi("Saved", "Tersimpan"))).toBe("Tersimpan");
+    expect(resolveText("en", bi("Saved", "Tersimpan"))).toBe("Saved");
+
+    const admin = read("app/admin/page.tsx");
+    expect(admin).toContain('tr("Reported Issue", "Masalah yang Dilaporkan")');
+    expect(admin).toMatch(/`Semua \(\$\{disputeCounts\.all\}\)`/);
+    expect(admin).not.toMatch(/(?<!\$)\{(?:tx\.status_label|order\.stage_label|flag\.label)\}/);
+    expect(admin).not.toMatch(/"en-(?:US|GB)"/);
+    expect(read("app/tech/schedule/page.tsx")).toContain('data-testid="tech-schedule-travel-buffer"');
+    expect(read("app/profile/page.tsx")).toContain("env(safe-area-inset-top)");
+  });
+});
+
+describe("Batch 14B-2A Homeowner Native i18n & UX Revisions (G113-G115)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  const HOMEOWNER_ROUTES = [
+    "app/home/page.tsx",
+    "app/scan/page.tsx",
+    "app/diagnosis/page.tsx",
+    "app/technicians/page.tsx",
+    "app/checkout/page.tsx",
+    "app/bookings/page.tsx",
+    "app/bookings/fallback/page.tsx",
+    "app/bookings/quote/page.tsx",
+    "app/bookings/handover/page.tsx",
+    "app/bookings/complete/page.tsx",
+  ];
+
+  const HOMEOWNER_COMPONENTS = [
+    "components/HandyQuickChatSheet.tsx",
+    "components/HomeownerStepIndicator.tsx",
+    "components/EscrowAuditTrail.tsx",
+    "components/CompletionProofCard.tsx",
+    "components/MidtransPaymentSheet.tsx",
+    "components/TechnicianTrustSheet.tsx",
+    "components/ReportIssueModal.tsx",
+    "components/LocationPickerModal.tsx",
+  ];
+
+  it("G113: all 10 Homeowner routes and key shared components use useLanguage() and data-i18n-native", () => {
+    for (const file of HOMEOWNER_ROUTES) {
+      const src = read(file);
+      expect(src, file).toMatch(/useLanguage\(\)/);
+      expect(src, file).toMatch(/data-i18n-native="true"/);
+    }
+    for (const file of HOMEOWNER_COMPONENTS) {
+      const src = read(file);
+      expect(src, file).toMatch(/useLanguage\(\)/);
+    }
+  });
+
+  it("G114: Homeowner flow enforces standardized terminology and copy hygiene", () => {
+    const forbidden = /LocaleTextBridge|idPhrases|Biaya Survei|Kering & Teruji|Mulai Konsultan|Membantu di:/;
+    for (const file of [...HOMEOWNER_ROUTES, ...HOMEOWNER_COMPONENTS, "lib/i18n.ts"]) {
+      const src = read(file);
+      expect(src, file).not.toMatch(forbidden);
+    }
+    const home = read("app/home/page.tsx");
+    expect(home).not.toMatch(/ServiceGrid[\s\S]*Rp\s?35/);
+    const diagnosis = read("app/diagnosis/page.tsx");
+    expect(diagnosis).toContain("Unggah Ulang Foto / Koreksi Masalah");
+    expect(diagnosis).toContain("Re-upload Photo / Edit Issue");
+    const i18n = read("lib/i18n.ts");
+    expect(i18n).toContain("Pesan Teknisi");
+    expect(i18n).toContain("Mulai Konsultasi Online");
+    const technicians = read("app/technicians/page.tsx");
+    expect(technicians).toContain("Rekomendasi");
+    expect(technicians).toContain("Pengalaman");
+    expect(technicians).toContain("Pilih Jadwal Kedatangan");
+    expect(technicians).not.toContain("Pilih Jadwal Kedatangan 2 Jam");
+    expect(technicians).toContain("Biaya Pengecekan");
+    const checkout = read("app/checkout/page.tsx");
+    expect(checkout).toContain('data-testid="checkout-fee-deduction-cue"');
+    expect(checkout).toContain("Bayar");
+  });
+
+  it("G115: Homeowner flow UX invariants (step indicator, tracking, handover, escrow, proof, chat)", () => {
+    for (const file of ["app/scan/page.tsx", "app/diagnosis/page.tsx", "app/technicians/page.tsx", "app/checkout/page.tsx"]) {
+      expect(read(file), file).toContain("HomeownerStepIndicator");
+    }
+    expect(read("app/bookings/page.tsx")).toContain("Pesanan #");
+    expect(read("components/InteractiveLeafletMap.tsx")).toContain("mnt");
+    const handover = read("app/bookings/handover/page.tsx");
+    expect(handover).toContain("Laporan Diagnosa");
+    expect(handover).toContain("Menunggu laporan diagnosa dari");
+    const escrow = read("components/EscrowAuditTrail.tsx");
+    expect(escrow).toContain("tahap");
+    const proof = read("components/CompletionProofCard.tsx");
+    expect(proof).toContain("Clock");
+    expect(proof).toContain('resolvedState === "waiting"');
+    const proChat = read("components/ProChatSheet.tsx");
+    expect(proChat).toContain("border-dashed");
+  });
+});
+
+describe("Batch 14B-2B PDF Review Revisions (G116-G118)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  it("G116: editing the issue on /diagnosis drops the old AI result and forces a fresh /api/triage scan", () => {
+    const diagnosis = read("app/diagnosis/page.tsx");
+    expect(diagnosis).toContain("invalidateTriage();");
+    expect(diagnosis).toMatch(/hydrated && !hasActiveScan[\s\S]{0,80}router\.replace\("\/scan"\)/);
+    expect(diagnosis).not.toContain("Ubah Detail Masalah");
+    const provider = read("components/DemoAppProvider.tsx");
+    expect(provider).toMatch(
+      /const invalidateTriage = useCallback\(\(\) => \{[\s\S]{0,200}triageResult: DEFAULT_TRIAGE_RESULT,[\s\S]{0,60}hasActiveScan: false/
+    );
+    const scan = read("app/scan/page.tsx");
+    expect(scan).toContain('fetch("/api/triage"');
+  });
+
+  it("G117: password reset shows the link lifetime and a working resend countdown", () => {
+    const auth = read("lib/auth.ts");
+    expect(auth).toContain("PASSWORD_RESET_LINK_TTL_MINUTES = 60");
+    expect(auth).toContain("PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60");
+    const forgot = read("app/auth/forgot-password/page.tsx");
+    expect(forgot).toContain("PASSWORD_RESET_LINK_TTL_MINUTES");
+    expect(forgot).toContain("cooldownUntil - Date.now()");
+    expect(forgot).toContain("retry-after");
+    const reset = read("app/auth/reset-password/page.tsx");
+    expect(reset).toContain("PASSWORD_RESET_LINK_TTL_MINUTES");
+  });
+
+  it("G118: copy review terms and admin technician performance panel", () => {
+    const admin = read("app/admin/page.tsx");
+    expect(admin).toContain("<AdminTechPerformancePanel");
+    expect(admin).toContain('"Kendala & Mediasi"');
+    expect(admin).not.toMatch(/Sengketa|Keberatan/);
+    const panel = read("components/AdminTechPerformancePanel.tsx");
+    expect(panel).toContain("Ulasan Pelanggan");
+    expect(panel).toContain("Riwayat Laporan & Sanksi");
+    const pending = read("components/TechPendingVerificationGate.tsx");
+    for (const phrase of ["Tahapan Verifikasi", "Muat Ulang Status", "Area Kerja", "Halo, "]) {
+      expect(pending).toContain(phrase);
+    }
+    expect(pending).not.toContain('tr("Submitted", "Terkirim")');
+    const jobs = read("app/tech/jobs/page.tsx");
+    expect(jobs).toContain("Buka Detail Tugas →");
+    expect(jobs).not.toContain("Ruang Kerja");
+    const signup = read("app/signup/page.tsx");
+    expect(signup).toContain("UU No. 27/2022 (UU PDP)");
+    expect(signup).not.toContain('"e.g. 5420198821"');
+    const picker = read("components/TechnicianBasePicker.tsx");
+    expect(picker).not.toMatch(/Basis/);
+    const onboarding = read("components/OnboardingModal.tsx");
+    expect(onboarding).toContain("dipotong dari");
+    expect(onboarding).not.toMatch(/Triase Foto|dipotongkan|survei/);
+    const prefs = read("components/ProfileModals.tsx");
+    expect(prefs).toContain("Tampilkan Tombol Cepat Handy");
+    expect(prefs).not.toMatch(/lencana|Mengambang/);
+  });
+});
+
+describe("Batch 14E Micro-Polish (G119-G121)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  it("G119: retired gemini-2.0-flash is gone from every fallback chain; 4500ms timeout kept", () => {
+    for (const file of ["app/api/triage/route.ts", "lib/consultDefaults.ts", "eval/run_eval.py"]) {
+      expect(read(file), file).not.toMatch(/gemini-2\.0-flash/);
+    }
+    const triage = read("app/api/triage/route.ts");
+    expect(triage).toMatch(/"gemini-3\.5-flash",\s*"gemini-3\.1-flash-lite",/);
+    expect(triage).toContain("4500");
+    expect(read("app/api/handy-chat/route.ts")).toContain("4500");
+  });
+
+  it("G120: eval charts referenced by README are no longer git-ignored; PII stays ignored", () => {
+    const gi = read(".gitignore");
+    expect(gi).not.toMatch(/^eval\/cost_sensitivity_curve\.png$/m);
+    expect(gi).not.toMatch(/^eval\/threshold_sweep\.csv$/m);
+    expect(gi).toMatch(/^\*\.xlsx$/m);
+    expect(gi).toMatch(/^\.env\.local$/m);
+  });
+
+  it("G121: /tech/jobs quick guide is a dismissible card that the Guide button reopens", () => {
+    const page = read("app/tech/jobs/page.tsx");
+    expect(page).toContain("<TechQuickGuideCard");
+    expect(page).toContain("onClick={openTechQuickGuide}");
+    expect(page).toContain('tr("Guide", "Panduan")');
+    const card = read("components/TechQuickGuideCard.tsx");
+    expect(card).toContain("setStorageFlag(TECH_GUIDE_DISMISSED_KEY, true)");
+    expect(card).toContain("Rp 35.000");
+    expect(read("components/DemoAppProvider.tsx")).toContain('"toolmate_tech_guide_dismissed"');
+  });
+
+  it("G122: duplicate availability_slots are deduplicated deterministically preserving booked/locked rows, demo reset paginates cleanup, and 7-day strips stay horizontally scrollable", async () => {
+    const todayKey = getNextWibDates(7)[0].dateKey;
+    const block08 = wibBlockToIsoRange(todayKey, "08:00-10:00")!;
+    const block10 = wibBlockToIsoRange(todayKey, "10:00-12:00")!;
+    const block13 = wibBlockToIsoRange(todayKey, "13:00-15:00")!;
+    const block10UtcStart = new Date(block10.slot_start).toISOString();
+    const block10UtcEnd = new Date(block10.slot_end).toISOString();
+
+    // 1. Pure helper priority: active booking > referenced > locked > earliest id (and offset equivalence)
+    const activeBookedId = "33333333-3333-4333-8333-333333339999";
+    const unlockedEarlyId = "33333333-3333-4333-8333-333333330001";
+    const lockedMidId = "33333333-3333-4333-8333-333333335555";
+    const tieEarlyId = "33333333-3333-4333-8333-333333331111";
+    const tieLateId = "33333333-3333-4333-8333-333333332222";
+
+    const deduped = deduplicateAvailabilitySlots(
+      [
+        {
+          id: unlockedEarlyId,
+          technician_id: IDS.techA,
+          slot_start: block08.slot_start,
+          slot_end: block08.slot_end,
+          is_locked: false,
+        },
+        {
+          id: activeBookedId,
+          technician_id: IDS.techA,
+          slot_start: block08.slot_start,
+          slot_end: block08.slot_end,
+          is_locked: true,
+        },
+        {
+          id: "33333333-3333-4333-8333-333333330002",
+          technician_id: IDS.techA,
+          slot_start: block10.slot_start,
+          slot_end: block10.slot_end,
+          is_locked: false,
+        },
+        {
+          id: lockedMidId,
+          technician_id: IDS.techA,
+          slot_start: block10UtcStart,
+          slot_end: block10UtcEnd,
+          is_locked: true,
+        },
+        {
+          id: tieLateId,
+          technician_id: IDS.techA,
+          slot_start: block13.slot_start,
+          slot_end: block13.slot_end,
+          is_locked: false,
+        },
+        {
+          id: tieEarlyId,
+          technician_id: IDS.techA,
+          slot_start: block13.slot_start,
+          slot_end: block13.slot_end,
+          is_locked: false,
+        },
+      ],
+      { activeSlotIds: new Set([activeBookedId]) }
+    );
+
+    expect(deduped).toHaveLength(3);
+    expect(deduped[0].id).toBe(activeBookedId);
+    expect(deduped[1].id).toBe(lockedMidId);
+    expect(deduped[2].id).toBe(tieEarlyId);
+
+    // 2. GET /api/technicians & GET /api/schedule deduplicate duplicate rows and preserve booked/locked state
+    const startOfTodayWib = getStartOfTodayWibIso();
+    const yesterdayIsoStart = new Date(
+      Date.parse(startOfTodayWib) - 12 * 60 * 60 * 1000
+    ).toISOString();
+    const yesterdayIsoEnd = new Date(
+      Date.parse(startOfTodayWib) - 10 * 60 * 60 * 1000
+    ).toISOString();
+
+    seedDb({
+      profiles: [
+        {
+          id: IDS.techAUser,
+          full_name: "Pak Budi",
+          email: "budi@toolmate.demo",
+          phone: "+6281210000002",
+        },
+      ],
+      technicians: [
+        {
+          id: IDS.techA,
+          user_id: IDS.techAUser,
+          trade_category: "ac",
+          is_verified: true,
+          rating: 4.9,
+          base_inspection_fee: 35000,
+          area: "Margonda, Depok",
+          location: "SRID=4326;POINT(106.8240 -6.3645)",
+        },
+      ],
+      availability_slots: [
+        {
+          id: "33333333-3333-4333-8333-333333330000",
+          technician_id: IDS.techA,
+          slot_start: yesterdayIsoStart,
+          slot_end: yesterdayIsoEnd,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: unlockedEarlyId,
+          technician_id: IDS.techA,
+          slot_start: block08.slot_start,
+          slot_end: block08.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: activeBookedId,
+          technician_id: IDS.techA,
+          slot_start: block08.slot_start,
+          slot_end: block08.slot_end,
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: "33333333-3333-4333-8333-333333330002",
+          technician_id: IDS.techA,
+          slot_start: block10.slot_start,
+          slot_end: block10.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: lockedMidId,
+          technician_id: IDS.techA,
+          slot_start: block10UtcStart,
+          slot_end: block10UtcEnd,
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: tieLateId,
+          technician_id: IDS.techA,
+          slot_start: block13.slot_start,
+          slot_end: block13.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+        {
+          id: tieEarlyId,
+          technician_id: IDS.techA,
+          slot_start: block13.slot_start,
+          slot_end: block13.slot_end,
+          is_locked: false,
+          travel_buffer_minutes: 30,
+        },
+      ],
+      bookings: [
+        {
+          id: IDS.booking1,
+          request_id: IDS.request1,
+          technician_id: IDS.techA,
+          slot_id: activeBookedId,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g122-active",
+        },
+      ],
+    });
+
+    const techRes = await getTechnicians(
+      new Request("http://localhost/api/technicians?lat=-6.3645&lng=106.824&category=ac")
+    );
+    expect(techRes.status).toBe(200);
+    const techJson = await techRes.json();
+    const techSlots = (
+      techJson.data[0].slots as Array<{
+        id: string;
+        date_key: string;
+        block_key: string;
+        is_locked: boolean;
+        has_active_booking: boolean;
+        is_available: boolean;
+      }>
+    ).filter((s) => s.date_key === todayKey);
+
+    expect(techSlots).toHaveLength(3);
+    expect(techSlots.map((s) => s.block_key)).toEqual([
+      "08:00-10:00",
+      "10:00-12:00",
+      "13:00-15:00",
+    ]);
+    expect(techSlots[0].id).toBe(activeBookedId);
+    expect(techSlots[0].has_active_booking).toBe(true);
+    expect(techSlots[0].is_available).toBe(false);
+    expect(techSlots[1].id).toBe(lockedMidId);
+    expect(techSlots[1].is_locked).toBe(true);
+    expect(techSlots[1].is_available).toBe(false);
+    expect(techSlots[2].id).toBe(tieEarlyId);
+    expect(techSlots[2].is_available).toBe(true);
+
+    const schedRes = await getSchedule(
+      new Request(`http://localhost/api/schedule?technicianId=${IDS.techA}`)
+    );
+    expect(schedRes.status).toBe(200);
+    const schedJson = await schedRes.json();
+    const schedToday = (
+      schedJson.data.days as Array<{
+        date_key: string;
+        slots: Array<{ id: string; block_key: string; is_locked: boolean; has_active_booking: boolean }>;
+      }>
+    ).find((d) => d.date_key === todayKey);
+    expect(schedToday?.slots).toHaveLength(3);
+    expect(schedToday?.slots[0].id).toBe(activeBookedId);
+    expect(schedToday?.slots[0].has_active_booking).toBe(true);
+    expect(schedToday?.slots[1].id).toBe(lockedMidId);
+    expect(schedToday?.slots[1].is_locked).toBe(true);
+    expect(schedToday?.slots[2].id).toBe(tieEarlyId);
+
+    // 3. Paginated cleanup in POST /api/demo/reset sweeps >500 extra duplicate rows in 1 call
+    clearRateLimitsForTest();
+    const realUserId = "99999999-9999-4999-8999-999999991220";
+    const realReqId = "44444444-4444-4444-8444-444444441220";
+    const realBookingId = "55555555-5555-4555-8555-555555551220";
+    const realSlotId = "33333333-3333-4333-8333-333333331220";
+    const extraDupSlots = Array.from({ length: 620 }, (_, i) => ({
+      id: `77777777-7777-4777-8777-${String(i + 1).padStart(12, "0")}`,
+      technician_id: IDS.techA,
+      slot_start: block08.slot_start,
+      slot_end: block08.slot_end,
+      is_locked: false,
+      travel_buffer_minutes: 30,
+    }));
+
+    seedDb({
+      service_requests: [
+        { id: realReqId, homeowner_id: realUserId, description: "Real booking" },
+      ],
+      bookings: [
+        {
+          id: realBookingId,
+          request_id: realReqId,
+          technician_id: IDS.techA,
+          slot_id: realSlotId,
+          status: "ACCEPTED",
+          idempotency_key: "idem-g122-reset-real",
+        },
+      ],
+      availability_slots: [
+        {
+          id: realSlotId,
+          technician_id: IDS.techA,
+          slot_start: block10.slot_start,
+          slot_end: block10.slot_end,
+          is_locked: true,
+          travel_buffer_minutes: 30,
+        },
+        ...extraDupSlots,
+      ],
+    });
+
+    const resetRes = await postDemoReset(
+      new Request("http://localhost/api/demo/reset", { method: "POST" })
+    );
+    expect(resetRes.status).toBe(200);
+    const remainingExtra = mockDb.store.availability_slots.filter((s) =>
+      String(s.id).startsWith("77777777-7777-4777-8777-")
+    );
+    expect(remainingExtra).toHaveLength(0);
+    expect(
+      mockDb.store.availability_slots.some((s) => s.id === realSlotId)
+    ).toBe(true);
+
+    // 4. UI safety net & horizontal strip scrollability wiring
+    const techPage = read("app/technicians/page.tsx");
+    expect(techPage).toContain("deduplicateAvailabilitySlots");
+    expect(techPage).toContain("min-w-0 space-y-3.5");
+    expect(techPage).toContain("touch-pan-x");
+    const techSchedPage = read("app/tech/schedule/page.tsx");
+    expect(techSchedPage).toContain("touch-pan-x");
+    expect(techSchedPage).toContain("min-w-0 space-y-3");
+  });
+});
+
+describe("Batch 14F Polish & Clueless-User Resilience (G123-G126)", () => {
+  const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
+
+  it("G123: /tech/jobs removes Quick Tour, places Guide safely in header, uses elevated KPIs + Coral Red unified tabs; /diagnosis drops Safety Rule Applied pill", () => {
+    const techJobs = read("app/tech/jobs/page.tsx");
+    expect(techJobs).not.toContain('tr("Quick Tour", "Tur Singkat")');
+    expect(techJobs).not.toContain('data-testid="tech-tour-trigger"');
+    expect(techJobs).toContain('data-testid="tech-guide-trigger"');
+    expect(techJobs).toContain("onClick={openTechQuickGuide}");
+    expect(techJobs).toContain("tm-kpi-earnings");
+    expect(techJobs).toContain("tm-kpi-jobs");
+    expect(techJobs).toContain('data-testid="tech-jobs-queue-panel"');
+    expect(techJobs).toContain("bg-[#E63E32] text-white");
+    // Guide button lives inside <header>, above <main> (clear of FloatingHandyFAB)
+    const headerSlice = techJobs.slice(
+      techJobs.indexOf("<header"),
+      techJobs.indexOf("</header>")
+    );
+    expect(headerSlice).toContain('data-testid="tech-guide-trigger"');
+
+    const globalsCss = read("app/globals.css");
+    expect(globalsCss).toContain(".tm-kpi-earnings");
+    expect(globalsCss).toContain(".tm-kpi-jobs");
+    expect(globalsCss).toContain('html[data-theme="dark"] .tm-kpi-earnings');
+    expect(globalsCss).toContain('html[data-theme="dark"] .tm-kpi-jobs');
+
+    const diagnosis = read("app/diagnosis/page.tsx");
+    expect(diagnosis).not.toContain("Safety Rule Applied");
+    expect(diagnosis).not.toContain("Aturan Keamanan Aktif");
+    expect(diagnosis).toContain('t("diagnosis.safetyAlert")');
+    expect(diagnosis).toContain('t("diagnosis.riskScore"');
+    const i18n = read("lib/i18n.ts");
+    expect(i18n).toContain('"diagnosis.safetyAlert": "Peringatan Bahaya"');
+    expect(i18n).toContain('"diagnosis.riskScore": "Risk {score}/100"');
+    expect(i18n).toContain('"diagnosis.riskScore": "Risiko {score}/100"');
+    expect(diagnosis).toContain('href="tel:112"');
+    expect(diagnosis).toContain('href="tel:113"');
+    expect(diagnosis).toContain('href="tel:123"');
+    expect(diagnosis).toContain("isTriageHighRisk(triageResult)");
+  });
+
+  it("G124: direct URL jumps without prior state render friendly fallbacks/redirects/gates without technical jargon", () => {
+    const diagnosis = read("app/diagnosis/page.tsx");
+    expect(diagnosis).toMatch(
+      /hydrated && !hasActiveScan[\s\S]{0,80}router\.replace\("\/scan"\)/
+    );
+
+    const checkout = read("app/checkout/page.tsx");
+    expect(checkout).toContain("<Suspense");
+    expect(checkout).toContain("CHECKOUT_DRAFT_STORAGE_KEY");
+    expect(checkout).toContain("try {");
+
+    const bookings = read("app/bookings/page.tsx");
+    expect(bookings).toContain('bookingStage === "idle"');
+    expect(bookings).toContain("No Active Booking Yet");
+    expect(bookings).toContain("Belum Ada Pesanan Aktif");
+
+    const activeJob = read("app/tech/active-job/page.tsx");
+    expect(activeJob).toContain("No Active Job in Progress");
+    expect(activeJob).toContain("Belum Ada Tugas Berjalan");
+
+    const admin = read("app/admin/page.tsx");
+    expect(admin).toContain('data-testid="admin-login-gate"');
+    expect(admin).toContain("if (!authenticated)");
+
+    const profile = read("app/profile/page.tsx");
+    expect(profile).toContain("resetTechTour()");
+  });
+
+  it("G125: /api/triage and /api/handy-chat handle empty, whitespace, random, overlong, and non-image inputs cleanly without HTTP 500 or raw DB enum leaks", async () => {
+    const prevGeminiKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "";
+    const rawEnumPattern =
+      /\b(WAITING_TECH|HELD_IN_ESCROW|REBOOK_REQUIRED|DECLINED_REPORT_REQUIRED|PENDING_PAYMENT|UNDER_CS_REVIEW|HAZARD_FLAGGED)\b/;
+
+    try {
+      clearRateLimitsForTest();
+      const triageInputs = [
+        {},
+        { description: "     ", symptoms: [], locale: "id" },
+        { description: "!@#$%^&*()_+-=<>?/~`", symptoms: ["   "], locale: "en" },
+        { description: "a".repeat(5000), symptoms: [], locale: "id" },
+      ];
+
+      for (const payload of triageInputs) {
+        const res = await postTriage(
+          new Request("http://localhost/api/triage", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-forwarded-for": "10.0.14.1",
+            },
+            body: JSON.stringify(payload),
+          })
+        );
+        expect(res.status).toBe(200);
+        const json = await res.json();
+        expect(json.ok).toBe(true);
+        expect(["ac", "plumbing", "electrical"]).toContain(
+          json.triage?.trade_category
+        );
+        const serialized = JSON.stringify(json.triage ?? {});
+        expect(serialized).not.toMatch(rawEnumPattern);
+      }
+
+      // Non-image multipart upload rejected with HTTP 400 (not 500)
+      const badForm = new FormData();
+      badForm.append(
+        "photo",
+        new File(["not an image"], "notes.txt", { type: "text/plain" })
+      );
+      badForm.append("description", "test file");
+      const badFileRes = await postTriage(
+        new Request("http://localhost/api/triage", {
+          method: "POST",
+          headers: { "x-forwarded-for": "10.0.14.2" },
+          body: badForm,
+        })
+      );
+      expect(badFileRes.status).toBe(400);
+      const badFileJson = await badFileRes.json();
+      expect(badFileJson.ok).toBe(false);
+      expect(badFileJson.code).toBe("INVALID_PHOTO");
+
+      // Non-image SVG data URL in JSON rejected cleanly with HTTP 400
+      const svgRes = await postTriage(
+        new Request("http://localhost/api/triage", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.14.3",
+          },
+          body: JSON.stringify({
+            description: "ac check",
+            photoDataUrl:
+              "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjwvc3ZnPg==",
+          }),
+        })
+      );
+      expect(svgRes.status).toBe(400);
+      const svgJson = await svgRes.json();
+      expect(svgJson.code).toBe("INVALID_PHOTO");
+
+      // /api/handy-chat boundary cases
+      const chatPayloads = [
+        { message: "", locale: "id" },
+        { message: "    ", locale: "en" },
+        { message: "?!?! ### ~~~ 0000", locale: "id" },
+        { message: 12345, locale: "en" },
+      ];
+      for (const payload of chatPayloads) {
+        const res = await postHandyChat(
+          new Request("http://localhost/api/handy-chat", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-forwarded-for": "10.0.14.4",
+            },
+            body: JSON.stringify(payload),
+          })
+        );
+        expect(res.status).toBe(200);
+        const json = await res.json();
+        expect(json.ok).toBe(true);
+        expect(typeof json.reply).toBe("string");
+        expect(json.reply.trim().length).toBeGreaterThan(0);
+        expect(json.reply).not.toMatch(rawEnumPattern);
+      }
+
+      // Overlong message (>500 chars) returns clean 400 MESSAGE_TOO_LONG
+      const longChatRes = await postHandyChat(
+        new Request("http://localhost/api/handy-chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.14.5",
+          },
+          body: JSON.stringify({ message: "x".repeat(650), locale: "id" }),
+        })
+      );
+      expect(longChatRes.status).toBe(400);
+      const longChatJson = await longChatRes.json();
+      expect(longChatJson.ok).toBe(false);
+      expect(longChatJson.code).toBe("MESSAGE_TOO_LONG");
+
+      // Malformed JSON body returns clean 400 (never 500)
+      const brokenJsonRes = await postHandyChat(
+        new Request("http://localhost/api/handy-chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": "10.0.14.6",
+          },
+          body: "{not-valid-json",
+        })
+      );
+      expect(brokenJsonRes.status).toBe(400);
+    } finally {
+      if (prevGeminiKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = prevGeminiKey;
+      }
+    }
+  });
+
+  it("G126: critical payment and confirmation actions enforce anti-double-click disabled/loading guards", () => {
+    const checkout = read("app/checkout/page.tsx");
+    expect(checkout).toContain("const chargingRef = useRef(false)");
+    expect(checkout).toContain("if (chargingRef.current) return;");
+    expect(checkout).toContain("disabled={charging || backupSubmitting}");
+    expect(checkout).toContain("idempotencyRef");
+
+    const quotePage = read("app/bookings/quote/page.tsx");
+    expect(quotePage).toMatch(/disabled=\{.*submitting/);
+
+    const techJobs = read("app/tech/jobs/page.tsx");
+    expect(techJobs).toContain("if (submitting) return;");
+    expect(techJobs).toContain("submitting || isMutating || isWaitingUnpaidPayment");
+
+    const activeJob = read("app/tech/active-job/page.tsx");
+    expect(activeJob).toContain("if (items.length === 0 || sendingQuote) return;");
+    expect(activeJob).toContain("if (markingComplete || uploadingProof) return;");
   });
 });

@@ -10,7 +10,9 @@ import {
   MessageSquare,
   ShieldCheck,
 } from "lucide-react";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { formatRupiahLocale, localizeComplaint } from "@/lib/demoLocalization";
 import { PaymentMethodSelector } from "@/components/PaymentMethodSelector";
 import {
   MidtransPaymentSheet,
@@ -37,6 +39,7 @@ import type { PaymentGatewayMethod, PaymentVaBank } from "@/types/database";
 
 export default function QuoteApprovalPage() {
   const router = useRouter();
+  const { locale, tr } = useLanguage();
   const {
     authUser,
     activeBookingId,
@@ -128,7 +131,7 @@ export default function QuoteApprovalPage() {
     disputeOrigin: liveBooking?.issue_report?.dispute_origin ?? null,
     issuePreviousStatus: liveBooking?.issue_report?.previous_status ?? null,
     hasHandoverReport,
-  });
+  }, locale);
   const showMismatchGuard = mismatch.mismatch && !sheetOpen && !confirmed;
   const isBookingNonTerminal = Boolean(
     dbStatus &&
@@ -485,23 +488,28 @@ export default function QuoteApprovalPage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28"
+    >
       {/* Header */}
       <header
         className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}
       >
         <Link
           href="/bookings"
-          aria-label="Back to tracking"
+          aria-label={tr("Back to tracking", "Kembali ke lacak pesanan")}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="text-left">
           <h1 className="font-display text-[20px] font-extrabold leading-tight text-[var(--text-primary)]">
-            Review Repair Quote
+            {tr("Review Repair Quote", "Tinjau Penawaran Perbaikan")}
           </h1>
-          <p className="text-[12px] text-[var(--text-secondary)]">#{shortOrderId}</p>
+          <p className="text-[12px] text-[var(--text-secondary)]">
+            {tr(`Order #${shortOrderId}`, `Pesanan #${shortOrderId}`)}
+          </p>
         </div>
       </header>
 
@@ -522,10 +530,10 @@ export default function QuoteApprovalPage() {
               />
               <div className="min-w-0 flex-1">
                 <p className="text-[13.5px] font-bold leading-snug text-white">
-                  {selectedTechName} sent an itemized quote
+                  {tr(`${selectedTechName} sent an itemized quote`, `${selectedTechName} mengirim rincian penawaran`)}
                 </p>
                 <p className="mt-0.5 text-[11.5px] text-white/75">
-                  Review parts &amp; labor before approving
+                  {tr("Review parts & labor before approving", "Tinjau suku cadang & jasa sebelum menyetujui")}
                 </p>
               </div>
             </div>
@@ -551,37 +559,37 @@ export default function QuoteApprovalPage() {
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
-                ITEMIZED REPAIR QUOTE
+                {tr("ITEMIZED REPAIR QUOTE", "RINCIAN PENAWARAN PERBAIKAN")}
               </span>
               <span className="font-semibold text-[var(--text-secondary)]">
-                Verified Total
+                {tr("Verified Total", "Total Terverifikasi")}
               </span>
             </div>
 
             <h2 className="mt-2 font-display text-[16px] font-extrabold leading-snug text-[var(--text-primary)]">
-              {triageResult.issue_summary}
+              {localizeComplaint(locale, triageResult.issue_summary)}
             </h2>
 
             <div className="mt-3 space-y-2 text-[13px]">
               {displayedQuoteItems.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-2 text-[var(--text-primary)]"
+                  className="flex items-start justify-between gap-2 text-[var(--text-primary)]"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <span
-                      className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`mt-0.5 shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
                         item.section === "parts"
                           ? "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                           : "border-[#E63E32]/25 bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                       }`}
                     >
-                      {item.section === "parts" ? "Parts" : "Labor"}
+                      {item.section === "parts" ? tr("Parts", "Suku Cadang") : tr("Labor", "Jasa")}
                     </span>
-                    <span className="truncate">{item.label}</span>
+                    <span className="leading-snug break-words">{localizeComplaint(locale, item.label)}</span>
                   </div>
                   <span className="shrink-0 font-semibold">
-                    {formatRupiah(item.amount)}
+                    {formatRupiahLocale(locale, item.amount)}
                   </span>
                 </div>
               ))}
@@ -590,8 +598,8 @@ export default function QuoteApprovalPage() {
             <div className="my-3 h-px bg-[var(--bg-muted)]" />
 
             <div className="flex items-center justify-between text-[13px] font-semibold text-[var(--text-primary)]">
-              <span>Total Repair Cost</span>
-              <span>{formatRupiah(totalCost)}</span>
+              <span>{tr("Total Repair Cost", "Total Biaya Perbaikan")}</span>
+              <span>{formatRupiahLocale(locale, totalCost)}</span>
             </div>
 
             <div className="mt-3 flex items-center justify-between rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-[12.5px] font-bold text-[var(--success-fg)]">
@@ -601,24 +609,24 @@ export default function QuoteApprovalPage() {
                   strokeWidth={2}
                   className="shrink-0"
                 />
-                <span>Inspection Fee Credited</span>
+                <span>{tr("Inspection Fee Credited", "Biaya Pengecekan Dipotong")}</span>
               </span>
-              <span>-Rp 35,000</span>
+              <span>-{formatRupiahLocale(locale, 35000)}</span>
             </div>
 
             <div className="mt-2.5 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3">
               <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                Remaining to Pay
+                {tr("Remaining to Pay", "Sisa yang Dibayar")}
               </span>
               <span className="font-display text-[20px] font-extrabold text-[var(--text-primary)]">
-                {formatRupiah(remaining)}
+                {formatRupiahLocale(locale, remaining)}
               </span>
             </div>
 
             {!hasEstimateRange ? (
               <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                 <span>
-                  Price estimate unavailable · Review itemized breakdown above
+                  {tr("Price estimate unavailable · Review itemized breakdown above", "Estimasi harga belum tersedia · Tinjau rincian di atas")}
                 </span>
               </div>
             ) : isAboveEstimate ? (
@@ -629,7 +637,10 @@ export default function QuoteApprovalPage() {
                   className="shrink-0 text-[var(--warning-fg)]"
                 />
                 <span>
-                  Above Handy&apos;s estimate (+{formatRupiah(totalCost - (estMax ?? 0))}) · Est. {estimateRangeLabel}
+                  {tr(
+                    `Above Handy's estimate (+${formatRupiahLocale(locale, totalCost - (estMax ?? 0))}) · Est. ${estimateRangeLabel}`,
+                    `Di atas estimasi Handy (+${formatRupiahLocale(locale, totalCost - (estMax ?? 0))}) · Est. ${estimateRangeLabel}`
+                  )}
                 </span>
               </div>
             ) : (
@@ -641,8 +652,8 @@ export default function QuoteApprovalPage() {
                 />
                 <span>
                   {isBelowEstimate
-                    ? `Below Handy's estimate · Est. ${estimateRangeLabel}`
-                    : `Within Handy's estimate · ${estimateRangeLabel}`}
+                    ? tr(`Below Handy's estimate · Est. ${estimateRangeLabel}`, `Di bawah estimasi Handy · Est. ${estimateRangeLabel}`)
+                    : tr(`Within Handy's estimate · ${estimateRangeLabel}`, `Sesuai estimasi Handy · ${estimateRangeLabel}`)}
                 </span>
               </div>
             )}
@@ -691,10 +702,10 @@ export default function QuoteApprovalPage() {
                     />
                     <span>
                       {submitting
-                        ? "Processing payment..."
+                        ? tr("Processing payment...", "Memproses pembayaran...")
                         : hasActiveInvoice
-                          ? "Resume Remaining Balance Payment"
-                          : "Approve & Pay Remaining Balance"}
+                          ? tr("Resume Remaining Balance Payment", "Lanjutkan Pembayaran Sisa Biaya")
+                          : tr("Approve & Pay Remaining Balance", "Setujui & Bayar Sisa Biaya")}
                     </span>
                   </span>
                   {!submitting && (
@@ -702,7 +713,7 @@ export default function QuoteApprovalPage() {
                       data-testid="approve-pay-quote-amount"
                       className="whitespace-nowrap font-display text-[14px] font-extrabold leading-tight tracking-tight text-white/95"
                     >
-                      {formatRupiah(remaining)}
+                      {formatRupiahLocale(locale, remaining)}
                     </span>
                   )}
                 </button>
@@ -712,7 +723,7 @@ export default function QuoteApprovalPage() {
                   onClick={handleDecline}
                   className="flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-center font-display text-[13.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  Decline Quote
+                  {tr("Decline Quote", "Tolak Penawaran")}
                 </button>
                 <button
                   type="button"
@@ -722,19 +733,21 @@ export default function QuoteApprovalPage() {
                   className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-center text-[12.5px] font-bold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
                   <AlertTriangle size={13} strokeWidth={1.9} />
-                  <span>Report Issue / Contact Admin</span>
+                  <span>{tr("Report Issue / Contact Admin", "Laporkan Kendala / Hubungi Admin")}</span>
                 </button>
               </div>
 
               {!isQuoteSent && (
                 <p className="text-center text-[11.5px] font-semibold text-[var(--warning-fg)]">
-                  Waiting for technician to send an itemized quote first.
+                  {tr("Waiting for technician to send an itemized quote first.", "Menunggu teknisi mengirim rincian penawaran terlebih dahulu.")}
                 </p>
               )}
 
               <p className="text-center text-[11.5px] text-[var(--text-secondary)]">
-                Declining requires an Inspection Protection &amp; Carry-Forward
-                Report so your Rp 35,000 inspection stays fair and portable.
+                {tr(
+                  "Declining requires a Diagnostic Report so your Rp 35,000 inspection stays fair and portable.",
+                  "Menolak penawaran memerlukan Laporan Diagnosa agar biaya pengecekan Rp 35.000 tetap adil dan bisa dibawa ke teknisi lain."
+                )}
               </p>
             </div>
           )}
@@ -765,7 +778,7 @@ export default function QuoteApprovalPage() {
         onInstantBackupPay={handleInstantBackupPay}
         backupSubmitting={backupSubmitting}
         confirmed={confirmed}
-        confirmedCtaLabel="Go to Completion Tracker"
+        confirmedCtaLabel={tr("Go to Completion Tracker", "Lanjut ke Konfirmasi Selesai")}
         onConfirmedNavigate={() => router.push("/bookings/complete")}
         allowChangeTech={false}
         onSwitchPaymentMethod={() => handleResetActiveInvoice(true)}

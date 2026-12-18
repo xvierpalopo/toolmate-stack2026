@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, MessageSquare, Wrench } from "lucide-react";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -38,6 +39,7 @@ export function ActiveBookingBanner({
   suppress = false,
   className = "",
 }: ActiveBookingBannerProps) {
+  const { tr } = useLanguage();
   const { liveBooking, selectedTechName, triageResult } = useDemoApp();
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -74,7 +76,7 @@ export function ActiveBookingBanner({
         >
           <span className="flex min-w-0 items-center gap-2 text-[12px] font-bold text-[var(--accent-primary)]">
             <Wrench size={14} strokeWidth={2} className="shrink-0" />
-            <span className="truncate">Active repair · View Status</span>
+            <span className="truncate">{tr("Active repair · View Status", "Perbaikan aktif · Lihat Status")}</span>
           </span>
           {!canChat && (
             <ChevronRight

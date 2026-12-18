@@ -17,7 +17,9 @@ import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { BankLogo } from "@/components/BankLogo";
 import { CredConfirmationView } from "@/components/SwipeToConfirm";
-import { formatCountdown, formatRupiah } from "@/components/DemoAppProvider";
+import { formatCountdown } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { formatRupiahLocale } from "@/lib/demoLocalization";
 import { getMidtransSimulatorCopyPayload } from "@/lib/midtransCopy";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type {
@@ -93,6 +95,7 @@ export function MidtransPaymentSheet({
   allowChangeTech = true,
 }: MidtransPaymentSheetProps) {
   void _onInstantBackupPay;
+  const { locale, t, tr } = useLanguage();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [failedQrOrderId, setFailedQrOrderId] = useState<string | null>(null);
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false);
@@ -208,19 +211,19 @@ export function MidtransPaymentSheet({
   }, [confirmed, isAwaitingPayment]);
 
   const sheetTitle = confirmed
-    ? "Payment Confirmed"
+    ? tr("Payment Confirmed", "Pembayaran Dikonfirmasi")
     : !payment
-      ? "Preparing Payment"
+      ? tr("Preparing Payment", "Menyiapkan Pembayaran")
       : isPaymentExpired
-        ? "Payment Window Ended"
+        ? tr("Payment Window Ended", "Batas Pembayaran Berakhir")
         : isQris
-          ? "Scan QRIS"
+          ? tr("Scan QRIS", "Pindai QRIS")
           : isMandiri
             ? "Mandiri Bill Payment"
             : `${activeBank} Virtual Account`;
 
   const methodDisplay = isQris
-    ? "QRIS Instant"
+    ? tr("QRIS Instant", "QRIS Instan")
     : isMandiri
       ? "Mandiri Bill Payment"
       : `${activeBank} Virtual Account`;
@@ -278,10 +281,10 @@ export function MidtransPaymentSheet({
               />
               <span>
                 {charging
-                  ? "Creating New Payment..."
+                  ? tr("Creating New Payment...", "Membuat Pembayaran Baru...")
                   : isQris
-                    ? "Create New QRIS Payment"
-                    : "Create New Payment"}
+                    ? tr("Create New QRIS Payment", "Buat QRIS Baru")
+                    : tr("Create New Payment", "Buat Pembayaran Baru")}
               </span>
             </button>
             {onSwitchPaymentMethod && (
@@ -291,7 +294,7 @@ export function MidtransPaymentSheet({
                 onClick={onSwitchPaymentMethod}
                 className="flex h-10 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
               >
-                Switch Payment Method
+                {tr("Switch Payment Method", "Ganti Metode Pembayaran")}
               </button>
             )}
           </div>
@@ -309,8 +312,8 @@ export function MidtransPaymentSheet({
             />
             <span>
               {checkingStatus || isChecking
-                ? "Checking Status..."
-                : "Check Payment Status"}
+                ? tr("Checking Status...", "Memeriksa Status...")
+                : tr("Check Payment Status", "Cek Status Pembayaran")}
             </span>
           </button>
         )
@@ -318,28 +321,28 @@ export function MidtransPaymentSheet({
     >
       {confirmed ? (
         <CredConfirmationView
-          title="Payment Confirmed"
-          amountLabel={formatRupiah(resolvedAmount)}
+          title={tr("Payment Confirmed", "Pembayaran Dikonfirmasi")}
+          amountLabel={formatRupiahLocale(locale, resolvedAmount)}
           subtitle={
             stage === "ONLINE_CONSULT"
-              ? "Paid. Connecting you to an available specialist now."
+              ? tr("Paid. Connecting you to an available specialist now.", "Lunas. Menghubungkan Anda ke teknisi yang tersedia.")
               : stage === "INSPECTION_FEE"
-                ? "Held safely until inspection and repair are confirmed."
-                : "Repair balance held safely until you confirm completion."
+                ? tr("Held with payment protection until inspection and repair are confirmed.", "Ditahan terlindungi sampai pengecekan dan perbaikan dikonfirmasi.")
+                : tr("Repair balance held with payment protection until you confirm completion.", "Sisa biaya perbaikan ditahan terlindungi sampai Anda konfirmasi selesai.")
           }
           receiptMeta={[
             ...(payment?.orderId
-              ? [{ label: "Order ID", value: payment.orderId }]
+              ? [{ label: tr("Order ID", "ID Pesanan"), value: payment.orderId }]
               : []),
-            { label: "Method", value: methodDisplay },
+            { label: tr("Method", "Metode"), value: methodDisplay },
             ...(stage === "ONLINE_CONSULT"
               ? [
-                  { label: "Service", value: "Online Tech Consultant" },
-                  { label: "Credit", value: "Rp 15,000 toward on-site visit" },
+                  { label: tr("Service", "Layanan"), value: t("service.onlineConsultName") },
+                  { label: tr("Credit", "Potongan"), value: tr("Rp 15,000 toward on-site visit", "Rp 15.000 untuk kunjungan teknisi") },
                 ]
               : [
-                  { label: "Technician", value: technicianName },
-                  { label: "Protection", value: "2-Stage Payment Protection" },
+                  { label: tr("Technician", "Teknisi"), value: technicianName },
+                  { label: tr("Protection", "Perlindungan"), value: tr("2-Stage Payment Protection", "Perlindungan Pembayaran 2 Tahap") },
                 ]),
           ]}
         />
@@ -347,8 +350,8 @@ export function MidtransPaymentSheet({
         <div className="py-6">
           <ToolParadeLoader
             size="sm"
-            label="Preparing secure payment..."
-            sublabel="Setting up your protected payment invoice"
+            label={tr("Preparing payment...", "Menyiapkan pembayaran...")}
+            sublabel={tr("Setting up your protected payment invoice", "Membuat tagihan pembayaran terlindungi Anda")}
           />
         </div>
       ) : chargeError && !charge ? (
@@ -382,12 +385,18 @@ export function MidtransPaymentSheet({
               </span>
               <div className="min-w-0 flex-1">
                 <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
-                  This payment window has ended
+                  {tr("This payment window has ended", "Waktu pembayaran ini sudah habis")}
                 </div>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
                   {isQris
-                    ? "The payment timer reached 00:00, so this QRIS code is no longer active. Create a new payment below to get a fresh code, or switch your payment method."
-                    : "The payment timer reached 00:00, so this Virtual Account invoice is no longer active. Create a new payment below to continue, or switch your payment method."}
+                    ? tr(
+                        "The payment timer reached 00:00, so this QRIS code is no longer active. Create a new payment below to get a fresh code, or switch your payment method.",
+                        "Waktu pembayaran mencapai 00:00 sehingga kode QRIS ini tidak lagi aktif. Buat pembayaran baru di bawah untuk kode baru, atau ganti metode pembayaran."
+                      )
+                    : tr(
+                        "The payment timer reached 00:00, so this Virtual Account invoice is no longer active. Create a new payment below to continue, or switch your payment method.",
+                        "Waktu pembayaran mencapai 00:00 sehingga tagihan Virtual Account ini tidak lagi aktif. Buat pembayaran baru di bawah untuk melanjutkan, atau ganti metode pembayaran."
+                      )}
                 </p>
               </div>
             </div>
@@ -401,19 +410,19 @@ export function MidtransPaymentSheet({
 
           <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-secondary)]">Amount</span>
+              <span className="text-[var(--text-secondary)]">{tr("Amount", "Nominal")}</span>
               <span className="font-display font-extrabold text-[var(--text-primary)]">
-                {formatRupiah(resolvedAmount)}
+                {formatRupiahLocale(locale, resolvedAmount)}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-secondary)]">Previous Method</span>
+              <span className="text-[var(--text-secondary)]">{tr("Previous Method", "Metode Sebelumnya")}</span>
               <span className="font-semibold text-[var(--text-primary)]">
                 {methodDisplay}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-secondary)]">Order ID</span>
+              <span className="text-[var(--text-secondary)]">{tr("Order ID", "ID Pesanan")}</span>
               <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
                 {payment.orderId}
               </span>
@@ -426,7 +435,7 @@ export function MidtransPaymentSheet({
             <div className="space-y-3">
               <div className="flex flex-col items-center text-center">
                 <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Scan with GoPay, OVO, Dana, or m-Banking
+                  {tr("Scan with GoPay, OVO, Dana, or m-Banking", "Scan dengan GoPay, OVO, Dana, atau m-Banking")}
                 </span>
 
                 {/* CRITICAL: QR Code box MUST stay pure #FFFFFF with quiet-zone padding in Dark Mode */}
@@ -447,12 +456,12 @@ export function MidtransPaymentSheet({
                 </div>
 
                 <div className="mt-2.5 font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-                  {formatRupiah(resolvedAmount)}
+                  {formatRupiahLocale(locale, resolvedAmount)}
                 </div>
 
                 <div className="mt-1 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--accent-tint)] px-3 text-center text-[11.5px] font-bold text-[var(--accent-primary)]">
                   <Clock size={12} strokeWidth={1.65} className="shrink-0" />
-                  <span>Expires in {formatCountdown(qrisSeconds)}</span>
+                  <span>{tr("Expires in", "Berlaku")} {formatCountdown(qrisSeconds)}</span>
                 </div>
               </div>
 
@@ -489,14 +498,16 @@ export function MidtransPaymentSheet({
                       )}
                       <span>
                         {copiedKey === qrisCopyField.key
-                          ? "Copied"
+                          ? tr("Copied", "Disalin")
                           : qrisCopyField.buttonLabel}
                       </span>
                     </button>
                   </div>
                   <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                    Each QRIS code can only be paid once. If already paid,
-                    tap Check Payment Status.
+                    {tr(
+                      "Each QRIS code can only be paid once. If already paid, tap Check Payment Status.",
+                      "Setiap kode QRIS hanya bisa dibayar satu kali. Jika sudah dibayar, ketuk Cek Status Pembayaran."
+                    )}
                   </p>
                 </div>
               )}
@@ -505,11 +516,11 @@ export function MidtransPaymentSheet({
             <div className="space-y-2.5 text-left">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Virtual Account bank
+                  {tr("Virtual Account bank", "Bank Virtual Account")}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">
                   <Lock size={10} strokeWidth={2} />
-                  <span>Locked while invoice active</span>
+                  <span>{tr("Locked while invoice active", "Terkunci selama tagihan aktif")}</span>
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -566,7 +577,7 @@ export function MidtransPaymentSheet({
                         <Copy size={12} strokeWidth={1.75} />
                       )}
                       <span>
-                        {copiedKey === "billerCode" ? "Copied" : "Copy"}
+                        {copiedKey === "billerCode" ? tr("Copied", "Disalin") : tr("Copy", "Salin")}
                       </span>
                     </button>
                   </div>
@@ -596,7 +607,7 @@ export function MidtransPaymentSheet({
                       ) : (
                         <Copy size={12} strokeWidth={1.75} />
                       )}
-                      <span>{copiedKey === "billKey" ? "Copied" : "Copy"}</span>
+                      <span>{copiedKey === "billKey" ? tr("Copied", "Disalin") : tr("Copy", "Salin")}</span>
                     </button>
                   </div>
                 </div>
@@ -627,21 +638,21 @@ export function MidtransPaymentSheet({
                       <Copy size={12} strokeWidth={1.75} />
                     )}
                     <span>
-                      {copiedKey === "vaNumber" ? "Copied" : "Copy VA"}
+                      {copiedKey === "vaNumber" ? tr("Copied", "Disalin") : tr("Copy VA", "Salin VA")}
                     </span>
                   </button>
                 </div>
               )}
 
               <div className="flex items-center justify-between border-t border-[var(--border-divider)] pt-2.5 text-[13px]">
-                <span className="text-[var(--text-secondary)]">Amount Due</span>
+                <span className="text-[var(--text-secondary)]">{tr("Amount Due", "Total Bayar")}</span>
                 <span className="font-display text-[19px] font-extrabold text-[var(--text-primary)]">
-                  {formatRupiah(resolvedAmount)}
+                  {formatRupiahLocale(locale, resolvedAmount)}
                 </span>
               </div>
               <div className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--accent-tint)] px-3 text-[11.5px] font-bold text-[var(--accent-primary)]">
                 <Clock size={12} strokeWidth={1.65} className="shrink-0" />
-                <span>Expires in {formatCountdown(qrisSeconds)}</span>
+                <span>{tr("Expires in", "Berlaku")} {formatCountdown(qrisSeconds)}</span>
               </div>
             </div>
           )}
@@ -651,7 +662,7 @@ export function MidtransPaymentSheet({
             <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-left">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11.5px] font-bold text-[var(--text-primary)]">
-                  Test Payment Simulator
+                  {tr("Test Payment Simulator", "Simulator Pembayaran Uji")}
                 </span>
                 <a
                   href={payment.simulatorUrl}
@@ -659,13 +670,15 @@ export function MidtransPaymentSheet({
                   rel="noopener noreferrer"
                   className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
                 >
-                  <span>Open Midtrans Simulator</span>
+                  <span>{tr("Open Midtrans Simulator", "Buka Simulator Midtrans")}</span>
                   <ExternalLink size={12} strokeWidth={1.85} />
                 </a>
               </div>
               <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                Finish the payment in Midtrans Simulator, then tap Check Payment
-                Status below.
+                {tr(
+                  "Finish the payment in Midtrans Simulator, then tap Check Payment Status below.",
+                  "Selesaikan pembayaran di Simulator Midtrans, lalu ketuk Cek Status Pembayaran di bawah."
+                )}
               </p>
             </div>
           )}
@@ -680,7 +693,7 @@ export function MidtransPaymentSheet({
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-divider)] bg-[var(--bg-card)] px-3 py-2 text-left">
             <div className="min-w-0">
               <span className="text-[10.5px] font-medium text-[var(--text-secondary)]">
-                Order ID:{" "}
+                {tr("Order ID:", "ID Pesanan:")}{" "}
               </span>
               <span className="truncate font-mono text-[11px] font-semibold text-[var(--text-secondary)]">
                 {payment.orderId}
@@ -697,13 +710,16 @@ export function MidtransPaymentSheet({
               ) : (
                 <Copy size={11} strokeWidth={1.75} />
               )}
-              <span>{copiedKey === "orderId" ? "Copied" : "Copy"}</span>
+              <span>{copiedKey === "orderId" ? tr("Copied", "Disalin") : tr("Copy", "Salin")}</span>
             </button>
           </div>
 
           {!isSandbox && (
             <p className="text-center text-[11.5px] text-[var(--text-secondary)]">
-              Your payment stays held safely until you confirm completion.
+              {tr(
+                "Your payment stays held until you confirm completion.",
+                "Pembayaran Anda ditahan hingga Anda mengonfirmasi pekerjaan selesai."
+              )}
             </p>
           )}
         </div>
@@ -713,25 +729,29 @@ export function MidtransPaymentSheet({
     {/* Top-Most Cancel Confirmation Overlay (z-[120]) */}
     {showCancelOverlay && (
       <div
+        data-i18n-native="true"
         data-testid="payment-cancel-overlay"
         role="alertdialog"
         aria-modal="true"
-        aria-label="Why are you cancelling?"
+        aria-label={tr("Why are you cancelling?", "Kenapa Anda membatalkan?")}
         className="fixed inset-y-0 left-1/2 z-[120] flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 items-center justify-center px-5"
       >
         <button
           type="button"
-          aria-label="Continue paying"
+          aria-label={tr("Continue paying", "Lanjutkan pembayaran")}
           onClick={() => setCancelPromptOpen(false)}
           className="absolute inset-0 z-0 cursor-default touch-none overscroll-contain bg-black/65"
         />
         <div className="relative z-10 w-full space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left shadow-xl">
           <div>
             <h3 className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
-              Why are you cancelling?
+              {tr("Why are you cancelling?", "Kenapa Anda membatalkan?")}
             </h3>
             <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)]">
-              Your payment is still pending. Choose what you would like to do next.
+              {tr(
+                "Your payment is still pending. Choose what you would like to do next.",
+                "Pembayaran Anda masih menunggu. Pilih langkah selanjutnya."
+              )}
             </p>
           </div>
 
@@ -753,7 +773,7 @@ export function MidtransPaymentSheet({
                 strokeWidth={1.85}
                 className="shrink-0 text-[var(--accent-primary)]"
               />
-              <span>Switch payment method</span>
+              <span>{tr("Switch payment method", "Ganti metode pembayaran")}</span>
             </button>
 
             {allowChangeTech && stage !== "ONLINE_CONSULT" && (
@@ -774,7 +794,7 @@ export function MidtransPaymentSheet({
                   strokeWidth={1.85}
                   className="shrink-0 text-[var(--text-secondary)]"
                 />
-                <span>Change technician or time slot</span>
+                <span>{tr("Change technician or schedule", "Ganti teknisi atau jadwal")}</span>
               </button>
             )}
 
@@ -793,8 +813,8 @@ export function MidtransPaymentSheet({
               <XCircle size={15} strokeWidth={1.85} className="shrink-0" />
               <span>
                 {stage === "ONLINE_CONSULT"
-                  ? "Cancel payment"
-                  : "Cancel and return to bookings"}
+                  ? tr("Cancel payment", "Batalkan pembayaran")
+                  : tr("Cancel and return to bookings", "Batalkan dan kembali ke pesanan")}
               </span>
             </button>
 
@@ -803,7 +823,7 @@ export function MidtransPaymentSheet({
               onClick={() => setCancelPromptOpen(false)}
               className="tm-tactile flex h-10 w-full items-center justify-center rounded-xl bg-[var(--bg-inverse)] px-3.5 font-display text-[13px] font-bold text-[var(--text-on-inverse)]"
             >
-              Continue paying
+              {tr("Continue paying", "Lanjutkan pembayaran")}
             </button>
           </div>
         </div>

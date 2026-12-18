@@ -6,6 +6,7 @@ import {
   applySttNameCorrections,
   buildSttNameDictionary,
 } from "@/components/sttNameMatcher";
+import { useLanguage } from "@/components/LanguageProvider";
 import { useDemoApp } from "@/components/DemoAppProvider";
 
 interface SpeechRecognitionAlternativeLike {
@@ -50,7 +51,7 @@ export function VoiceMicButton({
   onChange,
   disabled = false,
   size = "sm",
-  ariaLabel = "Voice input",
+  ariaLabel,
 }: {
   value: string;
   onChange: (nextValue: string) => void;
@@ -59,6 +60,8 @@ export function VoiceMicButton({
   ariaLabel?: string;
 }) {
   const { homeownerProfile, liveTechnicians } = useDemoApp();
+  const { tr } = useLanguage();
+  const stopLabel = tr("Stop voice input", "Hentikan input suara");
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
 
@@ -162,9 +165,11 @@ export function VoiceMicButton({
       type="button"
       disabled={disabled}
       onClick={toggleListening}
-      aria-label={listening ? "Stop voice input" : ariaLabel}
+      aria-label={
+        listening ? stopLabel : (ariaLabel ?? tr("Voice input", "Input suara"))
+      }
       aria-pressed={listening}
-      title={listening ? "Stop voice input" : "Speak to type"}
+      title={listening ? stopLabel : tr("Speak to type", "Bicara untuk mengetik")}
       data-testid="voice-mic-btn"
       className={`relative flex ${dimCls} shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)] disabled:opacity-50 ${
         listening

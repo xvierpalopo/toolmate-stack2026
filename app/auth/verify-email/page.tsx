@@ -13,6 +13,10 @@ import {
 import { LogoLockup } from "@/components/LogoLockup";
 import { ToolParadeLoader } from "@/components/ToolParadeLoader";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { LanguageTogglePill } from "@/components/LanguageTogglePill";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { resolveText } from "@/lib/demoLocalization";
 import {
   OTP_LENGTH,
   clearPendingVerification,
@@ -29,6 +33,7 @@ function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { verifySignupOtp, resendSignupOtp, authLoading } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
 
   const queryEmail = normalizeEmail(searchParams.get("email") || "");
   const shouldAutoResend = searchParams.get("resend") === "1";
@@ -38,8 +43,10 @@ function VerifyEmailContent() {
   const [digits, setDigits] = useState<string[]>(() =>
     Array.from({ length: OTP_LENGTH }, () => "")
   );
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
+  const [statusMsg, setStatusMsg] = useState<BilingualText | null>(null);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
@@ -87,11 +94,20 @@ function VerifyEmailContent() {
       setResending(false);
       if (!res.ok) {
         setErrorMsg(
-          res.error || "Unable to send a new code right now. Please try again."
+          res.error ||
+            bi(
+              "Unable to send a new code right now. Please try again.",
+              "Kode baru belum bisa dikirim sekarang. Silakan coba lagi."
+            )
         );
         return;
       }
-      setStatusMsg("A fresh 6-digit verification code has been sent.");
+      setStatusMsg(
+        bi(
+          "A fresh 6-digit verification code has been sent.",
+          "Kode verifikasi 6 digit yang baru sudah dikirim."
+        )
+      );
       setCooldown(RESEND_COOLDOWN_SECONDS);
     },
     [resendSignupOtp, resending]
@@ -214,11 +230,21 @@ function VerifyEmailContent() {
     if (authLoading) return;
 
     if (!isValidEmail(email)) {
-      setErrorMsg("No email address found. Go back to sign up again.");
+      setErrorMsg(
+        bi(
+          "No email address found. Go back to sign up again.",
+          "Alamat email tidak ditemukan. Silakan kembali ke halaman daftar."
+        )
+      );
       return;
     }
     if (!isComplete) {
-      setErrorMsg("Enter all 6 digits from your verification email.");
+      setErrorMsg(
+        bi(
+          "Enter all 6 digits from your verification email.",
+          "Masukkan 6 digit kode dari email verifikasi."
+        )
+      );
       return;
     }
 
@@ -229,7 +255,10 @@ function VerifyEmailContent() {
     if (!res.ok || !res.data) {
       setErrorMsg(
         res.error ||
-          "That code is incorrect or expired. Check your email or request a new code."
+          bi(
+            "That code is incorrect or expired. Check your email or request a new code.",
+            "Kode salah atau sudah kedaluwarsa. Cek email Anda atau minta kode baru."
+          )
       );
       return;
     }
@@ -238,18 +267,24 @@ function VerifyEmailContent() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
+    <div
+      data-i18n-native="true"
+      className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]"
+    >
       {/* Compact Dark Cocoa Header */}
       <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-10 text-white">
         <div className="relative flex min-h-[40px] items-center justify-center">
           <Link
             href="/signup"
-            aria-label="Back to sign up"
+            aria-label={tr("Back to sign up", "Kembali ke halaman daftar")}
             className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
           >
             <ChevronLeft size={18} strokeWidth={1.75} />
           </Link>
           <LogoLockup variant="dark" size="sm" />
+          <div className="absolute right-0">
+            <LanguageTogglePill variant="dark" />
+          </div>
         </div>
       </header>
 
@@ -261,10 +296,13 @@ function VerifyEmailContent() {
           </span>
           <div className="min-w-0">
             <h1 className="font-display text-[20px] font-extrabold leading-tight tracking-tight text-[var(--text-primary)]">
-              Verify Your Email
+              {tr("Verify Your Email", "Verifikasi Email Anda")}
             </h1>
             <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-              Check your inbox or spam folder
+              {tr(
+                "Check your inbox or spam folder",
+                "Cek kotak masuk atau folder spam"
+              )}
             </p>
           </div>
         </div>
@@ -272,7 +310,7 @@ function VerifyEmailContent() {
         {isValidEmail(email) ? (
           <>
             <p className="mt-3.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              We sent a 6-digit code to{" "}
+              {tr("We sent a 6-digit code to", "Kami mengirim kode 6 digit ke")}{" "}
               <span className="break-all font-bold text-[var(--text-primary)]">
                 {email}
               </span>
@@ -285,12 +323,15 @@ function VerifyEmailContent() {
                   htmlFor="otp-digit-0"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  Verification Code
+                  {tr("Verification Code", "Kode Verifikasi")}
                 </label>
                 <div
                   className="mt-2 grid grid-cols-6 gap-2"
                   role="group"
-                  aria-label="6-digit verification code"
+                  aria-label={tr(
+                    "6-digit verification code",
+                    "Kode verifikasi 6 digit"
+                  )}
                 >
                   {digits.map((digit, idx) => (
                     <input
@@ -303,7 +344,10 @@ function VerifyEmailContent() {
                       inputMode="numeric"
                       pattern="[0-9]*"
                       autoComplete={idx === 0 ? "one-time-code" : "off"}
-                      aria-label={`Digit ${idx + 1} of ${OTP_LENGTH}`}
+                      aria-label={tr(
+                        `Digit ${idx + 1} of ${OTP_LENGTH}`,
+                        `Digit ${idx + 1} dari ${OTP_LENGTH}`
+                      )}
                       value={digit}
                       onChange={(e) => handleDigitChange(idx, e.target.value)}
                       onKeyDown={(e) => handleDigitKeyDown(idx, e)}
@@ -314,7 +358,10 @@ function VerifyEmailContent() {
                   ))}
                 </div>
                 <p className="mt-2 text-[11.5px] text-[var(--text-secondary)]">
-                  You can type or paste all 6 digits at once.
+                  {tr(
+                    "You can type or paste all 6 digits at once.",
+                    "Anda bisa mengetik atau menempel 6 digit sekaligus."
+                  )}
                 </p>
               </div>
 
@@ -328,7 +375,7 @@ function VerifyEmailContent() {
                     strokeWidth={1.85}
                     className="mt-0.5 shrink-0"
                   />
-                  <span>{statusMsg}</span>
+                  <span>{resolveText(locale, statusMsg)}</span>
                 </div>
               )}
 
@@ -342,7 +389,7 @@ function VerifyEmailContent() {
                     strokeWidth={1.85}
                     className="mt-0.5 shrink-0"
                   />
-                  <span>{errorMsg}</span>
+                  <span>{resolveText(locale, errorMsg)}</span>
                 </div>
               )}
 
@@ -351,7 +398,9 @@ function VerifyEmailContent() {
                 disabled={authLoading || !isComplete}
                 className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-55"
               >
-                {authLoading ? "Verifying..." : "Verify & Continue"}
+                {authLoading
+                  ? tr("Verifying...", "Memverifikasi...")
+                  : tr("Verify & Continue", "Verifikasi & Lanjut")}
               </button>
 
               <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -368,10 +417,10 @@ function VerifyEmailContent() {
                   />
                   <span className="truncate">
                     {resending
-                      ? "Sending..."
+                      ? tr("Sending...", "Mengirim...")
                       : cooldown > 0
-                        ? `Resend (${cooldown}s)`
-                        : "Resend Code"}
+                        ? tr(`Resend (${cooldown}s)`, `Kirim ulang (${cooldown} dtk)`)
+                        : tr("Resend Code", "Kirim Ulang Kode")}
                   </span>
                 </button>
 
@@ -383,7 +432,7 @@ function VerifyEmailContent() {
                   }}
                   className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                 >
-                  Change email
+                  {tr("Change email", "Ganti email")}
                 </button>
               </div>
             </form>
@@ -400,15 +449,17 @@ function VerifyEmailContent() {
                 className="mt-0.5 shrink-0"
               />
               <span>
-                We could not find an email to verify. Start again from Sign Up
-                or Sign In.
+                {tr(
+                  "We could not find an email to verify. Start again from Sign Up or Sign In.",
+                  "Kami tidak menemukan email untuk diverifikasi. Mulai lagi dari halaman Daftar atau Masuk."
+                )}
               </span>
             </div>
             <Link
               href="/signup"
               className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white"
             >
-              Go to Sign Up
+              {tr("Go to Sign Up", "Ke Halaman Daftar")}
             </Link>
           </div>
         )}
@@ -416,31 +467,40 @@ function VerifyEmailContent() {
 
       <div className="mt-auto space-y-1.5 px-4 pt-5 pb-8 text-center">
         <p className="text-[12.5px] text-[var(--text-secondary)]">
-          Already verified?{" "}
+          {tr("Already verified?", "Sudah terverifikasi?")}{" "}
           <Link
             href="/"
             className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
           >
-            Sign In
+            {t("login.signIn")}
           </Link>
         </p>
         <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-          Support: help@toolmate.id
+          {t("login.support")}
         </p>
       </div>
     </div>
   );
 }
 
+function VerifyEmailFallback() {
+  const { tr } = useLanguage();
+  return (
+    <div
+      data-i18n-native="true"
+      className="flex min-h-dvh flex-1 items-center justify-center bg-[var(--bg-canvas)] px-5"
+    >
+      <ToolParadeLoader
+        size="sm"
+        label={tr("Loading verification...", "Memuat verifikasi...")}
+      />
+    </div>
+  );
+}
+
 export default function VerifyEmailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh flex-1 items-center justify-center bg-[var(--bg-canvas)] px-5">
-          <ToolParadeLoader size="sm" label="Loading verification..." />
-        </div>
-      }
-    >
+    <Suspense fallback={<VerifyEmailFallback />}>
       <VerifyEmailContent />
     </Suspense>
   );

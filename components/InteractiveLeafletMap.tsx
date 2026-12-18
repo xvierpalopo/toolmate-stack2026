@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { Crosshair, Loader2, Navigation } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
+import type { Locale } from "@/lib/i18n";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
 import { MULTI_REGION_COORDS_BY_ID } from "@/lib/multiRegionPros";
 import { SERVICE_RADIUS_KM, haversineKm, parseGeoLocation } from "@/lib/geo";
@@ -132,14 +134,19 @@ function buildUserMarkerHtml(label: string): string {
 function buildSelectedTechMarkerHtml(
   name: string,
   distanceKm: number,
-  etaMin?: number | null
+  etaMin?: number | null,
+  locale: Locale = "en"
 ): string {
   const safeName = escapeHtml(name);
   const safeDist = Number.isFinite(distanceKm)
     ? distanceKm.toFixed(1)
     : "0.8";
   const etaPart =
-    typeof etaMin === "number" && etaMin > 0 ? ` · ~${etaMin}m` : "";
+    typeof etaMin === "number" && etaMin > 0
+      ? locale === "id"
+        ? ` · ~${etaMin} mnt`
+        : ` · ~${etaMin}m`
+      : "";
   return `
     <div style="position:relative;width:0;height:0;pointer-events:auto;">
       <button type="button" aria-label="${safeName} (${safeDist} km)" style="position:absolute;left:0;top:0;transform:translate(-50%,-100%);border:none;background:transparent;padding:0;margin:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;">
@@ -220,6 +227,7 @@ export default function InteractiveLeafletMap({
   approximatePins = false,
   isLoading = false,
 }: InteractiveLeafletMapProps) {
+  const { locale, tr } = useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -261,12 +269,13 @@ export default function InteractiveLeafletMap({
       : DEFAULT_USER_LNG;
 
   const badgeLabel = useMemo(() => {
-    if (userAreaLabel.includes("You")) {
+    const youPrefix = locale === "id" ? "Anda" : "You";
+    if (userAreaLabel.includes("You") || userAreaLabel.includes("Anda")) {
       return userAreaLabel.slice(0, 22);
     }
     const shortArea = userAreaLabel.split(",")[0]?.trim() || "Kukusan";
-    return `You · ${shortArea}`.slice(0, 22);
-  }, [userAreaLabel]);
+    return `${youPrefix} · ${shortArea}`.slice(0, 22);
+  }, [locale, userAreaLabel]);
 
   const resolvedEntries = useMemo(
     () =>
@@ -529,7 +538,7 @@ export default function InteractiveLeafletMap({
         iconSize: [0, 0],
         iconAnchor: [0, 0],
         html: isSelected
-          ? buildSelectedTechMarkerHtml(tech.name, initialDist)
+          ? buildSelectedTechMarkerHtml(tech.name, initialDist, null, locale)
           : buildOtherTechMarkerHtml(tech.name, initialDist),
       });
 
@@ -756,7 +765,8 @@ export default function InteractiveLeafletMap({
           html: buildSelectedTechMarkerHtml(
             techName,
             remainingDistanceKm,
-            remainingEtaMin
+            remainingEtaMin,
+            locale
           ),
         })
       );
@@ -776,7 +786,8 @@ export default function InteractiveLeafletMap({
           html: buildSelectedTechMarkerHtml(
             techName,
             displayDist,
-            activeRoute.durationMin
+            activeRoute.durationMin,
+            locale
           ),
         })
       );
@@ -784,6 +795,7 @@ export default function InteractiveLeafletMap({
   }, [
     activeRoute,
     animateTechnicianAlongRoute,
+    locale,
     mapReady,
     progressRatio,
     remainingDistanceKm,
@@ -843,7 +855,7 @@ export default function InteractiveLeafletMap({
                 strokeWidth={2.25}
                 className="shrink-0 animate-spin text-[#E63E32]"
               />
-              <span>{isLoading ? "Updating map..." : "Routing..."}</span>
+              <span>{isLoading ? tr("Updating map...", "Memperbarui peta...") : tr("Routing...", "Mencari rute...")}</span>
             </>
           ) : suppressInterCityRoute ? (
             <>
@@ -852,7 +864,7 @@ export default function InteractiveLeafletMap({
                 strokeWidth={2}
                 className="shrink-0 text-[#E63E32]"
               />
-              <span>Nearest service hub</span>
+              <span>{tr("Nearest service hub", "Pusat layanan terdekat")}</span>
             </>
           ) : (
             <>
@@ -868,11 +880,17 @@ export default function InteractiveLeafletMap({
               <span>
                 {animateTechnicianAlongRoute
                   ? progressRatio >= 1
-                    ? "Arrived · Preparing on-site quote..."
-                    : `En route · ~${remainingEtaMin} min by road`
+                    ? tr("Arrived · Preparing on-site quote...", "Tiba · Menyiapkan penawaran...")
+                    : tr(
+                        `En route · ~${remainingEtaMin} min by road`,
+                        `Dalam perjalanan · ~${remainingEtaMin} mnt lewat jalan`
+                      )
                   : approximatePins
-                    ? "Approximate service area"
-                    : `~${activeRoute?.durationMin ?? 0} min by road`}
+                    ? tr("Approximate service area", "Perkiraan area layanan")
+                    : tr(
+                        `~${activeRoute?.durationMin ?? 0} min by road`,
+                        `~${activeRoute?.durationMin ?? 0} mnt lewat jalan`
+                      )}
               </span>
             </>
           )}
@@ -882,12 +900,12 @@ export default function InteractiveLeafletMap({
       <button
         type="button"
         onClick={handleRecenterClick}
-        aria-label="Recenter map"
-        title="Recenter map"
+        aria-label={tr("Recenter map", "Pusatkan peta")}
+        title={tr("Recenter map", "Pusatkan peta")}
         className="absolute right-2.5 bottom-2.5 z-[1001] inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#E6E1DE] bg-white px-2.5 text-[11.5px] font-bold text-[#302421] transition-colors hover:bg-[#FAF8F7] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
       >
         <Crosshair size={14} strokeWidth={1.75} />
-        <span>Recenter</span>
+        <span>{tr("Recenter", "Pusatkan")}</span>
       </button>
     </div>
   );

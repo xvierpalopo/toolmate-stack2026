@@ -3,6 +3,9 @@
 import React from "react";
 import { CheckCircle2, MessageSquare, ShieldCheck } from "lucide-react";
 import type { AdminMediationRecord, BookingStatus } from "@/types/database";
+import { useLanguage } from "@/components/LanguageProvider";
+import { formatDateTimeLocale } from "@/lib/demoLocalization";
+import type { Locale } from "@/lib/i18n";
 
 interface AdminMediationBannerProps {
   mediation?: AdminMediationRecord | null;
@@ -11,10 +14,8 @@ interface AdminMediationBannerProps {
   onOpenChat?: () => void;
 }
 
-function formatShortTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-GB", {
+function formatShortTime(locale: Locale, iso: string): string {
+  return formatDateTimeLocale(locale, iso, {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -46,6 +47,7 @@ export function AdminMediationBanner({
   role,
   onOpenChat,
 }: AdminMediationBannerProps) {
+  const { tr, locale } = useLanguage();
   const rawNotes = Array.isArray(mediation?.notes) ? mediation.notes : [];
   const forbiddenChannel =
     role === "homeowner" ? "support_technician" : "support_homeowner";
@@ -61,10 +63,10 @@ export function AdminMediationBanner({
   const isResolved = isReleased || isRefunded;
 
   const statusBadgeLabel = isReleased
-    ? "Resolved · Released to Technician"
+    ? tr("Resolved · Released to Technician", "Selesai · Dana ke Teknisi")
     : isRefunded
-      ? "Resolved · Refunded to Homeowner"
-      : "Mediation Active";
+      ? tr("Resolved · Refunded to Homeowner", "Selesai · Dana Kembali ke Pemilik Rumah")
+      : tr("Mediation Active", "Mediasi Berjalan");
 
   const statusBadgeClass = isResolved
     ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success-fg)]"
@@ -72,13 +74,28 @@ export function AdminMediationBanner({
 
   const outcomeSummary = isReleased
     ? role === "technician"
-      ? "ToolMate Admin resolved this dispute and released the held payout to your account."
-      : "ToolMate Admin reviewed both sides and released the held repair payment to the technician."
+      ? tr(
+          "ToolMate Admin resolved this dispute and released the held payout to your account.",
+          "Admin ToolMate sudah menyelesaikan kendala ini dan mencairkan dana ke akun Anda."
+        )
+      : tr(
+          "ToolMate Admin reviewed both sides and released the held repair payment to the technician.",
+          "Admin ToolMate sudah meninjau kedua pihak dan mencairkan dana perbaikan ke teknisi."
+        )
     : isRefunded
       ? role === "homeowner"
-        ? "ToolMate Admin resolved this dispute and refunded your held payment."
-        : "ToolMate Admin reviewed both sides and issued a refund to the homeowner."
-      : "ToolMate Admin is reviewing this dispute. Your payment stays safely protected.";
+        ? tr(
+            "ToolMate Admin resolved this dispute and refunded your held payment.",
+            "Admin ToolMate sudah menyelesaikan kendala ini dan mengembalikan dana Anda."
+          )
+        : tr(
+            "ToolMate Admin reviewed both sides and issued a refund to the homeowner.",
+            "Admin ToolMate sudah meninjau kedua pihak dan mengembalikan dana ke pemilik rumah."
+          )
+      : tr(
+          "ToolMate Admin is reviewing this dispute. Your payment stays safely protected.",
+          "Admin ToolMate sedang meninjau kendala ini. Dana Anda tetap terlindungi."
+        );
 
   const recentNotes = notes.slice(-3);
   const mediationRecord = mediation as
@@ -104,7 +121,7 @@ export function AdminMediationBanner({
             )}
           </span>
           <h3 className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-            Admin Mediation Update
+            {tr("Admin Mediation Update", "Kabar Mediasi Admin")}
           </h3>
         </div>
         <span
@@ -120,14 +137,21 @@ export function AdminMediationBanner({
 
       {mediation?.decision_note && (
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
-          <span className="font-bold">Official Decision Note:</span>{" "}
+          <span className="font-bold">
+            {tr("Official Decision Note:", "Catatan Keputusan Resmi:")}
+          </span>{" "}
           <span>{mediation.decision_note}</span>
           {(resolvedByName || mediation.decided_at) && (
             <div className="mt-0.5 text-[10.5px] text-[var(--text-subtle)]">
-              {resolvedByName ? `Reviewed by ${resolvedByName}` : ""}
+              {resolvedByName
+                ? tr(`Reviewed by ${resolvedByName}`, `Ditinjau oleh ${resolvedByName}`)
+                : ""}
               {resolvedByName && mediation.decided_at ? " · " : ""}
               {mediation.decided_at
-                ? `Updated ${formatShortTime(mediation.decided_at)}`
+                ? tr(
+                    `Updated ${formatShortTime(locale, mediation.decided_at)}`,
+                    `Diperbarui ${formatShortTime(locale, mediation.decided_at)}`
+                  )
                 : ""}
             </div>
           )}
@@ -136,7 +160,7 @@ export function AdminMediationBanner({
 
       {!mediation?.decision_note && resolvedByName && (
         <div className="text-[11px] font-semibold text-[var(--text-subtle)]">
-          Reviewed by {resolvedByName}
+          {tr(`Reviewed by ${resolvedByName}`, `Ditinjau oleh ${resolvedByName}`)}
         </div>
       )}
 
@@ -146,7 +170,7 @@ export function AdminMediationBanner({
             const actorLabel =
               resolveFriendlyActorName(entry.sent_by) ||
               entry.sender_name ||
-              "ToolMate Admin";
+              tr("ToolMate Admin", "Admin ToolMate");
             return (
               <div
                 key={entry.id}
@@ -155,7 +179,7 @@ export function AdminMediationBanner({
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[var(--accent-primary)]">
                   <span>{actorLabel}</span>
                   <span className="text-[var(--text-subtle)]">
-                    {formatShortTime(entry.created_at)}
+                    {formatShortTime(locale, entry.created_at)}
                   </span>
                 </div>
                 <p className="mt-0.5 whitespace-pre-wrap break-words leading-snug">
@@ -179,7 +203,7 @@ export function AdminMediationBanner({
             strokeWidth={2}
             className="text-[var(--accent-primary)]"
           />
-          <span>Open Admin Support Chat</span>
+          <span>{tr("Open Admin Support Chat", "Buka Chat Tim Bantuan")}</span>
         </button>
       )}
     </section>

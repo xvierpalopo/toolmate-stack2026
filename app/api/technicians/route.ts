@@ -20,9 +20,11 @@ import {
 import { isPilotProfileId, isPilotTechnicianId } from "@/lib/demoPilot";
 import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
 import {
+  deduplicateAvailabilitySlots,
   ensureUpcomingSlotsForTechnician,
   extractDayOverrides,
   getNextWibDates,
+  getStartOfTodayWibIso,
   getWibBlockKeyFromIso,
   getWibDateKey,
   isRealAuthenticatedUser,
@@ -266,6 +268,7 @@ export async function GET(request: Request) {
     const windowDateSet = new Set(dates.map((d) => d.dateKey));
 
     const techIds = rows.map((r) => r.id);
+    const startOfTodayWib = getStartOfTodayWibIso(now);
 
     const { data: slotRows, error: slotErr } = await admin
       .from("availability_slots")
@@ -273,6 +276,7 @@ export async function GET(request: Request) {
         "id, technician_id, slot_start, slot_end, is_locked, travel_buffer_minutes"
       )
       .in("technician_id", techIds)
+      .gte("slot_start", startOfTodayWib)
       .order("slot_start", { ascending: true });
 
     if (slotErr) {
@@ -283,42 +287,11 @@ export async function GET(request: Request) {
       );
     }
 
-    const rawSlotsByTech = new Map<string, AvailabilitySlot[]>();
-    for (const s of (slotRows ?? []) as AvailabilitySlot[]) {
-      const list = rawSlotsByTech.get(s.technician_id) ?? [];
-      list.push(s);
-      rawSlotsByTech.set(s.technician_id, list);
-    }
-
-    const workingHoursByTech = new Map<string, WorkingHoursConfig>();
-    const materializedSlotsAll: AvailabilitySlot[] = [];
-
-    for (const row of rows) {
-      const wh = resolveWorkingHoursConfig(row.id, row.verification_profile);
-      workingHoursByTech.set(row.id, wh);
-      const existingForTech = rawSlotsByTech.get(row.id) ?? [];
-      if (Boolean(row.is_verified)) {
-        const materialized = await ensureUpcomingSlotsForTechnician({
-          admin,
-          technicianId: row.id,
-          workingHours: wh,
-          dayOverrides: extractDayOverrides(row.verification_profile),
-          existingSlots: existingForTech,
-          days: windowDays,
-          now,
-        });
-        materializedSlotsAll.push(...materialized);
-      } else {
-        materializedSlotsAll.push(...existingForTech);
-      }
-    }
-
-    const typedSlots = materializedSlotsAll;
-    const slotIds = typedSlots.map((s) => s.id);
     const activeSlotIds = new Set<string>();
+    const rawSlotRows = (slotRows ?? []) as AvailabilitySlot[];
 
-    if (slotIds.length > 0 && techIds.length > 0) {
-      const slotIdSet = new Set(slotIds);
+    if (rawSlotRows.length > 0 && techIds.length > 0) {
+      const rawSlotIdSet = new Set(rawSlotRows.map((s) => s.id));
       const { data: activeBookings, error: bookingsErr } = await admin
         .from("bookings")
         .select("slot_id")
@@ -337,11 +310,49 @@ export async function GET(request: Request) {
       }
 
       for (const booking of activeBookings ?? []) {
-        if (booking.slot_id && slotIdSet.has(String(booking.slot_id))) {
+        if (booking.slot_id && rawSlotIdSet.has(String(booking.slot_id))) {
           activeSlotIds.add(String(booking.slot_id));
         }
       }
     }
+
+    const rawSlotsByTech = new Map<string, AvailabilitySlot[]>();
+    for (const s of rawSlotRows) {
+      const list = rawSlotsByTech.get(s.technician_id) ?? [];
+      list.push(s);
+      rawSlotsByTech.set(s.technician_id, list);
+    }
+
+    const workingHoursByTech = new Map<string, WorkingHoursConfig>();
+    const materializedSlotsAll: AvailabilitySlot[] = [];
+
+    for (const row of rows) {
+      const wh = resolveWorkingHoursConfig(row.id, row.verification_profile);
+      workingHoursByTech.set(row.id, wh);
+      const existingForTech = deduplicateAvailabilitySlots(
+        rawSlotsByTech.get(row.id) ?? [],
+        { technicianIdFallback: row.id, activeSlotIds }
+      );
+      if (Boolean(row.is_verified)) {
+        const materialized = await ensureUpcomingSlotsForTechnician({
+          admin,
+          technicianId: row.id,
+          workingHours: wh,
+          dayOverrides: extractDayOverrides(row.verification_profile),
+          existingSlots: existingForTech,
+          activeSlotIds,
+          days: windowDays,
+          now,
+        });
+        materializedSlotsAll.push(...materialized);
+      } else {
+        materializedSlotsAll.push(...existingForTech);
+      }
+    }
+
+    const typedSlots = deduplicateAvailabilitySlots(materializedSlotsAll, {
+      activeSlotIds,
+    });
 
     type ExtendedSlotView = TechnicianSlotView & {
       date_key: string;
@@ -481,9 +492,9 @@ export async function GET(request: Request) {
             ? { lat: row.lat, lng: row.lng }
             : null;
 
-        const allTechSlots = (slotsByTech.get(row.id) ?? []).sort(
-          (a, b) =>
-            new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime()
+        const allTechSlots = deduplicateAvailabilitySlots(
+          slotsByTech.get(row.id) ?? [],
+          { technicianIdFallback: row.id, activeSlotIds }
         );
         const upcomingWindowSlots = allTechSlots.filter((s) =>
           windowDateSet.has(s.date_key)

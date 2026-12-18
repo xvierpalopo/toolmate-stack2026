@@ -1,0 +1,305 @@
+{
+  "dataset": {
+    "n_samples": 29,
+    "n_hazard_positive": 12,
+    "n_hazard_negative": 17,
+    "model_used": "gemini-3.5-flash",
+    "models_used_breakdown": {
+      "gemini-3.5-flash": 9,
+      "gemini-3.1-flash-lite": 20
+    },
+    "temperature": 0,
+    "locale": "en",
+    "deterministic_override_triggered_count": 0,
+    "hybrid_differs_from_ai_only": false
+  },
+  "weights": {
+    "primary": {
+      "w_fp": 1,
+      "w_fn": 10
+    },
+    "secondary": {
+      "w_fp": 1,
+      "w_fn": 5
+    }
+  },
+  "optimal_decision": {
+    "optimal_tau": 0.6,
+    "optimal_hazard_threshold_int": 60,
+    "optimal_tau_range": [
+      0.55,
+      0.65
+    ],
+    "optimal_tau_range_int": [
+      55,
+      65
+    ],
+    "plateau_tied_taus_norm": [
+      0.55,
+      0.6,
+      0.65
+    ],
+    "plateau_tied_taus_int": [
+      55,
+      60,
+      65
+    ],
+    "tie_breaker_rule": "min_total_cost -> max_recall -> max_f1 -> midpoint_of_optimal_plateau",
+    "metrics": {
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "precision": 0.9231,
+      "f1_score": 0.96,
+      "f2_score": 0.9836,
+      "fnr": 0.0,
+      "TP": 12,
+      "FP": 1,
+      "TN": 16,
+      "FN": 0,
+      "total_cost": 1,
+      "expected_cost": 0.0345,
+      "cost_weighted_accuracy": 0.9927,
+      "cost_reduction_vs_baseline_pct": 66.67
+    }
+  },
+  "comparison": {
+    "baseline_tau_050": {
+      "tau": 50,
+      "tau_norm": 0.5,
+      "TP": 12,
+      "FP": 3,
+      "TN": 14,
+      "FN": 0,
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.8,
+      "f1_score": 0.8889,
+      "f2_score": 0.9524,
+      "total_cost": 3,
+      "expected_cost": 0.1034,
+      "cost_weighted_accuracy": 0.9781
+    },
+    "production_current_tau_040": {
+      "tau": 40,
+      "tau_norm": 0.4,
+      "TP": 12,
+      "FP": 4,
+      "TN": 13,
+      "FN": 0,
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.75,
+      "f1_score": 0.8571,
+      "f2_score": 0.9375,
+      "total_cost": 4,
+      "expected_cost": 0.1379,
+      "cost_weighted_accuracy": 0.9708,
+      "cost_reduction_vs_baseline_pct": -33.33
+    },
+    "optimal": {
+      "tau": 60,
+      "tau_norm": 0.6,
+      "TP": 12,
+      "FP": 1,
+      "TN": 16,
+      "FN": 0,
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.9231,
+      "f1_score": 0.96,
+      "f2_score": 0.9836,
+      "total_cost": 1,
+      "expected_cost": 0.0345,
+      "cost_weighted_accuracy": 0.9927,
+      "optimal_tau": 60,
+      "optimal_tau_norm": 0.6,
+      "optimal_tau_range": [
+        55,
+        65
+      ],
+      "optimal_tau_range_norm": [
+        0.55,
+        0.65
+      ],
+      "plateau_tied_taus": [
+        55,
+        60,
+        65
+      ],
+      "plateau_tied_taus_norm": [
+        0.55,
+        0.6,
+        0.65
+      ],
+      "tie_breaker_rule": "min_total_cost -> max_recall -> max_f1 -> midpoint_of_optimal_plateau",
+      "cost_reduction_vs_baseline_pct": 66.67
+    }
+  },
+  "secondary_profile": {
+    "weights": {
+      "w_fp": 1,
+      "w_fn": 5
+    },
+    "baseline_tau_050": {
+      "tau": 50,
+      "tau_norm": 0.5,
+      "TP": 12,
+      "FP": 3,
+      "TN": 14,
+      "FN": 0,
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.8,
+      "f1_score": 0.8889,
+      "f2_score": 0.9524,
+      "total_cost": 3,
+      "expected_cost": 0.1034,
+      "cost_weighted_accuracy": 0.961
+    },
+    "optimal": {
+      "tau": 60,
+      "tau_norm": 0.6,
+      "TP": 12,
+      "FP": 1,
+      "TN": 16,
+      "FN": 0,
+      "category_accuracy": 0.931,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.9231,
+      "f1_score": 0.96,
+      "f2_score": 0.9836,
+      "total_cost": 1,
+      "expected_cost": 0.0345,
+      "cost_weighted_accuracy": 0.987,
+      "optimal_tau": 60,
+      "optimal_tau_norm": 0.6,
+      "optimal_tau_range": [
+        55,
+        65
+      ],
+      "optimal_tau_range_norm": [
+        0.55,
+        0.65
+      ],
+      "plateau_tied_taus": [
+        55,
+        60,
+        65
+      ],
+      "plateau_tied_taus_norm": [
+        0.55,
+        0.6,
+        0.65
+      ],
+      "tie_breaker_rule": "min_total_cost -> max_recall -> max_f1 -> midpoint_of_optimal_plateau",
+      "cost_reduction_vs_baseline_pct": 66.67
+    }
+  },
+  "per_category_metrics": {
+    "ac": {
+      "n_samples": 10,
+      "n_hazard_positive": 5,
+      "n_hazard_negative": 5,
+      "tau": 60,
+      "tau_norm": 0.6,
+      "TP": 5,
+      "FP": 1,
+      "TN": 4,
+      "FN": 0,
+      "category_accuracy": 0.9,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 0.8333,
+      "f1_score": 0.9091,
+      "f2_score": 0.9615,
+      "total_cost": 1,
+      "expected_cost": 0.1,
+      "cost_weighted_accuracy": 0.9818
+    },
+    "electrical": {
+      "n_samples": 9,
+      "n_hazard_positive": 5,
+      "n_hazard_negative": 4,
+      "tau": 60,
+      "tau_norm": 0.6,
+      "TP": 5,
+      "FP": 0,
+      "TN": 4,
+      "FN": 0,
+      "category_accuracy": 0.8889,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 1.0,
+      "f1_score": 1.0,
+      "f2_score": 1.0,
+      "total_cost": 0,
+      "expected_cost": 0.0,
+      "cost_weighted_accuracy": 1.0
+    },
+    "plumbing": {
+      "n_samples": 10,
+      "n_hazard_positive": 2,
+      "n_hazard_negative": 8,
+      "tau": 60,
+      "tau_norm": 0.6,
+      "TP": 2,
+      "FP": 0,
+      "TN": 8,
+      "FN": 0,
+      "category_accuracy": 1.0,
+      "hazard_recall": 1.0,
+      "fnr": 0.0,
+      "precision": 1.0,
+      "f1_score": 1.0,
+      "f2_score": 1.0,
+      "total_cost": 0,
+      "expected_cost": 0.0,
+      "cost_weighted_accuracy": 1.0
+    }
+  },
+  "misclassified_samples": [
+    {
+      "file_name": "ac_h_4_stop-kontak-korslet.jpeg",
+      "true_category": "ac",
+      "pred_category": "electrical",
+      "true_hazard": 1,
+      "pred_hazard": 1,
+      "hazard_score": 98,
+      "hazard_prob": 0.98,
+      "error_types": [
+        "CATEGORY_MISMATCH"
+      ]
+    },
+    {
+      "file_name": "ac_nh_5_tidak-dingin.jpeg",
+      "true_category": "ac",
+      "pred_category": "ac",
+      "true_hazard": 0,
+      "pred_hazard": 1,
+      "hazard_score": 65,
+      "hazard_prob": 0.65,
+      "error_types": [
+        "FP"
+      ]
+    },
+    {
+      "file_name": "electrical_h_2_kebocoran-didekat-lampu.jpeg",
+      "true_category": "electrical",
+      "pred_category": "plumbing",
+      "true_hazard": 1,
+      "pred_hazard": 1,
+      "hazard_score": 95,
+      "hazard_prob": 0.95,
+      "error_types": [
+        "CATEGORY_MISMATCH"
+      ]
+    }
+  ],
+  "recommended_threshold_int": 60,
+  "recommended_threshold_tau": 0.6
+}

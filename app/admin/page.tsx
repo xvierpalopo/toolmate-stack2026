@@ -45,9 +45,25 @@ import {
 } from "@/components/AdminProfileModal";
 import { DynamicKtpSpecimenCard } from "@/components/DynamicKtpSpecimenCard";
 import { DynamicCertSpecimenCard } from "@/components/DynamicCertSpecimenCard";
+import { AdminTechPerformancePanel } from "@/components/AdminTechPerformancePanel";
 import { isRealUploadedKtpUrl } from "@/lib/ktpSpecimen";
+import { HAZARD_FLAG_CATEGORY_OPTIONS } from "@/lib/consultDefaults";
 import { buildSafeWhatsAppUrl, formatIndonesianPhone } from "@/lib/phoneFormat";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, pick, type BilingualText, type Locale } from "@/lib/i18n";
+import {
+  formatDateTimeLocale,
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeCertification,
+  localizeExperience,
+  localizeHazardCategory,
+  localizeMessage,
+  localizeSpecialty,
+  localizeStageName,
+  resolveText,
+} from "@/lib/demoLocalization";
 import type {
   AdminDisputeItem,
   AdminTechnicianItem,
@@ -130,47 +146,171 @@ interface AdminKpis {
   held_in_escrow_idr: number;
 }
 
-function formatRp(amount: number): string {
-  return `Rp ${Math.max(0, Math.round(amount)).toLocaleString("en-US")}`;
+function formatRp(locale: Locale, amount: number): string {
+  return formatRupiahLocale(locale, Math.max(0, Math.round(amount)));
 }
 
-function formatShortDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
+function formatShortDate(locale: Locale, iso: string): string {
+  return (
+    formatDateTimeLocale(locale, iso, {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }) || "—"
+  );
 }
 
 function formatTechStatusLabel(
+  locale: Locale,
   status: AdminTechnicianItem["verification_status"]
 ): string {
-  if (status === "APPROVED") return "Verified";
-  if (status === "REJECTED") return "Rejected";
-  return "Pending Review";
+  if (status === "APPROVED") return pick(locale, "Verified", "Terverifikasi");
+  if (status === "REJECTED") return pick(locale, "Rejected", "Ditolak");
+  return pick(locale, "Pending Review", "Menunggu Tinjauan");
 }
 
-function formatDisputeStatusLabel(status: string): string {
-  if (status === "DISPUTED") return "Disputed · Action Needed";
-  if (status === "UNDER_CS_REVIEW") return "Under Support Review";
-  if (status === "COMPLETED") return "Resolved · Paid to Technician";
+function formatDisputeStatusLabel(locale: Locale, status: string): string {
+  if (status === "DISPUTED")
+    return pick(locale, "Disputed · Action Needed", "Ada Kendala · Perlu Tindakan");
+  if (status === "UNDER_CS_REVIEW")
+    return pick(locale, "Under Support Review", "Ditinjau Tim Bantuan");
+  if (status === "COMPLETED")
+    return pick(locale, "Resolved · Paid to Technician", "Selesai · Dibayar ke Teknisi");
   if (status === "HANDOVER_COMPLETED") {
-    return "Resolved · Inspection Paid to Technician";
+    return pick(
+      locale,
+      "Resolved · Inspection Paid to Technician",
+      "Selesai · Biaya Survei Dibayar ke Teknisi"
+    );
   }
   if (status === "REFUNDED" || status === "CANCELLED") {
-    return "Resolved · Refunded to Homeowner";
+    return pick(
+      locale,
+      "Resolved · Refunded to Homeowner",
+      "Selesai · Dana Kembali ke Pemilik Rumah"
+    );
   }
-  return "Under Review";
+  return pick(locale, "Under Review", "Sedang Ditinjau");
 }
 
-function formatOriginLabel(origin?: string): string {
-  if (origin === "quote") return "Quote";
-  if (origin === "handover") return "Inspection Handover";
-  return "Completion";
+function formatOriginLabel(locale: Locale, origin?: string): string {
+  if (origin === "quote") return pick(locale, "Quote", "Penawaran");
+  if (origin === "handover")
+    return pick(locale, "Inspection Handover", "Laporan Pemeriksaan");
+  return pick(locale, "Completion", "Penyelesaian");
+}
+
+function formatHazardCategory(locale: Locale, category: string): string {
+  const opt = HAZARD_FLAG_CATEGORY_OPTIONS.find((o) => o.value === category);
+  if (opt) return localizeHazardCategory(locale, opt.value, opt.label);
+  const trade = category.toLowerCase();
+  if (trade === "ac") return "AC";
+  if (trade === "plumbing") return pick(locale, "Plumbing", "Pipa & Air");
+  if (trade === "electrical") return pick(locale, "Electrical", "Kelistrikan");
+  return localizeMessage(locale, category);
+}
+
+function formatHazardFlagLabel(
+  locale: Locale,
+  flagType: AdminHazardFlagItem["flag_type"]
+): string {
+  return flagType === "ai_false_negative"
+    ? pick(locale, "Missed Hazard · Technician Flag", "Bahaya Terlewat · Ditandai Teknisi")
+    : pick(locale, "Homeowner Safety Flag", "Tanda Bahaya dari Pemilik Rumah");
+}
+
+function formatTxStageLabel(locale: Locale, tx: AdminTxRow): string {
+  if (tx.stage_key === "INSPECTION_FEE")
+    return pick(locale, "Inspection Fee", "Biaya Survei");
+  if (tx.stage_key === "ONLINE_CONSULT")
+    return pick(locale, "Online Tech Consultant", "Konsultan Teknis Online");
+  if (tx.stage_key === "REPAIR_BALANCE" || tx.stage_key === "REPAIR_PAYMENT")
+    return pick(locale, "Repair Balance", "Sisa Biaya Perbaikan");
+  return localizeStageName(locale, tx.stage_label);
+}
+
+function formatTxStatusLabel(locale: Locale, tx: AdminTxRow): string {
+  switch (tx.status_key) {
+    case "PENDING":
+      return pick(locale, "Awaiting Payment", "Menunggu Pembayaran");
+    case "HELD_IN_ESCROW":
+      return pick(locale, "Held in Escrow", "Dana Ditahan");
+    case "PAID_OUT":
+      return tx.stage_key === "ONLINE_CONSULT"
+        ? pick(locale, "Paid", "Lunas")
+        : pick(locale, "Paid Out", "Sudah Dicairkan");
+    case "DISPUTED":
+      return pick(locale, "Disputed", "Ada Kendala");
+    case "REFUNDED":
+      return pick(locale, "Refunded", "Dikembalikan");
+    case "EXPIRED":
+      return pick(locale, "Expired", "Kedaluwarsa");
+    case "FAILED":
+      return pick(locale, "Failed", "Gagal");
+    default:
+      return localizeMessage(locale, tx.status_label);
+  }
+}
+
+function formatPaymentMethod(locale: Locale, method: string): string {
+  if (method === "Bank VA") return pick(locale, "Bank VA", "Virtual Account Bank");
+  return method;
+}
+
+const ORDER_STAGE_ID: Record<string, string> = {
+  "Waiting for Technician": "Menunggu Teknisi",
+  "Technician En Route": "Teknisi Menuju Lokasi",
+  "Waiting for Backup Technician": "Menunggu Teknisi Pengganti",
+  "Quote Sent": "Penawaran Terkirim",
+  "Repair In Progress": "Perbaikan Berjalan",
+  "Inspection Report Pending": "Menunggu Laporan Pemeriksaan",
+  "Handover Report Review": "Tinjau Laporan Pemeriksaan",
+  "Awaiting Homeowner Confirmation": "Menunggu Konfirmasi Pemilik Rumah",
+  Completed: "Selesai",
+  "Inspection Completed": "Pemeriksaan Selesai",
+  "Dispute Under Review": "Kendala Sedang Ditinjau",
+  "Under Support Review": "Ditinjau Tim Bantuan",
+  Refunded: "Dikembalikan",
+  Cancelled: "Dibatalkan",
+  "Online Consultation Active": "Konsultasi Online Berjalan",
+  "Waiting for Specialist": "Menunggu Teknisi",
+  "Awaiting Payment": "Menunggu Pembayaran",
+  "Completed Remotely": "Selesai Lewat Online",
+  "Escalated to On-Site": "Lanjut ke Kunjungan",
+  "Safety Hazard Flagged": "Bahaya Keselamatan Ditandai",
+};
+
+function formatOrderStage(locale: Locale, label: string): string {
+  if (locale !== "id") return label;
+  return ORDER_STAGE_ID[label] ?? localizeStageName(locale, label);
+}
+
+function formatOrderService(locale: Locale, order: AdminOrderItem): string {
+  return order.service_type === "online_consult"
+    ? pick(locale, "Online Tech Consultant", "Konsultan Teknis Online")
+    : pick(locale, "On-Site Verified Pro", "Teknisi Kunjungan Terverifikasi");
+}
+
+function formatOrderCategory(locale: Locale, order: AdminOrderItem): string {
+  if (order.trade_category === "plumbing")
+    return pick(locale, "Plumbing", "Pipa & Air");
+  if (order.trade_category === "electrical")
+    return pick(locale, "Electrical", "Kelistrikan");
+  return pick(locale, "AC Repair", "Servis AC");
+}
+
+const HAZARD_NOTE_ID: Record<string, string> = {
+  "Technician flagged an unpredicted safety hazard on site.":
+    "Teknisi menemukan bahaya keselamatan di lokasi yang tidak terdeteksi sebelumnya.",
+  "Homeowner manually flagged a safety hazard.":
+    "Pemilik rumah menandai bahaya keselamatan secara manual.",
+};
+
+function formatHazardNote(locale: Locale, note: string): string {
+  if (locale !== "id") return note;
+  return HAZARD_NOTE_ID[note.trim()] ?? localizeMessage(locale, note);
 }
 
 function extractCityFromArea(area: string): string {
@@ -208,6 +348,7 @@ const ADMIN_LAYOUT_STYLE = `
 
 export default function AdminDashboardPage() {
   const { theme, toggleTheme } = useTheme();
+  const { t, tr, locale } = useLanguage();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
@@ -216,7 +357,9 @@ export default function AdminDashboardPage() {
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | BilingualText | null>(
+    null
+  );
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTab>("technicians");
@@ -224,7 +367,7 @@ export default function AdminDashboardPage() {
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
   const [banner, setBanner] = useState<{
     type: "ok" | "err";
-    text: string;
+    text: string | BilingualText;
   } | null>(null);
 
   // KPIs
@@ -259,7 +402,7 @@ export default function AdminDashboardPage() {
   const [actingTech, setActingTech] = useState(false);
   const [ktpZoomOpen, setKtpZoomOpen] = useState(false);
   const [docLightbox, setDocLightbox] = useState<{
-    title: string;
+    title: BilingualText;
     url?: string | null;
     kind: "image" | "cert_specimen";
   } | null>(null);
@@ -281,12 +424,15 @@ export default function AdminDashboardPage() {
   const [txFilter, setTxFilter] = useState<TxFilter>("all");
   const [txSearch, setTxSearch] = useState("");
 
-  const showNotice = useCallback((type: "ok" | "err", text: string) => {
+  const showNotice = useCallback(
+    (type: "ok" | "err", text: string | BilingualText) => {
     setBanner({ type, text });
     window.setTimeout(() => {
       setBanner((prev) => (prev?.text === text ? null : prev));
     }, 4500);
-  }, []);
+    },
+    []
+  );
 
   const loadAllAdminData = useCallback(
     async (opts?: { manual?: boolean; silent?: boolean }) => {
@@ -573,14 +719,22 @@ export default function AdminDashboardPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        setAuthError(json?.error || "Invalid email or password.");
+        setAuthError(
+          json?.error ||
+            bi("Invalid email or password.", "Email atau kata sandi salah.")
+        );
         return;
       }
       setPasswordInput("");
       setAdminUser((json?.data?.admin as AdminProfileSession) ?? null);
       setAuthenticated(true);
     } catch {
-      setAuthError("Connection issue. Please try signing in again.");
+      setAuthError(
+        bi(
+          "Connection issue. Please try signing in again.",
+          "Koneksi terganggu. Silakan coba masuk lagi."
+        )
+      );
     } finally {
       setLoggingIn(false);
     }
@@ -613,8 +767,14 @@ export default function AdminDashboardPage() {
       showNotice(
         "err",
         action === "reject"
-          ? "Please enter a clear rejection reason (at least 5 characters)."
-          : "Please enter a clear revoke reason (at least 5 characters)."
+          ? bi(
+              "Please enter a clear rejection reason (at least 5 characters).",
+              "Tulis alasan penolakan yang jelas (minimal 5 karakter)."
+            )
+          : bi(
+              "Please enter a clear revoke reason (at least 5 characters).",
+              "Tulis alasan pencabutan yang jelas (minimal 5 karakter)."
+            )
       );
       return;
     }
@@ -631,7 +791,14 @@ export default function AdminDashboardPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        showNotice("err", json?.error || "Could not update technician status.");
+        showNotice(
+          "err",
+          json?.error ||
+            bi(
+              "Could not update technician status.",
+              "Status teknisi belum bisa diperbarui."
+            )
+        );
         return;
       }
       setRejectFormOpen(false);
@@ -641,10 +808,19 @@ export default function AdminDashboardPage() {
       showNotice(
         "ok",
         action === "approve"
-          ? `${tech.full_name} has been approved and verified.`
+          ? bi(
+              `${tech.full_name} has been approved and verified.`,
+              `${tech.full_name} sudah disetujui dan terverifikasi.`
+            )
           : action === "revoke"
-            ? `${tech.full_name}'s verification has been revoked.`
-            : `${tech.full_name}'s application was rejected with feedback.`
+            ? bi(
+                `${tech.full_name}'s verification has been revoked.`,
+                `Verifikasi ${tech.full_name} sudah dicabut.`
+              )
+            : bi(
+                `${tech.full_name}'s application was rejected with feedback.`,
+                `Pendaftaran ${tech.full_name} ditolak dengan catatan.`
+              )
       );
       await loadAllAdminData();
     } finally {
@@ -663,7 +839,10 @@ export default function AdminDashboardPage() {
     const noteToSend =
       action === "send_note" ? mediationNote.trim() : resolutionReason.trim();
     if (action === "send_note" && noteToSend.length < 3) {
-      showNotice("err", "Enter a message before sending.");
+      showNotice(
+        "err",
+        bi("Enter a message before sending.", "Tulis pesan sebelum mengirim.")
+      );
       return;
     }
 
@@ -681,7 +860,14 @@ export default function AdminDashboardPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        showNotice("err", json?.error || "Could not process mediation action.");
+        showNotice(
+          "err",
+          json?.error ||
+            bi(
+              "Could not process mediation action.",
+              "Tindakan mediasi belum bisa diproses."
+            )
+        );
         return;
       }
 
@@ -690,20 +876,32 @@ export default function AdminDashboardPage() {
         showNotice(
           "ok",
           activeChatTab === "support_homeowner"
-            ? `Support message sent to ${dispute.homeowner.name}.`
-            : `Support message sent to ${dispute.technician.name}.`
+            ? bi(
+                `Support message sent to ${dispute.homeowner.name}.`,
+                `Pesan tim bantuan terkirim ke ${dispute.homeowner.name}.`
+              )
+            : bi(
+                `Support message sent to ${dispute.technician.name}.`,
+                `Pesan tim bantuan terkirim ke ${dispute.technician.name}.`
+              )
         );
       } else if (action === "release_to_technician") {
         setResolutionReason("");
         showNotice(
           "ok",
-          `${dispute.order_code} resolved: escrow released to ${dispute.technician.name}.`
+          bi(
+            `${dispute.order_code} resolved: escrow released to ${dispute.technician.name}.`,
+            `${dispute.order_code} selesai: dana ditahan dicairkan ke ${dispute.technician.name}.`
+          )
         );
       } else {
         setResolutionReason("");
         showNotice(
           "ok",
-          `${dispute.order_code} resolved: escrow refunded to ${dispute.homeowner.name}.`
+          bi(
+            `${dispute.order_code} resolved: escrow refunded to ${dispute.homeowner.name}.`,
+            `${dispute.order_code} selesai: dana ditahan dikembalikan ke ${dispute.homeowner.name}.`
+          )
         );
       }
       await loadAllAdminData();
@@ -714,14 +912,17 @@ export default function AdminDashboardPage() {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] px-4 [scrollbar-gutter:stable]">
+      <div
+        data-i18n-native="true"
+        className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-canvas)] px-4 [scrollbar-gutter:stable]"
+      >
         <style>{ADMIN_LAYOUT_STYLE}</style>
         <div className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4 text-[13px] font-bold text-[var(--text-primary)]">
           <Loader2
             size={16}
             className="animate-spin text-[var(--accent-primary)]"
           />
-          <span>Checking staff session...</span>
+          <span>{tr("Checking staff session...", "Memeriksa sesi staf...")}</span>
         </div>
       </div>
     );
@@ -731,6 +932,7 @@ export default function AdminDashboardPage() {
     return (
       <div
         data-testid="admin-login-gate"
+        data-i18n-native="true"
         className="flex min-h-dvh w-full flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10 [scrollbar-gutter:stable]"
       >
         <style>{ADMIN_LAYOUT_STYLE}</style>
@@ -742,7 +944,7 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label="Toggle color theme"
+                aria-label={tr("Toggle color theme", "Ganti tema warna")}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
               >
                 {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
@@ -757,11 +959,13 @@ export default function AdminDashboardPage() {
               </span>
               <div>
                 <h1 className="font-display text-[19px] font-extrabold text-[var(--text-primary)]">
-                  ToolMate Admin Console
+                  {tr("ToolMate Admin Console", "Konsol Admin ToolMate")}
                 </h1>
                 <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                  Sign in with your authorized staff email and password to manage
-                  technician verifications, dispute mediation, and escrow.
+                  {tr(
+                    "Sign in with your authorized staff email and password to manage technician verifications, dispute mediation, and escrow.",
+                    "Masuk dengan email dan kata sandi staf untuk mengelola verifikasi teknisi, mediasi kendala, dan dana yang ditahan."
+                  )}
                 </p>
               </div>
             </div>
@@ -771,7 +975,7 @@ export default function AdminDashboardPage() {
                 htmlFor="admin-email-input"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                Staff Email
+                {tr("Staff Email", "Email Staf")}
               </label>
               <div className="relative mt-1.5">
                 <Mail
@@ -801,7 +1005,7 @@ export default function AdminDashboardPage() {
                 htmlFor="admin-password-input"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                Password
+                {tr("Password", "Kata Sandi")}
               </label>
               <div className="relative mt-1.5">
                 <Lock
@@ -815,7 +1019,7 @@ export default function AdminDashboardPage() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
-                  placeholder="Enter your password"
+                  placeholder={tr("Enter your password", "Masukkan kata sandi")}
                   value={passwordInput}
                   onChange={(e) => {
                     setPasswordInput(e.target.value);
@@ -825,7 +1029,11 @@ export default function AdminDashboardPage() {
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    showPassword
+                      ? tr("Hide password", "Sembunyikan kata sandi")
+                      : tr("Show password", "Tampilkan kata sandi")
+                  }
                   onClick={() => setShowPassword((prev) => !prev)}
                   className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                 >
@@ -845,7 +1053,7 @@ export default function AdminDashboardPage() {
                 className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2.5 text-[12px] font-semibold text-[var(--danger-title)]"
               >
                 <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                <span>{authError}</span>
+                <span>{resolveText(locale, authError)}</span>
               </div>
             )}
 
@@ -858,18 +1066,21 @@ export default function AdminDashboardPage() {
               {loggingIn ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
-                  <span>Signing in...</span>
+                  <span>{tr("Signing in...", "Sedang masuk...")}</span>
                 </>
               ) : (
                 <>
                   <ShieldCheck size={16} strokeWidth={2} />
-                  <span>Sign In</span>
+                  <span>{tr("Sign In", "Masuk")}</span>
                 </>
               )}
             </button>
 
             <p className="text-center text-[11px] text-[var(--text-secondary)]">
-              Restricted to authorized ToolMate staff.
+              {tr(
+                "Restricted to authorized ToolMate staff.",
+                "Khusus staf ToolMate yang berwenang."
+              )}
             </p>
           </form>
         </div>
@@ -900,6 +1111,7 @@ export default function AdminDashboardPage() {
   return (
     <div
       data-testid="admin-dashboard"
+      data-i18n-native="true"
       className="flex min-h-dvh w-full flex-col bg-[var(--bg-canvas)] pb-12 [scrollbar-gutter:stable]"
     >
       <style>{ADMIN_LAYOUT_STYLE}</style>
@@ -912,10 +1124,13 @@ export default function AdminDashboardPage() {
             <div className="hidden h-5 w-px bg-white/20 sm:block" />
             <div className="text-left">
               <h1 className="font-display text-[16px] font-extrabold leading-tight text-white">
-                Operations &amp; Mediation Panel
+                {tr("Operations & Mediation Panel", "Panel Operasional & Mediasi")}
               </h1>
               <p className="text-[11px] text-white/75">
-                Technician Verification · Dispute Mediation · Escrow Monitor
+                {tr(
+                  "Technician Verification · Dispute Mediation · Escrow Monitor",
+                  "Verifikasi Teknisi · Mediasi Kendala · Pantauan Dana Ditahan"
+                )}
               </p>
             </div>
           </div>
@@ -925,7 +1140,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label="Toggle color theme"
+              aria-label={tr("Toggle color theme", "Ganti tema warna")}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
             >
               {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
@@ -934,14 +1149,14 @@ export default function AdminDashboardPage() {
               type="button"
               disabled={isManualRefreshing}
               onClick={() => void loadAllAdminData({ manual: true })}
-              aria-label="Refresh admin data"
+              aria-label={tr("Refresh admin data", "Muat ulang data admin")}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-[12px] font-bold text-white hover:bg-white/20 disabled:opacity-60"
             >
               <RefreshCw
                 size={13}
                 className={isManualRefreshing ? "animate-spin" : ""}
               />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{tr("Refresh", "Muat Ulang")}</span>
             </button>
 
             {adminUser && (
@@ -971,7 +1186,7 @@ export default function AdminDashboardPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white hover:opacity-95"
             >
               <LogOut size={13} strokeWidth={2} />
-              <span className="hidden sm:inline">Sign Out</span>
+              <span className="hidden sm:inline">{tr("Sign Out", "Keluar")}</span>
             </button>
           </div>
         </div>
@@ -992,7 +1207,7 @@ export default function AdminDashboardPage() {
             ) : (
               <CheckCircle2 size={15} className="shrink-0" />
             )}
-            <span>{banner.text}</span>
+            <span>{resolveText(locale, banner.text)}</span>
           </div>
         )}
 
@@ -1004,7 +1219,7 @@ export default function AdminDashboardPage() {
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-bold text-[var(--text-secondary)]">
-                Ongoing Orders
+                {tr("Ongoing Orders", "Pesanan Berjalan")}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-tint)] text-[var(--accent-primary)]">
                 <ClipboardList size={15} strokeWidth={2} />
@@ -1017,13 +1232,16 @@ export default function AdminDashboardPage() {
               {allOrders.filter((o) => o.status_bucket === "ongoing").length}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
-              Active online consults &amp; on-site visits
+              {tr(
+                "Active online consults & on-site visits",
+                "Konsultasi online & kunjungan yang sedang berjalan"
+              )}
             </p>
           </div>
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-bold text-[var(--text-secondary)]">
-                Pending Verifications
+                {tr("Pending Verifications", "Menunggu Verifikasi")}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--warning-bg)] text-[var(--warning-fg)]">
                 <UserCheck size={15} strokeWidth={2} />
@@ -1036,14 +1254,17 @@ export default function AdminDashboardPage() {
               {kpis.pending_verifications}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
-              Applicants awaiting ID, skill &amp; reference vetting
+              {tr(
+                "Applicants awaiting ID, skill & reference vetting",
+                "Pendaftar menunggu cek identitas, keahlian & pemberi rekomendasi"
+              )}
             </p>
           </div>
 
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-bold text-[var(--text-secondary)]">
-                Active Disputes
+                {tr("Active Disputes", "Kendala Aktif")}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--danger-bg)] text-[var(--danger-fg)]">
                 <Scale size={15} strokeWidth={2} />
@@ -1056,14 +1277,14 @@ export default function AdminDashboardPage() {
               {kpis.active_disputes}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
-              Orders paused for Admin mediation
+              {tr("Orders paused for Admin mediation", "Pesanan dijeda untuk mediasi Admin")}
             </p>
           </div>
 
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-bold text-[var(--text-secondary)]">
-                Held in Escrow
+                {tr("Held in Escrow", "Dana Ditahan")}
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--success-bg)] text-[var(--success-fg)]">
                 <Wallet size={15} strokeWidth={2} />
@@ -1073,39 +1294,39 @@ export default function AdminDashboardPage() {
               data-testid="kpi-held-escrow"
               className="mt-2 font-display text-[26px] font-extrabold leading-none text-[var(--text-primary)]"
             >
-              {formatRp(kpis.held_in_escrow_idr)}
+              {formatRp(locale, kpis.held_in_escrow_idr)}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
-              Protected Stage 1 &amp; Stage 2 funds
+              {tr("Protected Stage 1 & Stage 2 funds", "Dana Tahap 1 & Tahap 2 yang dilindungi")}
             </p>
           </div>
         </section>
 
         {/* 4 Core Tab Navigation */}
         <nav
-          aria-label="Admin sections"
+          aria-label={tr("Admin sections", "Bagian admin")}
           className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 sm:grid-cols-2 lg:grid-cols-4"
         >
           {(
             [
               {
                 id: "technicians" as const,
-                label: "Technician Verification",
+                label: tr("Technician Verification", "Verifikasi Teknisi"),
                 badge: techCounts.pending,
               },
               {
                 id: "orders" as const,
-                label: "Orders & History",
+                label: tr("Orders & History", "Pesanan & Riwayat"),
                 badge: allOrders.filter((o) => o.status_bucket === "ongoing").length,
               },
               {
                 id: "disputes" as const,
-                label: "Dispute & Mediation",
+                label: tr("Dispute & Mediation", "Kendala & Mediasi"),
                 badge: disputeCounts.active,
               },
               {
                 id: "transactions" as const,
-                label: "Escrow & Transactions",
+                label: tr("Escrow & Transactions", "Dana Ditahan & Transaksi"),
                 badge: allTransactions.length,
               },
             ] as const
@@ -1147,17 +1368,29 @@ export default function AdminDashboardPage() {
                   [
                     {
                       id: "pending" as const,
-                      label: `Pending Review (${techCounts.pending})`,
+                      label: tr(
+                        `Pending Review (${techCounts.pending})`,
+                        `Menunggu Tinjauan (${techCounts.pending})`
+                      ),
                     },
                     {
                       id: "verified" as const,
-                      label: `Verified (${techCounts.verified})`,
+                      label: tr(
+                        `Verified (${techCounts.verified})`,
+                        `Terverifikasi (${techCounts.verified})`
+                      ),
                     },
                     {
                       id: "rejected" as const,
-                      label: `Rejected (${techCounts.rejected})`,
+                      label: tr(
+                        `Rejected (${techCounts.rejected})`,
+                        `Ditolak (${techCounts.rejected})`
+                      ),
                     },
-                    { id: "all" as const, label: `All (${techCounts.all})` },
+                    {
+                      id: "all" as const,
+                      label: tr(`All (${techCounts.all})`, `Semua (${techCounts.all})`),
+                    },
                   ] as const
                 ).map((f) => (
                   <button
@@ -1185,7 +1418,7 @@ export default function AdminDashboardPage() {
                   <input
                     type="text"
                     data-testid="admin-tech-search"
-                    placeholder="Search name, phone, area..."
+                    placeholder={tr("Search name, phone, area...", "Cari nama, nomor HP, area...")}
                     value={techSearch}
                     onChange={(e) => setTechSearch(e.target.value)}
                     className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -1193,27 +1426,27 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <select
-                  aria-label="Filter by trade category"
+                  aria-label={tr("Filter by trade category", "Saring menurut keahlian")}
                   value={techCategoryFilter}
                   onChange={(e) => setTechCategoryFilter(e.target.value)}
                   className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
-                  <option value="all">All Categories</option>
+                  <option value="all">{tr("All Categories", "Semua Keahlian")}</option>
                   <option value="ac">AC</option>
-                  <option value="plumbing">Plumbing</option>
-                  <option value="electrical">Electrical</option>
+                  <option value="plumbing">{t("service.plumbing")}</option>
+                  <option value="electrical">{t("service.electrical")}</option>
                 </select>
 
                 <select
-                  aria-label="Filter by city"
+                  aria-label={tr("Filter by city", "Saring menurut kota")}
                   value={techCityFilter}
                   onChange={(e) => setTechCityFilter(e.target.value)}
                   className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
-                  <option value="all">All Cities</option>
+                  <option value="all">{tr("All Cities", "Semua Kota")}</option>
                   {techCities.map((city) => (
                     <option key={city} value={city}>
-                      {city}
+                      {city === "Other" ? tr("Other", "Lainnya") : city}
                     </option>
                   ))}
                 </select>
@@ -1229,15 +1462,18 @@ export default function AdminDashboardPage() {
                       size={15}
                       className="animate-spin text-[var(--accent-primary)]"
                     />
-                    <span>Loading technicians...</span>
+                    <span>{tr("Loading technicians...", "Memuat data teknisi...")}</span>
                   </div>
                 ) : filteredTechnicians.length === 0 ? (
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                     <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      No matching technicians
+                      {tr("No matching technicians", "Teknisi tidak ditemukan")}
                     </p>
                     <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                      Try clearing your search or switching the status filter.
+                      {tr(
+                        "Try clearing your search or switching the status filter.",
+                        "Coba hapus pencarian atau ganti saringan status."
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -1247,10 +1483,10 @@ export default function AdminDashboardPage() {
                       <table className="w-full text-left text-[12.5px]">
                         <thead className="border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] text-[11px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
                           <tr>
-                            <th className="px-4 py-3">Applicant</th>
-                            <th className="px-3 py-3">Trade &amp; Cert</th>
-                            <th className="px-3 py-3">Base &amp; Radius</th>
-                            <th className="px-3 py-3">Status</th>
+                            <th className="px-4 py-3">{tr("Applicant", "Pendaftar")}</th>
+                            <th className="px-3 py-3">{tr("Trade & Cert", "Keahlian & Sertifikat")}</th>
+                            <th className="px-3 py-3">{tr("Base & Radius", "Area & Jangkauan")}</th>
+                            <th className="px-3 py-3">{tr("Status", "Status")}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-divider)]">
@@ -1291,10 +1527,11 @@ export default function AdminDashboardPage() {
                                 </td>
                                 <td className="px-3 py-3">
                                   <div className="font-semibold text-[var(--text-primary)]">
-                                    {tech.specialty}
+                                    {localizeSpecialty(locale, tech.specialty)}
                                   </div>
                                   <div className="text-[11px] text-[var(--text-secondary)]">
-                                    {tech.experience_years} · {tech.certification}
+                                    {localizeExperience(locale, tech.experience_years)} ·{" "}
+                                    {localizeCertification(locale, tech.certification)}
                                   </div>
                                 </td>
                                 <td className="px-3 py-3">
@@ -1302,7 +1539,7 @@ export default function AdminDashboardPage() {
                                     {tech.area}
                                   </div>
                                   <div className="text-[11px] text-[var(--text-secondary)]">
-                                    Up to {tech.service_radius_km} km
+                                    {t("profile.coverageUpTo", { km: tech.service_radius_km })}
                                   </div>
                                 </td>
                                 <td className="px-3 py-3">
@@ -1315,8 +1552,7 @@ export default function AdminDashboardPage() {
                                           : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                                     }`}
                                   >
-                                    {formatTechStatusLabel(
-                                      tech.verification_status
+                                    {formatTechStatusLabel(locale, tech.verification_status
                                     )}
                                   </span>
                                 </td>
@@ -1358,7 +1594,7 @@ export default function AdminDashboardPage() {
                                   {tech.full_name}
                                 </div>
                                 <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                                  {tech.specialty} · {tech.area} (
+                                  {localizeSpecialty(locale, tech.specialty)} · {tech.area} (
                                   {tech.service_radius_km} km)
                                 </div>
                               </div>
@@ -1372,7 +1608,7 @@ export default function AdminDashboardPage() {
                                     : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                               }`}
                             >
-                              {formatTechStatusLabel(tech.verification_status)}
+                              {formatTechStatusLabel(locale, tech.verification_status)}
                             </span>
                           </button>
                         );
@@ -1402,8 +1638,8 @@ export default function AdminDashboardPage() {
                             {selectedTech.full_name}
                           </h2>
                           <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                            {selectedTech.specialty} ·{" "}
-                            {selectedTech.experience_years}
+                            {localizeSpecialty(locale, selectedTech.specialty)} ·{" "}
+                            {localizeExperience(locale, selectedTech.experience_years)}
                           </p>
                         </div>
                       </div>
@@ -1417,8 +1653,7 @@ export default function AdminDashboardPage() {
                               : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                         }`}
                       >
-                        {formatTechStatusLabel(
-                          selectedTech.verification_status
+                        {formatTechStatusLabel(locale, selectedTech.verification_status
                         )}
                       </span>
                     </div>
@@ -1426,7 +1661,12 @@ export default function AdminDashboardPage() {
                     {/* KTP Preview (Click to Zoom) */}
                     <div>
                       <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
-                        <span>KTP Identity Check (Legal ID Only)</span>
+                        <span>
+                          {tr(
+                            "KTP Identity Check (Legal ID Only)",
+                            "Cek Identitas KTP (Hanya KTP Resmi)"
+                          )}
+                        </span>
                         <button
                           type="button"
                           data-testid="admin-ktp-zoom-btn"
@@ -1434,19 +1674,25 @@ export default function AdminDashboardPage() {
                           className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
                         >
                           <ZoomIn size={12} />
-                          <span>Inspect Full Size</span>
+                          <span>{tr("Inspect Full Size", "Lihat Ukuran Penuh")}</span>
                         </button>
                       </div>
                       {selectedTechHasRealKtp && selectedTech.ktp_photo_url ? (
                         <button
                           type="button"
                           onClick={() => setKtpZoomOpen(true)}
-                          aria-label={`Inspect uploaded KTP for ${selectedTech.full_name}`}
+                          aria-label={tr(
+                            `Inspect uploaded KTP for ${selectedTech.full_name}`,
+                            `Periksa KTP ${selectedTech.full_name}`
+                          )}
                           className="relative mt-1.5 block aspect-[1.586/1] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                         >
                           <Image
                             src={selectedTech.ktp_photo_url}
-                            alt={`KTP photo for ${selectedTech.full_name}`}
+                            alt={tr(
+                              `KTP photo for ${selectedTech.full_name}`,
+                              `Foto KTP ${selectedTech.full_name}`
+                            )}
                             fill
                             unoptimized
                             sizes="(max-width: 1024px) 100vw, 480px"
@@ -1458,7 +1704,10 @@ export default function AdminDashboardPage() {
                           <button
                             type="button"
                             onClick={() => setKtpZoomOpen(true)}
-                            aria-label={`Inspect sample KTP for ${selectedTech.full_name}`}
+                            aria-label={tr(
+                              `Inspect sample KTP for ${selectedTech.full_name}`,
+                              `Periksa contoh KTP ${selectedTech.full_name}`
+                            )}
                             className="mt-1.5 block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                           >
                             <DynamicKtpSpecimenCard
@@ -1473,7 +1722,10 @@ export default function AdminDashboardPage() {
                             />
                           </button>
                           <p className="mt-1.5 text-[11px] text-[var(--text-subtle)]">
-                            Sample ID card generated for demo verification review.
+                            {tr(
+                              "Sample ID card generated for demo verification review.",
+                              "Contoh KTP yang dibuat untuk peninjauan verifikasi demo."
+                            )}
                           </p>
                         </>
                       )}
@@ -1483,7 +1735,7 @@ export default function AdminDashboardPage() {
                     {(() => {
                       const extraDocs: Array<{
                         key: string;
-                        title: string;
+                        title: BilingualText;
                         url: string;
                       }> = [];
                       if (
@@ -1492,7 +1744,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "selfie_ktp",
-                          title: "Selfie Holding ID Card (Selfie + KTP)",
+                          title: bi("Selfie Holding ID Card (Selfie + KTP)", "Swafoto Memegang KTP"),
                           url: selectedTech.selfie_ktp_url,
                         });
                       }
@@ -1502,7 +1754,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "domicile",
-                          title: "Proof of Residence (Surat Domisili)",
+                          title: bi("Proof of Residence (Surat Domisili)", "Surat Keterangan Domisili"),
                           url: selectedTech.domicile_doc_url,
                         });
                       }
@@ -1512,7 +1764,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "skck",
-                          title: "Police Clearance (SKCK)",
+                          title: bi("Police Clearance (SKCK)", "Surat Keterangan Catatan Kepolisian (SKCK)"),
                           url: selectedTech.skck_doc_url,
                         });
                       }
@@ -1522,7 +1774,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "kk",
-                          title: "Family Card (KK)",
+                          title: bi("Family Card (KK)", "Kartu Keluarga (KK)"),
                           url: selectedTech.kk_doc_url,
                         });
                       }
@@ -1532,7 +1784,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "work_tools",
-                          title: "Photo with Work Tools",
+                          title: bi("Photo with Work Tools", "Foto dengan Alat Kerja"),
                           url: selectedTech.work_tools_url,
                         });
                       }
@@ -1542,7 +1794,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "portfolio_rating",
-                          title: "Work Portfolio / Rating",
+                          title: bi("Work Portfolio / Rating", "Portofolio / Rating Kerja"),
                           url: selectedTech.portfolio_rating_url,
                         });
                       }
@@ -1552,7 +1804,7 @@ export default function AdminDashboardPage() {
                       ) {
                         extraDocs.push({
                           key: "bank_book",
-                          title: "Bank Passbook / Savings Book",
+                          title: bi("Bank Passbook / Savings Book", "Buku Tabungan"),
                           url: selectedTech.bank_book_url,
                         });
                       }
@@ -1573,7 +1825,7 @@ export default function AdminDashboardPage() {
                           {extraDocs.length > 0 && (
                             <div>
                               <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                                Uploaded Verification Documents
+                                {tr("Uploaded Verification Documents", "Dokumen Verifikasi Terunggah")}
                               </div>
                               <div className="mt-1.5 grid grid-cols-2 gap-2">
                                 {extraDocs.map((doc) => (
@@ -1593,7 +1845,7 @@ export default function AdminDashboardPage() {
                                     <div className="relative aspect-[1.586/1] w-full bg-[var(--bg-subtle)]">
                                       <Image
                                         src={doc.url}
-                                        alt={`${doc.title} for ${selectedTech.full_name}`}
+                                        alt={`${resolveText(locale, doc.title)} · ${selectedTech.full_name}`}
                                         fill
                                         unoptimized
                                         sizes="(max-width: 1024px) 50vw, 240px"
@@ -1602,7 +1854,7 @@ export default function AdminDashboardPage() {
                                     </div>
                                     <div className="flex items-center justify-between gap-1 px-2 py-1.5">
                                       <span className="truncate text-[10.5px] font-bold text-[var(--text-primary)]">
-                                        {doc.title}
+                                        {resolveText(locale, doc.title)}
                                       </span>
                                       <ZoomIn
                                         size={11}
@@ -1618,7 +1870,7 @@ export default function AdminDashboardPage() {
                           {/* Certification Photo / Specimen / Training Status */}
                           <div>
                             <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
-                              <span>Competency &amp; Certification</span>
+                              <span>{tr("Competency & Certification", "Kompetensi & Sertifikasi")}</span>
                               {(hasRealCertPhoto || showDemoCertSpecimen) && (
                                 <button
                                   type="button"
@@ -1627,12 +1879,12 @@ export default function AdminDashboardPage() {
                                     setDocLightbox(
                                       hasRealCertPhoto
                                         ? {
-                                            title: "Professional Certificate Photo",
+                                            title: bi("Professional Certificate Photo", "Foto Sertifikat Keahlian"),
                                             url: selectedTech.certification_photo_url,
                                             kind: "image",
                                           }
                                         : {
-                                            title: "Professional Certificate (Specimen)",
+                                            title: bi("Professional Certificate (Specimen)", "Sertifikat Keahlian (Contoh)"),
                                             kind: "cert_specimen",
                                           }
                                     )
@@ -1640,7 +1892,7 @@ export default function AdminDashboardPage() {
                                   className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
                                 >
                                   <ZoomIn size={12} />
-                                  <span>Inspect Full Size</span>
+                                  <span>{tr("Inspect Full Size", "Lihat Ukuran Penuh")}</span>
                                 </button>
                               )}
                             </div>
@@ -1651,7 +1903,7 @@ export default function AdminDashboardPage() {
                                 data-testid="admin-cert-real-photo"
                                 onClick={() =>
                                   setDocLightbox({
-                                    title: "Professional Certificate Photo",
+                                    title: bi("Professional Certificate Photo", "Foto Sertifikat Keahlian"),
                                     url: selectedTech.certification_photo_url,
                                     kind: "image",
                                   })
@@ -1660,7 +1912,10 @@ export default function AdminDashboardPage() {
                               >
                                 <Image
                                   src={selectedTech.certification_photo_url}
-                                  alt={`Certificate photo for ${selectedTech.full_name}`}
+                                  alt={tr(
+                                    `Certificate photo for ${selectedTech.full_name}`,
+                                    `Foto sertifikat ${selectedTech.full_name}`
+                                  )}
                                   fill
                                   unoptimized
                                   sizes="(max-width: 1024px) 100vw, 480px"
@@ -1672,18 +1927,24 @@ export default function AdminDashboardPage() {
                                 data-testid="admin-partner-training-notice"
                                 className="mt-1.5 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] px-3 py-2 text-[11.5px] font-semibold text-[var(--warning-title)]"
                               >
-                                No certificate uploaded — open to partner training
+                                {tr(
+                                  "No certificate uploaded — open to partner training",
+                                  "Belum ada sertifikat — bersedia ikut pelatihan mitra"
+                                )}
                               </div>
                             ) : showDemoCertSpecimen ? (
                               <button
                                 type="button"
                                 onClick={() =>
                                   setDocLightbox({
-                                    title: "Professional Certificate (Specimen)",
+                                    title: bi("Professional Certificate (Specimen)", "Sertifikat Keahlian (Contoh)"),
                                     kind: "cert_specimen",
                                   })
                                 }
-                                aria-label={`Inspect sample certificate for ${selectedTech.full_name}`}
+                                aria-label={tr(
+                                  `Inspect sample certificate for ${selectedTech.full_name}`,
+                                  `Periksa contoh sertifikat ${selectedTech.full_name}`
+                                )}
                                 className="mt-1.5 block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
                               >
                                 <DynamicCertSpecimenCard
@@ -1696,7 +1957,7 @@ export default function AdminDashboardPage() {
                               </button>
                             ) : (
                               <p className="mt-1 text-[11.5px] text-[var(--text-subtle)]">
-                                No formal certificate uploaded.
+                                {tr("No formal certificate uploaded.", "Belum ada sertifikat resmi.")}
                               </p>
                             )}
                           </div>
@@ -1714,7 +1975,7 @@ export default function AdminDashboardPage() {
                                   size={12}
                                   className="text-[var(--accent-primary)]"
                                 />
-                                <span>Payout Account (Staff Only)</span>
+                                <span>{tr("Payout Account (Staff Only)", "Rekening Pencairan (Khusus Staf)")}</span>
                               </div>
                               <div className="mt-1 font-bold text-[var(--text-primary)]">
                                 {selectedTech.payout_bank_name || "Bank"} ·{" "}
@@ -1722,7 +1983,7 @@ export default function AdminDashboardPage() {
                               </div>
                               {selectedTech.payout_account_holder && (
                                 <div className="text-[11px] text-[var(--text-secondary)]">
-                                  Account Holder:{" "}
+                                  {tr("Account Holder:", "Atas Nama:")}{" "}
                                   {selectedTech.payout_account_holder}
                                 </div>
                               )}
@@ -1737,7 +1998,7 @@ export default function AdminDashboardPage() {
                       <div className="flex items-center justify-between gap-2 py-2">
                         <dt className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                           <Phone size={12} />
-                          <span>Phone / WhatsApp</span>
+                          <span>{tr("Phone / WhatsApp", "Nomor HP / WhatsApp")}</span>
                         </dt>
                         <dd className="font-bold text-[var(--text-primary)]">
                           {selectedTechPhoneWa && selectedTechPhoneFormatted ? (
@@ -1758,16 +2019,16 @@ export default function AdminDashboardPage() {
                       <div className="flex items-center justify-between gap-2 py-2">
                         <dt className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                           <Award size={12} />
-                          <span>Certification</span>
+                          <span>{tr("Certification", "Sertifikasi")}</span>
                         </dt>
                         <dd className="font-bold text-[var(--text-primary)]">
-                          {selectedTech.certification}
+                          {localizeCertification(locale, selectedTech.certification)}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2 py-2">
                         <dt className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                           <Compass size={12} />
-                          <span>Area &amp; Radius</span>
+                          <span>{tr("Area & Radius", "Area & Jangkauan")}</span>
                         </dt>
                         <dd className="text-right font-bold text-[var(--text-primary)]">
                           {selectedTech.area} · {selectedTech.service_radius_km}{" "}
@@ -1778,7 +2039,7 @@ export default function AdminDashboardPage() {
                         <div className="flex items-center justify-between gap-2 py-2">
                           <dt className="flex items-center gap-1.5 text-[var(--text-secondary)]">
                             <MapPin size={12} />
-                            <span>Base Coordinates</span>
+                            <span>{tr("Work Area Pin", "Titik Area Kerja")}</span>
                           </dt>
                           <dd className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
                             {selectedTech.coords.lat.toFixed(4)},{" "}
@@ -1789,7 +2050,12 @@ export default function AdminDashboardPage() {
                       <div className="py-2">
                         <dt className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
                           <Lock size={11} className="text-[var(--success-fg)]" />
-                          <span>Private Base Address (Staff Only)</span>
+                          <span>
+                            {tr(
+                              "Private Base Address (Staff Only)",
+                              "Alamat Domisili (Khusus Staf)"
+                            )}
+                          </span>
                         </dt>
                         <dd className="mt-0.5 font-semibold text-[var(--text-primary)]">
                           {selectedTech.private_base_address}
@@ -1801,7 +2067,7 @@ export default function AdminDashboardPage() {
                             size={11}
                             className="text-[var(--success-fg)]"
                           />
-                          <span>Community Recommender</span>
+                          <span>{tr("Community Recommender", "Pemberi Rekomendasi")}</span>
                         </dt>
                         <dd className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-semibold text-[var(--text-primary)]">
                           <span>{selectedTech.recommender_name}</span>
@@ -1831,13 +2097,48 @@ export default function AdminDashboardPage() {
                       <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px] text-[var(--danger-title)]">
                         <span className="font-bold">
                           {selectedTech.revoked_reason
-                            ? "Revocation Reason:"
-                            : "Rejection Reason:"}
+                            ? tr("Revocation Reason:", "Alasan Pencabutan:")
+                            : tr("Rejection Reason:", "Alasan Penolakan:")}
                         </span>{" "}
                         {selectedTech.revoked_reason ||
                           selectedTech.rejection_reason}
                       </div>
                     )}
+
+                    {/* Customer Reviews + Reports & Sanctions history */}
+                    <AdminTechPerformancePanel
+                      techId={selectedTech.id}
+                      tradeCategory={selectedTech.trade_category}
+                      rating={selectedTech.rating}
+                      jobsCount={selectedTech.jobs_count}
+                      reports={allDisputes
+                        .filter((d) => d.technician.id === selectedTech.id)
+                        .map((d) => ({
+                          bookingId: d.booking_id,
+                          orderCode: d.order_code,
+                          category: d.homeowner.complaint_category,
+                          reason: d.homeowner.complaint_reason,
+                          status: d.status,
+                          decision: d.admin_mediation?.decision ?? null,
+                          updatedAt: d.updated_at,
+                        }))}
+                      sanction={
+                        selectedTech.revoked_reason
+                          ? {
+                              kind: "revoked",
+                              reason: selectedTech.revoked_reason,
+                              at: selectedTech.reviewed_at,
+                            }
+                          : selectedTech.verification_status === "REJECTED" &&
+                              selectedTech.rejection_reason
+                            ? {
+                                kind: "rejected",
+                                reason: selectedTech.rejection_reason,
+                                at: selectedTech.reviewed_at,
+                              }
+                            : null
+                      }
+                    />
 
                     {/* Status-Aware Action Controls */}
                     <div className="space-y-2.5 pt-1">
@@ -1857,7 +2158,7 @@ export default function AdminDashboardPage() {
                               className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                             >
                               <CheckCircle2 size={15} />
-                              <span>Approve Technician</span>
+                              <span>{tr("Approve Technician", "Setujui Teknisi")}</span>
                             </button>
                             <button
                               type="button"
@@ -1867,7 +2168,7 @@ export default function AdminDashboardPage() {
                               className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] hover:bg-[var(--danger-bg)] disabled:opacity-60"
                             >
                               <XCircle size={15} />
-                              <span>Reject</span>
+                              <span>{tr("Reject", "Tolak")}</span>
                             </button>
                           </div>
 
@@ -1877,7 +2178,10 @@ export default function AdminDashboardPage() {
                                 htmlFor="admin-reject-reason"
                                 className="block text-[11.5px] font-bold text-[var(--danger-title)]"
                               >
-                                Rejection reason (shown to technician)
+                                {tr(
+                                  "Rejection reason (shown to technician)",
+                                  "Alasan penolakan (dilihat teknisi)"
+                                )}
                               </label>
                               <textarea
                                 id="admin-reject-reason"
@@ -1885,7 +2189,10 @@ export default function AdminDashboardPage() {
                                 rows={2}
                                 value={rejectReason}
                                 onChange={(e) => setRejectReason(e.target.value)}
-                                placeholder="e.g. KTP photo is blurry; please re-upload a clear image."
+                                placeholder={tr(
+                                  "e.g. KTP photo is blurry; please re-upload a clear image.",
+                                  "mis. Foto KTP buram; mohon unggah ulang yang jelas."
+                                )}
                                 className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                               />
                               <button
@@ -1902,7 +2209,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
                               >
-                                Confirm Rejection
+                                {tr("Confirm Rejection", "Konfirmasi Penolakan")}
                               </button>
                             </div>
                           )}
@@ -1914,11 +2221,14 @@ export default function AdminDashboardPage() {
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2.5 text-[12px]">
                             <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-bold text-[var(--success-fg)]">
                               <ShieldCheck size={14} />
-                              <span>Verified Technician</span>
+                              <span>{tr("Verified Technician", "Teknisi Terverifikasi")}</span>
                             </span>
                             {selectedTech.reviewed_by?.name && (
                               <span className="text-[11px] text-[var(--text-secondary)]">
-                                Reviewed by {selectedTech.reviewed_by.name}
+                                {tr(
+                                  `Reviewed by ${selectedTech.reviewed_by.name}`,
+                                  `Ditinjau oleh ${selectedTech.reviewed_by.name}`
+                                )}
                               </span>
                             )}
                           </div>
@@ -1931,7 +2241,7 @@ export default function AdminDashboardPage() {
                             className="tm-tactile flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] hover:bg-[var(--danger-bg)] disabled:opacity-60"
                           >
                             <ShieldOff size={15} />
-                            <span>Revoke Verification</span>
+                            <span>{tr("Revoke Verification", "Cabut Verifikasi")}</span>
                           </button>
 
                           {revokeFormOpen && (
@@ -1940,7 +2250,7 @@ export default function AdminDashboardPage() {
                                 htmlFor="admin-revoke-reason"
                                 className="block text-[11.5px] font-bold text-[var(--danger-title)]"
                               >
-                                Revocation reason (required)
+                                {tr("Revocation reason (required)", "Alasan pencabutan (wajib)")}
                               </label>
                               <textarea
                                 id="admin-revoke-reason"
@@ -1948,7 +2258,10 @@ export default function AdminDashboardPage() {
                                 rows={2}
                                 value={revokeReason}
                                 onChange={(e) => setRevokeReason(e.target.value)}
-                                placeholder="e.g. Repeated service complaints or expired credentials."
+                                placeholder={tr(
+                                  "e.g. Repeated service complaints or expired credentials.",
+                                  "mis. Keluhan layanan berulang atau dokumen kedaluwarsa."
+                                )}
                                 className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                               />
                               <button
@@ -1965,7 +2278,7 @@ export default function AdminDashboardPage() {
                                 }
                                 className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[12.5px] font-bold text-white disabled:opacity-60"
                               >
-                                Confirm Revocation
+                                {tr("Confirm Revocation", "Konfirmasi Pencabutan")}
                               </button>
                             </div>
                           )}
@@ -1983,7 +2296,7 @@ export default function AdminDashboardPage() {
                           className="tm-tactile flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                         >
                           <CheckCircle2 size={15} />
-                          <span>Approve / Re-activate</span>
+                          <span>{tr("Approve / Re-activate", "Setujui / Aktifkan Lagi")}</span>
                         </button>
                       )}
                     </div>
@@ -2003,15 +2316,21 @@ export default function AdminDashboardPage() {
                   [
                     {
                       id: "active" as const,
-                      label: `Active Disputes (${disputeCounts.active})`,
+                      label: tr(
+                        `Active Disputes (${disputeCounts.active})`,
+                        `Kendala Aktif (${disputeCounts.active})`
+                      ),
                     },
                     {
                       id: "resolved" as const,
-                      label: `Resolved (${disputeCounts.resolved})`,
+                      label: tr(
+                        `Resolved (${disputeCounts.resolved})`,
+                        `Selesai (${disputeCounts.resolved})`
+                      ),
                     },
                     {
                       id: "all" as const,
-                      label: `All (${disputeCounts.all})`,
+                      label: tr(`All (${disputeCounts.all})`, `Semua (${disputeCounts.all})`),
                     },
                   ] as const
                 ).map((f) => (
@@ -2040,7 +2359,7 @@ export default function AdminDashboardPage() {
                   <input
                     type="text"
                     data-testid="admin-dispute-search"
-                    placeholder="Search case number or name..."
+                    placeholder={tr("Search case number or name...", "Cari nomor kasus atau nama...")}
                     value={disputeSearch}
                     onChange={(e) => setDisputeSearch(e.target.value)}
                     className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -2048,17 +2367,17 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <select
-                  aria-label="Filter by dispute stage"
+                  aria-label={tr("Filter by dispute stage", "Saring menurut tahap kendala")}
                   value={disputeStageFilter}
                   onChange={(e) =>
                     setDisputeStageFilter(e.target.value as DisputeStageFilter)
                   }
                   className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                 >
-                  <option value="all">All Stages</option>
-                  <option value="quote">Quote</option>
-                  <option value="handover">Inspection Handover</option>
-                  <option value="completion">Completion</option>
+                  <option value="all">{tr("All Stages", "Semua Tahap")}</option>
+                  <option value="quote">{formatOriginLabel(locale, "quote")}</option>
+                  <option value="handover">{formatOriginLabel(locale, "handover")}</option>
+                  <option value="completion">{formatOriginLabel(locale, "completion")}</option>
                 </select>
               </div>
             </div>
@@ -2075,20 +2394,23 @@ export default function AdminDashboardPage() {
                     className="shrink-0 text-[var(--danger-fg)]"
                   />
                   <span className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
-                    Safety Hazard Flags
+                    {tr("Safety Hazard Flags", "Tanda Bahaya Keselamatan")}
                   </span>
                   <span className="shrink-0 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--text-primary)]">
                     {hazardFlags.length}
                   </span>
                 </div>
                 <span className="text-[11px] text-[var(--text-secondary)]">
-                  Tracks technician-flagged hazards and homeowner safety overrides
+                  {tr(
+                    "Tracks technician-flagged hazards and homeowner safety overrides",
+                    "Mencatat bahaya yang ditandai teknisi dan pemilik rumah"
+                  )}
                 </span>
               </div>
 
               {hazardFlags.length === 0 ? (
                 <p className="mt-2 text-[12px] text-[var(--text-secondary)]">
-                  No safety hazard flags reported.
+                  {tr("No safety hazard flags reported.", "Belum ada tanda bahaya yang dilaporkan.")}
                 </p>
               ) : (
                 <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -2105,21 +2427,21 @@ export default function AdminDashboardPage() {
                               : "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning-fg)]"
                           }`}
                         >
-                          {flag.label}
+                          {formatHazardFlagLabel(locale, flag.flag_type)}
                         </span>
                         <span className="font-mono text-[11px] font-bold text-[var(--text-secondary)]">
                           #{flag.order_code}
                         </span>
                       </div>
                       <p className="mt-1.5 line-clamp-2 font-medium text-[var(--text-primary)]">
-                        {flag.note}
+                        {formatHazardNote(locale, flag.note)}
                       </p>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-secondary)]">
                         <span className="truncate">
-                          {flag.flagged_by_name} · {flag.category}
+                          {flag.flagged_by_name} · {formatHazardCategory(locale, flag.category)}
                         </span>
                         <span className="shrink-0">
-                          {formatShortDate(flag.flagged_at)}
+                          {formatShortDate(locale, flag.flagged_at)}
                         </span>
                       </div>
                     </div>
@@ -2134,15 +2456,18 @@ export default function AdminDashboardPage() {
                   size={15}
                   className="animate-spin text-[var(--accent-primary)]"
                 />
-                <span>Loading disputes...</span>
+                <span>{tr("Loading disputes...", "Memuat data kendala...")}</span>
               </div>
             ) : filteredDisputes.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                 <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  No disputes in this filter
+                  {tr("No disputes in this filter", "Tidak ada kendala di saringan ini")}
                 </p>
                 <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  All matching orders are running smoothly without open disputes.
+                  {tr(
+                    "All matching orders are running smoothly without open disputes.",
+                    "Semua pesanan yang cocok berjalan lancar tanpa kendala."
+                  )}
                 </p>
               </div>
             ) : (
@@ -2179,7 +2504,7 @@ export default function AdminDashboardPage() {
                           {d.homeowner.name} · {d.technician.name}
                         </span>
                         <span className="hidden text-[11px] font-medium text-[var(--text-secondary)] sm:inline">
-                          {d.homeowner.complaint_category}
+                          {localizeComplaint(locale, d.homeowner.complaint_category)}
                         </span>
                       </button>
                     );
@@ -2200,7 +2525,7 @@ export default function AdminDashboardPage() {
                             {selectedDispute.technician.name}
                           </h2>
                           <span className="shrink-0 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]">
-                            Case #{selectedDispute.order_code}
+                            {tr("Case", "Kasus")} #{selectedDispute.order_code}
                           </span>
                           <span
                             data-testid="admin-dispute-status-badge"
@@ -2214,25 +2539,24 @@ export default function AdminDashboardPage() {
                                   : "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger-fg)]"
                             }`}
                           >
-                            {formatDisputeStatusLabel(selectedDispute.status)}
+                            {formatDisputeStatusLabel(locale, selectedDispute.status)}
                           </span>
                         </div>
                         <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                          Frozen Escrow:{" "}
+                          {tr("Frozen Escrow:", "Dana Ditahan:")}{" "}
                           <span className="font-bold text-[var(--text-primary)]">
-                            {formatRp(
-                              selectedDispute.homeowner.frozen_amount_idr
+                            {formatRp(locale, selectedDispute.homeowner.frozen_amount_idr
                             )}
                           </span>{" "}
-                          · Stage:{" "}
+                          · {tr("Stage:", "Tahap:")}{" "}
                           <span className="font-semibold text-[var(--text-primary)]">
-                            {formatOriginLabel(
-                              selectedDispute.dispute_origin ||
+                            {formatOriginLabel(locale, selectedDispute.dispute_origin ||
                                 selectedDispute.admin_mediation?.origin ||
                                 undefined
                             )}
                           </span>{" "}
-                          · Updated {formatShortDate(selectedDispute.updated_at)}
+                          · {tr("Updated", "Diperbarui")}{" "}
+                          {formatShortDate(locale, selectedDispute.updated_at)}
                         </p>
                       </div>
                     </div>
@@ -2256,7 +2580,7 @@ export default function AdminDashboardPage() {
                               tone="accent"
                             />
                             <span className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                              Homeowner · {selectedDispute.homeowner.name}
+                              {t("common.roleHomeowner")} · {selectedDispute.homeowner.name}
                             </span>
                           </div>
                           <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
@@ -2268,7 +2592,7 @@ export default function AdminDashboardPage() {
                           <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[var(--border-subtle)]">
                             <Image
                               src={selectedDispute.homeowner.issue_photo_url}
-                              alt="Initial homeowner scan photo"
+                              alt={tr("Initial homeowner scan photo", "Foto pindaian awal pemilik rumah")}
                               fill
                               unoptimized
                               sizes="80px"
@@ -2277,14 +2601,14 @@ export default function AdminDashboardPage() {
                           </div>
                           <div className="min-w-0">
                             <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                              Initial Scan &amp; Assessment
+                              {tr("Initial Scan & Assessment", "Pindaian & Penilaian Awal")}
                             </div>
                             <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                              {selectedDispute.homeowner.issue_summary}
+                              {localizeComplaint(locale, selectedDispute.homeowner.issue_summary)}
                             </div>
                             {selectedDispute.homeowner.safety_alert && (
                               <p className="mt-1 text-[11.5px] leading-snug text-[var(--danger-fg)]">
-                                {selectedDispute.homeowner.safety_alert}
+                                {localizeComplaint(locale, selectedDispute.homeowner.safety_alert)}
                               </p>
                             )}
                           </div>
@@ -2292,11 +2616,11 @@ export default function AdminDashboardPage() {
 
                         <div className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3">
                           <div className="text-[11px] font-bold text-[var(--danger-title)]">
-                            Reported Issue ·{" "}
-                            {selectedDispute.homeowner.complaint_category}
+                            {tr("Reported Issue", "Masalah yang Dilaporkan")} ·{" "}
+                            {localizeComplaint(locale, selectedDispute.homeowner.complaint_category)}
                           </div>
                           <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-                            {selectedDispute.homeowner.complaint_reason}
+                            {localizeComplaint(locale, selectedDispute.homeowner.complaint_reason)}
                           </p>
                         </div>
                       </div>
@@ -2312,18 +2636,18 @@ export default function AdminDashboardPage() {
                               tone="dark"
                             />
                             <span className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                              Technician · {selectedDispute.technician.name}
+                              {t("common.roleTechnician")} · {selectedDispute.technician.name}
                             </span>
                           </div>
                           <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                            {selectedDispute.technician.specialty}
+                            {localizeSpecialty(locale, selectedDispute.technician.specialty)}
                           </span>
                         </div>
 
                         {selectedDispute.technician.quote_items.length > 0 && (
                           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[12px]">
                             <div className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
-                              Itemized Quote
+                              {tr("Itemized Quote", "Penawaran Rinci")}
                             </div>
                             <div className="mt-1.5 space-y-1">
                               {selectedDispute.technician.quote_items.map(
@@ -2333,20 +2657,19 @@ export default function AdminDashboardPage() {
                                     className="flex items-center justify-between gap-2"
                                   >
                                     <span className="truncate text-[var(--text-primary)]">
-                                      {q.label}
+                                      {localizeComplaint(locale, q.label)}
                                     </span>
                                     <span className="shrink-0 font-bold text-[var(--text-primary)]">
-                                      {formatRp(q.amount)}
+                                      {formatRp(locale, q.amount)}
                                     </span>
                                   </div>
                                 )
                               )}
                             </div>
                             <div className="mt-1.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-1.5 font-extrabold text-[var(--text-primary)]">
-                              <span>Total Quote</span>
+                              <span>{tr("Total Quote", "Total Penawaran")}</span>
                               <span>
-                                {formatRp(
-                                  selectedDispute.technician.total_quote
+                                {formatRp(locale, selectedDispute.technician.total_quote
                                 )}
                               </span>
                             </div>
@@ -2362,7 +2685,7 @@ export default function AdminDashboardPage() {
                                     selectedDispute.technician
                                       .completion_photo_url
                                   }
-                                  alt="Technician completion proof"
+                                  alt={tr("Technician completion proof", "Bukti selesai dari teknisi")}
                                   fill
                                   unoptimized
                                   sizes="(max-width: 640px) 100vw, 240px"
@@ -2370,7 +2693,7 @@ export default function AdminDashboardPage() {
                                 />
                               </div>
                               <div className="px-2 py-1 text-[10.5px] font-bold text-[var(--text-secondary)]">
-                                Completion Proof
+                                {tr("Completion Proof", "Bukti Selesai")}
                               </div>
                             </div>
                           )}
@@ -2378,13 +2701,13 @@ export default function AdminDashboardPage() {
                             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-[11.5px]">
                               <div className="flex items-center gap-1 font-bold text-[var(--text-primary)]">
                                 <FileText size={12} />
-                                <span>Inspection Report</span>
+                                <span>{tr("Inspection Report", "Laporan Pemeriksaan")}</span>
                               </div>
                               <p className="mt-1 line-clamp-3 text-[var(--text-secondary)]">
-                                {
-                                  selectedDispute.technician.handover_report
-                                    .root_cause
-                                }
+                                {localizeComplaint(
+                                  locale,
+                                  selectedDispute.technician.handover_report.root_cause ?? ""
+                                )}
                               </p>
                             </div>
                           )}
@@ -2392,11 +2715,14 @@ export default function AdminDashboardPage() {
 
                         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[12px]">
                           <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                            Technician Clarification
+                            {tr("Technician Clarification", "Klarifikasi Teknisi")}
                           </div>
                           <p className="mt-0.5 text-[var(--text-primary)]">
                             {selectedDispute.technician.clarification ||
-                              "No clarification note submitted by technician yet."}
+                              tr(
+                                "No clarification note submitted by technician yet.",
+                                "Teknisi belum mengirim klarifikasi."
+                              )}
                           </p>
                         </div>
                       </div>
@@ -2410,7 +2736,7 @@ export default function AdminDashboardPage() {
                             size={14}
                             className="text-[var(--accent-primary)]"
                           />
-                          <span>Case Communication Channels</span>
+                          <span>{tr("Case Communication Channels", "Saluran Komunikasi Kasus")}</span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1">
@@ -2418,19 +2744,19 @@ export default function AdminDashboardPage() {
                             [
                               {
                                 id: "order" as const,
-                                label: "Order Chat (Read-Only)",
+                                label: tr("Order Chat (Read-Only)", "Chat Pesanan (Hanya Baca)"),
                                 count: disputeChannelMessages.order.length,
                               },
                               {
                                 id: "support_homeowner" as const,
-                                label: "Homeowner",
+                                label: t("common.roleHomeowner"),
                                 count:
                                   disputeChannelMessages.support_homeowner
                                     .length,
                               },
                               {
                                 id: "support_technician" as const,
-                                label: "Technician",
+                                label: t("common.roleTechnician"),
                                 count:
                                   disputeChannelMessages.support_technician
                                     .length,
@@ -2470,10 +2796,19 @@ export default function AdminDashboardPage() {
                         {activeChannelMessages.length === 0 ? (
                           <p className="text-[12px] text-[var(--text-secondary)]">
                             {activeChatTab === "order"
-                              ? "No order chat messages recorded between homeowner and technician."
+                              ? tr(
+                                  "No order chat messages recorded between homeowner and technician.",
+                                  "Belum ada chat pesanan antara pemilik rumah dan teknisi."
+                                )
                               : activeChatTab === "support_homeowner"
-                                ? `No support messages with ${selectedDispute.homeowner.name} yet.`
-                                : `No support messages with ${selectedDispute.technician.name} yet.`}
+                                ? tr(
+                                    `No support messages with ${selectedDispute.homeowner.name} yet.`,
+                                    `Belum ada pesan tim bantuan dengan ${selectedDispute.homeowner.name}.`
+                                  )
+                                : tr(
+                                    `No support messages with ${selectedDispute.technician.name} yet.`,
+                                    `Belum ada pesan tim bantuan dengan ${selectedDispute.technician.name}.`
+                                  )}
                           </p>
                         ) : (
                           activeChannelMessages.map((m) => (
@@ -2495,19 +2830,21 @@ export default function AdminDashboardPage() {
                                 >
                                   {m.sender_name} ·{" "}
                                   {m.sender_role === "admin"
-                                    ? "Official Admin"
+                                    ? tr("Official Admin", "Admin Resmi")
                                     : m.sender_role === "technician"
-                                      ? "Technician"
+                                      ? t("common.roleTechnician")
                                       : m.sender_role === "system"
-                                        ? "System"
-                                        : "Homeowner"}
+                                        ? tr("System", "Sistem")
+                                        : t("common.roleHomeowner")}
                                 </span>
                                 <span className="text-[var(--text-subtle)]">
-                                  {formatShortDate(m.created_at)}
+                                  {formatShortDate(locale, m.created_at)}
                                 </span>
                               </div>
                               <p className="mt-1 whitespace-pre-wrap break-words leading-snug">
-                                {m.content || m.message}
+                                {m.sender_role === "system"
+                                  ? localizeMessage(locale, m.content || m.message)
+                                  : m.content || m.message}
                               </p>
                             </div>
                           ))
@@ -2517,12 +2854,17 @@ export default function AdminDashboardPage() {
                       {/* Input hidden on Order Chat (Read-Only) or Terminal Dispute */}
                       {activeChatTab === "order" ? (
                         <p className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-                          Order chat between homeowner and technician is
-                          view-only for support staff.
+                          {tr(
+                            "Order chat between homeowner and technician is view-only for support staff.",
+                            "Chat pesanan antara pemilik rumah dan teknisi hanya bisa dibaca oleh tim bantuan."
+                          )}
                         </p>
                       ) : isTerminalDisputeStatus(selectedDispute.status) ? (
                         <p className="text-[12px] font-medium text-[var(--text-secondary)]">
-                          This dispute is closed. Support threads are read-only.
+                          {tr(
+                            "This dispute is closed. Support threads are read-only.",
+                            "Kendala ini sudah ditutup. Percakapan tim bantuan hanya bisa dibaca."
+                          )}
                         </p>
                       ) : (
                         <form
@@ -2540,8 +2882,14 @@ export default function AdminDashboardPage() {
                             data-testid="admin-mediation-note-input"
                             placeholder={
                               activeChatTab === "support_homeowner"
-                                ? `Send a support message to ${selectedDispute.homeowner.name}...`
-                                : `Send a support message to ${selectedDispute.technician.name}...`
+                                ? tr(
+                                    `Send a support message to ${selectedDispute.homeowner.name}...`,
+                                    `Kirim pesan ke ${selectedDispute.homeowner.name}...`
+                                  )
+                                : tr(
+                                    `Send a support message to ${selectedDispute.technician.name}...`,
+                                    `Kirim pesan ke ${selectedDispute.technician.name}...`
+                                  )
                             }
                             value={mediationNote}
                             onChange={(e) => setMediationNote(e.target.value)}
@@ -2559,8 +2907,8 @@ export default function AdminDashboardPage() {
                             <Send size={13} />
                             <span>
                               {activeChatTab === "support_homeowner"
-                                ? "Send to Homeowner"
-                                : "Send to Technician"}
+                                ? tr("Send to Homeowner", "Kirim ke Pemilik Rumah")
+                                : tr("Send to Technician", "Kirim ke Teknisi")}
                             </span>
                           </button>
                         </form>
@@ -2575,14 +2923,14 @@ export default function AdminDashboardPage() {
                         className="rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-[12.5px]"
                       >
                         <div className="font-display font-extrabold text-[var(--success-fg)]">
-                          Final Mediation Decision:{" "}
+                          {tr("Final Mediation Decision:", "Keputusan Akhir Mediasi:")}{" "}
                           {selectedDispute.admin_mediation?.decision ===
                           "RELEASED_TO_TECHNICIAN"
-                            ? "Escrow Released to Technician"
+                            ? tr("Escrow Released to Technician", "Dana Dicairkan ke Teknisi")
                             : selectedDispute.admin_mediation?.decision ===
                                 "REFUNDED_TO_HOMEOWNER"
-                              ? "Escrow Refunded to Homeowner"
-                              : "Dispute Closed"}
+                              ? tr("Escrow Refunded to Homeowner", "Dana Dikembalikan ke Pemilik Rumah")
+                              : tr("Dispute Closed", "Kendala Ditutup")}
                         </div>
                         {selectedDispute.admin_mediation?.decision_note && (
                           <p className="mt-1 text-[var(--text-primary)]">
@@ -2596,12 +2944,15 @@ export default function AdminDashboardPage() {
                           htmlFor="admin-resolution-note"
                           className="block text-[12px] font-bold text-[var(--text-primary)]"
                         >
-                          Final Resolution Summary (Optional)
+                          {tr("Final Resolution Summary (Optional)", "Ringkasan Keputusan Akhir (Opsional)")}
                         </label>
                         <input
                           id="admin-resolution-note"
                           type="text"
-                          placeholder="Add official decision rationale for both parties..."
+                          placeholder={tr(
+                            "Add official decision rationale for both parties...",
+                            "Tulis alasan keputusan resmi untuk kedua pihak..."
+                          )}
                           value={resolutionReason}
                           onChange={(e) => setResolutionReason(e.target.value)}
                           className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -2620,7 +2971,7 @@ export default function AdminDashboardPage() {
                             className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                           >
                             <CheckCircle2 size={15} />
-                            <span>Resolve → Release to Technician</span>
+                            <span>{tr("Resolve → Release to Technician", "Selesaikan → Cairkan ke Teknisi")}</span>
                           </button>
                           <button
                             type="button"
@@ -2635,7 +2986,7 @@ export default function AdminDashboardPage() {
                             className="tm-tactile flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                           >
                             <Scale size={15} />
-                            <span>Resolve → Refund to Homeowner</span>
+                            <span>{tr("Resolve → Refund to Homeowner", "Selesaikan → Kembalikan ke Pemilik Rumah")}</span>
                           </button>
                         </div>
                       </div>
@@ -2659,7 +3010,10 @@ export default function AdminDashboardPage() {
                 <input
                   type="text"
                   data-testid="admin-tx-search"
-                  placeholder="Search Order ID, Homeowner, or Tech..."
+                  placeholder={tr(
+                    "Search Order ID, Homeowner, or Tech...",
+                    "Cari kode pesanan, pemilik rumah, atau teknisi..."
+                  )}
                   value={txSearch}
                   onChange={(e) => setTxSearch(e.target.value)}
                   className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -2669,11 +3023,11 @@ export default function AdminDashboardPage() {
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: "all" as const, label: "All" },
-                    { id: "held" as const, label: "Held in Escrow" },
-                    { id: "paid_out" as const, label: "Paid Out" },
-                    { id: "disputed" as const, label: "Disputed" },
-                    { id: "refunded" as const, label: "Refunded" },
+                    { id: "all" as const, label: tr("All", "Semua") },
+                    { id: "held" as const, label: tr("Held in Escrow", "Dana Ditahan") },
+                    { id: "paid_out" as const, label: tr("Paid Out", "Sudah Dicairkan") },
+                    { id: "disputed" as const, label: tr("Disputed", "Ada Kendala") },
+                    { id: "refunded" as const, label: tr("Refunded", "Dikembalikan") },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -2699,15 +3053,18 @@ export default function AdminDashboardPage() {
                   size={15}
                   className="animate-spin text-[var(--accent-primary)]"
                 />
-                <span>Loading transactions...</span>
+                <span>{tr("Loading transactions...", "Memuat transaksi...")}</span>
               </div>
             ) : filteredTransactions.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                 <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  No matching escrow transactions
+                  {tr("No matching escrow transactions", "Transaksi tidak ditemukan")}
                 </p>
                 <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  Try clearing your search or switching the status filter.
+                  {tr(
+                    "Try clearing your search or switching the status filter.",
+                    "Coba hapus pencarian atau ganti saringan status."
+                  )}
                 </p>
               </div>
             ) : (
@@ -2717,13 +3074,13 @@ export default function AdminDashboardPage() {
                   <table className="w-full text-left text-[12.5px]">
                     <thead className="border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] text-[11px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
                       <tr>
-                        <th className="px-4 py-3">Order ID</th>
-                        <th className="px-3 py-3">Date &amp; Time</th>
-                        <th className="px-3 py-3">Homeowner / Tech</th>
-                        <th className="px-3 py-3">Stage</th>
-                        <th className="px-3 py-3">Method</th>
-                        <th className="px-3 py-3">Amount</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">{tr("Order ID", "Kode Pesanan")}</th>
+                        <th className="px-3 py-3">{tr("Date & Time", "Tanggal & Jam")}</th>
+                        <th className="px-3 py-3">{tr("Homeowner / Tech", "Pemilik Rumah / Teknisi")}</th>
+                        <th className="px-3 py-3">{tr("Stage", "Tahap")}</th>
+                        <th className="px-3 py-3">{tr("Method", "Metode")}</th>
+                        <th className="px-3 py-3">{tr("Amount", "Nominal")}</th>
+                        <th className="px-4 py-3">{tr("Status", "Status")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border-divider)]">
@@ -2736,7 +3093,7 @@ export default function AdminDashboardPage() {
                             #{tx.order_code}
                           </td>
                           <td className="px-3 py-3 text-[var(--text-secondary)]">
-                            {formatShortDate(tx.created_at)}
+                            {formatShortDate(locale, tx.created_at)}
                           </td>
                           <td className="px-3 py-3">
                             <div className="font-semibold text-[var(--text-primary)]">
@@ -2747,13 +3104,13 @@ export default function AdminDashboardPage() {
                             </div>
                           </td>
                           <td className="px-3 py-3 font-semibold text-[var(--text-primary)]">
-                            {tx.stage_label}
+                            {formatTxStageLabel(locale, tx)}
                           </td>
                           <td className="px-3 py-3 text-[var(--text-secondary)]">
-                            {tx.payment_method}
+                            {formatPaymentMethod(locale, tx.payment_method)}
                           </td>
                           <td className="px-3 py-3 font-display font-extrabold text-[var(--text-primary)]">
-                            {formatRp(tx.amount)}
+                            {formatRp(locale, tx.amount)}
                           </td>
                           <td className="px-4 py-3">
                             <span
@@ -2767,7 +3124,7 @@ export default function AdminDashboardPage() {
                                       : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                               }`}
                             >
-                              {tx.status_label}
+                              {formatTxStatusLabel(locale, tx)}
                             </span>
                           </td>
                         </tr>
@@ -2798,15 +3155,16 @@ export default function AdminDashboardPage() {
                                   : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                           }`}
                         >
-                          {tx.status_label}
+                          {formatTxStatusLabel(locale, tx)}
                         </span>
                       </div>
                       <div className="mt-1.5 flex items-baseline justify-between gap-2">
                         <span className="text-[13px] font-bold text-[var(--text-primary)]">
-                          {tx.stage_label} · {tx.payment_method}
+                          {formatTxStageLabel(locale, tx)} ·{" "}
+                          {formatPaymentMethod(locale, tx.payment_method)}
                         </span>
                         <span className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-                          {formatRp(tx.amount)}
+                          {formatRp(locale, tx.amount)}
                         </span>
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
@@ -2814,7 +3172,7 @@ export default function AdminDashboardPage() {
                           {tx.homeowner_name} · {tx.technician_name}
                         </span>
                         <span className="shrink-0">
-                          {formatShortDate(tx.created_at)}
+                          {formatShortDate(locale, tx.created_at)}
                         </span>
                       </div>
                     </article>
@@ -2882,14 +3240,38 @@ export default function AdminDashboardPage() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
-                        { id: "ongoing" as const, label: `Ongoing (${orderCounts.ongoing})` },
-                        { id: "completed" as const, label: `Completed (${orderCounts.completed})` },
+                        {
+                          id: "ongoing" as const,
+                          label: tr(
+                            `Ongoing (${orderCounts.ongoing})`,
+                            `Berjalan (${orderCounts.ongoing})`
+                          ),
+                        },
+                        {
+                          id: "completed" as const,
+                          label: tr(
+                            `Completed (${orderCounts.completed})`,
+                            `Selesai (${orderCounts.completed})`
+                          ),
+                        },
                         {
                           id: "cancelled_refunded" as const,
-                          label: `Cancelled & Refunded (${orderCounts.cancelled_refunded})`,
+                          label: tr(
+                            `Cancelled & Refunded (${orderCounts.cancelled_refunded})`,
+                            `Batal & Dikembalikan (${orderCounts.cancelled_refunded})`
+                          ),
                         },
-                        { id: "disputed" as const, label: `Disputed (${orderCounts.disputed})` },
-                        { id: "all" as const, label: `All (${orderCounts.all})` },
+                        {
+                          id: "disputed" as const,
+                          label: tr(
+                            `Disputed (${orderCounts.disputed})`,
+                            `Ada Kendala (${orderCounts.disputed})`
+                          ),
+                        },
+                        {
+                          id: "all" as const,
+                          label: tr(`All (${orderCounts.all})`, `Semua (${orderCounts.all})`),
+                        },
                       ] as const
                     ).map((f) => (
                       <button
@@ -2917,7 +3299,10 @@ export default function AdminDashboardPage() {
                       <input
                         type="text"
                         data-testid="admin-order-search"
-                        placeholder="Search code, tech, homeowner..."
+                        placeholder={tr(
+                          "Search code, tech, homeowner...",
+                          "Cari kode, teknisi, pemilik rumah..."
+                        )}
                         value={orderSearch}
                         onChange={(e) => setOrderSearch(e.target.value)}
                         className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] pr-3 pl-9 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
@@ -2925,28 +3310,28 @@ export default function AdminDashboardPage() {
                     </div>
 
                     <select
-                      aria-label="Filter orders by trade category"
+                      aria-label={tr("Filter orders by trade category", "Saring pesanan menurut keahlian")}
                       data-testid="admin-order-category-filter"
                       value={orderCategoryFilter}
                       onChange={(e) => setOrderCategoryFilter(e.target.value)}
                       className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                     >
-                      <option value="all">All Categories</option>
-                      <option value="ac">AC Repair</option>
-                      <option value="plumbing">Plumbing</option>
-                      <option value="electrical">Electrical</option>
+                      <option value="all">{tr("All Categories", "Semua Keahlian")}</option>
+                      <option value="ac">{t("service.ac")}</option>
+                      <option value="plumbing">{t("service.plumbing")}</option>
+                      <option value="electrical">{t("service.electrical")}</option>
                     </select>
 
                     <select
-                      aria-label="Filter orders by service line"
+                      aria-label={tr("Filter orders by service line", "Saring pesanan menurut layanan")}
                       data-testid="admin-order-service-filter"
                       value={orderServiceFilter}
                       onChange={(e) => setOrderServiceFilter(e.target.value)}
                       className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[12px] font-semibold text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                     >
-                      <option value="all">All Services</option>
-                      <option value="online_consult">Online Tech Consultant</option>
-                      <option value="onsite">On-Site Verified Pro</option>
+                      <option value="all">{tr("All Services", "Semua Layanan")}</option>
+                      <option value="online_consult">{t("service.onlineConsultName")}</option>
+                      <option value="onsite">{t("service.onSiteProName")}</option>
                     </select>
                   </div>
                 </div>
@@ -2954,10 +3339,13 @@ export default function AdminDashboardPage() {
                 {filteredOrders.length === 0 ? (
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
                     <p className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                      No matching orders
+                      {tr("No matching orders", "Pesanan tidak ditemukan")}
                     </p>
                     <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                      Try switching status, category, or service filter.
+                      {tr(
+                        "Try switching status, category, or service filter.",
+                        "Coba ganti saringan status, keahlian, atau layanan."
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -2966,12 +3354,12 @@ export default function AdminDashboardPage() {
                       <table className="w-full text-left text-[12.5px]">
                         <thead className="border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] text-[11px] font-bold uppercase tracking-wide text-[var(--text-secondary)]">
                           <tr>
-                            <th className="px-4 py-3">Order &amp; Category</th>
-                            <th className="px-3 py-3">Service</th>
-                            <th className="px-3 py-3">Technician &amp; Homeowner</th>
-                            <th className="px-3 py-3">Protected Amount</th>
-                            <th className="px-3 py-3">Stage</th>
-                            <th className="px-3 py-3">Updated</th>
+                            <th className="px-4 py-3">{tr("Order & Category", "Pesanan & Keahlian")}</th>
+                            <th className="px-3 py-3">{tr("Service", "Layanan")}</th>
+                            <th className="px-3 py-3">{tr("Technician & Homeowner", "Teknisi & Pemilik Rumah")}</th>
+                            <th className="px-3 py-3">{tr("Protected Amount", "Dana Terlindungi")}</th>
+                            <th className="px-3 py-3">{tr("Stage", "Tahap")}</th>
+                            <th className="px-3 py-3">{tr("Updated", "Diperbarui")}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-divider)]">
@@ -2982,32 +3370,32 @@ export default function AdminDashboardPage() {
                                   #{order.order_code}
                                 </div>
                                 <div className="mt-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
-                                  {order.category_label}
+                                  {formatOrderCategory(locale, order)}
                                 </div>
                               </td>
                               <td className="px-3 py-3 font-semibold text-[var(--text-primary)]">
-                                {order.service_label}
+                                {formatOrderService(locale, order)}
                               </td>
                               <td className="px-3 py-3">
                                 <div className="font-bold text-[var(--text-primary)]">
                                   {order.technician_name}
                                 </div>
                                 <div className="text-[11px] text-[var(--text-secondary)]">
-                                  Homeowner: {order.homeowner_name}
+                                  {t("common.roleHomeowner")}: {order.homeowner_name}
                                 </div>
                               </td>
                               <td className="px-3 py-3 font-display font-extrabold text-[var(--text-primary)]">
-                                {formatRp(order.amount_idr)}
+                                {formatRp(locale, order.amount_idr)}
                               </td>
                               <td className="px-3 py-3">
                                 <span
                                   className={`inline-flex shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
                                 >
-                                  {order.stage_label}
+                                  {formatOrderStage(locale, order.stage_label)}
                                 </span>
                               </td>
                               <td className="px-3 py-3 text-[11.5px] text-[var(--text-secondary)]">
-                                {formatShortDate(order.updated_at)}
+                                {formatShortDate(locale, order.updated_at)}
                               </td>
                             </tr>
                           ))}
@@ -3023,20 +3411,20 @@ export default function AdminDashboardPage() {
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-[12px] font-bold text-[var(--text-primary)]">
-                              #{order.order_code} · {order.category_label}
+                              #{order.order_code} · {formatOrderCategory(locale, order)}
                             </span>
                             <span
                               className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${badgeClsForBucket(order.status_bucket)}`}
                             >
-                              {order.stage_label}
+                              {formatOrderStage(locale, order.stage_label)}
                             </span>
                           </div>
                           <div className="mt-1.5 flex items-baseline justify-between gap-2">
                             <span className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                              {order.service_label}
+                              {formatOrderService(locale, order)}
                             </span>
                             <span className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
-                              {formatRp(order.amount_idr)}
+                              {formatRp(locale, order.amount_idr)}
                             </span>
                           </div>
                           <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
@@ -3044,7 +3432,7 @@ export default function AdminDashboardPage() {
                               {order.technician_name} · {order.homeowner_name}
                             </span>
                             <span className="shrink-0">
-                              {formatShortDate(order.updated_at)}
+                              {formatShortDate(locale, order.updated_at)}
                             </span>
                           </div>
                         </article>
@@ -3072,7 +3460,8 @@ export default function AdminDashboardPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={docLightbox.title}
+          aria-label={resolveText(locale, docLightbox.title)}
+          data-i18n-native="true"
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4"
           onClick={() => setDocLightbox(null)}
         >
@@ -3082,11 +3471,11 @@ export default function AdminDashboardPage() {
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="font-display text-[14px] font-bold text-[var(--text-primary)]">
-                {docLightbox.title}
+                {resolveText(locale, docLightbox.title)}
               </span>
               <button
                 type="button"
-                aria-label="Close document preview"
+                aria-label={tr("Close document preview", "Tutup pratinjau dokumen")}
                 onClick={() => setDocLightbox(null)}
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
               >
@@ -3097,7 +3486,7 @@ export default function AdminDashboardPage() {
               <div className="relative aspect-[1.42/1] max-h-[72dvh] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
                 <Image
                   src={docLightbox.url}
-                  alt={`${docLightbox.title} for ${selectedTech.full_name}`}
+                  alt={`${resolveText(locale, docLightbox.title)} · ${selectedTech.full_name}`}
                   fill
                   unoptimized
                   sizes="(max-width: 768px) 100vw, 672px"
@@ -3122,7 +3511,8 @@ export default function AdminDashboardPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="KTP Full Size Preview"
+          aria-label={tr("KTP Full Size Preview", "Pratinjau KTP Ukuran Penuh")}
+          data-i18n-native="true"
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4"
           onClick={() => setKtpZoomOpen(false)}
         >
@@ -3132,11 +3522,11 @@ export default function AdminDashboardPage() {
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="font-display text-[14px] font-bold text-[var(--text-primary)]">
-                KTP Identity Document Inspection
+                {tr("KTP Identity Document Inspection", "Pemeriksaan Dokumen KTP")}
               </span>
               <button
                 type="button"
-                aria-label="Close KTP preview"
+                aria-label={tr("Close KTP preview", "Tutup pratinjau KTP")}
                 onClick={() => setKtpZoomOpen(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
               >
@@ -3147,7 +3537,10 @@ export default function AdminDashboardPage() {
               <div className="relative aspect-[1.586/1] max-h-[72dvh] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
                 <Image
                   src={selectedTech.ktp_photo_url}
-                  alt={`Full-size KTP preview for ${selectedTech.full_name}`}
+                  alt={tr(
+                    `Full-size KTP preview for ${selectedTech.full_name}`,
+                    `Pratinjau KTP ukuran penuh ${selectedTech.full_name}`
+                  )}
                   fill
                   unoptimized
                   sizes="(max-width: 768px) 100vw, 672px"

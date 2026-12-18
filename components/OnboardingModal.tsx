@@ -23,6 +23,7 @@ import {
   type ServiceCityPreset,
 } from "@/components/depokAreaGuard";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ONBOARDING_DONE_KEY,
   setStorageFlag,
@@ -46,6 +47,7 @@ function FloatingToolsHero() {
 export function OnboardingModal() {
   const pathname = usePathname();
   const router = useRouter();
+  const { tr } = useLanguage();
   const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
   const { setActiveRole, setUserLocation, consentAt, recordConsent } =
     useDemoApp();
@@ -205,7 +207,7 @@ export function OnboardingModal() {
     if (gpsStatus === "requesting") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setGpsStatus("fallback");
-      setGpsNote(`GPS unavailable. Using ${selectedPreset.area}.`);
+      setGpsNote(tr(`GPS unavailable. Using ${selectedPreset.area}.`, `GPS tidak tersedia. Memakai ${selectedPreset.area}.`));
       return;
     }
 
@@ -224,16 +226,16 @@ export function OnboardingModal() {
           setGpsAreaLabel(geo.area);
           setStreetAddress(geo.address);
           setGpsStatus("synced");
-          setGpsNote(`Live location synced: ${geo.area}`);
+          setGpsNote(tr(`Live location synced: ${geo.area}`, `Lokasi terkini tersinkron: ${geo.area}`));
         } catch {
           setGpsStatus("synced");
-          setGpsNote(`GPS coordinates synced near ${selectedPreset.area}.`);
+          setGpsNote(tr(`GPS coordinates synced near ${selectedPreset.area}.`, `Titik GPS tersinkron di sekitar ${selectedPreset.area}.`));
         }
       },
       () => {
         setGpsStatus("fallback");
         setGpsNote(
-          `Location permission skipped. Using ${selectedPreset.area}.`
+          tr(`Location permission skipped. Using ${selectedPreset.area}.`, `Izin lokasi dilewati. Memakai ${selectedPreset.area}.`)
         );
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 30000 }
@@ -242,9 +244,10 @@ export function OnboardingModal() {
 
   return (
     <div
+      data-i18n-native="true"
       role="dialog"
       aria-modal="true"
-      aria-label="Welcome to ToolMate"
+      aria-label={tr("Welcome to ToolMate", "Selamat datang di ToolMate")}
       className="fixed inset-y-0 left-1/2 z-[80] flex w-full max-w-[var(--tm-shell-w)] -translate-x-1/2 flex-col bg-[var(--bg-canvas)]"
     >
       {/* Ambient Tint Crossfade Layers */}
@@ -270,7 +273,7 @@ export function OnboardingModal() {
           onClick={handleSkip}
           className="tm-tactile rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5 text-[12.5px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
         >
-          Skip
+          {tr("Skip", "Lewati")}
         </button>
       </div>
 
@@ -307,10 +310,10 @@ export function OnboardingModal() {
                       </span>
                       <div>
                         <div className="text-[11px] font-bold text-[var(--accent-primary)]">
-                          AI Photo Triage
+                          {tr("AI Issue Detection", "Deteksi Masalah Berbasis AI")}
                         </div>
                         <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
-                          Hazard check in seconds
+                          {tr("Hazard check in seconds", "Cek bahaya dalam hitungan detik")}
                         </div>
                       </div>
                     </div>
@@ -322,11 +325,13 @@ export function OnboardingModal() {
                   </div>
                   <div>
                     <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
-                      Snap &amp; Spot Hazards
+                      {tr("Snap & Spot Hazards", "Foto & Kenali Bahaya")}
                     </h2>
                     <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
-                      Take one photo. Handy spots electrical and water risks
-                      before work starts.
+                      {tr(
+                        "Take one photo. Handy spots electrical and water risks before work starts.",
+                        "Cukup satu foto. Handy mengenali risiko listrik dan air sebelum pekerjaan dimulai."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -348,10 +353,10 @@ export function OnboardingModal() {
                       </span>
                       <div>
                         <div className="text-[11px] font-bold text-[var(--success-fg)]">
-                          3-Tier Vetting
+                          {tr("3-Tier Vetting", "Seleksi 3 Tahap")}
                         </div>
                         <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
-                          ID, tools &amp; verified track record
+                          {tr("ID, tools & verified track record", "KTP, peralatan & rekam jejak terverifikasi")}
                         </div>
                       </div>
                     </div>
@@ -363,11 +368,13 @@ export function OnboardingModal() {
                   </div>
                   <div>
                     <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
-                      Verified Local Pros
+                      {tr("Verified Local Pros", "Teknisi Lokal Terverifikasi")}
                     </h2>
                     <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
-                      Every technician passes ID checks, tool-kit screening, and
-                      verified job reviews.
+                      {tr(
+                        "Every technician passes ID checks, tool-kit screening, and verified job reviews.",
+                        "Setiap teknisi lolos cek KTP, pemeriksaan peralatan, dan ulasan kerja terverifikasi."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -386,20 +393,22 @@ export function OnboardingModal() {
                     <EscrowLockBadge size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-bold text-[var(--accent-primary)]">
-                        Payment Protection
+                        {tr("Payment Protection", "Perlindungan Pembayaran")}
                       </div>
                       <div className="text-[12.5px] font-extrabold text-[var(--text-primary)]">
-                        Rp 35,000 credited to repair
+                        {tr("Rp 35,000 credited to repair", "Rp 35.000 dipotong dari biaya perbaikan")}
                       </div>
                     </div>
                   </div>
                   <div>
                     <h2 className="font-display text-[18px] font-extrabold leading-tight text-[var(--text-primary)]">
-                      Protected 2-Stage Payment
+                      {tr("Protected 2-Stage Payment", "Pembayaran 2 Tahap Terlindungi")}
                     </h2>
                     <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]">
-                      Pay Rp 35,000 for inspection. Approve the quote and it
-                      credits toward your fix.
+                      {tr(
+                        "Pay Rp 35,000 for inspection. Approve the quote and it credits toward your fix.",
+                        "Bayar Rp 35.000 untuk biaya pengecekan. Setujui penawaran dan biaya itu dipotong dari tagihan perbaikan."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -410,7 +419,7 @@ export function OnboardingModal() {
             <div
               className="mt-3 flex items-center justify-center gap-1.5"
               role="tablist"
-              aria-label="Onboarding highlights"
+              aria-label={tr("Onboarding highlights", "Sorotan pengenalan")}
             >
               {[0, 1, 2].map((idx) => {
                 const active = slideIdx === idx;
@@ -440,7 +449,7 @@ export function OnboardingModal() {
                 onClick={() => setStep(2)}
                 className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                Start Instant Demo
+                {tr("Start Instant Demo", "Mulai Demo Instan")}
               </button>
               <button
                 type="button"
@@ -450,7 +459,7 @@ export function OnboardingModal() {
                 }}
                 className="flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-muted)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
-                Sign In / Register
+                {tr("Sign In / Register", "Masuk / Daftar")}
               </button>
             </div>
           </div>
@@ -461,10 +470,13 @@ export function OnboardingModal() {
           <div className="space-y-3.5 text-left">
             <div>
               <h1 className="font-display text-[21px] font-extrabold leading-tight text-[var(--text-primary)]">
-                Set Your Service Area
+                {tr("Set Your Service Area", "Atur Area Layanan Anda")}
               </h1>
               <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-                Choose your city area or turn on live GPS to match nearby pros.
+                {tr(
+                  "Choose your city area or turn on live GPS to match nearby pros.",
+                  "Pilih area kota atau nyalakan GPS untuk menemukan teknisi terdekat."
+                )}
               </p>
             </div>
 
@@ -493,21 +505,21 @@ export function OnboardingModal() {
                 </div>
                 <p className="mt-1.5 text-[11.5px] text-[var(--text-secondary)]">
                   {outsideDepok
-                    ? "Outside active hubs? Pick a city preset below for instant matching."
-                    : "Quick city pick if you prefer not to share GPS."}
+                    ? tr("Outside active hubs? Pick a city preset below for instant matching.", "Di luar area aktif? Pilih kota di atas agar langsung dicocokkan.")
+                    : tr("Quick city pick if you prefer not to share GPS.", "Pilih kota cepat bila tidak ingin berbagi GPS.")}
                 </p>
               </div>
             ) : (
               <div className="flex items-center justify-between text-[11.5px]">
                 <span className="text-[var(--text-secondary)]">
-                  Matched area: <strong className="text-[var(--text-primary)]">{activeAreaLabel}</strong>
+                  {tr("Matched area:", "Area terpilih:")} <strong className="text-[var(--text-primary)]">{activeAreaLabel}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowDepokFallback(true)}
                   className="font-bold text-[var(--accent-primary)] underline-offset-2 hover:underline"
                 >
-                  Switch city preset
+                  {tr("Switch city preset", "Ganti pilihan kota")}
                 </button>
               </div>
             )}
@@ -527,10 +539,10 @@ export function OnboardingModal() {
                 <LocateFixed size={16} strokeWidth={2} className="shrink-0" />
                 <span>
                   {gpsStatus === "requesting"
-                    ? "Detecting Live Location..."
+                    ? tr("Detecting Live Location...", "Mendeteksi lokasi…")
                     : gpsCoords
-                      ? "Live Location Active (Refresh GPS)"
-                      : "Allow Live Location (GPS)"}
+                      ? tr("Live Location Active (Refresh GPS)", "Lokasi Aktif (Perbarui GPS)")
+                      : tr("Allow Live Location (GPS)", "Izinkan Lokasi Terkini (GPS)")}
                 </span>
               </button>
               {gpsNote && (
@@ -563,14 +575,14 @@ export function OnboardingModal() {
                   strokeWidth={1.85}
                   className="shrink-0 text-[var(--accent-primary)]"
                 />
-                <span>Street Address Detail</span>
+                <span>{tr("Street Address Detail", "Detail Alamat Jalan")}</span>
               </label>
               <input
                 id="onboarding-street-address"
                 type="text"
                 value={streetAddress}
                 onChange={(e) => setStreetAddress(e.target.value)}
-                placeholder="Enter your street address, house or kos number..."
+                placeholder={tr("Enter your street address, house or kos number...", "Tulis nama jalan, nomor rumah, atau nomor kos…")}
                 className="mt-2 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
 
@@ -586,8 +598,10 @@ export function OnboardingModal() {
                     className="mt-0.5 shrink-0"
                   />
                   <span>
-                    Your typed address seems far from your GPS pin. Double-check
-                    so your technician arrives at the right place.
+                    {tr(
+                      "Your typed address seems far from your GPS pin. Double-check so your technician arrives at the right place.",
+                      "Alamat yang Anda ketik tampak jauh dari titik GPS. Cek lagi agar teknisi datang ke tempat yang tepat."
+                    )}
                   </span>
                 </div>
               )}
@@ -599,7 +613,10 @@ export function OnboardingModal() {
                   className="mt-0.5 shrink-0 text-[var(--success-fg)]"
                 />
                 <span>
-                  Your exact street stays hidden until a technician accepts.
+                  {tr(
+                    "Your exact street stays hidden until a technician accepts.",
+                    "Alamat lengkap Anda tetap tersembunyi sampai teknisi menerima pesanan."
+                  )}
                 </span>
               </div>
             </div>
@@ -611,7 +628,9 @@ export function OnboardingModal() {
               onClick={handleContinueSelectedArea}
               className="tm-tactile active:scale-[0.97] flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
             >
-              {gpsCoords ? "Continue with Live Location" : "Continue with Selected Area"}
+              {gpsCoords
+                ? tr("Continue with Live Location", "Lanjut dengan Lokasi Terkini")
+                : tr("Continue with Selected Area", "Lanjut dengan Area Terpilih")}
             </button>
           </div>
         </div>

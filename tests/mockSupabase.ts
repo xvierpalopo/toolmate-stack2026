@@ -47,6 +47,24 @@ function resolveRowColumn(row: MockRow, col: string): unknown {
   return curr;
 }
 
+function compareMockValues(a: unknown, b: unknown): number {
+  if (typeof a === "number" && typeof b === "number" && Number.isFinite(a) && Number.isFinite(b)) {
+    return a - b;
+  }
+  if (typeof a === "string" && typeof b === "string") {
+    const isoLike = /^\d{4}-\d{2}-\d{2}/;
+    if (isoLike.test(a) && isoLike.test(b)) {
+      const aMs = Date.parse(a);
+      const bMs = Date.parse(b);
+      if (Number.isFinite(aMs) && Number.isFinite(bMs)) {
+        return aMs - bMs;
+      }
+    }
+    return a.localeCompare(b);
+  }
+  return String(a ?? "").localeCompare(String(b ?? ""));
+}
+
 function parseOrFilter(expr: string): FilterFn {
   const clauses = expr
     .split(",")
@@ -103,6 +121,8 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
     private upsertConflictCol = "id";
     private filters: FilterFn[] = [];
     private orderSpec: { col: string; ascending: boolean } | null = null;
+    private rangeSpec: { from: number; to: number } | null = null;
+    private limitCount: number | null = null;
     private mode: "many" | "single" | "maybeSingle" = "many";
 
     constructor(private readonly table: MockTableName) {}
@@ -146,6 +166,38 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
       return this;
     }
 
+    gte(col: string, val: unknown) {
+      this.filters.push((row) => {
+        const v = resolveRowColumn(row, col);
+        return v !== null && v !== undefined && compareMockValues(v, val) >= 0;
+      });
+      return this;
+    }
+
+    gt(col: string, val: unknown) {
+      this.filters.push((row) => {
+        const v = resolveRowColumn(row, col);
+        return v !== null && v !== undefined && compareMockValues(v, val) > 0;
+      });
+      return this;
+    }
+
+    lte(col: string, val: unknown) {
+      this.filters.push((row) => {
+        const v = resolveRowColumn(row, col);
+        return v !== null && v !== undefined && compareMockValues(v, val) <= 0;
+      });
+      return this;
+    }
+
+    lt(col: string, val: unknown) {
+      this.filters.push((row) => {
+        const v = resolveRowColumn(row, col);
+        return v !== null && v !== undefined && compareMockValues(v, val) < 0;
+      });
+      return this;
+    }
+
     in(col: string, vals: unknown[]) {
       const allowed = new Set(vals);
       this.filters.push((row) => allowed.has(row[col]));
@@ -159,6 +211,16 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
 
     order(col: string, opts?: { ascending?: boolean }) {
       this.orderSpec = { col, ascending: opts?.ascending ?? true };
+      return this;
+    }
+
+    range(from: number, to: number) {
+      this.rangeSpec = { from, to };
+      return this;
+    }
+
+    limit(count: number) {
+      this.limitCount = count;
       return this;
     }
 
@@ -196,6 +258,14 @@ export function createMockSupabase(seed?: Partial<MockSupabaseStore>) {
             ? aVal.localeCompare(bVal)
             : bVal.localeCompare(aVal);
         });
+      }
+
+      if (this.rangeSpec) {
+        const start = Math.max(0, this.rangeSpec.from);
+        const end = Math.max(start, this.rangeSpec.to + 1);
+        result = result.slice(start, end);
+      } else if (this.limitCount !== null) {
+        result = result.slice(0, Math.max(0, this.limitCount));
       }
 
       return result;

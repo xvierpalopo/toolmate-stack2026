@@ -9,10 +9,10 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { supabase } from "@/lib/supabase";
-import { LocaleTextBridge } from "@/components/LocaleTextBridge";
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
+  pick,
   sanitizeLocale,
   translate,
   type Locale,
@@ -26,6 +26,8 @@ interface LanguageContextValue {
     key: TranslationKey,
     params?: Record<string, string | number>
   ) => string;
+  /** Inline EN/ID pair for page-specific copy that has no shared dictionary key. */
+  tr: (en: string, id: string) => string;
 }
 
 const listeners = new Set<() => void>();
@@ -83,6 +85,7 @@ const LanguageContext = createContext<LanguageContextValue>({
   locale: DEFAULT_LOCALE,
   setLocale: () => {},
   t: (key, params) => translate(DEFAULT_LOCALE, key, params),
+  tr: (en) => en,
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -145,14 +148,18 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     [locale]
   );
 
+  const tr = useCallback(
+    (en: string, id: string) => pick(locale, en, id),
+    [locale]
+  );
+
   const value = useMemo(
-    () => ({ locale, setLocale, t }),
-    [locale, setLocale, t]
+    () => ({ locale, setLocale, t, tr }),
+    [locale, setLocale, t, tr]
   );
 
   return (
     <LanguageContext.Provider value={value}>
-      <LocaleTextBridge />
       {children}
     </LanguageContext.Provider>
   );

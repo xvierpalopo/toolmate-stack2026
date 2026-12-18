@@ -42,7 +42,7 @@ export function ToolParadeLoader({
           <Image
             key={tool.id}
             src={tool.src}
-            alt={tool.alt}
+            alt=""
             width={iconPx}
             height={iconPx}
             loading="eager"

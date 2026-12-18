@@ -14,6 +14,9 @@ import {
   X,
 } from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { resolveText } from "@/lib/demoLocalization";
 
 export interface AdminProfileSession {
   sub: string;
@@ -39,6 +42,7 @@ export function AdminProfileModal({
   onClose,
   onUpdated,
 }: AdminProfileModalProps) {
+  const { tr, locale } = useLanguage();
   const [section, setSection] = useState<"profile" | "password">("profile");
   const [nameInput, setNameInput] = useState(admin.name);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -55,7 +59,7 @@ export function AdminProfileModal({
 
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
-    text: string;
+    text: string | BilingualText;
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,14 +90,14 @@ export function AdminProfileModal({
     if (!ALLOWED_TYPES.has((file.type || "").toLowerCase())) {
       setFeedback({
         type: "err",
-        text: "Please choose a JPG, PNG, or WebP photo.",
+        text: bi("Please choose a JPG, PNG, or WebP photo.", "Pilih foto JPG, PNG, atau WebP."),
       });
       return;
     }
     if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
       setFeedback({
         type: "err",
-        text: "Profile photo must be 3 MB or smaller.",
+        text: bi("Profile photo must be 3 MB or smaller.", "Ukuran foto profil maksimal 3 MB."),
       });
       return;
     }
@@ -114,7 +118,7 @@ export function AdminProfileModal({
     if (trimmedName.length < 2 || trimmedName.length > 80) {
       setFeedback({
         type: "err",
-        text: "Display name must be between 2 and 80 characters.",
+        text: bi("Display name must be between 2 and 80 characters.", "Nama tampilan harus 2 sampai 80 karakter."),
       });
       return;
     }
@@ -147,7 +151,12 @@ export function AdminProfileModal({
       if (!res.ok || !json?.ok || !json.data?.admin) {
         setFeedback({
           type: "err",
-          text: json?.error || "Could not update your profile. Please try again.",
+          text:
+            json?.error ||
+            bi(
+              "Could not update your profile. Please try again.",
+              "Profil belum bisa diperbarui. Silakan coba lagi."
+            ),
         });
         return;
       }
@@ -157,12 +166,12 @@ export function AdminProfileModal({
       onUpdated(json.data.admin);
       setFeedback({
         type: "ok",
-        text: "Profile updated.",
+        text: bi("Profile updated.", "Profil diperbarui."),
       });
     } catch {
       setFeedback({
         type: "err",
-        text: "Connection issue. Please try again.",
+        text: bi("Connection issue. Please try again.", "Koneksi terganggu. Silakan coba lagi."),
       });
     } finally {
       setSavingProfile(false);
@@ -175,21 +184,21 @@ export function AdminProfileModal({
     if (!currentPassword) {
       setFeedback({
         type: "err",
-        text: "Please enter your current password.",
+        text: bi("Please enter your current password.", "Masukkan kata sandi saat ini."),
       });
       return;
     }
     if (newPassword.length < 8) {
       setFeedback({
         type: "err",
-        text: "New password must be at least 8 characters.",
+        text: bi("New password must be at least 8 characters.", "Kata sandi baru minimal 8 karakter."),
       });
       return;
     }
     if (newPassword !== confirmPassword) {
       setFeedback({
         type: "err",
-        text: "New password and confirmation do not match.",
+        text: bi("New password and confirmation do not match.", "Kata sandi baru dan konfirmasinya tidak sama."),
       });
       return;
     }
@@ -215,7 +224,12 @@ export function AdminProfileModal({
       if (!res.ok || !json?.ok) {
         setFeedback({
           type: "err",
-          text: json?.error || "Could not update password. Please try again.",
+          text:
+            json?.error ||
+            bi(
+              "Could not update password. Please try again.",
+              "Kata sandi belum bisa diperbarui. Silakan coba lagi."
+            ),
         });
         return;
       }
@@ -225,12 +239,12 @@ export function AdminProfileModal({
       setConfirmPassword("");
       setFeedback({
         type: "ok",
-        text: "Password updated successfully.",
+        text: bi("Password updated successfully.", "Kata sandi berhasil diperbarui."),
       });
     } catch {
       setFeedback({
         type: "err",
-        text: "Connection issue. Please try again.",
+        text: bi("Connection issue. Please try again.", "Koneksi terganggu. Silakan coba lagi."),
       });
     } finally {
       setSavingPassword(false);
@@ -241,7 +255,8 @@ export function AdminProfileModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Staff Profile Settings"
+      aria-label={tr("Staff Profile Settings", "Pengaturan Profil Staf")}
+      data-i18n-native="true"
       data-testid="admin-profile-modal"
       className="fixed inset-0 z-[130] flex items-center justify-center bg-black/65 p-4"
       onClick={onClose}
@@ -270,7 +285,7 @@ export function AdminProfileModal({
           </div>
           <button
             type="button"
-            aria-label="Close profile modal"
+            aria-label={tr("Close profile modal", "Tutup profil")}
             onClick={onClose}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20"
           >
@@ -283,7 +298,11 @@ export function AdminProfileModal({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
               <ShieldCheck size={12} />
-              <span>{admin.role || "Operations Admin"}</span>
+              <span>
+                {!admin.role || admin.role === "Operations Admin"
+                  ? tr("Operations Admin", "Admin Operasional")
+                  : admin.role}
+              </span>
             </span>
             <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
               <button
@@ -299,7 +318,7 @@ export function AdminProfileModal({
                 }`}
               >
                 <User size={12} />
-                <span>Profile</span>
+                <span>{tr("Profile", "Profil")}</span>
               </button>
               <button
                 type="button"
@@ -314,7 +333,7 @@ export function AdminProfileModal({
                 }`}
               >
                 <KeyRound size={12} />
-                <span>Password</span>
+                <span>{tr("Password", "Kata Sandi")}</span>
               </button>
             </div>
           </div>
@@ -335,7 +354,7 @@ export function AdminProfileModal({
               ) : (
                 <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
               )}
-              <span>{feedback.text}</span>
+              <span>{resolveText(locale, feedback.text)}</span>
             </div>
           )}
 
@@ -351,10 +370,10 @@ export function AdminProfileModal({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="text-[12.5px] font-bold text-[var(--text-primary)]">
-                    Profile Photo
+                    {tr("Profile Photo", "Foto Profil")}
                   </div>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    JPG, PNG, or WebP up to 3 MB.
+                    {tr("JPG, PNG, or WebP up to 3 MB.", "JPG, PNG, atau WebP maksimal 3 MB.")}
                   </p>
                   <input
                     ref={fileInputRef}
@@ -369,7 +388,11 @@ export function AdminProfileModal({
                     className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   >
                     <Camera size={12} />
-                    <span>{selectedFile ? "Change Selected Photo" : "Upload Photo"}</span>
+                    <span>
+                      {selectedFile
+                        ? tr("Change Selected Photo", "Ganti Foto Terpilih")
+                        : tr("Upload Photo", "Unggah Foto")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -380,7 +403,7 @@ export function AdminProfileModal({
                   htmlFor="admin-profile-name"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  Display Name
+                  {tr("Display Name", "Nama Tampilan")}
                 </label>
                 <input
                   id="admin-profile-name"
@@ -400,7 +423,7 @@ export function AdminProfileModal({
                   htmlFor="admin-profile-email"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  Staff Email
+                  {tr("Staff Email", "Email Staf")}
                 </label>
                 <input
                   id="admin-profile-email"
@@ -420,10 +443,10 @@ export function AdminProfileModal({
                 {savingProfile ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Saving changes...</span>
+                    <span>{tr("Saving changes...", "Menyimpan perubahan...")}</span>
                   </>
                 ) : (
-                  <span>Save Changes</span>
+                  <span>{tr("Save Changes", "Simpan Perubahan")}</span>
                 )}
               </button>
             </form>
@@ -434,7 +457,7 @@ export function AdminProfileModal({
                   htmlFor="admin-current-password"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  Current Password
+                  {tr("Current Password", "Kata Sandi Saat Ini")}
                 </label>
                 <div className="relative mt-1.5">
                   <input
@@ -444,12 +467,16 @@ export function AdminProfileModal({
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
+                    placeholder={tr("Enter current password", "Masukkan kata sandi saat ini")}
                     className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-10 pl-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                   />
                   <button
                     type="button"
-                    aria-label={showCurrent ? "Hide current password" : "Show current password"}
+                    aria-label={
+                      showCurrent
+                        ? tr("Hide current password", "Sembunyikan kata sandi saat ini")
+                        : tr("Show current password", "Tampilkan kata sandi saat ini")
+                    }
                     onClick={() => setShowCurrent((v) => !v)}
                     className="absolute top-1 right-1 flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -463,7 +490,7 @@ export function AdminProfileModal({
                   htmlFor="admin-new-password"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  New Password
+                  {tr("New Password", "Kata Sandi Baru")}
                 </label>
                 <div className="relative mt-1.5">
                   <input
@@ -474,12 +501,16 @@ export function AdminProfileModal({
                     minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    placeholder={tr("At least 8 characters", "Minimal 8 karakter")}
                     className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-10 pl-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                   />
                   <button
                     type="button"
-                    aria-label={showNew ? "Hide new password" : "Show new password"}
+                    aria-label={
+                      showNew
+                        ? tr("Hide new password", "Sembunyikan kata sandi baru")
+                        : tr("Show new password", "Tampilkan kata sandi baru")
+                    }
                     onClick={() => setShowNew((v) => !v)}
                     className="absolute top-1 right-1 flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -493,7 +524,7 @@ export function AdminProfileModal({
                   htmlFor="admin-confirm-password"
                   className="block text-[12px] font-bold text-[var(--text-primary)]"
                 >
-                  Confirm New Password
+                  {tr("Confirm New Password", "Konfirmasi Kata Sandi Baru")}
                 </label>
                 <div className="relative mt-1.5">
                   <input
@@ -504,12 +535,16 @@ export function AdminProfileModal({
                     minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
+                    placeholder={tr("Re-enter new password", "Ketik ulang kata sandi baru")}
                     className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-10 pl-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
                   />
                   <button
                     type="button"
-                    aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                    aria-label={
+                      showConfirm
+                        ? tr("Hide confirm password", "Sembunyikan konfirmasi kata sandi")
+                        : tr("Show confirm password", "Tampilkan konfirmasi kata sandi")
+                    }
                     onClick={() => setShowConfirm((v) => !v)}
                     className="absolute top-1 right-1 flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -531,10 +566,10 @@ export function AdminProfileModal({
                 {savingPassword ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Updating password...</span>
+                    <span>{tr("Updating password...", "Memperbarui kata sandi...")}</span>
                   </>
                 ) : (
-                  <span>Update Password</span>
+                  <span>{tr("Update Password", "Perbarui Kata Sandi")}</span>
                 )}
               </button>
             </form>

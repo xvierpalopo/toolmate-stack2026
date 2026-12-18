@@ -10,11 +10,12 @@ import { LanguageTogglePill } from "@/components/LanguageTogglePill";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useDemoApp } from "@/components/DemoAppProvider";
 import { savePendingVerification } from "@/lib/auth";
+import { localizeMessage } from "@/lib/demoLocalization";
 
 export default function LoginPage() {
   const router = useRouter();
   const { signInWithPassword, authLoading } = useDemoApp();
-  const { t } = useLanguage();
+  const { t, tr, locale } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -28,7 +29,14 @@ export default function LoginPage() {
     setUnconfirmedEmail(null);
     const res = await signInWithPassword({ email, password });
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error || "Incorrect email or password. Please try again.");
+      setErrorMsg(
+        res.error
+          ? localizeMessage(locale, res.error)
+          : tr(
+              "Incorrect email or password. Please try again.",
+              "Email atau kata sandi salah. Silakan coba lagi."
+            )
+      );
       if (res.code === "EMAIL_NOT_CONFIRMED") {
         setUnconfirmedEmail(email.trim().toLowerCase());
       }
@@ -38,7 +46,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]">
+    <div
+      data-i18n-native="true"
+      className="flex min-h-dvh flex-1 flex-col bg-[var(--bg-canvas)]"
+    >
       {/* Dark Cocoa Header with Grok-Style Orbiting Handy Hero */}
       <header className="bg-[var(--bg-header)] px-5 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] pb-11 text-white">
         <div className="flex items-center justify-between gap-2">
@@ -69,7 +80,7 @@ export default function LoginPage() {
               htmlFor="login-email"
               className="block text-[12px] font-bold text-[var(--text-primary)]"
             >
-              Email
+              {t("login.email")}
             </label>
             <div className="relative mt-1">
               <Mail
@@ -82,7 +93,7 @@ export default function LoginPage() {
                 type="email"
                 required
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder={tr("you@example.com", "nama@email.com")}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
@@ -120,7 +131,7 @@ export default function LoginPage() {
                 type={showPw ? "text" : "password"}
                 required
                 autoComplete="current-password"
-                placeholder="Enter your password"
+                placeholder={t("login.passwordPlaceholder")}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -130,7 +141,11 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                aria-label={showPw ? "Hide password" : "Show password"}
+                aria-label={
+                  showPw
+                    ? tr("Hide password", "Sembunyikan kata sandi")
+                    : tr("Show password", "Tampilkan kata sandi")
+                }
                 onClick={() => setShowPw((v) => !v)}
                 className="absolute top-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
               >
@@ -167,7 +182,7 @@ export default function LoginPage() {
                   }}
                   className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[var(--accent-primary)] px-3 text-[12px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-[#E63E32]"
                 >
-                  Verify email now
+                  {tr("Verify email now", "Verifikasi email sekarang")}
                 </button>
               )}
             </div>

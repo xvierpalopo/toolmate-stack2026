@@ -19,6 +19,7 @@ import { NotificationBell } from "@/components/NotificationCenter";
 import { LightSwitchToggle } from "@/components/LightSwitchToggle";
 import { LanguageTogglePill } from "@/components/LanguageTogglePill";
 import { useLanguage } from "@/components/LanguageProvider";
+import { localizeComplaint } from "@/lib/demoLocalization";
 import {
   ProChatSheet,
   canOpenOrderChatForStatus,
@@ -35,25 +36,16 @@ import {
 
 const SERVICES_LIST = [
   {
-    label: "AC Repair",
-    desc: "Leaks, weak cooling, wash",
-    fee: "Rp 35,000",
     category: "ac",
     queryCategory: "AC",
     icon: Snowflake,
   },
   {
-    label: "Plumbing",
-    desc: "Pipe leaks, clogs, pump fix",
-    fee: "Rp 35,000",
     category: "plumbing",
     queryCategory: "Plumbing",
     icon: Wrench,
   },
   {
-    label: "Electrical",
-    desc: "Tripping MCB, outlets, wiring",
-    fee: "Rp 35,000",
     category: "electrical",
     queryCategory: "Electrical",
     icon: Zap,
@@ -82,7 +74,7 @@ export default function HomeownerHomePage() {
     refreshBookings,
   } = useDemoApp();
   const [chatOpen, setChatOpen] = useState(false);
-  const { t, locale } = useLanguage();
+  const { t, tr, locale } = useLanguage();
 
   useEffect(() => {
     void refreshBookings("homeowner");
@@ -129,7 +121,7 @@ export default function HomeownerHomePage() {
         });
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]">
+    <div data-i18n-native="true" className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)]">
       {/* Solid Dark Cocoa GoPay-style Full-Width Header */}
       <header className="w-full bg-[var(--bg-header)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-9 text-white">
         <div className="w-full">
@@ -147,7 +139,7 @@ export default function HomeownerHomePage() {
               <span className="truncate">{userLocation.area}</span>
               {liveGpsActive && (
                 <span className="shrink-0 rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
-                  Live GPS
+                  {tr("Live GPS", "GPS Aktif")}
                 </span>
               )}
               <ChevronDown size={14} strokeWidth={1.65} className="shrink-0" />
@@ -177,7 +169,7 @@ export default function HomeownerHomePage() {
               <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] p-1.5">
                 <Image
                   src="/mascot/handy-idle.png"
-                  alt="Handy mascot"
+                  alt={tr("Handy mascot", "Maskot Handy")}
                   width={84}
                   height={84}
                   loading="eager"
@@ -194,13 +186,7 @@ export default function HomeownerHomePage() {
               className="tm-tactile mt-4 flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-primary)] px-5 text-center font-display text-[14.5px] font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Camera size={17} strokeWidth={1.75} className="shrink-0" />
-              <span>
-                {locale === "id" ? (
-                  t("home.scanCta")
-                ) : (
-                  <>Scan &amp; Consult Issue</>
-                )}
-              </span>
+              <span>{t("home.scanCta")}</span>
             </Link>
 
             <button
@@ -240,7 +226,6 @@ export default function HomeownerHomePage() {
                       : svc.category === "plumbing"
                         ? t("service.plumbingDesc")
                         : t("service.electricalDesc");
-                  const svcFee = locale === "id" ? "Rp 35.000" : svc.fee;
                   return (
                     <Link
                       key={svc.category}
@@ -255,8 +240,8 @@ export default function HomeownerHomePage() {
                         <div className="font-display text-[14.5px] font-bold text-[var(--text-primary)]">
                           {svcLabel}
                         </div>
-                        <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                          {svcDesc} · {svcFee}
+                        <p className="text-[12px] leading-snug text-[var(--text-secondary)]">
+                          {svcDesc}
                         </p>
                       </div>
                       <ChevronRight
@@ -288,23 +273,18 @@ export default function HomeownerHomePage() {
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-display text-[14px] font-bold text-[var(--text-primary)]">
+                    <div className="font-display text-[14px] font-bold leading-snug break-words text-[var(--text-primary)]">
                       {bookingStage === "idle"
                         ? t("home.startNewRepair")
-                        : `${
-                            locale === "id" &&
-                            /ac.*leak|leaking.*ac/i.test(triageResult.issue_summary)
-                              ? "Unit Indoor AC Bocor Air"
-                              : triageResult.issue_summary.replace("Indoor Unit ", "")
-                          } · ${selectedTechName}`}
+                        : `${localizeComplaint(locale, triageResult.issue_summary.replace("Indoor Unit ", ""))} · ${selectedTechName}`}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                    <div className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-snug text-[var(--text-secondary)]">
                       <Clock
                         size={12}
                         strokeWidth={1.65}
-                        className="shrink-0 text-[var(--accent-primary)]"
+                        className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
                       />
-                      <span className="truncate">{stageLabel}</span>
+                      <span className="break-words">{stageLabel}</span>
                     </div>
                   </div>
                   {!canChat && (
@@ -320,7 +300,7 @@ export default function HomeownerHomePage() {
                     type="button"
                     data-testid="home-active-booking-chat-btn"
                     onClick={() => setChatOpen(true)}
-                    aria-label={`Chat ${chatShortTechName}`}
+                    aria-label={tr(`Chat with ${chatShortTechName}`, `Chat ${chatShortTechName}`)}
                     className="tm-tactile relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
                   >
                     <MessageSquare size={14} strokeWidth={2} />
@@ -340,7 +320,7 @@ export default function HomeownerHomePage() {
           </div>
 
           <p className="mt-6 text-center text-[11.5px] font-medium text-[var(--text-secondary)]">
-            {t("login.support")} · {userLocation.area || "Verified Home Repairs"}
+            {t("login.support")} · {userLocation.area || tr("Verified Home Repairs", "Perbaikan Rumah Terverifikasi")}
           </p>
         </div>
       </main>

@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function FloatingHandyFAB({
   hasBottomNav = true,
@@ -11,6 +12,7 @@ export function FloatingHandyFAB({
   hasBottomNav?: boolean;
 }) {
   const pathname = usePathname();
+  const { tr } = useLanguage();
   const { quickChatOpen, setQuickChatOpen, onlineConsultOpen } = useDemoApp();
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function FloatingHandyFAB({
         type="button"
         data-tour="handy-fab"
         onClick={() => setQuickChatOpen(true)}
-        aria-label="Open Ask Handy quick chat"
+        aria-label={tr("Open Ask Handy quick chat", "Buka chat cepat Tanya Handy")}
         className="tm-tactile pointer-events-auto relative h-12 w-12 cursor-pointer rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
       >
         <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[12px] p-1">

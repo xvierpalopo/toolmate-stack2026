@@ -24,9 +24,20 @@ import {
 } from "@/components/ProChatSheet";
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import { extractBookingHazardFlag } from "@/lib/consultDefaults";
-import { formatRupiah, useDemoApp } from "@/components/DemoAppProvider";
+import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { isTechnicianPendingVerification } from "@/lib/auth";
-import { getRouteMismatchRedirect } from "@/lib/bookingRoutes";
+import {
+  getBookingStatusMeta,
+  getRouteMismatchRedirect,
+} from "@/lib/bookingRoutes";
+import { bi, type BilingualText } from "@/lib/i18n";
+import {
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeTechSafetyChips,
+  resolveText,
+} from "@/lib/demoLocalization";
 import { useLiveSync } from "@/lib/useLiveSync";
 
 const CHECKLIST_OPTIONS = [
@@ -35,6 +46,24 @@ const CHECKLIST_OPTIONS = [
   "Compressor & pressure check",
   "Breaker & insulation safety check",
 ] as const;
+
+/** Display labels only; the stored checklist values stay in English. */
+const CHECKLIST_LABEL_ID: Record<string, string> = {
+  "Evaporator coil & drain pan": "Koil evaporator & bak pembuangan",
+  "Capacitor & electrical reading": "Kapasitor & pengukuran listrik",
+  "Compressor & pressure check": "Kompresor & cek tekanan",
+  "Breaker & insulation safety check": "Cek keamanan MCB & isolasi kabel",
+};
+
+const DEFAULT_SAFETY_NOTE = bi(
+  "Turn off the dedicated circuit breaker before opening the cover.",
+  "Matikan MCB khusus AC sebelum membuka penutup unit."
+);
+
+const PHOTO_UPLOAD_ERROR = bi(
+  "Could not upload fault photo. Please try again.",
+  "Foto kerusakan belum bisa diunggah. Silakan coba lagi."
+);
 
 export default function TechInspectionReportPage() {
   const {
@@ -53,6 +82,7 @@ export default function TechInspectionReportPage() {
     refreshBookings,
     authFetch,
   } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
 
   const fileRef = useRef<HTMLInputElement>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -62,27 +92,32 @@ export default function TechInspectionReportPage() {
   );
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
-  const [rootCause, setRootCause] = useState(
-    () => inspectionReport.rootCause
-  );
-  const [partsSummary, setPartsSummary] = useState(
-    () => inspectionReport.partsSummary
-  );
+  const [photoUploadError, setPhotoUploadError] = useState<
+    string | BilingualText | null
+  >(null);
+  // null = untouched demo prefill, rendered in the active language
+  const [rootCauseDraft, setRootCause] = useState<string | null>(null);
+  const [partsSummaryDraft, setPartsSummary] = useState<string | null>(null);
+  const rootCause =
+    rootCauseDraft ?? localizeComplaint(locale, inspectionReport.rootCause);
+  const partsSummary =
+    partsSummaryDraft ?? localizeComplaint(locale, inspectionReport.partsSummary);
   const [checkedComponents, setCheckedComponents] = useState<string[]>(() =>
     inspectionReport.checkedComponents &&
     inspectionReport.checkedComponents.length > 0
       ? inspectionReport.checkedComponents
       : [CHECKLIST_OPTIONS[0], CHECKLIST_OPTIONS[1]]
   );
-  const [safetyNotes, setSafetyNotes] = useState(
-    () =>
-      inspectionReport.safetyNotes ||
-      "Turn off the dedicated circuit breaker before opening the cover."
+  const [safetyNotesDraft, setSafetyNotes] = useState<string | null>(
+    () => inspectionReport.safetyNotes || null
   );
+  const safetyNotes =
+    safetyNotesDraft ?? (locale === "id" ? DEFAULT_SAFETY_NOTE.id : DEFAULT_SAFETY_NOTE.en);
   const [submitting, setSubmitting] = useState(false);
   const [resolving, setResolving] = useState<"refund" | "cs" | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInitialChannel, setChatInitialChannel] = useState<
     "order" | "support"
@@ -93,8 +128,11 @@ export default function TechInspectionReportPage() {
     setChatOpen(true);
   }
 
-  const homeownerName = homeownerProfile.fullName || "Homeowner";
-  const chatShortHomeownerName = getChatShortName(homeownerName, "Homeowner");
+  const homeownerName = homeownerProfile.fullName || t("common.roleHomeowner");
+  const chatShortHomeownerName = getChatShortName(
+    homeownerName,
+    t("common.roleHomeowner")
+  );
   const unreadChatCount = useOrderChatUnreadCount(
     activeBookingId,
     "technician",
@@ -177,14 +215,12 @@ export default function TechInspectionReportPage() {
       } | null;
       const finalUrl = json?.url || json?.data?.url || null;
       if (!res.ok || !json?.ok || !finalUrl) {
-        setPhotoUploadError(
-          json?.error || "Could not upload fault photo. Please try again."
-        );
+        setPhotoUploadError(json?.error || PHOTO_UPLOAD_ERROR);
         return;
       }
       setUploadedPhotoUrl(finalUrl);
     } catch {
-      setPhotoUploadError("Could not upload fault photo. Please try again.");
+      setPhotoUploadError(PHOTO_UPLOAD_ERROR);
     } finally {
       setUploadingPhoto(false);
     }
@@ -193,22 +229,40 @@ export default function TechInspectionReportPage() {
   async function handleConfirmHandoverRelease() {
     if (submitting || isMutating || uploadingPhoto || !canEdit) return;
     if (!photoUrl.trim()) {
-      setErrorMsg("Attach an on-site fault photo before submitting your report.");
+      setErrorMsg(
+        bi(
+          "Attach an on-site fault photo before submitting your report.",
+          "Lampirkan foto kerusakan di lokasi sebelum mengirim laporan."
+        )
+      );
       return;
     }
     if (photoUrl.startsWith("blob:") && !uploadedPhotoUrl) {
       setErrorMsg(
         photoUploadError ||
-          "Please wait for your fault photo to upload or select another photo."
+          bi(
+            "Please wait for your fault photo to upload or select another photo.",
+            "Tunggu foto kerusakan selesai terunggah atau pilih foto lain."
+          )
       );
       return;
     }
     if (rootCause.trim().length < 10) {
-      setErrorMsg("Describe the root cause clearly (at least 10 characters).");
+      setErrorMsg(
+        bi(
+          "Describe the root cause clearly (at least 10 characters).",
+          "Jelaskan penyebab utama dengan jelas (minimal 10 karakter)."
+        )
+      );
       return;
     }
     if (!partsSummary.trim()) {
-      setErrorMsg("List the recommended spare parts or repair specs.");
+      setErrorMsg(
+        bi(
+          "List the recommended spare parts or repair specs.",
+          "Tuliskan suku cadang atau tindakan perbaikan yang disarankan."
+        )
+      );
       return;
     }
     setSubmitting(true);
@@ -222,7 +276,13 @@ export default function TechInspectionReportPage() {
     });
     setSubmitting(false);
     if (!res.ok) {
-      setErrorMsg(res.error || "Unable to submit handover report.");
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Unable to submit handover report.",
+            "Laporan serah terima belum bisa dikirim."
+          )
+      );
     }
   }
 
@@ -232,7 +292,11 @@ export default function TechInspectionReportPage() {
     setResolving("refund");
     const res = await acceptDisputeRefund();
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi("Could not process refund.", "Pengembalian dana belum bisa diproses.")
+      );
   }
 
   async function handleEscalateCs() {
@@ -241,7 +305,14 @@ export default function TechInspectionReportPage() {
     setResolving("cs");
     const res = await escalateDisputeToCs("Technician requested ToolMate Support review of handover report.");
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Could not escalate to support.",
+            "Belum bisa meneruskan ke tim bantuan."
+          )
+      );
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -260,22 +331,29 @@ export default function TechInspectionReportPage() {
     : "TM-ORDER";
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28"
+    >
       {/* Top Row (safe right clearance for floating Demo pill at 390px) */}
       <div className="flex items-start gap-3 pr-[88px]">
         <Link
           href="/tech/jobs"
-          aria-label="Back to jobs"
+          aria-label={tr("Back to jobs", "Kembali ke tugas")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <div className="min-w-0 text-left">
           <h1 className="font-display text-[19px] font-extrabold leading-tight text-[var(--text-primary)]">
-            Diagnostic Handover Report
+            {tr("Diagnostic Handover Report", "Laporan Serah Terima Pemeriksaan")}
           </h1>
           <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-            Inspection Protection &amp; Carry-Forward · #{shortOrderId}
+            {tr(
+              "Inspection Protection & Carry-Forward",
+              "Perlindungan Survei & Temuan Bisa Dibawa"
+            )}{" "}
+            · #{shortOrderId}
           </p>
         </div>
       </div>
@@ -292,13 +370,21 @@ export default function TechInspectionReportPage() {
           <ShieldCheck size={13} strokeWidth={1.9} className="shrink-0" />
           <span>
             {isCompleted
-              ? "Quote Declined · Inspection Protection & Carry-Forward Complete"
-              : "Quote Declined · Inspection Protection & Carry-Forward Required"}
+              ? tr(
+                  "Quote Declined · Inspection Protection & Carry-Forward Complete",
+                  "Penawaran Ditolak · Laporan Pemeriksaan Selesai"
+                )
+              : tr(
+                  "Quote Declined · Inspection Protection & Carry-Forward Required",
+                  "Penawaran Ditolak · Laporan Pemeriksaan Wajib Dikirim"
+                )}
           </span>
         </span>
         <p className="text-left text-[11.5px] leading-snug text-[var(--text-secondary)]">
-          Proves on-site inspection so the Rp 35,000 fee is fair and gives the
-          homeowner portable findings to bring to another technician.
+          {tr(
+            "Proves on-site inspection so the Rp 35,000 fee is fair and gives the homeowner portable findings to bring to another technician.",
+            "Bukti survei di lokasi agar biaya Rp 35.000 adil, sekaligus memberi pemilik rumah temuan yang bisa dibawa ke teknisi lain."
+          )}
         </p>
         {activeBookingId && canOpenOrderChatForStatus(dbStatus) && (
           <button
@@ -308,7 +394,7 @@ export default function TechInspectionReportPage() {
             className="tm-tactile flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3.5 text-[12.5px] font-bold text-[var(--accent-primary)] transition-colors hover:opacity-90"
           >
             <MessageSquare size={14} strokeWidth={2} />
-            <span>Chat {chatShortHomeownerName}</span>
+            <span>{`Chat ${chatShortHomeownerName}`}</span>
             {unreadChatCount > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1.5 text-[10px] font-extrabold text-white">
                 {unreadChatCount}
@@ -321,7 +407,7 @@ export default function TechInspectionReportPage() {
       <div className="mt-3.5 grid grid-cols-1 gap-4">
         {mismatch.mismatch ? (
           <RouteStateGuard
-            currentLabel={mismatch.targetLabel}
+            currentLabel={getBookingStatusMeta(dbStatus, locale).label}
             targetHref={mismatch.targetHref}
           />
         ) : (
@@ -336,10 +422,10 @@ export default function TechInspectionReportPage() {
         <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-              1. On-Site Fault Photo
+              {tr("1. On-Site Fault Photo", "1. Foto Kerusakan di Lokasi")}
             </h2>
             <span className="text-[11.5px] font-semibold text-[var(--success-fg)]">
-              Required Proof
+              {tr("Required Proof", "Bukti Wajib")}
             </span>
           </div>
 
@@ -347,7 +433,7 @@ export default function TechInspectionReportPage() {
             <div className="relative h-56 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-header)]">
               <img
                 src={photoUrl}
-                alt="Inspected AC component photo"
+                alt={tr("Inspected AC component photo", "Foto komponen AC yang diperiksa")}
                 className="h-full w-full object-cover"
               />
               <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-xl bg-[var(--bg-header)] px-2.5 text-[11.5px] font-bold text-white">
@@ -356,17 +442,20 @@ export default function TechInspectionReportPage() {
                   strokeWidth={1.85}
                   className="shrink-0 text-[var(--success-fg)]"
                 />
-                <span>Fault photo verified</span>
+                <span>{tr("Fault photo verified", "Foto kerusakan terverifikasi")}</span>
               </span>
             </div>
           ) : (
             <div className="flex h-56 w-full flex-col items-center justify-center rounded-xl border border-dashed border-[var(--accent-primary)] bg-[var(--accent-tint)] p-4 text-center">
               <Camera size={24} strokeWidth={1.65} className="text-[var(--accent-primary)]" />
               <div className="mt-2 text-[13px] font-bold text-[var(--text-primary)]">
-                No component photo attached
+                {tr("No component photo attached", "Belum ada foto komponen")}
               </div>
               <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)]">
-                Required before releasing Rp 35,000 fee.
+                {tr(
+                  "Required before releasing Rp 35,000 fee.",
+                  "Wajib ada sebelum biaya Rp 35.000 dicairkan."
+                )}
               </p>
             </div>
           )}
@@ -390,10 +479,10 @@ export default function TechInspectionReportPage() {
               <Camera size={14} strokeWidth={1.75} />
               <span>
                 {uploadingPhoto
-                  ? "Uploading..."
+                  ? tr("Uploading...", "Mengunggah...")
                   : photoUrl
-                    ? "Replace Photo"
-                    : "Upload Photo"}
+                    ? tr("Replace Photo", "Ganti Foto")
+                    : tr("Upload Photo", "Unggah Foto")}
               </span>
             </button>
 
@@ -415,7 +504,7 @@ export default function TechInspectionReportPage() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <Trash2 size={14} strokeWidth={1.75} />
-                <span>Remove Photo</span>
+                <span>{tr("Remove Photo", "Hapus Foto")}</span>
               </button>
             ) : (
               <button
@@ -430,13 +519,13 @@ export default function TechInspectionReportPage() {
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <span>Use Sample Photo</span>
+                <span>{tr("Use Sample Photo", "Pakai Foto Contoh")}</span>
               </button>
             )}
           </div>
           {photoUploadError && (
             <p className="text-[12px] font-semibold text-[var(--danger-fg)]">
-              {photoUploadError}
+              {resolveText(locale, photoUploadError)}
             </p>
           )}
         </section>
@@ -449,7 +538,7 @@ export default function TechInspectionReportPage() {
             className="space-y-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left"
           >
             <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-              2. Diagnostic Findings
+              {tr("2. Diagnostic Findings", "2. Hasil Pemeriksaan")}
             </h2>
 
             <div>
@@ -457,7 +546,7 @@ export default function TechInspectionReportPage() {
                 htmlFor="root-cause-input"
                 className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase"
               >
-                ROOT CAUSE
+                {tr("ROOT CAUSE", "PENYEBAB UTAMA")}
               </label>
               <textarea
                 id="root-cause-input"
@@ -468,7 +557,10 @@ export default function TechInspectionReportPage() {
                   setRootCause(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="Describe the primary issue found during inspection..."
+                placeholder={tr(
+                  "Describe the primary issue found during inspection...",
+                  "Jelaskan masalah utama yang ditemukan saat pemeriksaan..."
+                )}
                 className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65"
               />
             </div>
@@ -478,7 +570,7 @@ export default function TechInspectionReportPage() {
                 htmlFor="parts-summary-input"
                 className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase"
               >
-                REQUIRED PARTS &amp; ACTION
+                {tr("REQUIRED PARTS & ACTION", "SUKU CADANG & TINDAKAN")}
               </label>
               <textarea
                 id="parts-summary-input"
@@ -489,14 +581,17 @@ export default function TechInspectionReportPage() {
                   setPartsSummary(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="List recommended repair steps or spare parts..."
+                placeholder={tr(
+                  "List recommended repair steps or spare parts...",
+                  "Tulis tindakan perbaikan atau suku cadang yang disarankan..."
+                )}
                 className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65"
               />
             </div>
 
             <div>
               <p className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase">
-                COMPONENTS CHECKED
+                {tr("COMPONENTS CHECKED", "KOMPONEN YANG DIPERIKSA")}
               </p>
               <div className="mt-1.5 grid grid-cols-1 gap-1.5">
                 {CHECKLIST_OPTIONS.map((item) => {
@@ -519,7 +614,9 @@ export default function TechInspectionReportPage() {
                         onChange={() => toggleChecklist(item)}
                         className="h-4 w-4 accent-[var(--accent-primary)]"
                       />
-                      <span>{item}</span>
+                      <span>
+                        {locale === "id" ? (CHECKLIST_LABEL_ID[item] ?? item) : item}
+                      </span>
                     </label>
                   );
                 })}
@@ -531,7 +628,7 @@ export default function TechInspectionReportPage() {
                 htmlFor="safety-notes-input"
                 className="block text-[10.5px] font-extrabold tracking-wider text-[var(--text-subtle)] uppercase"
               >
-                SAFETY NOTES FOR HOMEOWNER
+                {tr("SAFETY NOTES FOR HOMEOWNER", "CATATAN KEAMANAN UNTUK PEMILIK RUMAH")}
               </label>
               <input
                 id="safety-notes-input"
@@ -539,7 +636,10 @@ export default function TechInspectionReportPage() {
                 disabled={!canEdit}
                 value={safetyNotes}
                 onChange={(e) => setSafetyNotes(e.target.value)}
-                placeholder="Any safety precaution before next technician arrives..."
+                placeholder={tr(
+                  "Any safety precaution before next technician arrives...",
+                  "Langkah pengamanan sebelum teknisi berikutnya datang..."
+                )}
                 className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-60"
               />
             </div>
@@ -551,7 +651,7 @@ export default function TechInspectionReportPage() {
                   strokeWidth={1.75}
                   className="mt-0.5 shrink-0"
                 />
-                <span>{errorMsg}</span>
+                <span>{resolveText(locale, errorMsg)}</span>
               </div>
             )}
 
@@ -560,14 +660,22 @@ export default function TechInspectionReportPage() {
                 <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[var(--success-fg)]">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 size={16} strokeWidth={1.85} />
-                    <span>Handover Approved · Payout Released</span>
+                    <span>
+                      {tr(
+                        "Handover Approved · Payout Released",
+                        "Laporan Disetujui · Dana Dicairkan"
+                      )}
+                    </span>
                   </span>
                   <span>
-                    {formatRupiah(Math.max(pendingPayout, 35000))}
+                    {formatRupiahLocale(locale, Math.max(pendingPayout, 35000))}
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-[var(--text-primary)]">
-                  Homeowner approved your handover report and Rp 35,000 has been released.
+                  {tr(
+                    "Homeowner approved your handover report and Rp 35,000 has been released.",
+                    "Pemilik rumah menyetujui laporan Anda dan Rp 35.000 sudah dicairkan."
+                  )}
                 </p>
               </div>
             ) : isReviewPending ? (
@@ -575,23 +683,34 @@ export default function TechInspectionReportPage() {
                 <div className="flex items-center justify-between gap-2 text-[13px] font-extrabold text-[var(--warning-title)]">
                   <span className="inline-flex items-center gap-1.5">
                     <Lock size={15} strokeWidth={1.85} />
-                    <span>Sent for Homeowner Review</span>
+                    <span>
+                      {tr("Sent for Homeowner Review", "Menunggu Tinjauan Pemilik Rumah")}
+                    </span>
                   </span>
-                  <span>Rp 35,000 held</span>
+                  <span>{tr("Rp 35,000 held", "Rp 35.000 ditahan")}</span>
                 </div>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  The homeowner is reviewing your diagnostic handover report. Rp 35,000 releases once they confirm.
+                  {tr(
+                    "The homeowner is reviewing your diagnostic handover report. Rp 35,000 releases once they confirm.",
+                    "Pemilik rumah sedang meninjau laporan Anda. Rp 35.000 dicairkan setelah mereka mengonfirmasi."
+                  )}
                 </p>
               </div>
             ) : isDisputed ? (
               <div className="space-y-3 rounded-2xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3.5">
                 <div className="text-[13px] font-extrabold text-[var(--danger-title)]">
-                  Homeowner Reported an Issue · Payout Paused
+                  {tr(
+                    "Homeowner Reported an Issue · Payout Paused",
+                    "Pemilik Rumah Melaporkan Masalah · Pencairan Ditahan"
+                  )}
                 </div>
                 <p className="text-[12px] text-[var(--text-primary)]">
                   {issueReport?.description ||
                     liveBooking?.issue_report?.reason ||
-                    "The homeowner flagged a concern with the handover report."}
+                    tr(
+                      "The homeowner flagged a concern with the handover report.",
+                      "Pemilik rumah melaporkan kendala pada laporan serah terima."
+                    )}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -600,7 +719,9 @@ export default function TechInspectionReportPage() {
                     onClick={() => void handleAcceptRefund()}
                     className="flex h-11 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 text-[12.5px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
                   >
-                    {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                    {resolving === "refund"
+                      ? tr("Refunding...", "Memproses pengembalian...")
+                      : tr("Accept Refund", "Setujui Pengembalian Dana")}
                   </button>
                   <button
                     type="button"
@@ -608,26 +729,34 @@ export default function TechInspectionReportPage() {
                     onClick={() => void handleEscalateCs()}
                     className="flex h-11 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 text-[12.5px] font-bold text-white disabled:opacity-60"
                   >
-                    {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                    {resolving === "cs"
+                      ? tr("Escalating...", "Meneruskan...")
+                      : tr("Escalate to Support", "Teruskan ke Tim Bantuan")}
                   </button>
                 </div>
               </div>
             ) : isUnderCs ? (
               <div className="rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-3.5">
                 <div className="text-[13px] font-extrabold text-[var(--warning-title)]">
-                  Under ToolMate Support Review
+                  {tr("Under ToolMate Support Review", "Sedang Ditinjau Tim Bantuan ToolMate")}
                 </div>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  ToolMate Support is reviewing both sides. Funds remain safely paused until resolved.
+                  {tr(
+                    "ToolMate Support is reviewing both sides. Funds remain safely paused until resolved.",
+                    "Tim bantuan ToolMate sedang meninjau kedua pihak. Dana tetap ditahan dengan aman sampai selesai."
+                  )}
                 </p>
               </div>
             ) : isRefunded ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
                 <div className="text-[13px] font-extrabold text-[var(--text-primary)]">
-                  Inspection Fee Refunded
+                  {tr("Inspection Fee Refunded", "Biaya Survei Dikembalikan")}
                 </div>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  The Rp 35,000 fee was refunded to the homeowner and your slot is open again.
+                  {tr(
+                    "The Rp 35,000 fee was refunded to the homeowner and your slot is open again.",
+                    "Biaya Rp 35.000 sudah dikembalikan ke pemilik rumah dan jadwal Anda terbuka lagi."
+                  )}
                 </p>
               </div>
             ) : (
@@ -636,16 +765,24 @@ export default function TechInspectionReportPage() {
                   <div className="flex items-center justify-between gap-2 font-bold text-[var(--text-primary)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Lock size={13} strokeWidth={1.9} />
-                      <span>Rp 35,000 Releases After Homeowner Review</span>
+                      <span>
+                        {tr(
+                          "Releases After Homeowner Review",
+                          "Cair Setelah Ditinjau Pemilik Rumah"
+                        )}
+                      </span>
                     </span>
-                    <span>Rp 35,000</span>
+                    <span>{t("service.onSiteProPrice")}</span>
                   </div>
                 </div>
                 {submitting ? (
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
                     <ToolParadeLoader
                       size="sm"
-                      label="Sending handover report for review..."
+                      label={tr(
+                        "Sending handover report for review...",
+                        "Mengirim laporan untuk ditinjau..."
+                      )}
                     />
                   </div>
                 ) : (
@@ -655,8 +792,11 @@ export default function TechInspectionReportPage() {
                     className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white transition-opacity disabled:opacity-60"
                   >
                     {uploadingPhoto
-                      ? "Uploading photo..."
-                      : "Submit Report for Homeowner Review"}
+                      ? tr("Uploading photo...", "Mengunggah foto...")
+                      : tr(
+                          "Submit Report for Homeowner Review",
+                          "Kirim Laporan ke Pemilik Rumah"
+                        )}
                   </button>
                 )}
               </div>
@@ -684,7 +824,7 @@ export default function TechInspectionReportPage() {
             triageResult.is_hazard ??
             triageResult.safety_alert
         )}
-        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+        quickChips={localizeTechSafetyChips(locale, TECH_PRE_ARRIVAL_SAFETY_CHIPS)}
       />
     </div>
   );

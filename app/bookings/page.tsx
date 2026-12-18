@@ -33,10 +33,16 @@ import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
 import { FALLBACK_TECHNICIANS } from "@/lib/demoFallback";
 import {
   formatCountdown,
-  formatRupiah,
   useDemoApp,
 } from "@/components/DemoAppProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import {
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeHazardCategory,
+  localizeHazardNote,
+  localizeSpecialty,
+} from "@/lib/demoLocalization";
 import {
   getBookingStatusMeta,
   getHomeownerBookingRoute,
@@ -46,7 +52,7 @@ import { useLiveSync } from "@/lib/useLiveSync";
 
 export default function BookingsTrackingPage() {
   const router = useRouter();
-  const { locale } = useLanguage();
+  const { locale, tr } = useLanguage();
   const {
     authUser,
     activeRole,
@@ -274,61 +280,67 @@ export default function BookingsTrackingPage() {
 
   const statusCardSubtitle =
     dbStatus === "WAITING_TECH"
-      ? "1-Tap Rebook unlocks automatically if missed"
+      ? tr("1-Tap Rebook unlocks automatically if missed", "Pindah Teknisi 1-Tap terbuka otomatis jika terlewat")
       : dbStatus === "REBOOK_REQUIRED"
-        ? "Your Rp 35,000 carries over with zero extra charge"
+        ? tr("Your Rp 35,000 carries over with zero extra charge", "Biaya Rp 35.000 Anda diteruskan tanpa biaya tambahan")
         : dbStatus === "ACCEPTED"
-          ? "30-min travel buffer locked · Preparing on-site check"
+          ? tr("30-min travel buffer locked · Preparing on-site check", "Jeda perjalanan 30 mnt dikunci · Menyiapkan pengecekan")
           : dbStatus === "QUOTE_SENT"
-            ? "Review parts & labor before approving repair"
+            ? tr("Review parts & labor before approving repair", "Tinjau rincian suku cadang & jasa sebelum menyetujui")
             : dbStatus === "DECLINED_PENDING_REPORT"
-              ? `${selectedTechName} is preparing your diagnostic handover report`
+              ? tr(
+                  `${selectedTechName} is preparing your diagnostic report`,
+                  `${selectedTechName} sedang menyiapkan laporan diagnosa Anda`
+                )
               : dbStatus === "HANDOVER_REVIEW"
-                ? "Inspect the report before releasing Rp 35,000"
+                ? tr("Inspect the report before releasing Rp 35,000", "Periksa laporan sebelum mencairkan Rp 35.000")
                 : dbStatus === "HANDOVER_COMPLETED"
-                  ? "Rp 35,000 released · Report ready to carry forward"
+                  ? tr("Rp 35,000 released · Report ready to carry forward", "Rp 35.000 dicairkan · Laporan siap diteruskan")
                   : dbStatus === "IN_PROGRESS"
-                    ? "Repair underway · Payment held safely"
+                    ? tr("Repair underway · Payment held with protection", "Perbaikan berlangsung · Dana ditahan terlindungi")
                     : dbStatus === "PENDING_CONFIRMATION"
-                      ? "Review completion proof to release payment"
+                      ? tr("Review completion proof to release payment", "Periksa bukti selesai untuk mencairkan pembayaran")
                       : dbStatus === "DISPUTED"
-                        ? "Funds paused while your issue is being resolved"
+                        ? tr("Funds paused while your issue is being resolved", "Pencairan ditahan selama kendala diselesaikan")
                         : dbStatus === "UNDER_CS_REVIEW"
-                          ? "ToolMate Support is mediating · Funds stay protected"
+                          ? tr("ToolMate Support is mediating · Funds stay protected", "Tim bantuan ToolMate memediasi · Dana tetap terlindungi")
                           : dbStatus === "REFUNDED"
-                            ? "Your payment has been refunded in full"
-                            : "Payment released · Thank you for using ToolMate";
+                            ? tr("Your payment has been refunded in full", "Pembayaran Anda telah dikembalikan penuh")
+                            : tr("Payment released · Thank you for using ToolMate", "Pembayaran dicairkan · Terima kasih telah memakai ToolMate");
 
   const primaryCtaLabel =
     dbStatus === "REBOOK_REQUIRED"
-      ? "Choose Replacement Technician →"
+      ? tr("Choose Replacement Technician →", "Pilih Teknisi Pengganti →")
       : dbStatus === "QUOTE_SENT"
-        ? "Review & Pay Quote →"
+        ? tr("Review & Pay Quote →", "Tinjau & Bayar Penawaran →")
         : dbStatus === "DECLINED_PENDING_REPORT"
-          ? "View Handover Status →"
+          ? tr("View Report Status →", "Lihat Status Laporan →")
           : dbStatus === "HANDOVER_REVIEW"
-            ? "Review Handover Report →"
+            ? tr("Review Diagnostic Report →", "Tinjau Laporan Diagnosa →")
             : dbStatus === "HANDOVER_COMPLETED"
-              ? "Open Saved Handover Report →"
+              ? tr("Open Saved Report →", "Buka Laporan Tersimpan →")
               : dbStatus === "IN_PROGRESS"
-                ? "Track Repair Progress →"
+                ? tr("Track Repair Progress →", "Pantau Perbaikan →")
                 : dbStatus === "PENDING_CONFIRMATION"
-                  ? "Confirm Repair & Release →"
+                  ? tr("Confirm Repair & Release →", "Konfirmasi & Cairkan Dana →")
                   : dbStatus === "DISPUTED" || dbStatus === "UNDER_CS_REVIEW"
-                    ? "Open Issue Resolution →"
+                    ? tr("Open Issue Resolution →", "Buka Penyelesaian Kendala →")
                     : dbStatus === "COMPLETED"
-                      ? "View Receipt & Review →"
+                      ? tr("View Receipt & Review →", "Lihat Rincian & Ulasan →")
                       : dbStatus === "REFUNDED"
-                        ? "Book Another Technician →"
+                        ? tr("Book Another Technician →", "Pesan Teknisi Lain →")
                         : null;
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16"
+    >
       {/* Header (Demo pill sits at right-[4.25rem] left of NotificationBell when !authUser) */}
       <header className="flex items-center gap-3">
         <Link
           href="/home"
-          aria-label="Back to home"
+          aria-label={tr("Back to home", "Kembali ke beranda")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
@@ -343,10 +355,10 @@ export default function BookingsTrackingPage() {
               !authUser ? "text-[17px]" : "text-[20px]"
             }`}
           >
-            Live Order Tracking
+            {tr("Live Order Tracking", "Lacak Pesanan")}
           </h1>
           <p className="truncate text-[12px] text-[var(--text-secondary)]">
-            #{shortOrderId}
+            {tr(`Order #${shortOrderId}`, `Pesanan #${shortOrderId}`)}
           </p>
         </div>
         <div className="shrink-0">
@@ -357,11 +369,13 @@ export default function BookingsTrackingPage() {
       {bookingStage === "idle" ? (
         <section className="mt-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-left">
           <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
-            No Active Booking Yet
+            {tr("No Active Booking Yet", "Belum Ada Pesanan Aktif")}
           </h2>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Scan a home repair issue or choose a verified nearby technician to
-            lock a protected slot.
+            {tr(
+              "Scan a home repair issue or choose a verified nearby technician to lock a protected schedule.",
+              "Foto masalah rumah Anda atau pilih teknisi terverifikasi terdekat untuk menjadwalkan kunjungan."
+            )}
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5">
             <Link
@@ -369,13 +383,13 @@ export default function BookingsTrackingPage() {
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
             >
               <Camera size={15} strokeWidth={1.75} />
-              <span>Scan Issue Photo</span>
+              <span>{tr("Scan Issue Photo", "Foto & Cek Masalah")}</span>
             </Link>
             <Link
               href="/technicians"
               className="inline-flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
-              Browse Technicians
+              {tr("Browse Technicians", "Lihat Teknisi")}
             </Link>
           </div>
         </section>
@@ -396,18 +410,31 @@ export default function BookingsTrackingPage() {
               <div className="flex items-center gap-1.5 font-display text-[13.5px] font-extrabold text-[var(--danger-title)]">
                 <AlertTriangle size={15} strokeWidth={2} className="shrink-0" />
                 <span>
-                  Safety Alert from {bookingHazardFlag.flagged_by_name}
+                  {tr(
+                    `Safety Alert from ${bookingHazardFlag.flagged_by_name}`,
+                    `Peringatan Keamanan dari ${bookingHazardFlag.flagged_by_name}`
+                  )}
                 </span>
               </div>
               <div className="inline-flex rounded-md border border-[var(--danger-border)] bg-[var(--bg-card)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--danger-fg)]">
-                {getHazardCategoryLabel(bookingHazardFlag.category)}
+                {localizeHazardCategory(
+                  locale,
+                  bookingHazardFlag.category,
+                  getHazardCategoryLabel(bookingHazardFlag.category)
+                )}
               </div>
               <p className="text-[12.5px] font-semibold leading-snug text-[var(--text-primary)]">
-                {bookingHazardFlag.stabilization_note}
+                {localizeHazardNote(
+                  locale,
+                  bookingHazardFlag.category,
+                  bookingHazardFlag.stabilization_note
+                )}
               </p>
               <p className="text-[11.5px] text-[var(--text-secondary)]">
-                Your on-site booking stays active. Follow these safety steps
-                while your technician is on the way.
+                {tr(
+                  "Your on-site booking stays active. Follow these safety steps while your technician is on the way.",
+                  "Pesanan kunjungan Anda tetap aktif. Ikuti langkah pengamanan ini sambil menunggu teknisi tiba."
+                )}
               </p>
             </section>
           )}
@@ -431,7 +458,7 @@ export default function BookingsTrackingPage() {
                     {selectedTechName}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
-                    <span className="truncate">{selectedTechSpecialty}</span>
+                    <span className="truncate">{localizeSpecialty(locale, selectedTechSpecialty)}</span>
                     <span>·</span>
                     <Star
                       size={11}
@@ -472,20 +499,20 @@ export default function BookingsTrackingPage() {
               selectedTechId={selectedTechId}
               userLat={userLocation.coords?.lat}
               userLng={userLocation.coords?.lng}
-              userAreaLabel={`You · ${homeownerProfile.fullName}`}
+              userAreaLabel={`${tr("You", "Anda")} · ${homeownerProfile.fullName}`}
             />
 
             {isOutsideDepokPilot && (
               <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left">
                 <p className="min-w-0 text-[11.5px] font-medium text-[var(--text-primary)]">
-                  Showing nearest service hub · {nearestServiceHub.hubName}
+                  {tr("Showing nearest service hub", "Menampilkan pusat layanan terdekat")} · {nearestServiceHub.hubName}
                 </p>
                 <button
                   type="button"
                   onClick={() => setLocationModalOpen(true)}
                   className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--bg-card)] px-2.5 text-[11px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-canvas)]"
                 >
-                  Switch City
+                  {tr("Switch City", "Ganti Kota")}
                 </button>
               </div>
             )}
@@ -507,13 +534,13 @@ export default function BookingsTrackingPage() {
               <div className="min-w-0 text-[12px] text-[var(--text-primary)]">
                 <div className="font-semibold">
                   {!isMaskedForTech
-                    ? `Full address shared with ${selectedTechName}`
-                    : "Exact address stays hidden until accepted"}
+                    ? tr(`Full address shared with ${selectedTechName}`, `Alamat lengkap dibagikan ke ${selectedTechName}`)
+                    : tr("Exact address stays hidden until accepted", "Alamat lengkap tersembunyi sampai teknisi menerima")}
                 </div>
                 <div className="truncate text-[11px] text-[var(--text-secondary)]">
                   {!isMaskedForTech
                     ? serverFullAddress
-                    : `Visible to technician: ${serverMaskedArea}`}
+                    : `${tr("Visible to technician:", "Terlihat oleh teknisi:")} ${serverMaskedArea}`}
                 </div>
               </div>
             </section>
@@ -523,20 +550,20 @@ export default function BookingsTrackingPage() {
                 <div className="min-w-0">
                   <p className="font-display text-[15px] font-bold text-white">
                     {arrivedPreparingQuote
-                      ? "Arrived · Preparing on-site quote..."
+                      ? tr("Arrived · Preparing on-site quote...", "Tiba · Menyiapkan rincian biaya...")
                       : isAwaitingInspectionPayment
-                        ? "Awaiting inspection payment"
+                        ? tr("Awaiting inspection payment", "Menunggu pembayaran pengecekan")
                         : dbStatus === "WAITING_TECH"
-                          ? `Waiting for ${selectedTechName}`
+                          ? tr(`Waiting for ${selectedTechName}`, `Menunggu ${selectedTechName}`)
                           : dbStatus === "ACCEPTED"
-                            ? `${selectedTechName} Confirmed Arrival`
+                            ? tr(`${selectedTechName} Confirmed Arrival`, `${selectedTechName} Mengonfirmasi Kedatangan`)
                             : statusMeta.label}
                   </p>
                   <p className="mt-0.5 text-[12px] text-[#D6CFCB]">
                     {arrivedPreparingQuote
-                      ? `${selectedTechName} reached your address. Opening itemized quote...`
+                      ? tr(`${selectedTechName} reached your address. Opening itemized quote...`, `${selectedTechName} tiba di lokasi. Membuka rincian penawaran...`)
                       : isAwaitingInspectionPayment
-                        ? `Finish checkout to notify ${selectedTechName} and lock your slot.`
+                        ? tr(`Finish checkout to notify ${selectedTechName} and lock your schedule.`, `Selesaikan pembayaran untuk memberi tahu ${selectedTechName} dan mengunci jadwal.`)
                         : statusCardSubtitle}
                   </p>
                 </div>
@@ -546,7 +573,7 @@ export default function BookingsTrackingPage() {
                       {formatCountdown(safeSeconds)}
                     </div>
                     <div className="mt-1 text-[11px] font-medium text-[#D6CFCB]">
-                      min left
+                      {tr("min left", "mnt lagi")}
                     </div>
                   </div>
                 )}
@@ -568,7 +595,7 @@ export default function BookingsTrackingPage() {
                       href="/checkout"
                       className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[var(--accent-primary)] px-4 text-center font-display text-[13px] font-bold text-white"
                     >
-                      Resume Payment
+                      {tr("Resume Payment", "Lanjutkan Pembayaran")}
                     </Link>
                     <button
                       type="button"
@@ -576,7 +603,7 @@ export default function BookingsTrackingPage() {
                       onClick={() => void handleCancelUnpaidRequest()}
                       className="inline-flex h-10 items-center justify-center rounded-[10px] border border-white/25 bg-white/10 px-4 text-center font-display text-[13px] font-bold text-white disabled:opacity-60"
                     >
-                      {cancellingUnpaid ? "Cancelling..." : "Cancel Request"}
+                      {cancellingUnpaid ? tr("Cancelling...", "Membatalkan...") : tr("Cancel Request", "Batalkan Permintaan")}
                     </button>
                   </div>
                   {cancelUnpaidError && (
@@ -612,7 +639,7 @@ export default function BookingsTrackingPage() {
                       }}
                       className="inline-flex h-10 items-center justify-center rounded-[10px] border border-white/25 bg-white/10 px-4 text-center font-display text-[13px] font-bold text-white"
                     >
-                      Book a New Repair
+                      {tr("Book a New Repair", "Pesan Perbaikan Baru")}
                     </button>
                   )}
                 </div>
@@ -623,14 +650,14 @@ export default function BookingsTrackingPage() {
               <section className="rounded-xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-card)] p-4 text-left">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center rounded-md bg-[var(--accent-tint)] px-2 py-0.5 text-[10.5px] font-extrabold text-[var(--accent-primary)]">
-                    Itemized Quote Ready
+                    {tr("Itemized Quote Ready", "Penawaran Rinci Siap")}
                   </span>
                   <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                    From {selectedTechName}
+                    {tr(`From ${selectedTechName}`, `Dari ${selectedTechName}`)}
                   </span>
                 </div>
                 <p className="mt-1.5 font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                  Review parts &amp; labor before repair begins
+                  {tr("Review parts & labor before repair begins", "Tinjau rincian suku cadang & jasa sebelum perbaikan dimulai")}
                 </p>
 
                 <div className="mt-2.5 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[12px]">
@@ -640,30 +667,31 @@ export default function BookingsTrackingPage() {
                   ).map((item, idx) => (
                     <div
                       key={item.id || `preview-q-${idx}`}
-                      className="flex items-center justify-between gap-2"
+                      className="flex items-start justify-between gap-2"
                     >
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[var(--text-secondary)]">
-                          {item.section === "labor" ? "Labor" : "Parts"}
+                      <div className="flex min-w-0 items-start gap-1.5">
+                        <span className="mt-0.5 shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-[var(--text-secondary)]">
+                          {item.section === "labor" ? tr("Labor", "Jasa") : tr("Parts", "Suku Cadang")}
                         </span>
-                        <span className="truncate font-medium text-[var(--text-primary)]">
-                          {item.label}
+                        <span className="font-medium leading-snug break-words text-[var(--text-primary)]">
+                          {localizeComplaint(locale, item.label)}
                         </span>
                       </div>
                       <span className="shrink-0 font-bold text-[var(--text-primary)]">
-                        {formatRupiah(item.amount)}
+                        {formatRupiahLocale(locale, item.amount)}
                       </span>
                     </div>
                   ))}
                   <div className="my-1.5 h-px bg-[var(--border-divider)]" />
                   <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--success-fg)]">
-                    <span>Inspection Fee Credited</span>
-                    <span>-Rp 35,000</span>
+                    <span>{tr("Inspection Fee Credited", "Biaya Pengecekan Dipotong")}</span>
+                    <span>-{formatRupiahLocale(locale, 35000)}</span>
                   </div>
                   <div className="flex items-center justify-between text-[13px] font-extrabold text-[var(--text-primary)]">
-                    <span>Remaining Balance</span>
+                    <span>{tr("Remaining Balance", "Sisa Pembayaran")}</span>
                     <span>
-                      {formatRupiah(
+                      {formatRupiahLocale(
+                        locale,
                         serverRemainingAmount ??
                           Math.max(
                             0,
@@ -680,7 +708,7 @@ export default function BookingsTrackingPage() {
                   href="/bookings/quote"
                   className="tm-tactile mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
                 >
-                  Review &amp; Pay Quote
+                  {tr("Review & Pay Quote", "Tinjau & Bayar Penawaran")}
                 </Link>
               </section>
             )}
@@ -690,7 +718,7 @@ export default function BookingsTrackingPage() {
           <div className="space-y-3">
             <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <h2 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-                Order Progress
+                {tr("Order Progress", "Progres Pesanan")}
               </h2>
 
               <div className="mt-3.5 space-y-0">
@@ -720,10 +748,13 @@ export default function BookingsTrackingPage() {
                   <div className="pb-3">
                     <div className="text-[13px] font-bold text-[var(--text-primary)]">
                       {isAwaitingInspectionPayment
-                        ? "Awaiting inspection payment"
+                        ? tr("Awaiting inspection payment", "Menunggu pembayaran pengecekan")
                         : stage1Tx?.amount && stage1Tx.amount < 35000
-                          ? "Inspection fee paid (Rp 20,000 + Rp 15,000 consult credit)"
-                          : "Inspection fee paid (Rp 35,000)"}
+                          ? tr(
+                              "Inspection fee paid (Rp 20,000 + Rp 15,000 consult credit)",
+                              "Biaya pengecekan dibayar (Rp 20.000 + potongan konsultasi Rp 15.000)"
+                            )
+                          : tr("Inspection fee paid (Rp 35,000)", "Biaya pengecekan dibayar (Rp 35.000)")}
                     </div>
                     <div
                       className={`text-[11.5px] font-medium ${
@@ -733,8 +764,8 @@ export default function BookingsTrackingPage() {
                       }`}
                     >
                       {isAwaitingInspectionPayment
-                        ? "Complete checkout to hold Rp 35,000 safely"
-                        : "Held safely until confirmed"}
+                        ? tr("Complete checkout to hold Rp 35,000 with protection", "Selesaikan pembayaran agar Rp 35.000 terlindungi")
+                        : tr("Held with payment protection until confirmed", "Ditahan terlindungi sampai dikonfirmasi")}
                     </div>
                   </div>
                 </div>
@@ -765,13 +796,13 @@ export default function BookingsTrackingPage() {
                       }`}
                     >
                       {techAccepted
-                        ? `${selectedTechName} accepted booking`
-                        : `Sending job brief to ${selectedTechName}`}
+                        ? tr(`${selectedTechName} accepted booking`, `${selectedTechName} menerima pesanan`)
+                        : tr(`Sending report to ${selectedTechName}`, `Mengirim laporan ke ${selectedTechName}`)}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-secondary)]">
                       {techAccepted
-                        ? "Confirmed · traveling for on-site check"
-                        : "Waiting response · brief + photo delivered"}
+                        ? tr("Confirmed · traveling for on-site check", "Dikonfirmasi · menuju lokasi untuk pengecekan")
+                        : tr("Waiting response · report + photo delivered", "Menunggu respons · laporan + foto terkirim")}
                     </div>
                   </div>
                 </div>
@@ -803,10 +834,10 @@ export default function BookingsTrackingPage() {
                         quoteReady ? "font-bold text-[var(--text-primary)]" : "text-[var(--text-subtle)]"
                       }`}
                     >
-                      On-site inspection &amp; itemized quote
+                      {tr("On-site inspection & itemized quote", "Pengecekan di lokasi & penawaran rinci")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-subtle)]">
-                      {quoteReady ? "Itemized quote sent" : "Pending"}
+                      {quoteReady ? tr("Itemized quote sent", "Penawaran rinci terkirim") : tr("Pending", "Menunggu")}
                     </div>
                   </div>
                 </div>
@@ -833,10 +864,10 @@ export default function BookingsTrackingPage() {
                         repairDone ? "font-bold text-[var(--text-primary)]" : "text-[var(--text-subtle)]"
                       }`}
                     >
-                      Repair &amp; completion
+                      {tr("Repair & completion", "Perbaikan & penyelesaian")}
                     </div>
                     <div className="text-[11.5px] text-[var(--text-subtle)]">
-                      {repairDone ? "Ready for confirmation" : "Pending"}
+                      {repairDone ? tr("Ready for confirmation", "Siap dikonfirmasi") : tr("Pending", "Menunggu")}
                     </div>
                   </div>
                 </div>

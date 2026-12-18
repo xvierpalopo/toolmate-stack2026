@@ -209,6 +209,11 @@ function inferBaselineTimestamp(dateLabel: string, index: number): string {
   return new Date(baseMs - offsetDays * 86_400_000).toISOString();
 }
 
+/** True when the technician has their own curated pilot reviews (not a category fallback). */
+export function hasOwnBaselineReviews(techId: string): boolean {
+  return Boolean(PILOT_REVIEWS_BY_TECH_ID[techId]);
+}
+
 export function getBaselineReviewsForTechnician(
   techId: string,
   tradeCategory?: TradeCategory

@@ -25,6 +25,26 @@ import {
   suppressTechTourForDemoJump,
   useStorageFlag,
 } from "@/components/onboardingStorage";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { resolveText } from "@/lib/demoLocalization";
+
+const BOOKING_STAGE_LABEL: Record<string, BilingualText> = {
+  idle: bi("No active order", "Belum ada pesanan"),
+  waiting_confirmation: bi("Waiting for technician", "Menunggu teknisi"),
+  accepted: bi("Technician confirmed", "Teknisi dikonfirmasi"),
+  quote_sent: bi("Quote ready", "Penawaran siap"),
+  in_progress: bi("Repair in progress", "Perbaikan berjalan"),
+  declined_report_required: bi("Report pending", "Menunggu laporan"),
+  handover_review: bi("Report review", "Tinjau laporan"),
+  handover_completed: bi("Report approved", "Laporan disetujui"),
+  fallback_rebook: bi("Choose another pro", "Pilih teknisi lain"),
+  pending_confirmation: bi("Waiting for confirmation", "Menunggu konfirmasi"),
+  disputed: bi("Issue reported", "Ada kendala"),
+  under_cs_review: bi("Support review", "Ditinjau tim bantuan"),
+  refunded: bi("Refunded", "Dana dikembalikan"),
+  completed: bi("Completed", "Selesai"),
+};
 
 const HIDE_DRAWER_ROUTES = new Set([
   "/",
@@ -46,6 +66,7 @@ const HAS_RIGHT_HEADER_ICON = new Set([
 interface DemoShortcutItem {
   id: string;
   label: string;
+  labelId: string;
   routeHint: string;
   href: string;
   target: DemoTargetStage;
@@ -55,6 +76,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-online-consult",
     label: "0. Online Tech Consultant (Low Risk)",
+    labelId: "0. Konsultan Teknis Online (Risiko Rendah)",
     routeHint: "/diagnosis",
     href: "/diagnosis",
     target: "online_consult",
@@ -62,6 +84,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-waiting",
     label: "1. Waiting for Match",
+    labelId: "1. Menunggu Teknisi",
     routeHint: "/bookings",
     href: "/bookings",
     target: "waiting_tech",
@@ -69,6 +92,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-timeout",
     label: "2. 15-Min Timeout Rebook",
+    labelId: "2. Lewat 15 Menit, Pilih Teknisi Lain",
     routeHint: "/bookings/fallback",
     href: "/bookings/fallback",
     target: "timeout_fallback",
@@ -76,6 +100,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-accepted",
     label: "3. Tech Accepted & En Route",
+    labelId: "3. Teknisi Menerima & Menuju Lokasi",
     routeHint: "/bookings",
     href: "/bookings",
     target: "accepted",
@@ -83,6 +108,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-quote",
     label: "4. Itemized Quote Received (Pay Stage 2)",
+    labelId: "4. Penawaran Rinci Masuk (Bayar Tahap 2)",
     routeHint: "/bookings/quote",
     href: "/bookings/quote",
     target: "quote_sent",
@@ -90,6 +116,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-handover-review",
     label: "4b. Handover Report Review",
+    labelId: "4b. Tinjau Laporan Pemeriksaan",
     routeHint: "/bookings/handover",
     href: "/bookings/handover",
     target: "handover_review",
@@ -97,6 +124,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-complete",
     label: "5. Repair Done (Confirm & Rate)",
+    labelId: "5. Perbaikan Selesai (Konfirmasi & Nilai)",
     routeHint: "/bookings/complete",
     href: "/bookings/complete",
     target: "pending_confirmation",
@@ -104,6 +132,7 @@ const HOMEOWNER_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "ho-disputed",
     label: "6. Disputed Case (Mediation & Chat)",
+    labelId: "6. Ada Kendala (Mediasi & Chat)",
     routeHint: "/bookings/complete",
     href: "/bookings/complete",
     target: "disputed",
@@ -114,6 +143,7 @@ const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "tech-incoming",
     label: "1. Incoming Job",
+    labelId: "1. Tugas Masuk",
     routeHint: "/tech/jobs",
     href: "/tech/jobs",
     target: "waiting_tech",
@@ -121,6 +151,7 @@ const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "tech-quote",
     label: "2. Send Itemized Quote",
+    labelId: "2. Kirim Penawaran Rinci",
     routeHint: "/tech/active-job",
     href: "/tech/active-job",
     target: "accepted",
@@ -128,6 +159,7 @@ const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "tech-handover",
     label: "3. Inspection Handover Report",
+    labelId: "3. Laporan Pemeriksaan",
     routeHint: "/tech/inspection-report",
     href: "/tech/inspection-report",
     target: "declined_report",
@@ -135,6 +167,7 @@ const TECHNICIAN_FLOW_SHORTCUTS: DemoShortcutItem[] = [
   {
     id: "tech-active",
     label: "4. Active Repair & Mark Done",
+    labelId: "4. Perbaikan Berjalan & Tandai Selesai",
     routeHint: "/tech/active-job",
     href: "/tech/active-job",
     target: "in_progress",
@@ -158,6 +191,7 @@ export function DemoToolsDrawer() {
     prepareDemoStage,
     resetDemo,
   } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
 
   const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
   const tourDone = useStorageFlag(TOUR_DONE_KEY);
@@ -166,7 +200,7 @@ export function DemoToolsDrawer() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
-    text: string;
+    text: string | BilingualText;
   } | null>(null);
 
   useEffect(() => {
@@ -244,7 +278,12 @@ export function DemoToolsDrawer() {
     if (!res.ok) {
       setFeedback({
         type: "err",
-        text: res.error || "Unable to prepare this demo stage right now.",
+        text:
+          res.error ||
+          bi(
+            "Unable to prepare this demo stage right now.",
+            "Tahap demo ini belum bisa disiapkan sekarang."
+          ),
       });
       return;
     }
@@ -262,11 +301,19 @@ export function DemoToolsDrawer() {
     if (!res.ok) {
       setFeedback({
         type: "err",
-        text: res.error || "Unable to reset pilot data.",
+        text:
+          res.error ||
+          bi("Unable to reset pilot data.", "Data demo belum bisa diulang."),
       });
       return;
     }
-    setFeedback({ type: "ok", text: "Demo data reset to starting state." });
+    setFeedback({
+      type: "ok",
+      text: bi(
+        "Demo data reset to starting state.",
+        "Data demo sudah kembali ke awal."
+      ),
+    });
     setTimeout(() => {
       setOpen(false);
       router.push("/home");
@@ -281,8 +328,9 @@ export function DemoToolsDrawer() {
           setFeedback(null);
           setOpen(true);
         }}
-        aria-label="Open Demo Controls"
-        title="Demo Controls"
+        aria-label={tr("Open Demo Controls", "Buka Kontrol Demo")}
+        title={tr("Demo Controls", "Kontrol Demo")}
+        data-i18n-native="true"
         data-testid="demo-flask-trigger"
         className={`${
           isPaymentRoute
@@ -290,21 +338,29 @@ export function DemoToolsDrawer() {
             : hasRightHeaderIcon
               ? "absolute right-[4.25rem]"
               : "absolute right-5"
-        } top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))] ${pillZIndexClass} inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
+        } ${
+          pathname === "/profile"
+            ? "top-[max(3.25rem,calc(env(safe-area-inset-top)+1.75rem))]"
+            : "top-[max(2.625rem,calc(env(safe-area-inset-top)+1.125rem))]"
+        } ${pillZIndexClass} inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-2.5 text-[11.5px] font-bold text-[var(--accent-primary)] shadow-sm active:scale-[0.97] transition-transform duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]`}
       >
         <FlaskConical size={14} strokeWidth={2} className="shrink-0" />
-        <span>Demo</span>
+        <span>{t("common.demo")}</span>
       </button>
 
       <FloatingBottomSheet
+        nativeI18n
         open={open}
         onClose={() => setOpen(false)}
-        title="Demo Controls"
-        subtitle="Demo shortcuts, hidden when signed in"
-        ariaLabel="Demo Controls Drawer"
+        title={tr("Demo Controls", "Kontrol Demo")}
+        subtitle={tr(
+          "Demo shortcuts, hidden when signed in",
+          "Pintasan demo, disembunyikan saat sudah masuk akun"
+        )}
+        ariaLabel={tr("Demo Controls Drawer", "Panel Kontrol Demo")}
         zIndexClass="z-[100]"
       >
-        <div className="space-y-4">
+        <div className="space-y-4" data-i18n-native="true">
           {feedback && (
             <div
               role={feedback.type === "err" ? "alert" : "status"}
@@ -319,7 +375,7 @@ export function DemoToolsDrawer() {
               ) : (
                 <CheckCircle2 size={14} strokeWidth={1.85} className="mt-0.5 shrink-0" />
               )}
-              <span>{feedback.text}</span>
+              <span>{resolveText(locale, feedback.text)}</span>
             </div>
           )}
 
@@ -328,10 +384,15 @@ export function DemoToolsDrawer() {
             <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
               <span className="inline-flex items-center gap-1.5">
                 <ArrowLeftRight size={12} strokeWidth={1.85} />
-                Switch Role
+                {tr("Switch Role", "Ganti Peran")}
               </span>
               <span className="text-[var(--text-primary)]">
-                Active: {activeRole === "homeowner" ? "Homeowner" : "Technician"}
+                {t("common.currentRole", {
+                  role:
+                    activeRole === "homeowner"
+                      ? t("common.roleHomeowner")
+                      : t("common.roleTechnician"),
+                })}
               </span>
             </div>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -344,7 +405,7 @@ export function DemoToolsDrawer() {
                     : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
-                {homeownerProfile.fullName.split(" ")[0]} (Homeowner)
+                {homeownerProfile.fullName.split(" ")[0]} ({t("common.roleHomeowner")})
               </button>
               <button
                 type="button"
@@ -355,7 +416,7 @@ export function DemoToolsDrawer() {
                     : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 }`}
               >
-                {technicianProfile.fullName} (Tech)
+                {technicianProfile.fullName} ({t("common.roleTechnician")})
               </button>
             </div>
           </section>
@@ -368,7 +429,7 @@ export function DemoToolsDrawer() {
               className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3 text-[12px] font-bold text-[var(--success-fg)] active:scale-[0.97] transition-transform duration-150 ease-out disabled:opacity-60"
             >
               <CreditCard size={14} strokeWidth={2} className="shrink-0" />
-              <span>Simulate Instant Pay</span>
+              <span>{tr("Simulate Instant Pay", "Simulasikan Bayar Instan")}</span>
             </button>
           )}
 
@@ -377,10 +438,13 @@ export function DemoToolsDrawer() {
             <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
               <span className="inline-flex items-center gap-1.5">
                 <Home size={12} strokeWidth={1.85} />
-                Homeowner Flow
+                {tr("Homeowner Flow", "Alur Pemilik Rumah")}
               </span>
               <span className="font-semibold text-[var(--text-primary)] normal-case">
-                {bookingStage.replace(/_/g, " ")}
+                {resolveText(
+                  locale,
+                  BOOKING_STAGE_LABEL[bookingStage] ?? BOOKING_STAGE_LABEL.idle
+                )}
               </span>
             </div>
 
@@ -396,7 +460,11 @@ export function DemoToolsDrawer() {
                     className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                   >
                     <span className="min-w-0 truncate text-[12px] font-bold text-[var(--text-primary)]">
-                      {isBusy ? "Preparing stage..." : item.label}
+                      {isBusy
+                        ? tr("Preparing stage...", "Menyiapkan tahap...")
+                        : locale === "id"
+                          ? item.labelId
+                          : item.label}
                     </span>
                     <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)]">
                       {item.routeHint}
@@ -412,10 +480,10 @@ export function DemoToolsDrawer() {
             <div className="flex items-center justify-between text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
               <span className="inline-flex items-center gap-1.5">
                 <Wrench size={12} strokeWidth={1.85} />
-                Technician Flow ({technicianProfile.fullName})
+                {tr("Technician Flow", "Alur Teknisi")} ({technicianProfile.fullName})
               </span>
               <span className="font-semibold text-[var(--text-secondary)] normal-case">
-                Auto-switch
+                {tr("Auto-switch", "Ganti otomatis")}
               </span>
             </div>
 
@@ -431,7 +499,11 @@ export function DemoToolsDrawer() {
                     className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-left transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-60"
                   >
                     <span className="min-w-0 truncate text-[12px] font-bold text-[var(--text-primary)]">
-                      {isBusy ? "Preparing stage..." : item.label}
+                      {isBusy
+                        ? tr("Preparing stage...", "Menyiapkan tahap...")
+                        : locale === "id"
+                          ? item.labelId
+                          : item.label}
                     </span>
                     <span className="shrink-0 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)]">
                       {item.routeHint}
@@ -445,7 +517,7 @@ export function DemoToolsDrawer() {
           {/* Group 3: Reset Pilot Data */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
             <div className="text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-              Reset Demo Data
+              {tr("Reset Demo Data", "Ulang Data Demo")}
             </div>
             <button
               type="button"
@@ -455,7 +527,9 @@ export function DemoToolsDrawer() {
             >
               <RotateCcw size={14} strokeWidth={1.9} />
               <span>
-                {busyAction === "reset" ? "Resetting Demo Data..." : "Reset Demo Data"}
+                {busyAction === "reset"
+                  ? tr("Resetting Demo Data...", "Mengulang Data Demo...")
+                  : tr("Reset Demo Data", "Ulang Data Demo")}
               </span>
             </button>
           </section>

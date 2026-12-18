@@ -18,15 +18,24 @@ import {
 import {
   HAZARD_FLAG_CATEGORY_OPTIONS,
   extractBookingHazardFlag,
-  getHazardCategoryLabel,
   type HazardFlagCategory,
 } from "@/lib/consultDefaults";
 import {
-  formatRupiah,
   getInitials,
   useDemoApp,
   type QuoteLineItem,
 } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
+import { bi, type BilingualText } from "@/lib/i18n";
+import {
+  formatRupiahLocale,
+  localizeComplaint,
+  localizeTechSafetyChips,
+  localizeHazardCategory,
+  localizeHazardNote,
+  quoteErrorText,
+  resolveText,
+} from "@/lib/demoLocalization";
 import { calculateQuoteTotals, validateQuoteItemInput } from "@/lib/quote";
 import { TECH_PRE_ARRIVAL_SAFETY_CHIPS } from "@/lib/consultSafety";
 import { AdminMediationBanner } from "@/components/AdminMediationBanner";
@@ -47,6 +56,11 @@ import {
   DEMO_TECHNICIAN_AVATAR,
   resolveTechnicianAvatarUrl,
 } from "@/lib/avatars";
+
+const PROOF_UPLOAD_ERROR = bi(
+  "Could not upload completion photo. Please try again.",
+  "Foto hasil kerja belum bisa diunggah. Silakan coba lagi."
+);
 
 export default function TechActiveJobPage() {
   const {
@@ -76,6 +90,8 @@ export default function TechActiveJobPage() {
     refreshBookings,
     authFetch,
   } = useDemoApp();
+  const { t, tr, locale } = useLanguage();
+  const rupiah = (amount: number) => formatRupiahLocale(locale, amount);
 
   const [items, setItems] = useState<QuoteLineItem[]>(() => quoteItems);
   const [newLabel, setNewLabel] = useState("");
@@ -92,8 +108,12 @@ export default function TechActiveJobPage() {
   );
   const [uploadedProofUrl, setUploadedProofUrl] = useState<string | null>(null);
   const [uploadingProof, setUploadingProof] = useState(false);
-  const [proofUploadError, setProofUploadError] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [proofUploadError, setProofUploadError] = useState<
+    string | BilingualText | null
+  >(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
   const [sentNotice, setSentNotice] = useState(false);
   const [safetyChatOpen, setSafetyChatOpen] = useState(false);
   const [chatInitialChannel, setChatInitialChannel] = useState<
@@ -102,9 +122,8 @@ export default function TechActiveJobPage() {
   const [hazardFormOpen, setHazardFormOpen] = useState(false);
   const [hazardCategory, setHazardCategory] =
     useState<HazardFlagCategory>("live_electrical");
-  const [hazardNote, setHazardNote] = useState(
-    HAZARD_FLAG_CATEGORY_OPTIONS[0].defaultNote
-  );
+  // null = untouched default note, rendered in the active language
+  const [hazardNoteDraft, setHazardNote] = useState<string | null>(null);
   const [flaggingHazard, setFlaggingHazard] = useState(false);
 
   function openChat(channel: "order" | "support" = "order") {
@@ -112,7 +131,7 @@ export default function TechActiveJobPage() {
     setSafetyChatOpen(true);
   }
 
-  const homeownerName = homeownerProfile.fullName || "Homeowner";
+  const homeownerName = homeownerProfile.fullName || t("common.roleHomeowner");
   const homeownerInitials = getInitials(homeownerName);
   const homeownerAvatarUrl =
     homeownerProfile.avatarUrl || DEMO_HOMEOWNER_AVATAR;
@@ -120,7 +139,7 @@ export default function TechActiveJobPage() {
     (authUser?.role === "technician" ? authUser.fullName : null) ||
     selectedTechName ||
     technicianProfile.fullName ||
-    "Verified Technician";
+    t("common.roleTechnician");
   const techAvatarUrl =
     authUser?.role === "technician" && authUser.avatarUrl
       ? authUser.avatarUrl
@@ -138,7 +157,16 @@ export default function TechActiveJobPage() {
     "technician",
     liveBooking?.issue_report?.order_chat
   );
-  const chatShortHomeownerName = getChatShortName(homeownerName, "Homeowner");
+  const chatShortHomeownerName = getChatShortName(
+    homeownerName,
+    t("common.roleHomeowner")
+  );
+  const hazardOption =
+    HAZARD_FLAG_CATEGORY_OPTIONS.find((opt) => opt.value === hazardCategory) ??
+    HAZARD_FLAG_CATEGORY_OPTIONS[0];
+  const hazardNote =
+    hazardNoteDraft ??
+    localizeHazardNote(locale, hazardOption.value, hazardOption.defaultNote);
 
   async function handleAcceptRefund() {
     if (resolving || isMutating) return;
@@ -146,7 +174,11 @@ export default function TechActiveJobPage() {
     setResolving("refund");
     const res = await acceptDisputeRefund();
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not process refund.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi("Could not process refund.", "Pengembalian dana belum bisa diproses.")
+      );
   }
 
   async function handleEscalateCs() {
@@ -157,7 +189,14 @@ export default function TechActiveJobPage() {
       "Technician requested ToolMate Support mediation."
     );
     setResolving(null);
-    if (!res.ok) setErrorMsg(res.error || "Could not escalate to support.");
+    if (!res.ok)
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Could not escalate to support.",
+            "Belum bisa meneruskan ke tim bantuan."
+          )
+      );
   }
 
   async function handleAcceptIncomingJob() {
@@ -168,11 +207,20 @@ export default function TechActiveJobPage() {
       const res = await acceptIncomingJob();
       if (!res.ok) {
         setErrorMsg(
-          res.error || "Could not accept this job right now. Please try again."
+          res.error ||
+            bi(
+              "Could not accept this job right now. Please try again.",
+              "Tugas ini belum bisa diterima sekarang. Silakan coba lagi."
+            )
         );
       }
     } catch {
-      setErrorMsg("Connection issue while accepting this job. Please try again.");
+      setErrorMsg(
+        bi(
+          "Connection issue while accepting this job. Please try again.",
+          "Koneksi terganggu saat menerima tugas. Silakan coba lagi."
+        )
+      );
     } finally {
       setIncomingAction(null);
     }
@@ -186,11 +234,20 @@ export default function TechActiveJobPage() {
       const res = await declineIncomingJob();
       if (!res.ok) {
         setErrorMsg(
-          res.error || "Could not decline this job right now. Please try again."
+          res.error ||
+            bi(
+              "Could not decline this job right now. Please try again.",
+              "Tugas ini belum bisa ditolak sekarang. Silakan coba lagi."
+            )
         );
       }
     } catch {
-      setErrorMsg("Connection issue while declining this job. Please try again.");
+      setErrorMsg(
+        bi(
+          "Connection issue while declining this job. Please try again.",
+          "Koneksi terganggu saat menolak tugas. Silakan coba lagi."
+        )
+      );
     } finally {
       setIncomingAction(null);
     }
@@ -260,7 +317,7 @@ export default function TechActiveJobPage() {
       section: newSection,
     });
     if (!result.ok) {
-      setErrorMsg(result.error);
+      setErrorMsg(quoteErrorText(result.error));
       return;
     }
     setErrorMsg(null);
@@ -288,7 +345,13 @@ export default function TechActiveJobPage() {
     const res = await sendQuote(items);
     setSendingQuote(false);
     if (!res.ok) {
-      setErrorMsg(res.error || "Unable to submit itemized quote.");
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Unable to submit itemized quote.",
+            "Penawaran rinci belum bisa dikirim."
+          )
+      );
       return;
     }
     setSentNotice(true);
@@ -326,14 +389,12 @@ export default function TechActiveJobPage() {
       } | null;
       const finalUrl = json?.url || json?.data?.url || null;
       if (!res.ok || !json?.ok || !finalUrl) {
-        setProofUploadError(
-          json?.error || "Could not upload completion photo. Please try again."
-        );
+        setProofUploadError(json?.error || PROOF_UPLOAD_ERROR);
         return;
       }
       setUploadedProofUrl(finalUrl);
     } catch {
-      setProofUploadError("Could not upload completion photo. Please try again.");
+      setProofUploadError(PROOF_UPLOAD_ERROR);
     } finally {
       setUploadingProof(false);
     }
@@ -344,7 +405,10 @@ export default function TechActiveJobPage() {
     if (proofUrl.startsWith("blob:") && !uploadedProofUrl) {
       setErrorMsg(
         proofUploadError ||
-          "Please wait for your completion photo to upload or select another photo."
+          bi(
+            "Please wait for your completion photo to upload or select another photo.",
+            "Tunggu foto hasil kerja selesai terunggah atau pilih foto lain."
+          )
       );
       return;
     }
@@ -353,7 +417,13 @@ export default function TechActiveJobPage() {
     const res = await markRepairComplete(uploadedProofUrl || proofUrl);
     setMarkingComplete(false);
     if (!res.ok) {
-      setErrorMsg(res.error || "Unable to mark repair complete.");
+      setErrorMsg(
+        res.error ||
+          bi(
+            "Unable to mark repair complete.",
+            "Perbaikan belum bisa ditandai selesai."
+          )
+      );
     }
   }
 
@@ -380,7 +450,13 @@ export default function TechActiveJobPage() {
         error?: string;
       } | null;
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Unable to send safety hazard alert.");
+        setErrorMsg(
+          json?.error ||
+            bi(
+              "Unable to send safety hazard alert.",
+              "Peringatan bahaya belum bisa dikirim."
+            )
+        );
         return;
       }
       setHazardFormOpen(false);
@@ -414,9 +490,14 @@ export default function TechActiveJobPage() {
     ((dbStatus === "DISPUTED" || dbStatus === "UNDER_CS_REVIEW") &&
       hasHandoverReport);
   const displayArea =
-    techBooking?.masked_area?.trim() || userLocation.area || "Nearby Area";
+    techBooking?.masked_area?.trim() ||
+    userLocation.area ||
+    tr("Nearby Area", "Area Sekitar");
   const displayAddress = isAddressMasked
-    ? `${displayArea} (Exact address locked until accepted)`
+    ? tr(
+        `${displayArea} (Exact address locked until accepted)`,
+        `${displayArea} (Alamat lengkap terbuka setelah tugas diterima)`
+      )
     : techBooking?.full_address?.trim() || userLocation.address;
 
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -424,24 +505,27 @@ export default function TechActiveJobPage() {
   )}`;
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-28"
+    >
       {/* Top Row (leaves right clearance for Demo pill) */}
-      <div className="flex items-center justify-between gap-2 pr-[84px]">
+      <div className="flex items-center justify-between gap-2 pr-[96px]">
         <Link
           href="/tech/jobs"
-          aria-label="Back to technician jobs"
+          aria-label={tr("Back to technician jobs", "Kembali ke daftar tugas")}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
-        <span className="inline-flex h-7 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)]">
-          Active On-Site Job · #{shortOrderId}
+        <span className="inline-flex h-7 min-w-0 items-center truncate rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)]">
+          <span className="truncate">#{shortOrderId}</span>
         </span>
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <h1 className="text-left font-display text-[22px] font-extrabold text-[var(--text-primary)]">
-          Job Brief &amp; Repair Execution
+          {tr("Pre-Visit Job Brief & Repair", "Ringkasan Tugas Pra-Kunjungan & Perbaikan")}
         </h1>
         <UserAvatar
           src={techAvatarUrl}
@@ -473,7 +557,7 @@ export default function TechActiveJobPage() {
                 />
                 <div className="min-w-0">
                   <div className="truncate font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    {homeownerName} (Homeowner)
+                    {homeownerName} ({t("common.roleHomeowner")})
                   </div>
                   <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
                     <MapPin size={12} strokeWidth={1.65} className="shrink-0 text-[var(--accent-primary)]" />
@@ -486,7 +570,7 @@ export default function TechActiveJobPage() {
                   <button
                     type="button"
                     data-testid="tech-pre-arrival-chat-btn"
-                    aria-label="Chat Homeowner"
+                    aria-label={tr("Chat Homeowner", "Chat Pemilik Rumah")}
                     onClick={() => openChat("order")}
                     className="tm-tactile inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12px] font-bold text-[var(--accent-primary)]"
                   >
@@ -518,15 +602,15 @@ export default function TechActiveJobPage() {
             <div className="mt-3 flex items-start gap-3">
               <img
                 src={issuePhoto}
-                alt="Homeowner issue photo"
+                alt={tr("Homeowner issue photo", "Foto masalah dari pemilik rumah")}
                 className="h-16 w-16 shrink-0 rounded-lg border border-[var(--border-subtle)] object-cover"
               />
               <div className="min-w-0">
                 <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                  {triageResult.issue_summary}
+                  {localizeComplaint(locale, triageResult.issue_summary)}
                 </div>
                 <p className="mt-0.5 text-[12px] leading-[1.4] text-[var(--text-secondary)]">
-                  {triageResult.job_brief}
+                  {localizeComplaint(locale, triageResult.job_brief)}
                 </p>
               </div>
             </div>
@@ -538,18 +622,24 @@ export default function TechActiveJobPage() {
                   strokeWidth={1.75}
                   className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
                 />
-                <span>{triageResult.safety_alert}</span>
+                <span>{localizeComplaint(locale, triageResult.safety_alert)}</span>
               </div>
             )}
 
             {bookingHazardFlag?.flagged && (
               <div className="mt-3 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-[12px]">
                 <div className="font-bold text-[var(--danger-title)]">
-                  Safety Hazard Flagged ·{" "}
-                  {getHazardCategoryLabel(bookingHazardFlag.category)}
+                  {tr("Safety Hazard Flagged", "Bahaya Keselamatan Ditandai")} ·{" "}
+                  {localizeHazardCategory(
+                    locale,
+                    bookingHazardFlag.category,
+                    HAZARD_FLAG_CATEGORY_OPTIONS.find(
+                      (opt) => opt.value === bookingHazardFlag.category
+                    )?.label ?? "Safety Hazard"
+                  )}
                 </div>
                 <p className="mt-0.5 text-[var(--text-primary)]">
-                  {bookingHazardFlag.stabilization_note}
+                  {localizeComplaint(locale, bookingHazardFlag.stabilization_note)}
                 </p>
               </div>
             )}
@@ -562,7 +652,7 @@ export default function TechActiveJobPage() {
                 className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-bold text-[var(--danger-fg)] underline underline-offset-2"
               >
                 <ShieldAlert size={13} strokeWidth={2} />
-                <span>Flag Safety Hazard</span>
+                <span>{tr("Flag Safety Hazard", "Tandai Bahaya Keselamatan")}</span>
               </button>
             )}
 
@@ -572,7 +662,10 @@ export default function TechActiveJobPage() {
                 className="mt-3 space-y-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3"
               >
                 <div className="text-[12px] font-bold text-[var(--danger-title)]">
-                  Send Safety Alert (Order Stays Active)
+                  {tr(
+                    "Send Safety Alert (Order Stays Active)",
+                    "Kirim Peringatan Bahaya (Pesanan Tetap Berjalan)"
+                  )}
                 </div>
                 <div className="grid grid-cols-1 gap-1">
                   {HAZARD_FLAG_CATEGORY_OPTIONS.map((opt) => (
@@ -581,7 +674,7 @@ export default function TechActiveJobPage() {
                       type="button"
                       onClick={() => {
                         setHazardCategory(opt.value);
-                        setHazardNote(opt.defaultNote);
+                        setHazardNote(null);
                       }}
                       className={`rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-bold ${
                         hazardCategory === opt.value
@@ -589,7 +682,7 @@ export default function TechActiveJobPage() {
                           : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       }`}
                     >
-                      {opt.label}
+                      {localizeHazardCategory(locale, opt.value, opt.label)}
                     </button>
                   ))}
                 </div>
@@ -605,14 +698,16 @@ export default function TechActiveJobPage() {
                     onClick={() => setHazardFormOpen(false)}
                     className="h-9 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-secondary)]"
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button
                     type="submit"
                     disabled={flaggingHazard || hazardNote.trim().length < 5}
                     className="h-9 flex-[1.5] rounded-lg bg-[var(--accent-primary)] text-[12px] font-bold text-white disabled:opacity-60"
                   >
-                    {flaggingHazard ? "Sending..." : "Send Safety Alert"}
+                    {flaggingHazard
+                      ? tr("Sending...", "Mengirim...")
+                      : tr("Send Safety Alert", "Kirim Peringatan")}
                   </button>
                 </div>
               </form>
@@ -625,7 +720,7 @@ export default function TechActiveJobPage() {
               className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-center text-[12.5px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
             >
               <FileText size={14} strokeWidth={1.75} />
-              <span>View Diagnostic Handover Report</span>
+              <span>{tr("View Diagnostic Handover Report", "Lihat Laporan Pemeriksaan")}</span>
             </Link>
           )}
         </div>
@@ -635,7 +730,7 @@ export default function TechActiveJobPage() {
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] p-3 text-left text-[12px] font-semibold text-[var(--danger-title)]">
               <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span>{errorMsg}</span>
+              <span>{resolveText(locale, errorMsg)}</span>
             </div>
           )}
 
@@ -643,21 +738,23 @@ export default function TechActiveJobPage() {
             <section className="space-y-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Complete Repair &amp; Upload Proof
+                  {tr("Complete Repair & Upload Proof", "Selesaikan & Unggah Bukti")}
                 </h2>
-                <span className="rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
-                  Quote Approved
+                <span className="shrink-0 rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-fg)]">
+                  {tr("Quote Approved", "Penawaran Disetujui")}
                 </span>
               </div>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Attach a clean photo of the finished repair so {homeownerName} can confirm
-                completion and release your full payout.
+                {tr(
+                  `Attach a clean photo of the finished repair so ${homeownerName} can confirm completion and release your full payout.`,
+                  `Lampirkan foto hasil perbaikan yang jelas agar ${homeownerName} bisa mengonfirmasi dan pembayaran Anda dicairkan penuh.`
+                )}
               </p>
 
               <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-header)]">
                 <img
                   src={proofUrl}
-                  alt="Completed repair proof photo"
+                  alt={tr("Completed repair proof photo", "Foto bukti perbaikan selesai")}
                   className="h-full w-full object-cover"
                 />
                 <span className="absolute top-3 left-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--bg-header)] px-2.5 text-[11px] font-bold text-white">
@@ -666,7 +763,7 @@ export default function TechActiveJobPage() {
                     strokeWidth={1.75}
                     className="text-[var(--success-fg)]"
                   />
-                  <span>Completion Proof Ready</span>
+                  <span>{tr("Completion Proof Ready", "Bukti Selesai Siap")}</span>
                 </span>
               </div>
 
@@ -686,13 +783,15 @@ export default function TechActiveJobPage() {
               >
                 <Camera size={14} strokeWidth={1.75} />
                 <span>
-                  {uploadingProof ? "Uploading Photo..." : "Replace Proof Photo"}
+                  {uploadingProof
+                    ? tr("Uploading Photo...", "Mengunggah Foto...")
+                    : tr("Replace Proof Photo", "Ganti Foto Bukti")}
                 </span>
               </button>
 
               {proofUploadError && (
                 <p className="text-[12px] font-semibold text-[var(--danger-fg)]">
-                  {proofUploadError}
+                  {resolveText(locale, proofUploadError)}
                 </p>
               )}
 
@@ -700,7 +799,7 @@ export default function TechActiveJobPage() {
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-3">
                   <ToolParadeLoader
                     size="sm"
-                    label="Uploading completion proof..."
+                    label={tr("Uploading completion proof...", "Mengunggah bukti selesai...")}
                   />
                 </div>
               ) : (
@@ -710,7 +809,7 @@ export default function TechActiveJobPage() {
                   onClick={handleMarkComplete}
                   className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  Mark Repair Complete
+                  {tr("Mark Repair Complete", "Tandai Perbaikan Selesai")}
                 </button>
               )}
             </section>
@@ -727,25 +826,36 @@ export default function TechActiveJobPage() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-[15px] font-extrabold text-[var(--danger-title)]">
-                    Dispute Under Review · Payout Paused
+                    {tr(
+                      "Dispute Under Review · Payout Paused",
+                      "Kendala Sedang Ditinjau · Pencairan Ditahan"
+                    )}
                   </div>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-primary)]">
                     <span className="font-bold">
-                      {issueReport?.category ||
-                        liveBooking?.issue_report?.category ||
-                        "Homeowner Complaint"}
+                      {localizeComplaint(
+                        locale,
+                        issueReport?.category ||
+                          liveBooking?.issue_report?.category ||
+                          "Homeowner Complaint"
+                      )}
                       :
                     </span>{" "}
                     {issueReport?.description ||
                       liveBooking?.issue_report?.reason ||
-                      "Homeowner requested review before payout release."}
+                      tr(
+                        "Homeowner requested review before payout release.",
+                        "Pemilik rumah meminta peninjauan sebelum dana dicairkan."
+                      )}
                   </p>
                 </div>
               </div>
 
               {existingClarification && (
                 <div className="rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] text-[var(--success-fg)]">
-                  <span className="font-bold">Previous clarification on file:</span>{" "}
+                  <span className="font-bold">
+                    {tr("Previous clarification on file:", "Klarifikasi sebelumnya:")}
+                  </span>{" "}
                   <span className="text-[var(--text-primary)]">
                     {existingClarification}
                   </span>
@@ -763,7 +873,7 @@ export default function TechActiveJobPage() {
                   strokeWidth={2}
                   className="text-[var(--accent-primary)]"
                 />
-                <span>Send Clarification via Admin Support</span>
+                <span>{tr("Send Clarification via Admin Support", "Kirim Klarifikasi lewat Tim Bantuan")}</span>
               </button>
 
               <div className="grid grid-cols-2 gap-2.5 pt-0.5">
@@ -773,7 +883,9 @@ export default function TechActiveJobPage() {
                   onClick={() => void handleAcceptRefund()}
                   className="flex h-11 items-center justify-center rounded-xl border border-[var(--danger-border)] bg-[var(--bg-card)] px-3 font-display text-[13px] font-bold text-[var(--danger-fg)] disabled:opacity-60"
                 >
-                  {resolving === "refund" ? "Refunding..." : "Accept Refund"}
+                  {resolving === "refund"
+                    ? tr("Refunding...", "Memproses pengembalian...")
+                    : tr("Accept Refund", "Setujui Pengembalian Dana")}
                 </button>
                 <button
                   type="button"
@@ -781,111 +893,146 @@ export default function TechActiveJobPage() {
                   onClick={() => void handleEscalateCs()}
                   className="flex h-11 items-center justify-center rounded-xl bg-[var(--bg-header)] px-3 font-display text-[13px] font-bold text-white disabled:opacity-60"
                 >
-                  {resolving === "cs" ? "Escalating..." : "Escalate to Support"}
+                  {resolving === "cs"
+                    ? tr("Escalating...", "Meneruskan...")
+                    : tr("Escalate to Support", "Teruskan ke Tim Bantuan")}
                 </button>
               </div>
             </section>
           ) : dbStatus === "UNDER_CS_REVIEW" ? (
             <section className="space-y-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
-                Under ToolMate Support Review
+                {tr("Under ToolMate Support Review", "Sedang Ditinjau Tim Bantuan ToolMate")}
               </div>
               <p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                Our support team is mediating this dispute. Funds remain safely paused until a decision is reached.
+                {tr(
+                  "Our support team is mediating this dispute. Funds remain safely paused until a decision is reached.",
+                  "Tim bantuan kami sedang menengahi kendala ini. Dana tetap ditahan dengan aman sampai ada keputusan."
+                )}
               </p>
             </section>
           ) : dbStatus === "REFUNDED" ? (
             <section className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Order Refunded
+                {tr("Order Refunded", "Dana Pesanan Dikembalikan")}
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                Held funds were refunded to {homeownerName} and your time slot is open again.
+                {tr(
+                  `Held funds were refunded to ${homeownerName} and your time slot is open again.`,
+                  `Dana yang ditahan sudah dikembalikan ke ${homeownerName} dan jadwal Anda terbuka lagi.`
+                )}
               </p>
               <Link
                 href="/tech/jobs"
                 className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-[13px] font-bold text-white"
               >
-                Back to Jobs Queue
+                {tr("Back to Jobs Queue", "Kembali ke Daftar Tugas")}
               </Link>
             </section>
           ) : dbStatus === "PENDING_CONFIRMATION" ? (
             <section className="space-y-3 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
-                <span>Completion Proof Uploaded</span>
+                <span>{tr("Completion Proof Uploaded", "Bukti Selesai Terkirim")}</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                Waiting for {homeownerName} to confirm repair completion and release your payout.
+                {tr(
+                  `Waiting for ${homeownerName} to confirm repair completion and release your payout.`,
+                  `Menunggu ${homeownerName} mengonfirmasi perbaikan selesai dan mencairkan pembayaran Anda.`
+                )}
               </p>
             </section>
           ) : dbStatus === "COMPLETED" ? (
             <section className="space-y-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
-                <span>Repair Completed · Payment Released</span>
+                <span>{tr("Repair Completed · Payment Released", "Perbaikan Selesai · Dana Dicairkan")}</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                {homeownerName} confirmed completion. Your full payout has been released.
+                {tr(
+                  `${homeownerName} confirmed completion. Your full payout has been released.`,
+                  `${homeownerName} sudah mengonfirmasi. Pembayaran penuh Anda sudah dicairkan.`
+                )}
               </p>
             </section>
           ) : dbStatus === "DECLINED_PENDING_REPORT" ? (
             <section className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
-                Quote Declined · Handover Report Required
+                {tr(
+                  "Quote Declined · Handover Report Required",
+                  "Penawaran Ditolak · Laporan Pemeriksaan Wajib"
+                )}
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                Upload your diagnostic handover report so {homeownerName} can review it and release the Rp 35,000 inspection fee.
+                {tr(
+                  `Upload your diagnostic handover report so ${homeownerName} can review it and release the Rp 35,000 inspection fee.`,
+                  `Unggah laporan pemeriksaan agar ${homeownerName} bisa meninjaunya dan biaya survei Rp 35.000 dicairkan.`
+                )}
               </p>
               <Link
                 href="/tech/inspection-report"
                 className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
               >
-                Open Diagnostic Handover Report →
+                {tr("Open Diagnostic Handover Report →", "Buka Laporan Pemeriksaan →")}
               </Link>
             </section>
           ) : dbStatus === "HANDOVER_REVIEW" ? (
             <section className="space-y-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg-soft)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
-                Handover Report Under Homeowner Review
+                {tr(
+                  "Handover Report Under Homeowner Review",
+                  "Laporan Sedang Ditinjau Pemilik Rumah"
+                )}
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                {homeownerName} is reviewing your diagnostic report. Rp 35,000 will release once confirmed.
+                {tr(
+                  `${homeownerName} is reviewing your diagnostic report. Rp 35,000 will release once confirmed.`,
+                  `${homeownerName} sedang meninjau laporan Anda. Rp 35.000 dicairkan setelah dikonfirmasi.`
+                )}
               </p>
               <Link
                 href="/tech/inspection-report"
                 className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 text-[12.5px] font-bold text-[var(--text-primary)]"
               >
-                View Submitted Report
+                {tr("View Submitted Report", "Lihat Laporan Terkirim")}
               </Link>
             </section>
           ) : dbStatus === "HANDOVER_COMPLETED" ? (
             <section className="space-y-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
-                <span>Handover Approved · Rp 35,000 Released</span>
+                <span>{tr("Handover Approved · Rp 35,000 Released", "Laporan Disetujui · Rp 35.000 Dicairkan")}</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                Your diagnostic handover report was approved and the inspection fee has been paid out.
+                {tr(
+                  "Your diagnostic handover report was approved and the inspection fee has been paid out.",
+                  "Laporan pemeriksaan Anda disetujui dan biaya survei sudah dicairkan."
+                )}
               </p>
             </section>
           ) : dbStatus === "QUOTE_SENT" ? (
             <section className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-4 text-left">
               <div className="flex items-center gap-2 font-display text-[15px] font-extrabold text-[var(--success-fg)]">
                 <CheckCircle2 size={18} strokeWidth={1.75} />
-                <span>Itemized Quote Sent</span>
+                <span>{tr("Itemized Quote Sent", "Penawaran Rinci Terkirim")}</span>
               </div>
               <p className="text-[12.5px] text-[var(--text-primary)]">
-                Total {formatRupiah(sentTotalQuote)} ({formatRupiah(sentRemaining)} remaining after Rp 35,000 credit). Waiting for {homeownerName} to approve or decline.
+                {tr(
+                  `Total ${rupiah(sentTotalQuote)} (${rupiah(sentRemaining)} remaining after Rp 35,000 credit). Waiting for ${homeownerName} to approve or decline.`,
+                  `Total ${rupiah(sentTotalQuote)} (sisa ${rupiah(sentRemaining)} setelah dipotong Rp 35.000). Menunggu ${homeownerName} menyetujui atau menolak.`
+                )}
               </p>
             </section>
           ) : dbStatus === "WAITING_TECH" ? (
             <section className="space-y-3 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--warning-title)]">
-                Accept Job Before Sending Quote
+                {tr("Accept Job Before Sending Quote", "Terima Tugas Sebelum Kirim Penawaran")}
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                Confirm this incoming request to unlock {homeownerName}&apos;s full address and open the Quote Builder.
+                {tr(
+                  `Confirm this incoming request to unlock ${homeownerName}'s full address and open the Quote Builder.`,
+                  `Terima permintaan ini untuk membuka alamat lengkap ${homeownerName} dan mulai menyusun penawaran.`
+                )}
               </p>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -894,7 +1041,9 @@ export default function TechActiveJobPage() {
                   onClick={() => void handleDeclineIncomingJob()}
                   className="flex h-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[13px] font-bold text-[var(--text-primary)] disabled:opacity-60"
                 >
-                  {incomingAction === "decline" ? "Declining..." : "Decline"}
+                  {incomingAction === "decline"
+                    ? tr("Declining...", "Menolak...")
+                    : tr("Decline", "Tolak")}
                 </button>
                 <button
                   type="button"
@@ -907,37 +1056,42 @@ export default function TechActiveJobPage() {
                   className="flex h-11 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3 text-[13px] font-bold text-white disabled:opacity-50"
                 >
                   {incomingAction === "accept"
-                    ? "Accepting..."
+                    ? tr("Accepting...", "Menerima...")
                     : isWaitingUnpaidPayment
-                      ? "Awaiting Payment"
-                      : "Accept Job"}
+                      ? tr("Awaiting Payment", "Menunggu Pembayaran")
+                      : tr("Accept Job", "Terima Tugas")}
                 </button>
               </div>
             </section>
           ) : dbStatus !== "ACCEPTED" ? (
             <section className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
               <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                No Active Job in Progress
+                {tr("No Active Job in Progress", "Belum Ada Tugas Berjalan")}
               </div>
               <p className="text-[12.5px] text-[var(--text-secondary)]">
-                Accept a new job from your queue to unlock the Quote Builder and repair workspace.
+                {tr(
+                  "Accept a new job from your queue to unlock the Quote Builder and repair workspace.",
+                  "Terima tugas baru dari daftar untuk mulai menyusun penawaran dan mengerjakan perbaikan."
+                )}
               </p>
               <Link
                 href="/tech/jobs"
                 className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white"
               >
-                Go to Jobs Queue
+                {tr("Go to Jobs Queue", "Buka Daftar Tugas")}
               </Link>
             </section>
           ) : (
             <>
               <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-left">
                 <h2 className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Itemized Repair Quote
+                  {tr("Itemized Repair Quote", "Penawaran Perbaikan Rinci")}
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                  Totals update automatically and credit {homeownerName}&apos;s Rp 35,000
-                  paid inspection fee.
+                  {tr(
+                    `Totals update automatically and credit ${homeownerName}'s Rp 35,000 paid inspection fee.`,
+                    `Total dihitung otomatis dan sudah dipotong biaya survei Rp 35.000 yang dibayar ${homeownerName}.`
+                  )}
                 </p>
 
                 {/* Current Items */}
@@ -949,19 +1103,21 @@ export default function TechActiveJobPage() {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                          {item.label}
+                          {localizeComplaint(locale, item.label)}
                         </div>
                         <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                          {item.section}
+                          {item.section === "labor"
+                            ? tr("Labor", "Jasa")
+                            : tr("Parts", "Suku Cadang")}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-display text-[13px] font-extrabold text-[var(--text-primary)]">
-                          {formatRupiah(item.amount)}
+                          {rupiah(item.amount)}
                         </span>
                         <button
                           type="button"
-                          aria-label={`Remove ${item.label}`}
+                          aria-label={tr(`Remove ${item.label}`, `Hapus ${item.label}`)}
                           onClick={() => handleRemoveItem(item.id)}
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--danger-fg)]"
                         >
@@ -981,7 +1137,7 @@ export default function TechActiveJobPage() {
                     type="text"
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
-                    placeholder="Part or labor description"
+                    placeholder={tr("Part or labor description", "Nama suku cadang atau jasa")}
                     className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   <input
@@ -989,12 +1145,12 @@ export default function TechActiveJobPage() {
                     inputMode="numeric"
                     value={newAmount}
                     onChange={(e) => setNewAmount(e.target.value)}
-                    placeholder="Amount (Rp)"
+                    placeholder={tr("Amount (Rp)", "Nominal (Rp)")}
                     className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                   <div
                     role="radiogroup"
-                    aria-label="Quote line item type"
+                    aria-label={tr("Quote line item type", "Jenis rincian penawaran")}
                     className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1"
                   >
                     {(["parts", "labor"] as const).map((sec) => {
@@ -1012,7 +1168,9 @@ export default function TechActiveJobPage() {
                               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           }`}
                         >
-                          {sec === "parts" ? "Parts" : "Labor"}
+                          {sec === "parts"
+                            ? tr("Parts", "Suku Cadang")
+                            : tr("Labor", "Jasa")}
                         </button>
                       );
                     })}
@@ -1022,28 +1180,28 @@ export default function TechActiveJobPage() {
                     className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-header)] px-2.5 text-[12px] font-bold text-white"
                   >
                     <Plus size={14} strokeWidth={1.75} />
-                    <span>Add</span>
+                    <span>{tr("Add", "Tambah")}</span>
                   </button>
                 </form>
 
                 {/* Deduction Breakdown */}
                 <div className="mt-4 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-[12.5px]">
                   <div className="flex items-center justify-between text-[var(--text-secondary)]">
-                    <span>Quote Subtotal</span>
+                    <span>{tr("Quote Subtotal", "Subtotal Penawaran")}</span>
                     <span className="font-semibold text-[var(--text-primary)]">
-                      {formatRupiah(subtotal)}
+                      {rupiah(subtotal)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[var(--success-fg)]">
-                    <span>Inspection Fee Deducted</span>
+                    <span>{tr("Inspection Fee Deducted", "Potongan Biaya Survei")}</span>
                     <span className="font-bold">
-                      - {formatRupiah(inspectionCredit)}
+                      - {rupiah(inspectionCredit)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[14px] font-extrabold text-[var(--text-primary)]">
-                    <span>Remaining Customer Balance</span>
+                    <span>{tr("Remaining Customer Balance", "Sisa Tagihan Pelanggan")}</span>
                     <span>
-                      {formatRupiah(customerRemaining)}
+                      {rupiah(customerRemaining)}
                     </span>
                   </div>
                 </div>
@@ -1054,9 +1212,10 @@ export default function TechActiveJobPage() {
                   <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--success-fg)]">
                     <CheckCircle2 size={16} strokeWidth={1.75} />
                     <span>
-                      Quote sent ({formatRupiah(sentTotalQuote)} total ·{" "}
-                      {formatRupiah(sentRemaining)}{" "}
-                      remaining). Waiting for homeowner approval.
+                      {tr(
+                        `Quote sent (${rupiah(sentTotalQuote)} total · ${rupiah(sentRemaining)} remaining). Waiting for homeowner approval.`,
+                        `Penawaran terkirim (total ${rupiah(sentTotalQuote)} · sisa ${rupiah(sentRemaining)}). Menunggu persetujuan pemilik rumah.`
+                      )}
                     </span>
                   </div>
                 </div>
@@ -1066,7 +1225,7 @@ export default function TechActiveJobPage() {
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] py-3">
                   <ToolParadeLoader
                     size="sm"
-                    label="Sending itemized quote..."
+                    label={tr("Sending itemized quote...", "Mengirim penawaran rinci...")}
                   />
                 </div>
               ) : (
@@ -1076,7 +1235,7 @@ export default function TechActiveJobPage() {
                   onClick={handleSendQuote}
                   className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
                 >
-                  Send Itemized Quote
+                  {tr("Send Itemized Quote", "Kirim Penawaran Rinci")}
                 </button>
               )}
             </>
@@ -1104,7 +1263,7 @@ export default function TechActiveJobPage() {
             triageResult.is_hazard ??
             triageResult.safety_alert
         )}
-        quickChips={TECH_PRE_ARRIVAL_SAFETY_CHIPS}
+        quickChips={localizeTechSafetyChips(locale, TECH_PRE_ARRIVAL_SAFETY_CHIPS)}
       />
     </div>
   );

@@ -5,13 +5,34 @@ import { AlertTriangle, Camera, Trash2, X } from "lucide-react";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 
-const ISSUE_CATEGORIES = [
-  "Inspection findings mismatch",
-  "Repair issue not fixed",
-  "Price discrepancy / extra charge",
-  "Damaged property",
-  "Other",
+const ISSUE_CATEGORIES: { value: string; en: string; id: string }[] = [
+  {
+    value: "Inspection findings mismatch",
+    en: "Inspection findings mismatch",
+    id: "Temuan pengecekan tidak sesuai",
+  },
+  {
+    value: "Repair issue not fixed",
+    en: "Repair issue not fixed",
+    id: "Masalah perbaikan belum beres",
+  },
+  {
+    value: "Price discrepancy / extra charge",
+    en: "Price discrepancy / extra charge",
+    id: "Selisih harga / biaya tambahan",
+  },
+  {
+    value: "Damaged property",
+    en: "Damaged property",
+    id: "Ada bagian yang rusak",
+  },
+  {
+    value: "Other",
+    en: "Other",
+    id: "Lainnya",
+  },
 ];
 
 export function ReportIssueModal({
@@ -29,10 +50,11 @@ export function ReportIssueModal({
     photoUrl: string | null;
   }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string } | void;
 }) {
+  const { tr } = useLanguage();
   const { authFetch, activeBookingId } = useDemoApp();
   const resolvedBookingId = bookingId ?? activeBookingId ?? null;
   const fileRef = useRef<HTMLInputElement>(null);
-  const [category, setCategory] = useState(ISSUE_CATEGORIES[0]);
+  const [category, setCategory] = useState(ISSUE_CATEGORIES[0].value);
   const [description, setDescription] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
@@ -141,14 +163,15 @@ export function ReportIssueModal({
 
   return (
     <div
+      data-i18n-native="true"
       className="fixed inset-y-0 left-1/2 -translate-x-1/2 z-[65] flex w-full max-w-[var(--tm-shell-w)] items-end justify-center"
       role="dialog"
       aria-modal="true"
-      aria-label="Report an Issue"
+      aria-label={tr("Report an Issue", "Laporkan Kendala")}
     >
       <button
         type="button"
-        aria-label="Close report modal"
+        aria-label={tr("Close report modal", "Tutup modal laporan")}
         onClick={onClose}
         className="absolute inset-0 z-[65] cursor-default touch-none overscroll-contain bg-[#302421]/50"
       />
@@ -166,10 +189,10 @@ export function ReportIssueModal({
             </span>
             <div>
               <h2 className="font-display text-[17px] font-extrabold text-[var(--text-primary)]">
-                Report Issue / Contact Admin
+                {tr("Report Issue / Contact Admin", "Laporkan Kendala / Hubungi Admin")}
               </h2>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Funds pause automatically while ToolMate Admin mediates
+                {tr("Funds pause automatically while ToolMate Admin mediates", "Pencairan dana ditahan otomatis selama Admin ToolMate memediasi")}
               </p>
             </div>
           </div>
@@ -186,23 +209,23 @@ export function ReportIssueModal({
         <div className="flex-1 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           <div>
             <span className="block text-left text-[12px] font-bold text-[var(--text-primary)]">
-              What happened?
+              {tr("What happened?", "Apa yang terjadi?")}
             </span>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {ISSUE_CATEGORIES.map((item) => {
-                const active = category === item;
+                const active = category === item.value;
                 return (
                   <button
-                    key={item}
+                    key={item.value}
                     type="button"
-                    onClick={() => setCategory(item)}
+                    onClick={() => setCategory(item.value)}
                     className={`rounded-lg border px-3 py-1.5 text-center text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
                       active
                         ? "border-[1.5px] border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                         : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
-                    {item}
+                    {tr(item.en, item.id)}
                   </button>
                 );
               })}
@@ -215,7 +238,7 @@ export function ReportIssueModal({
                 htmlFor="report-issue-description"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                Describe what went wrong *
+                {tr("Describe what went wrong *", "Jelaskan kendalanya *")}
               </label>
               <VoiceMicButton
                 value={description}
@@ -223,7 +246,7 @@ export function ReportIssueModal({
                   setDescription(nextVal);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                ariaLabel="Speak issue description"
+                ariaLabel={tr("Speak issue description", "Ucapkan penjelasan kendala")}
               />
             </div>
             <textarea
@@ -234,7 +257,10 @@ export function ReportIssueModal({
                 setDescription(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              placeholder="Describe what went wrong (e.g., water is still dripping from the AC tray after 20 minutes)..."
+              placeholder={tr(
+                "Describe what went wrong (e.g., water is still dripping from the AC tray after 20 minutes)...",
+                "Jelaskan kendalanya (mis. air masih menetes dari bak AC setelah 20 menit)..."
+              )}
               className="mt-1.5 w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
             />
             {errorMsg && (
@@ -246,21 +272,21 @@ export function ReportIssueModal({
 
           <div>
             <span className="block text-left text-[12px] font-bold text-[var(--text-primary)]">
-              Evidence Photo (Optional)
+              {tr("Evidence Photo (Optional)", "Foto Bukti (Opsional)")}
             </span>
             {photoUrl ? (
               <div className="mt-1.5 flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2">
                 <img
                   src={photoUrl}
-                  alt="Issue evidence preview"
+                  alt={tr("Issue evidence preview", "Pratinjau foto bukti")}
                   className="h-14 w-14 rounded-lg object-cover"
                 />
                 <span className="flex-1 text-left text-[12px] font-medium text-[var(--text-primary)]">
                   {uploadingPhoto
-                    ? "Uploading photo..."
+                    ? tr("Uploading photo...", "Mengunggah foto...")
                     : uploadError
-                      ? "Upload failed"
-                      : "Evidence photo uploaded"}
+                      ? tr("Upload failed", "Gagal mengunggah")
+                      : tr("Evidence photo uploaded", "Foto bukti terunggah")}
                 </span>
                 <button
                   type="button"
@@ -275,7 +301,7 @@ export function ReportIssueModal({
                     if (fileRef.current) fileRef.current.value = "";
                   }}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--danger-fg)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
-                  aria-label="Remove photo"
+                  aria-label={tr("Remove photo", "Hapus foto")}
                 >
                   <Trash2 size={14} strokeWidth={1.65} className="shrink-0" />
                 </button>
@@ -288,7 +314,7 @@ export function ReportIssueModal({
                 className="mt-1.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[12.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
                 <Camera size={15} strokeWidth={1.75} className="shrink-0" />
-                <span>Attach Photo Evidence</span>
+                <span>{tr("Attach Photo Evidence", "Lampirkan Foto Bukti")}</span>
               </button>
             )}
             {uploadError && (
@@ -312,7 +338,7 @@ export function ReportIssueModal({
             onClick={onClose}
             className="h-12 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] font-display text-[14px] font-bold text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
-            Cancel
+            {tr("Cancel", "Batal")}
           </button>
           <button
             type="submit"
@@ -320,10 +346,10 @@ export function ReportIssueModal({
             className="h-12 flex-[1.5] rounded-xl bg-[var(--accent-primary)] font-display text-[14px] font-bold text-white disabled:opacity-60"
           >
             {uploadingPhoto
-              ? "Uploading photo..."
+              ? tr("Uploading photo...", "Mengunggah foto...")
               : submitting
-                ? "Submitting..."
-                : "Submit Issue Report"}
+                ? tr("Submitting...", "Mengirim...")
+                : tr("Submit Issue Report", "Kirim Laporan Kendala")}
           </button>
         </div>
       </form>

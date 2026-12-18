@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ImagePlus,
+  Info,
   Lock,
   Send,
   ShieldCheck,
@@ -27,6 +28,8 @@ import {
   buildSeniorProWelcome,
 } from "@/lib/consultSafety";
 import { extractBookingHazardFlag } from "@/lib/consultDefaults";
+import { bi, intlTag, type BilingualText, type Locale } from "@/lib/i18n";
+import { localizeMessage, resolveText } from "@/lib/demoLocalization";
 import { isSafeChatPhotoUrl } from "@/lib/imageValidation";
 import type {
   BookingChatMessage,
@@ -292,41 +295,74 @@ interface ProChatSheetProps {
 function getReadOnlyNotice(
   status: BookingStatus | null,
   isSupportTab: boolean
-): string {
+): BilingualText {
   if (isSupportTab) {
     switch (status) {
       case "REFUNDED":
-        return "Admin Support chat is closed because this booking was refunded.";
+        return bi(
+          "Admin Support chat is closed because this booking was refunded.",
+          "Chat tim bantuan ditutup karena dana pesanan ini sudah dikembalikan."
+        );
       case "CANCELLED":
-        return "Admin Support chat is closed because this booking was cancelled.";
+        return bi(
+          "Admin Support chat is closed because this booking was cancelled.",
+          "Chat tim bantuan ditutup karena pesanan ini dibatalkan."
+        );
       case "HANDOVER_COMPLETED":
-        return "Admin Support chat is closed because diagnostic handover is complete.";
+        return bi(
+          "Admin Support chat is closed because diagnostic handover is complete.",
+          "Chat tim bantuan ditutup karena laporan pemeriksaan sudah selesai."
+        );
       case "COMPLETED":
-        return "Admin Support chat is closed for completed bookings.";
+        return bi(
+          "Admin Support chat is closed for completed bookings.",
+          "Chat tim bantuan ditutup untuk pesanan yang sudah selesai."
+        );
       default:
-        return "Admin Support chat is currently read-only.";
+        return bi(
+          "Admin Support chat is currently read-only.",
+          "Chat tim bantuan saat ini hanya bisa dibaca."
+        );
     }
   }
   switch (status) {
     case "UNDER_CS_REVIEW":
-      return "Direct order chat is paused during ToolMate Support review. Switch to Admin Support above to message our team.";
+      return bi(
+        "Direct order chat is paused during ToolMate Support review. Switch to Admin Support above to message our team.",
+        "Chat pesanan dijeda selama ditinjau tim bantuan ToolMate. Pindah ke tab Tim Bantuan di atas untuk menghubungi kami."
+      );
     case "REFUNDED":
-      return "Order chat is closed because this booking was refunded.";
+      return bi(
+        "Order chat is closed because this booking was refunded.",
+        "Chat pesanan ditutup karena dana pesanan ini sudah dikembalikan."
+      );
     case "CANCELLED":
-      return "Order chat is closed because this booking was cancelled.";
+      return bi(
+        "Order chat is closed because this booking was cancelled.",
+        "Chat pesanan ditutup karena pesanan ini dibatalkan."
+      );
     case "HANDOVER_COMPLETED":
-      return "Order chat is closed because diagnostic handover is complete.";
+      return bi(
+        "Order chat is closed because diagnostic handover is complete.",
+        "Chat pesanan ditutup karena laporan pemeriksaan sudah selesai."
+      );
     case "COMPLETED":
-      return "Order chat is closed for completed bookings.";
+      return bi(
+        "Order chat is closed for completed bookings.",
+        "Chat pesanan ditutup untuk pesanan yang sudah selesai."
+      );
     default:
-      return "This order chat is currently read-only.";
+      return bi(
+        "This order chat is currently read-only.",
+        "Chat pesanan ini saat ini hanya bisa dibaca."
+      );
   }
 }
 
-function formatMessageTime(iso: string): string {
+function formatMessageTime(locale: Locale, iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("en-GB", {
+  return date.toLocaleTimeString(intlTag(locale), {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -352,7 +388,7 @@ export function ProChatSheet({
   onConsultEscalateToTech,
 }: ProChatSheetProps) {
   const pathname = usePathname();
-  const { t } = useLanguage();
+  const { t, tr, locale } = useLanguage();
   const {
     activeRole,
     homeownerProfile,
@@ -372,7 +408,9 @@ export function ProChatSheet({
   const [activeTab, setActiveTab] = useState<"order" | "support">("order");
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | BilingualText | null>(
+    null
+  );
   const [ratingMode, setRatingMode] = useState(false);
   const [consultRating, setConsultRating] = useState(5);
   const [solvedDone, setSolvedDone] = useState(false);
@@ -588,7 +626,12 @@ export function ProChatSheet({
     const trimmed = text.trim();
     if (!trimmed || sendingRef.current || effectiveReadOnly) return;
     if (mode === "pre_arrival" && !bookingId) {
-      setErrorMsg("No active booking found for this chat.");
+      setErrorMsg(
+        bi(
+          "No active booking found for this chat.",
+          "Belum ada pesanan aktif untuk chat ini."
+        )
+      );
       return;
     }
 
@@ -620,7 +663,10 @@ export function ProChatSheet({
         } | null;
 
         if (!res.ok || !json?.ok) {
-          setErrorMsg(json?.error || "Could not send message right now.");
+          setErrorMsg(
+          json?.error ||
+            bi("Could not send message right now.", "Pesan belum bisa dikirim sekarang.")
+        );
           return;
         }
 
@@ -660,7 +706,10 @@ export function ProChatSheet({
       } | null;
 
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Could not send message right now.");
+        setErrorMsg(
+          json?.error ||
+            bi("Could not send message right now.", "Pesan belum bisa dikirim sekarang.")
+        );
         return;
       }
 
@@ -668,7 +717,12 @@ export function ProChatSheet({
         setMessages(json.data.messages);
       }
     } catch {
-      setErrorMsg("Connection issue. Please try sending again.");
+      setErrorMsg(
+        bi(
+          "Connection issue. Please try sending again.",
+          "Koneksi terganggu. Silakan kirim ulang."
+        )
+      );
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -680,7 +734,12 @@ export function ProChatSheet({
     e.target.value = "";
     if (!file || sendingRef.current || effectiveReadOnly) return;
     if (mode === "pre_arrival" && !bookingId) {
-      setErrorMsg("No active booking found for this chat.");
+      setErrorMsg(
+        bi(
+          "No active booking found for this chat.",
+          "Belum ada pesanan aktif untuk chat ini."
+        )
+      );
       return;
     }
 
@@ -722,7 +781,10 @@ export function ProChatSheet({
       } | null;
 
       if (!res.ok || !json?.ok) {
-        setErrorMsg(json?.error || "Could not upload photo right now.");
+        setErrorMsg(
+          json?.error ||
+            bi("Could not upload photo right now.", "Foto belum bisa diunggah sekarang.")
+        );
         return;
       }
       if (mode === "pre_arrival" && bookingId) {
@@ -741,7 +803,12 @@ export function ProChatSheet({
         setMessages(json.data.messages as BookingChatMessage[]);
       }
     } catch {
-      setErrorMsg("Connection issue. Please try uploading again.");
+      setErrorMsg(
+        bi(
+          "Connection issue. Please try uploading again.",
+          "Koneksi terganggu. Silakan unggah ulang."
+        )
+      );
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -757,33 +824,51 @@ export function ProChatSheet({
 
   const title =
     mode === "online_consult"
-      ? "Online Tech Consultant"
+      ? t("service.onlineConsultName")
       : isSupportTab
-        ? "ToolMate Admin Support"
-        : `Chat with ${peerName}`;
+        ? tr("ToolMate Admin Support", "Tim Bantuan ToolMate")
+        : tr(`Chat with ${peerName}`, `Chat dengan ${peerName}`);
   const subtitle =
     peerSubtitle ||
     (mode === "online_consult"
-      ? "Guided low-risk troubleshooting with a verified specialist"
+      ? tr(
+          "Guided low-risk troubleshooting with a verified specialist",
+          "Panduan perbaikan ringan bersama teknisi terverifikasi"
+        )
       : isSupportTab
-        ? "Private mediation thread with ToolMate Support"
-        : "Private, protected order chat");
+        ? tr(
+            "Private mediation thread with ToolMate Support",
+            "Percakapan mediasi pribadi dengan tim bantuan ToolMate"
+          )
+        : tr("Private, protected order chat", "Chat pesanan pribadi dan terlindungi"));
   const statusBadge =
     mode === "online_consult"
-      ? "Online Tech Consultant · Rp 15,000"
+      ? `${t("service.onlineConsultName")} · ${t("service.onlineConsultPrice")}`
       : effectiveReadOnly
-        ? "Read-Only"
+        ? tr("Read-Only", "Hanya Baca")
         : undefined;
 
   const welcomeMessage =
     mode === "online_consult"
-      ? buildSeniorProWelcome(triageContext)
+      ? localizeMessage(locale, buildSeniorProWelcome(triageContext))
       : isSupportTab
-        ? "This private thread goes straight to ToolMate Support. Share clarifications, photos, or questions here."
-        : `Share house landmarks, access notes, or extra photos with ${peerName}.`;
+        ? tr(
+            "This private thread goes straight to ToolMate Support. Share clarifications, photos, or questions here.",
+            "Percakapan pribadi ini langsung ke tim bantuan ToolMate. Kirim klarifikasi, foto, atau pertanyaan di sini."
+          )
+        : senderRole === "technician"
+          ? tr(
+              `Send your arrival time to ${peerName}, or ask for house landmarks and extra photos.`,
+              `Kabari ${peerName} perkiraan waktu tiba, atau tanyakan patokan rumah dan foto tambahan.`
+            )
+          : tr(
+              `Share house landmarks, access notes, or extra photos with ${peerName}.`,
+              `Bagikan patokan rumah, petunjuk akses, atau foto tambahan ke ${peerName}.`
+            );
 
   return (
     <FloatingBottomSheet
+      nativeI18n
       open={open}
       onClose={onClose}
       title={title}
@@ -801,7 +886,9 @@ export function ProChatSheet({
                 className="tm-tactile flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 text-[11.5px] font-bold text-[var(--success-fg)]"
               >
                 <CheckCircle2 size={14} strokeWidth={2} className="shrink-0" />
-                <span className="truncate">Problem Solved (DIY)</span>
+                <span className="truncate">
+                  {tr("Problem Solved (DIY)", "Masalah Beres Sendiri")}
+                </span>
               </button>
               <button
                 type="button"
@@ -812,7 +899,9 @@ export function ProChatSheet({
                 className="tm-tactile flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-2.5 text-[11.5px] font-bold text-white"
               >
                 <Wrench size={14} strokeWidth={2} className="shrink-0" />
-                <span className="truncate">Still Need a Technician</span>
+                <span className="truncate">
+                  {tr("Still Need a Technician", "Tetap Butuh Teknisi")}
+                </span>
               </button>
             </div>
           )}
@@ -820,7 +909,9 @@ export function ProChatSheet({
           {effectiveReadOnly ? (
             <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-center text-[12px] font-semibold text-[var(--text-secondary)]">
               <Lock size={13} strokeWidth={1.85} className="shrink-0" />
-              <span>{getReadOnlyNotice(resolvedStatus, isSupportTab)}</span>
+              <span>
+                {resolveText(locale, getReadOnlyNotice(resolvedStatus, isSupportTab))}
+              </span>
             </div>
           ) : (
             <form
@@ -841,8 +932,8 @@ export function ProChatSheet({
                 type="button"
                 disabled={sending}
                 onClick={() => photoInputRef.current?.click()}
-                aria-label="Attach photo"
-                title="Attach photo"
+                aria-label={tr("Attach photo", "Lampirkan foto")}
+                title={tr("Attach photo", "Lampirkan foto")}
                 data-testid="chat-photo-attach-btn"
                 className="tm-tactile flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-50"
               >
@@ -855,10 +946,10 @@ export function ProChatSheet({
                 maxLength={500}
                 placeholder={
                   mode === "online_consult"
-                    ? "Describe what you see..."
+                    ? tr("Describe what you see...", "Ceritakan yang Anda lihat...")
                     : isSupportTab
-                      ? "Message ToolMate Support..."
-                      : `Message ${peerName}...`
+                      ? tr("Message ToolMate Support...", "Pesan ke tim bantuan ToolMate...")
+                      : tr(`Message ${peerName}...`, `Pesan ke ${peerName}...`)
                 }
                 className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card)] focus:outline-none"
               />
@@ -867,12 +958,12 @@ export function ProChatSheet({
                 onChange={setInput}
                 disabled={sending}
                 size="md"
-                ariaLabel="Speak chat message"
+                ariaLabel={tr("Speak chat message", "Ucapkan pesan chat")}
               />
               <button
                 type="submit"
                 disabled={!input.trim() || sending}
-                aria-label="Send message"
+                aria-label={tr("Send message", "Kirim pesan")}
                 className="tm-tactile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white disabled:opacity-50"
               >
                 <Send size={16} strokeWidth={1.85} />
@@ -882,7 +973,7 @@ export function ProChatSheet({
         </div>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-3" data-i18n-native="true">
         {showAdminSupportTab && (
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
@@ -917,7 +1008,7 @@ export function ProChatSheet({
                 className="flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-secondary)]"
               >
                 <Lock size={11} strokeWidth={2} className="shrink-0 text-[var(--accent-primary)]" />
-                <span>Only visible to you &amp; Admin</span>
+                <span>{tr("Only visible to you & Admin", "Hanya terlihat oleh Anda & Admin")}</span>
               </div>
             )}
           </div>
@@ -931,7 +1022,10 @@ export function ProChatSheet({
               className="mt-0.5 shrink-0 text-[var(--accent-primary)]"
             />
             <span>
-              High-risk issue flagged. Confirm breaker shutoff or area clearance before arrival.
+              {tr(
+                "High-risk issue flagged. Confirm breaker shutoff or area clearance before arrival.",
+                "Masalah berisiko tinggi. Pastikan MCB sudah dimatikan atau area sudah aman sebelum teknisi tiba."
+              )}
             </span>
           </div>
         )}
@@ -940,8 +1034,8 @@ export function ProChatSheet({
           <div className="space-y-1.5">
             <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--text-subtle)]">
               {mode === "pre_arrival"
-                ? "1-Tap Safety Chips"
-                : "Quick Questions"}
+                ? tr("Quick Safety Messages", "Pesan Cepat Keselamatan")
+                : tr("Quick Questions", "Pertanyaan Cepat")}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {activeChips.map((chip) => (
@@ -952,7 +1046,7 @@ export function ProChatSheet({
                   onClick={() => void handleSend(chip, true)}
                   className="tm-tactile rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-left text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-tint)] disabled:opacity-50"
                 >
-                  {chip}
+                  {localizeMessage(locale, chip)}
                 </button>
               ))}
             </div>
@@ -964,22 +1058,30 @@ export function ProChatSheet({
           ref={scrollRef}
           className="max-h-[300px] space-y-2.5 overflow-y-auto overscroll-contain pr-0.5"
         >
-          {/* Initial System / Senior Pro Greeting */}
-          <div className="flex justify-start">
-            <div className="max-w-[88%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-              {mode === "online_consult" && (
+          {/* Initial System Hint (distinct from incoming chat bubbles) */}
+          {mode === "online_consult" ? (
+            <div className="flex justify-start">
+              <div className="max-w-[88%] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed text-[var(--text-primary)]">
                 <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--text-secondary)]">
                   <ShieldCheck
                     size={12}
                     strokeWidth={2}
                     className="text-[var(--success-fg)]"
                   />
-                  <span>Online Tech Consultant</span>
+                  <span>{t("service.onlineConsultName")}</span>
                 </div>
-              )}
+                <p>{welcomeMessage}</p>
+              </div>
+            </div>
+          ) : (
+            <div
+              data-testid="pro-chat-system-hint"
+              className="flex items-start gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-transparent px-3.5 py-2.5 text-left text-[11.5px] italic leading-relaxed text-[var(--text-secondary)]"
+            >
+              <Info size={13} strokeWidth={2} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>{welcomeMessage}</p>
             </div>
-          </div>
+          )}
 
           {messages.map((msg) => {
             const isAdmin = msg.sender_role === "admin";
@@ -1027,12 +1129,12 @@ export function ProChatSheet({
                       {isAdmin && <ShieldCheck size={11} strokeWidth={2.2} />}
                       <span>{msg.sender_name}</span>
                     </span>
-                    <span>{formatMessageTime(msg.created_at)}</span>
+                    <span>{formatMessageTime(locale, msg.created_at)}</span>
                   </div>
                   {msgPhotoUrl && (
                     <img
                       src={msgPhotoUrl}
-                      alt="Chat attachment"
+                      alt={tr("Chat attachment", "Lampiran chat")}
                       className="mb-1.5 max-h-44 w-full rounded-lg object-cover"
                     />
                   )}
@@ -1049,9 +1151,7 @@ export function ProChatSheet({
           {sending && (
             <div className="flex justify-start">
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
-                {mode === "online_consult"
-                  ? "Sending message..."
-                  : "Sending message..."}
+                {tr("Sending message...", "Mengirim pesan...")}
               </div>
             </div>
           )}
@@ -1061,14 +1161,17 @@ export function ProChatSheet({
         {mode === "online_consult" && ratingMode && !solvedDone && (
           <div className="space-y-2.5 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3.5 text-left">
             <div className="font-display text-[13.5px] font-extrabold text-[var(--success-fg)]">
-              Glad it&apos;s fixed! Rate your Online Tech Consultant
+              {tr(
+                "Glad it's fixed! Rate your Online Tech Consultant",
+                "Syukurlah sudah beres! Beri nilai Konsultan Teknis Online Anda"
+              )}
             </div>
             <div className="flex items-center gap-1.5">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
                   type="button"
-                  aria-label={`Rate ${star} stars`}
+                  aria-label={tr(`Rate ${star} stars`, `Beri ${star} bintang`)}
                   onClick={() => setConsultRating(star)}
                   className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]"
                 >
@@ -1096,7 +1199,7 @@ export function ProChatSheet({
               }}
               className="flex h-10 w-full items-center justify-center rounded-xl bg-[#15803D] px-3 font-display text-[13px] font-bold text-white"
             >
-              Complete DIY Consult
+              {tr("Complete DIY Consult", "Selesaikan Konsultasi")}
             </button>
           </div>
         )}
@@ -1104,13 +1207,18 @@ export function ProChatSheet({
         {mode === "online_consult" && solvedDone && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] p-3 text-[12.5px] font-bold text-[var(--success-fg)]">
             <CheckCircle2 size={16} strokeWidth={2} />
-            <span>DIY Complete · Rated {consultRating}/5. Glad we could help!</span>
+            <span>
+              {tr(
+                `DIY Complete · Rated ${consultRating}/5. Glad we could help!`,
+                `Beres Sendiri · Nilai ${consultRating}/5. Senang bisa membantu!`
+              )}
+            </span>
           </div>
         )}
 
         {errorMsg && (
           <div className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--danger-title)]">
-            {errorMsg}
+            {resolveText(locale, errorMsg)}
           </div>
         )}
       </div>

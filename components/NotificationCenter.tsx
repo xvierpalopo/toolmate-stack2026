@@ -17,6 +17,8 @@ import {
   type AppNotification,
 } from "@/components/DemoAppProvider";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import { useLanguage } from "@/components/LanguageProvider";
+import { localizeMessage, localizeRelativeDate } from "@/lib/demoLocalization";
 
 function NotifIcon({ kind }: { kind: AppNotification["icon"] }) {
   switch (kind) {
@@ -66,6 +68,7 @@ export function NotificationBell({
     markNotificationRead,
     markAllNotificationsRead,
   } = useDemoApp();
+  const { tr, locale } = useLanguage();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -107,11 +110,11 @@ export function NotificationBell({
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative" data-i18n-native="true">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Open notifications"
+        aria-label={tr("Open notifications", "Buka notifikasi")}
         aria-expanded={open}
         className={`relative flex h-9 w-9 items-center justify-center rounded-[10px] border transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] ${
           darkSurface
@@ -136,7 +139,7 @@ export function NotificationBell({
 
           <div
             role="dialog"
-            aria-label="Notifications"
+            aria-label={tr("Notifications", "Notifikasi")}
             className="fixed bottom-0 left-1/2 -translate-x-1/2 z-[70] flex max-h-[80dvh] w-full max-w-[var(--tm-shell-w)] flex-col overflow-hidden rounded-t-[24px] border-t border-x border-[var(--border-subtle)] bg-[var(--bg-card)] animate-sheet-up"
           >
             <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#E6E1DE]" />
@@ -144,14 +147,20 @@ export function NotificationBell({
             <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-divider)] px-4 py-3">
               <div className="text-left">
                 <h3 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
-                  Notifications
+                  {tr("Notifications", "Notifikasi")}
                 </h3>
                 <p className="text-[11.5px] text-[var(--text-secondary)]">
                   {!preferences.orderAlerts
-                    ? "Order & quote alerts are paused"
+                    ? tr(
+                        "Order & quote alerts are paused",
+                        "Notifikasi pesanan & penawaran dijeda"
+                      )
                     : unreadCount > 0
-                      ? `${unreadCount} unread update${unreadCount > 1 ? "s" : ""}`
-                      : "All caught up"}
+                      ? tr(
+                          `${unreadCount} unread update${unreadCount > 1 ? "s" : ""}`,
+                          `${unreadCount} kabar belum dibaca`
+                        )
+                      : tr("All caught up", "Semua sudah dibaca")}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -166,13 +175,13 @@ export function NotificationBell({
                       strokeWidth={1.65}
                       className="shrink-0"
                     />
-                    <span>Mark read</span>
+                    <span>{tr("Mark read", "Tandai dibaca")}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  aria-label="Close notifications"
+                  aria-label={tr("Close notifications", "Tutup notifikasi")}
                   className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                 >
                   <X size={14} strokeWidth={1.65} />
@@ -182,7 +191,10 @@ export function NotificationBell({
 
             {!preferences.orderAlerts && (
               <div className="shrink-0 border-b border-[var(--border-divider)] bg-[var(--bg-subtle)] px-4 py-2 text-left text-[11.5px] text-[var(--text-secondary)]">
-                Order &amp; quote alerts are paused. Manage in{" "}
+                {tr(
+                  "Order & quote alerts are paused. Manage in",
+                  "Notifikasi pesanan & penawaran dijeda. Atur di"
+                )}{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -191,7 +203,7 @@ export function NotificationBell({
                   }}
                   className="font-bold text-[var(--accent-primary)] underline"
                 >
-                  Profile Settings
+                  {tr("Profile Settings", "Pengaturan Profil")}
                 </button>
                 .
               </div>
@@ -200,7 +212,7 @@ export function NotificationBell({
             <div className="flex-1 min-h-0 divide-y divide-[var(--border-divider)] overflow-y-auto overscroll-contain px-2 py-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {visibleNotifications.length === 0 ? (
                 <div className="py-10 text-center text-[13px] text-[var(--text-secondary)]">
-                  No notifications yet.
+                  {tr("No notifications yet.", "Belum ada notifikasi.")}
                 </div>
               ) : (
                 visibleNotifications.map((item) => (
@@ -216,19 +228,19 @@ export function NotificationBell({
                     <div className="flex-1 min-w-0 text-left">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-display text-[13px] font-bold text-[var(--text-primary)]">
-                          {item.title}
+                          {localizeMessage(locale, item.title)}
                         </span>
                         <span className="shrink-0 text-[10.5px] text-[var(--text-subtle)]">
-                          {item.timeLabel}
+                          {localizeRelativeDate(locale, item.timeLabel)}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                        {item.body}
+                        {localizeMessage(locale, item.body)}
                       </p>
                     </div>
                     {!item.read && (
                       <span
-                        aria-label="Unread"
+                        aria-label={tr("Unread", "Belum dibaca")}
                         className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]"
                       />
                     )}

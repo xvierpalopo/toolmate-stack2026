@@ -41,10 +41,12 @@ import {
 } from "@/lib/avatars";
 import type { TechnicianBaseLocation } from "@/lib/technicianLocation";
 import { resolveAcceptsOnlineConsult } from "@/lib/consultDefaults";
+import { bi, type BilingualText } from "@/lib/i18n";
+import { localizeSpecialty, resolveText } from "@/lib/demoLocalization";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { locale, setLocale, t } = useLanguage();
+  const { locale, setLocale, t, tr } = useLanguage();
   const {
     authUser,
     activeRole,
@@ -72,9 +74,13 @@ export default function ProfilePage() {
 
   const [modalKey, setModalKey] = useState<ProfileModalKey>(null);
   const [ethicsOpen, setEthicsOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<
+    string | BilingualText | null
+  >(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
-  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | BilingualText | null>(
+    null
+  );
   const [baseEditorOpen, setBaseEditorOpen] = useState(false);
   const [draftBase, setDraftBase] = useState<TechnicianBaseLocation>(
     technicianBaseLocation
@@ -118,7 +124,12 @@ export default function ProfilePage() {
       size: file.size,
     });
     if (!check.ok) {
-      setAvatarError(check.error || "Upload a JPG, PNG, or WebP photo under 5 MB.");
+      setAvatarError(
+        bi(
+          check.error || "Upload a JPG, PNG, or WebP photo under 5 MB.",
+          "Unggah foto JPG, PNG, atau WebP di bawah 5 MB."
+        )
+      );
       return;
     }
 
@@ -137,14 +148,25 @@ export default function ProfilePage() {
       } | null;
 
       if (!res.ok || !json?.ok || !json.data?.url) {
-        setAvatarError(json?.error || "Unable to upload profile photo right now.");
+        setAvatarError(
+          json?.error ||
+            bi(
+              "Unable to upload profile photo right now.",
+              "Foto profil belum bisa diunggah sekarang."
+            )
+        );
         return;
       }
 
       await updateProfileAvatar(json.data.url);
-      showBanner("Profile photo updated.");
+      showBanner(bi("Profile photo updated.", "Foto profil diperbarui."));
     } catch {
-      setAvatarError("Connection issue while uploading photo. Please try again.");
+      setAvatarError(
+        bi(
+          "Connection issue while uploading photo. Please try again.",
+          "Koneksi terganggu saat mengunggah foto. Silakan coba lagi."
+        )
+      );
     } finally {
       setAvatarUploading(false);
     }
@@ -169,15 +191,25 @@ export default function ProfilePage() {
       } | null;
       if (!res.ok || !json?.ok) {
         showBanner(
-          json?.error || "Unable to update Online Tech Consultant setting."
+          json?.error ||
+            bi(
+              "Unable to update Online Tech Consultant setting.",
+              "Pengaturan Konsultan Teknis Online belum bisa diperbarui."
+            )
         );
         return;
       }
       setAcceptsOnlineConsult(nextVal);
       showBanner(
         nextVal
-          ? "Online Tech Consultant (Rp 15,000) enabled."
-          : "Online Tech Consultant paused."
+          ? bi(
+              "Online Tech Consultant (Rp 15,000) enabled.",
+              "Konsultan Teknis Online (Rp 15.000) diaktifkan."
+            )
+          : bi(
+              "Online Tech Consultant paused.",
+              "Konsultan Teknis Online dijeda."
+            )
       );
     } finally {
       setTogglingConsult(false);
@@ -192,7 +224,10 @@ export default function ProfilePage() {
     if (res.ok) {
       setBaseEditorOpen(false);
       showBanner(
-        `Work base saved: ${draftBase.areaLabel} (${draftBase.serviceRadiusKm} km radius).`
+        bi(
+          `Work base saved: ${draftBase.areaLabel} (${draftBase.serviceRadiusKm} km radius).`,
+          `Area kerja tersimpan: ${draftBase.areaLabel} (jangkauan ${draftBase.serviceRadiusKm} km).`
+        )
       );
     }
   }
@@ -206,7 +241,7 @@ export default function ProfilePage() {
     router.push(nextRole === "technician" ? "/tech/jobs" : "/home");
   }
 
-  function showBanner(msg: string) {
+  function showBanner(msg: string | BilingualText) {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
@@ -214,17 +249,23 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(3rem,calc(env(safe-area-inset-top)+1.5rem))] pb-16"
+    >
+      {/* Header: same row height as the Demo pill offset so neither touches the status bar */}
+      <header className="flex min-h-10 items-center justify-between gap-3 pr-0">
         <h1 className="font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
           {t("profile.title")}
         </h1>
         <button
           type="button"
           onClick={() => setModalKey("preferences")}
-          title="Preferences & Notifications"
-          aria-label="Open preferences and notifications"
+          title={tr("Preferences & Notifications", "Preferensi & Notifikasi")}
+          aria-label={tr(
+            "Open preferences and notifications",
+            "Buka preferensi dan notifikasi"
+          )}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <SlidersHorizontal size={17} strokeWidth={1.75} />
@@ -237,7 +278,7 @@ export default function ProfilePage() {
           className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--success-border)] bg-[var(--success-bg)] px-3.5 py-2.5 text-left text-[12.5px] font-semibold text-[var(--success-fg)]"
         >
           <CheckCircle2 size={15} strokeWidth={1.75} className="shrink-0" />
-          <span>{toastMessage}</span>
+          <span>{resolveText(locale, toastMessage)}</span>
         </div>
       )}
 
@@ -289,8 +330,8 @@ export default function ProfilePage() {
                   data-testid="profile-change-avatar-btn"
                   disabled={avatarUploading}
                   onClick={() => avatarInputRef.current?.click()}
-                  aria-label="Change profile photo"
-                  title="Change profile photo"
+                  aria-label={tr("Change profile photo", "Ganti foto profil")}
+                  title={tr("Change profile photo", "Ganti foto profil")}
                   className="tm-tactile absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--bg-card)] bg-[var(--accent-primary)] text-white shadow-xs disabled:opacity-60"
                 >
                   {avatarUploading ? (
@@ -313,24 +354,26 @@ export default function ProfilePage() {
                         : "bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                     }`}
                   >
-                    {isTech ? "Technician" : "Homeowner"}
+                    {isTech ? t("common.roleTechnician") : t("common.roleHomeowner")}
                   </span>
                 </div>
 
                 {isTech ? (
                   <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12.5px] text-[var(--text-secondary)]">
-                    <span>{technicianProfile.specialty}</span>
+                    <span>{localizeSpecialty(locale, technicianProfile.specialty)}</span>
                     <span>·</span>
                     <Star
                       size={12}
                       strokeWidth={1.65}
                       className="shrink-0 fill-[#F59E0B] text-[#F59E0B]"
                     />
-                    <span>4.9 (42 jobs)</span>
+                    <span>
+                      {tr("4.9", "4,9")} ({t("common.jobsCount", { count: 42 })})
+                    </span>
                   </p>
                 ) : (
                   <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-                    Renter · {userLocation.area}
+                    {tr("Renter", "Penyewa")} · {userLocation.area}
                   </p>
                 )}
 
@@ -347,8 +390,8 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setModalKey("edit_profile")}
-                aria-label="Edit profile"
-                title="Edit Profile"
+                aria-label={tr("Edit profile", "Ubah profil")}
+                title={tr("Edit Profile", "Ubah Profil")}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
               >
                 <Pencil size={15} strokeWidth={1.75} />
@@ -357,7 +400,7 @@ export default function ProfilePage() {
 
             {avatarError && (
               <p className="mt-2 text-left text-[11.5px] font-semibold text-[var(--danger-fg)]">
-                {avatarError}
+                {resolveText(locale, avatarError)}
               </p>
             )}
 
@@ -366,10 +409,13 @@ export default function ProfilePage() {
                 <div className="mt-3.5 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
                   <div className="text-[12px]">
                     <span className="font-bold text-[var(--text-primary)]">
-                      Availability Status
+                      {tr("Availability Status", "Status Ketersediaan")}
                     </span>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Shown to nearby homeowners
+                      {tr(
+                        "Shown to nearby homeowners",
+                        "Terlihat oleh pemilik rumah di sekitar"
+                      )}
                     </p>
                   </div>
                   <button
@@ -397,10 +443,13 @@ export default function ProfilePage() {
                 <div className="mt-3 flex items-center justify-between border-t border-[var(--border-divider)] pt-3 text-left">
                   <div className="text-[12px]">
                     <span className="font-bold text-[var(--text-primary)]">
-                      Online Tech Consultant (Rp 15,000)
+                      {t("service.onlineConsultName")} ({t("service.onlineConsultPrice")})
                     </span>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Accept paid low-risk remote DIY consults
+                      {tr(
+                        "Accept paid low-risk remote DIY consults",
+                        "Terima konsultasi jarak jauh berbayar untuk masalah risiko rendah"
+                      )}
                     </p>
                   </div>
                   <button
@@ -423,7 +472,9 @@ export default function ProfilePage() {
                         }`}
                       />
                     </span>
-                    <span>{acceptsOnlineConsult ? "On" : "Off"}</span>
+                    <span>
+                      {acceptsOnlineConsult ? t("common.on") : t("common.off")}
+                    </span>
                   </button>
                 </div>
               </>
@@ -434,24 +485,30 @@ export default function ProfilePage() {
           {!authUser && (
             <section className="flex items-center justify-between gap-3 bg-[var(--bg-header)] px-4 py-3 text-left">
               <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
-                  <ArrowLeftRight size={15} strokeWidth={1.75} />
-                </span>
                 <div className="min-w-0">
                   <div className="font-display text-[13.5px] font-bold text-white">
-                    Switch Role
+                    {tr("Switch Role", "Ganti Peran")}
                   </div>
-                  <p className="truncate text-[11.5px] text-[#D6CFCB]">
-                    Currently: {isTech ? "Technician" : "Homeowner"}
+                  <p className="text-[11.5px] text-[#D6CFCB]">
+                    {t("common.currentRole", {
+                      role: isTech
+                        ? t("common.roleTechnician")
+                        : t("common.roleHomeowner"),
+                    })}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleSwitchRole}
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 text-center font-display text-[12.5px] font-bold text-white focus-visible:outline-2 focus-visible:outline-white"
               >
-                {isTech ? "To Homeowner" : "To Technician"}
+                <ArrowLeftRight size={14} strokeWidth={2} aria-hidden="true" />
+                <span>
+                  {isTech
+                    ? tr("Switch to Homeowner", "Beralih ke Pemilik Rumah")
+                    : tr("Switch to Technician", "Beralih ke Teknisi")}
+                </span>
               </button>
             </section>
           )}
@@ -470,15 +527,17 @@ export default function ProfilePage() {
                 </span>
                 <div>
                   <h2 className="font-display text-[14.5px] font-extrabold text-[var(--text-primary)]">
-                    Work Base &amp; Service Radius
+                    {t("profile.workBaseTitle")}
                   </h2>
                   <p className="text-[11.5px] text-[var(--text-secondary)]">
-                    {technicianBaseLocation.areaLabel} · Covers up to{" "}
+                    {technicianBaseLocation.areaLabel} ·{" "}
                     <span
                       data-testid="tech-profile-radius-summary"
                       className="font-bold text-[var(--text-primary)]"
                     >
-                      {technicianBaseLocation.serviceRadiusKm} km
+                      {t("profile.coverageUpTo", {
+                        km: technicianBaseLocation.serviceRadiusKm,
+                      })}
                     </span>
                   </p>
                 </div>
@@ -492,7 +551,7 @@ export default function ProfilePage() {
                 }}
                 className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
-                {baseEditorOpen ? "Cancel" : "Edit"}
+                {baseEditorOpen ? t("common.cancel") : tr("Edit", "Ubah")}
               </button>
             </div>
 
@@ -510,7 +569,9 @@ export default function ProfilePage() {
                   onClick={() => void handleSaveTechBase()}
                   className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13.5px] font-bold text-white disabled:opacity-60"
                 >
-                  {savingBase ? "Saving Work Base..." : "Save Work Base & Radius"}
+                  {savingBase
+                    ? tr("Saving Work Base...", "Menyimpan Area Kerja...")
+                    : tr("Save Work Base & Radius", "Simpan Area Kerja & Jangkauan")}
                 </button>
               </div>
             )}
@@ -530,10 +591,15 @@ export default function ProfilePage() {
               </div>
               <div>
                 <h2 className="font-display text-[14.5px] font-bold text-[var(--text-primary)]">
-                  Verified Standards
+                  {isTech
+                    ? tr("Verified Standards", "Standar Verifikasi")
+                    : tr("Verified Technician Guarantee", "Jaminan Teknisi Terverifikasi")}
                 </h2>
                 <p className="text-[11.5px] text-[var(--text-secondary)]">
-                  Multi-tier identity, skill &amp; booking checks
+                  {tr(
+                    "Multi-tier identity, skill & booking checks",
+                    "Cek berlapis untuk identitas, keahlian & pesanan"
+                  )}
                 </p>
               </div>
             </div>
@@ -545,7 +611,11 @@ export default function ProfilePage() {
           </div>
 
           <div className="mt-2.5 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar min-[410px]:gap-1.5">
-            {["KTP ID Check", "Skill Vetted", "Verified Jobs"].map(
+            {[
+              tr("KTP ID Check", "Cek KTP"),
+              tr("Skill Vetted", "Keahlian Teruji"),
+              tr("Verified Jobs", "Tugas Terverifikasi"),
+            ].map(
               (badge) => (
                 <span
                   key={badge}
@@ -575,10 +645,13 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Payment Protection
+                {tr("Payment Protection", "Perlindungan Pembayaran")}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
-                Repair payment held until you approve
+                {tr(
+                  "Repair payment held until you approve",
+                  "Biaya perbaikan ditahan sampai Anda setuju"
+                )}
               </div>
             </div>
             <ChevronRight
@@ -598,17 +671,20 @@ export default function ProfilePage() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--text-primary)]">
-                <span>Saved Home Location</span>
+                <span>{tr("Saved Home Location", "Lokasi Rumah Tersimpan")}</span>
                 {savedHomeLocation && (
                   <span className="rounded border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[9.5px] font-bold leading-none text-[var(--success-fg)]">
-                    Saved
+                    {tr("Saved", "Tersimpan")}
                   </span>
                 )}
               </div>
-              <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
+              <div className="break-words text-[11.5px] text-[var(--text-secondary)]">
                 {savedHomeLocation
                   ? `${savedHomeLocation.area} · ${savedHomeLocation.address}`
-                  : "Not set yet — tap to pin your home"}
+                  : tr(
+                      "Not set yet — tap to pin your home",
+                      "Belum diatur — ketuk untuk menandai rumah"
+                    )}
               </div>
             </div>
             <ChevronRight
@@ -635,7 +711,7 @@ export default function ProfilePage() {
               <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
                 {isTech
                   ? `${primaryPayout?.bankName} ${primaryPayout?.maskedNumber}`
-                  : "QRIS Instant & Virtual Account"}
+                  : tr("QRIS Instant & Virtual Account", "QRIS Instan & Virtual Account")}
               </div>
             </div>
             <ChevronRight
@@ -659,8 +735,14 @@ export default function ProfilePage() {
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
                 {consentAt
-                  ? "Consent recorded · Location & data controls"
-                  : "Review consent · Location & data controls"}
+                  ? tr(
+                      "Consent recorded · Location & data controls",
+                      "Persetujuan tercatat · Atur lokasi & data"
+                    )
+                  : tr(
+                      "Review consent · Location & data controls",
+                      "Tinjau persetujuan · Atur lokasi & data"
+                    )}
               </div>
             </div>
             <ChevronRight
@@ -683,7 +765,10 @@ export default function ProfilePage() {
                 {t("profile.helpTitle")}
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
-                Report an issue or contact support
+                {tr(
+                  "Report an issue or contact support",
+                  "Laporkan masalah atau hubungi tim bantuan"
+                )}
               </div>
             </div>
             <ChevronRight
@@ -718,8 +803,14 @@ export default function ProfilePage() {
               </div>
               <div className="text-[11.5px] text-[var(--text-secondary)]">
                 {isTech
-                  ? "Preview 3-step technician workflow guide"
-                  : "Preview first-time onboarding and home tour"}
+                  ? tr(
+                      "Preview 3-step technician workflow guide",
+                      "Lihat lagi panduan 3 langkah kerja teknisi"
+                    )
+                  : tr(
+                      "Preview first-time onboarding and home tour",
+                      "Lihat lagi panduan awal dan tur beranda"
+                    )}
               </div>
             </div>
             <ChevronRight
@@ -755,7 +846,9 @@ export default function ProfilePage() {
               aria-pressed={locale === "en"}
               onClick={() => {
                 setLocale("en");
-                showBanner("Language updated to English.");
+                showBanner(
+                  bi("Language updated to English.", "Bahasa diubah ke English.")
+                );
               }}
               className={`flex h-9 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
                 locale === "en"
@@ -771,7 +864,12 @@ export default function ProfilePage() {
               aria-pressed={locale === "id"}
               onClick={() => {
                 setLocale("id");
-                showBanner("Bahasa diubah ke Bahasa Indonesia.");
+                showBanner(
+                  bi(
+                    "Language updated to Bahasa Indonesia.",
+                    "Bahasa diubah ke Bahasa Indonesia."
+                  )
+                );
               }}
               className={`flex h-9 items-center justify-center rounded-lg text-[12px] font-bold transition-colors ${
                 locale === "id"
@@ -826,8 +924,12 @@ export default function ProfilePage() {
           const res = await resetDemo();
           showBanner(
             res.ok
-              ? "Demo data restored to starting state."
-              : res.error || "Unable to reset demo data."
+              ? bi(
+                  "Demo data restored to starting state.",
+                  "Data demo sudah kembali ke kondisi awal."
+                )
+              : res.error ||
+                  bi("Unable to reset demo data.", "Data demo belum bisa diatur ulang.")
           );
         }}
       />
@@ -839,7 +941,12 @@ export default function ProfilePage() {
         showAcceptAction={!consentAt}
         onAccept={() => {
           recordConsent();
-          showBanner("Privacy & Data Ethics consent recorded.");
+          showBanner(
+            bi(
+              "Privacy & Data Ethics consent recorded.",
+              "Persetujuan Privasi & Etika Data tercatat."
+            )
+          );
         }}
         consentAt={consentAt}
         liveGpsActive={liveGpsActive}

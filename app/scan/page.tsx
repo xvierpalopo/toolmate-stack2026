@@ -23,6 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import { HandyMascot } from "@/components/HandyMascot";
+import { HomeownerStepIndicator } from "@/components/HomeownerStepIndicator";
 import { TriageLoadingCard } from "@/components/TriageLoadingCard";
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { ActiveBookingBanner } from "@/components/ActiveBookingBanner";
@@ -36,25 +37,43 @@ import { getFallbackTriageResult } from "@/lib/demoFallback";
 import { supabase } from "@/lib/supabase";
 import type { HandyTriageResult, TradeCategory } from "@/types/database";
 
-const SYMPTOMS_LIST: { label: string; hazard: boolean }[] = [
-  { label: "Water dripping from indoor unit", hazard: false },
-  { label: "Near electrical outlet / socket", hazard: true },
-  { label: "Strange burning smell or sparks", hazard: true },
-  { label: "Weak cooling / blowing warm air", hazard: false },
-  { label: "Pipe leak or clogged drain", hazard: false },
-  { label: "MCB breaker trips repeatedly", hazard: true },
-];
-
-const CATEGORY_LABELS: Record<TradeCategory, string> = {
-  ac: "AC Repair",
-  plumbing: "Plumbing",
-  electrical: "Electrical",
-};
-
-const CATEGORY_OPTIONS: { id: TradeCategory; label: string }[] = [
-  { id: "ac", label: "AC Repair" },
-  { id: "plumbing", label: "Plumbing" },
-  { id: "electrical", label: "Electrical" },
+const SYMPTOMS_LIST: { value: string; en: string; id: string; hazard: boolean }[] = [
+  {
+    value: "Water dripping from indoor unit",
+    en: "Water dripping from indoor unit",
+    id: "Air menetes dari unit indoor",
+    hazard: false,
+  },
+  {
+    value: "Near electrical outlet / socket",
+    en: "Near electrical outlet / socket",
+    id: "Dekat stopkontak / colokan listrik",
+    hazard: true,
+  },
+  {
+    value: "Strange burning smell or sparks",
+    en: "Strange burning smell or sparks",
+    id: "Bau gosong atau percikan api",
+    hazard: true,
+  },
+  {
+    value: "Weak cooling / blowing warm air",
+    en: "Weak cooling / blowing warm air",
+    id: "Kurang dingin / keluar angin hangat",
+    hazard: false,
+  },
+  {
+    value: "Pipe leak or clogged drain",
+    en: "Pipe leak or clogged drain",
+    id: "Pipa bocor atau saluran mampet",
+    hazard: false,
+  },
+  {
+    value: "MCB breaker trips repeatedly",
+    en: "MCB breaker trips repeatedly",
+    id: "MCB listrik sering jeglek",
+    hazard: true,
+  },
 ];
 
 const DEFAULT_SYMPTOMS_BY_CATEGORY: Record<TradeCategory, string[]> = {
@@ -63,16 +82,24 @@ const DEFAULT_SYMPTOMS_BY_CATEGORY: Record<TradeCategory, string[]> = {
   electrical: ["MCB breaker trips repeatedly"],
 };
 
-const PLACEHOLDER_BY_CATEGORY: Record<TradeCategory, string> = {
-  ac: "e.g., Bedroom AC indoor unit leaking water right above the wall outlet",
-  plumbing: "e.g., Kitchen sink pipe dripping steadily into the cabinet below",
-  electrical: "e.g., Bedroom MCB breaker trips every time the AC turns on",
+const PLACEHOLDER_BY_CATEGORY: Record<TradeCategory, { en: string; id: string }> = {
+  ac: {
+    en: "e.g., Bedroom AC indoor unit leaking water right above the wall outlet",
+    id: "Contoh: Unit indoor AC kamar bocor air tepat di atas stopkontak",
+  },
+  plumbing: {
+    en: "e.g., Kitchen sink pipe dripping steadily into the cabinet below",
+    id: "Contoh: Pipa wastafel dapur menetes terus ke kabinet di bawahnya",
+  },
+  electrical: {
+    en: "e.g., Bedroom MCB breaker trips every time the AC turns on",
+    id: "Contoh: MCB kamar selalu jeglek setiap kali AC dinyalakan",
+  },
 };
 
 const SAMPLE_AC_LEAK_PHOTO = {
   url: "/demo/ac-leaking.jpg",
   fileName: "sample-ac-leaking.jpg",
-  label: "Use Sample Photo (AC Leak)",
   category: "ac" as TradeCategory,
 };
 
@@ -141,7 +168,9 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
 
 function ScanIssueInner() {
   const router = useRouter();
-  const { locale } = useLanguage();
+  const { locale, t, tr } = useLanguage();
+  const getCategoryLabel = (cat: TradeCategory) =>
+    cat === "ac" ? t("service.ac") : cat === "plumbing" ? t("service.plumbing") : t("service.electrical");
   const searchParams = useSearchParams();
   const queryCategory = parseQueryCategory(searchParams.get("category"));
   const queryPreferredTech = searchParams.get("preferredTech")?.trim() || null;
@@ -408,7 +437,7 @@ function ScanIssueInner() {
     try {
       baseTextRef.current = triageInput.description.trim();
       const recognition = new Ctor();
-      recognition.lang = "en-US";
+      recognition.lang = locale === "id" ? "id-ID" : "en-US";
       recognition.continuous = false;
       recognition.interimResults = true;
       recognition.onresult = (event) => {
@@ -599,20 +628,25 @@ function ScanIssueInner() {
   }
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+    <div
+      data-i18n-native="true"
+      className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16"
+    >
       {/* Top Row */}
       <div className={`flex items-center gap-3 ${!authUser ? "pr-[84px]" : ""}`}>
         <Link
           href="/home"
-          aria-label="Back to Home"
+          aria-label={tr("Back to Home", "Kembali ke Beranda")}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[#E63E32]"
         >
           <ChevronLeft size={18} strokeWidth={1.75} />
         </Link>
         <h1 className="font-display text-[19px] font-extrabold text-[var(--text-primary)]">
-          Scan Issue
+          {tr("Scan Issue", "Foto & Cek Masalah")}
         </h1>
       </div>
+
+      <HomeownerStepIndicator currentStep={1} className="mt-3" />
 
       <ActiveBookingBanner className="mt-3" />
 
@@ -622,27 +656,30 @@ function ScanIssueInner() {
         <div className="min-w-0 flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-left">
           <div className="text-[11px] font-bold text-[var(--accent-primary)]">Handy</div>
           <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--text-primary)]">
-            Handy checks safety hazards &amp; matches verified local pros.
+            {tr(
+              "Handy checks safety hazards & matches verified local pros.",
+              "Handy membantu cek potensi bahaya & mencocokkan teknisi terverifikasi terdekat."
+            )}
           </p>
         </div>
       </section>
 
       {/* Category Context Pills */}
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {CATEGORY_OPTIONS.map((opt) => {
-          const active = activeCategory === opt.id;
+        {(["ac", "plumbing", "electrical"] as const).map((catId) => {
+          const active = activeCategory === catId;
           return (
             <button
-              key={opt.id}
+              key={catId}
               type="button"
-              onClick={() => handleSelectCategory(opt.id)}
+              onClick={() => handleSelectCategory(catId)}
               className={`tm-tab-morph active:scale-[0.97] rounded-lg border px-3 py-1.5 text-[12px] font-bold ${
                 active
                   ? "border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]"
                   : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               }`}
             >
-              {opt.label}
+              {getCategoryLabel(catId)}
             </button>
           );
         })}
@@ -662,10 +699,10 @@ function ScanIssueInner() {
               </span>
               <div>
                 <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-                  Tap to add issue photo
+                  {tr("Tap to add issue photo", "Ketuk untuk tambah foto masalah")}
                 </p>
                 <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                  Camera, gallery, or sample photo
+                  {tr("Camera, gallery, or sample photo", "Kamera, galeri, atau foto contoh")}
                 </p>
               </div>
             </button>
@@ -675,22 +712,22 @@ function ScanIssueInner() {
               className="tm-tactile flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:border-[#E63E32]/40 hover:text-[var(--accent-primary)]"
             >
               <Sparkles size={13} strokeWidth={2} className="text-[var(--accent-primary)]" />
-              <span>{SAMPLE_AC_LEAK_PHOTO.label}</span>
+              <span>{tr("Use Sample Photo (AC Leak)", "Pakai Foto Contoh (AC Bocor)")}</span>
             </button>
           </div>
         ) : (
           <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-header)]">
             <img
               src={triageInput.photoUrl}
-              alt="Issue photo preview"
+              alt={tr("Issue photo preview", "Pratinjau foto masalah")}
               className="h-full w-full object-cover"
             />
             <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] backdrop-blur-xs">
               <Check size={12} strokeWidth={2.2} className="text-[var(--success-fg)]" />
               <span>
                 {triageInput.photoUrl === SAMPLE_AC_LEAK_PHOTO.url
-                  ? "Sample: AC Leak"
-                  : "Photo attached"}
+                  ? tr("Sample: AC Leak", "Contoh: AC Bocor")
+                  : tr("Photo attached", "Foto terlampir")}
               </span>
             </div>
             <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
@@ -700,12 +737,12 @@ function ScanIssueInner() {
                 className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#302421]/85 px-2.5 text-[11.5px] font-bold text-white backdrop-blur-xs transition-colors hover:bg-[var(--bg-header)] focus-visible:outline-2 focus-visible:outline-white"
               >
                 <RotateCcw size={12} strokeWidth={1.9} />
-                <span>Change</span>
+                <span>{tr("Change", "Ganti")}</span>
               </button>
               <button
                 type="button"
                 onClick={handleRemovePhoto}
-                aria-label="Remove photo"
+                aria-label={tr("Remove photo", "Hapus foto")}
                 className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#302421]/85 text-white backdrop-blur-xs transition-colors hover:bg-[var(--accent-primary)] focus-visible:outline-2 focus-visible:outline-white"
               >
                 <X size={15} strokeWidth={2} />
@@ -738,14 +775,17 @@ function ScanIssueInner() {
             htmlFor="triage-notes"
             className="font-display text-[13.5px] font-bold text-[var(--text-primary)]"
           >
-            Optional Description
+            {tr("Optional Description", "Keterangan Tambahan")}
           </label>
           <span className="text-[11.5px] font-medium text-[var(--text-subtle)]">
-            Optional
+            {tr("Optional", "Opsional")}
           </span>
         </div>
         <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-          Add sounds, smells, or hazards not visible in the photo
+          {tr(
+            "Add sounds, smells, or hazards not visible in the photo",
+            "Tambahkan suara, bau, atau bahaya yang tidak terlihat di foto"
+          )}
         </p>
 
         <div className="relative mt-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 pt-3 pb-2.5 focus-within:border-[var(--accent-primary)]">
@@ -760,13 +800,19 @@ function ScanIssueInner() {
                 description: e.target.value.slice(0, 300),
               }))
             }
-            placeholder={PLACEHOLDER_BY_CATEGORY[activeCategory]}
+            placeholder={
+              locale === "id"
+                ? PLACEHOLDER_BY_CATEGORY[activeCategory].id
+                : PLACEHOLDER_BY_CATEGORY[activeCategory].en
+            }
             className="w-full resize-none bg-transparent pr-11 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] focus:outline-none"
           />
           <div className="mt-1 flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-[var(--text-subtle)]">
               {listening ? (
-                <span className="font-bold text-[var(--accent-primary)]">Listening…</span>
+                <span className="font-bold text-[var(--accent-primary)]">
+                  {tr("Listening…", "Mendengarkan…")}
+                </span>
               ) : (
                 `${triageInput.description.length} / 300`
               )}
@@ -779,17 +825,17 @@ function ScanIssueInner() {
               aria-pressed={listening}
               aria-label={
                 !speechSupported
-                  ? "Voice input not supported in this browser"
+                  ? tr("Voice input not supported in this browser", "Input suara tidak didukung di browser ini")
                   : listening
-                    ? "Stop voice input"
-                    : "Start voice input"
+                    ? tr("Stop voice input", "Hentikan input suara")
+                    : tr("Start voice input", "Mulai input suara")
               }
               title={
                 !speechSupported
-                  ? "Voice input not supported in this browser"
+                  ? tr("Voice input not supported in this browser", "Input suara tidak didukung di browser ini")
                   : listening
-                    ? "Tap to stop listening"
-                    : "Speak your issue description"
+                    ? tr("Tap to stop listening", "Ketuk untuk berhenti")
+                    : tr("Speak your issue description", "Ucapkan keluhan Anda")
               }
               className={`tm-tactile relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:cursor-not-allowed disabled:opacity-40 ${
                 listening
@@ -816,19 +862,19 @@ function ScanIssueInner() {
       {/* Confirm Symptoms */}
       <section className="mt-4 text-left">
         <h2 className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-          Confirm Symptoms{" "}
+          {tr("Confirm Symptoms", "Konfirmasi Gejala")}{" "}
           <span className="font-normal text-[var(--text-subtle)]">
-            (Tap all that apply)
+            {tr("(Tap all that apply)", "(Pilih semua yang sesuai)")}
           </span>
         </h2>
         <div className="mt-2 space-y-2">
           {SYMPTOMS_LIST.map((sym) => {
-            const checked = triageInput.symptoms.includes(sym.label);
+            const checked = triageInput.symptoms.includes(sym.value);
             return (
               <button
-                key={sym.label}
+                key={sym.value}
                 type="button"
-                onClick={() => toggleSymptom(sym.label)}
+                onClick={() => toggleSymptom(sym.value)}
                 className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                   checked
                     ? "border-[var(--accent-primary)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
@@ -846,7 +892,7 @@ function ScanIssueInner() {
                     {checked && <Check size={10} strokeWidth={2.5} />}
                   </span>
                   <span className="min-w-0 truncate text-[12.5px] font-semibold">
-                    {sym.label}
+                    {locale === "id" ? sym.id : sym.en}
                   </span>
                 </span>
                 {sym.hazard && (
@@ -883,7 +929,7 @@ function ScanIssueInner() {
               className="tm-tactile flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[14.5px] font-bold text-white transition-opacity focus-visible:outline-2 focus-visible:outline-[#E63E32] disabled:opacity-60"
             >
               <ShieldCheck size={18} strokeWidth={1.9} className="shrink-0" />
-              <span>Analyze Issue</span>
+              <span>{tr("Analyze Issue", "Cek Masalah")}</span>
             </button>
           </div>
         </div>
@@ -905,9 +951,9 @@ function ScanIssueInner() {
       <FloatingBottomSheet
         open={mismatchPending !== null}
         onClose={() => setMismatchPending(null)}
-        title="Check Service Category"
-        subtitle="Confirm the trade before viewing your safety brief"
-        ariaLabel="Confirm service category"
+        title={tr("Check Service Category", "Cek Kategori Layanan")}
+        subtitle={tr("Confirm the trade before viewing your consultation report", "Pastikan kategori layanan sebelum melihat laporan konsultasi")}
+        ariaLabel={tr("Confirm service category", "Konfirmasi kategori layanan")}
         footer={
           mismatchPending ? (
             <div className="space-y-2">
@@ -923,7 +969,7 @@ function ScanIssueInner() {
                 }
                 className="tm-tactile flex h-12 w-full items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[14px] font-bold text-white"
               >
-                Switch to {CATEGORY_LABELS[mismatchPending.detectedCategory]}
+                {tr("Switch to", "Pindah ke")} {getCategoryLabel(mismatchPending.detectedCategory)}
               </button>
               <button
                 type="button"
@@ -937,7 +983,7 @@ function ScanIssueInner() {
                 }
                 className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
-                Keep {CATEGORY_LABELS[mismatchPending.selectedCategory]}
+                {tr("Keep", "Tetap pakai")} {getCategoryLabel(mismatchPending.selectedCategory)}
               </button>
             </div>
           ) : null
@@ -946,27 +992,27 @@ function ScanIssueInner() {
         {mismatchPending && (
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-left">
             <p className="text-[13px] font-semibold leading-relaxed text-[var(--text-primary)]">
-              This looks like{" "}
+              {tr("This looks like ", "Masalah ini terlihat seperti ")}
               <span className="font-extrabold text-[var(--accent-primary)]">
-                {CATEGORY_LABELS[mismatchPending.detectedCategory]}
+                {getCategoryLabel(mismatchPending.detectedCategory)}
               </span>{" "}
-              instead of{" "}
+              {tr("instead of ", "bukan ")}
               <span className="font-extrabold">
-                {CATEGORY_LABELS[mismatchPending.selectedCategory]}
+                {getCategoryLabel(mismatchPending.selectedCategory)}
               </span>
-              . Which one should we use?
+              {tr(". Which one should we use?", ". Mau pakai yang mana?")}
             </p>
           </div>
         )}
       </FloatingBottomSheet>
 
-      {/* Photo Action Sheet (No red AI Photo Triage badge) */}
+      {/* Photo Action Sheet */}
       <FloatingBottomSheet
         open={photoSheetOpen}
         onClose={() => setPhotoSheetOpen(false)}
-        title="Add Issue Photo"
-        subtitle="Clear photos help Handy flag safety hazards."
-        ariaLabel="Add issue photo"
+        title={tr("Add Issue Photo", "Tambah Foto Masalah")}
+        subtitle={tr("Clear photos help Handy flag safety hazards.", "Foto yang jelas membantu Handy mengecek potensi bahaya.")}
+        ariaLabel={tr("Add issue photo", "Tambah foto masalah")}
       >
         <div className="space-y-2.5">
           <button
@@ -980,10 +1026,10 @@ function ScanIssueInner() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-                Take Photo
+                {tr("Take Photo", "Ambil Foto")}
               </p>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Use your device camera
+                {tr("Use your device camera", "Gunakan kamera perangkat Anda")}
               </p>
             </div>
           </button>
@@ -1001,10 +1047,10 @@ function ScanIssueInner() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-                Choose from Gallery / Files
+                {tr("Choose from Gallery / Files", "Pilih dari Galeri / File")}
               </p>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Pick an existing photo
+                {tr("Pick an existing photo", "Pilih foto yang sudah ada")}
               </p>
             </div>
           </button>
@@ -1019,10 +1065,10 @@ function ScanIssueInner() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
-                {SAMPLE_AC_LEAK_PHOTO.label}
+                {tr("Use Sample Photo (AC Leak)", "Pakai Foto Contoh (AC Bocor)")}
               </p>
               <p className="text-[12px] text-[var(--text-secondary)]">
-                Leaking AC indoor unit near a wall outlet
+                {tr("Leaking AC indoor unit near a wall outlet", "Unit indoor AC bocor di dekat stopkontak")}
               </p>
             </div>
           </button>
@@ -1034,17 +1080,17 @@ function ScanIssueInner() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Live camera viewfinder"
+          aria-label={tr("Live camera viewfinder", "Kamera langsung")}
           className="fixed inset-0 z-[75] mx-auto flex w-full max-w-[var(--tm-shell-w)] flex-col bg-[#161110] text-white"
         >
           <div className="flex items-center justify-between px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-3">
             <span className="font-display text-[15px] font-bold">
-              Take Issue Photo
+              {tr("Take Issue Photo", "Ambil Foto Masalah")}
             </span>
             <button
               type="button"
               onClick={closeCamera}
-              aria-label="Close camera"
+              aria-label={tr("Close camera", "Tutup kamera")}
               className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
             >
               <X size={18} strokeWidth={2} />
@@ -1083,7 +1129,7 @@ export default function ScanIssuePage() {
   return (
     <Suspense
       fallback={
-        <div className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
+        <div data-i18n-native="true" className="flex w-full flex-1 flex-col bg-[var(--bg-canvas)] px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-16">
           <div className="h-9 w-9 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)]" />
         </div>
       }

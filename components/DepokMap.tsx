@@ -2,19 +2,25 @@
 
 import React from "react";
 import dynamic from "next/dynamic";
+import { useLanguage } from "@/components/LanguageProvider";
 import type { TechnicianDirectoryItem } from "@/lib/demoFallback";
+
+function MapLoadingFallback() {
+  const { tr } = useLanguage();
+  return (
+    <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)]">
+      <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+        {tr("Loading map...", "Memuat peta...")}
+      </span>
+    </div>
+  );
+}
 
 const InteractiveLeafletMap = dynamic(
   () => import("@/components/InteractiveLeafletMap"),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)]">
-        <span className="text-[12px] font-medium text-[var(--text-secondary)]">
-          Loading map...
-        </span>
-      </div>
-    ),
+    loading: () => <MapLoadingFallback />,
   }
 );
 

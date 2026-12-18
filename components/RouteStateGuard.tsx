@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, RefreshCw } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 interface RouteStateGuardProps {
   currentLabel: string;
@@ -15,11 +16,19 @@ interface RouteStateGuardProps {
 export function RouteStateGuard({
   currentLabel,
   targetHref,
-  targetCta = "Open Current Step",
-  description = "This booking has moved to a different step. We synced the latest status so you don't repeat an outdated action.",
+  targetCta,
+  description,
   autoRedirectMs,
 }: RouteStateGuardProps) {
   const router = useRouter();
+  const { tr } = useLanguage();
+  const resolvedCta = targetCta ?? tr("Open Current Step", "Buka Langkah Saat Ini");
+  const resolvedDescription =
+    description ??
+    tr(
+      "This booking has moved to a different step. We synced the latest status so you don't repeat an outdated action.",
+      "Pesanan ini sudah pindah ke langkah lain. Status terbaru sudah kami sinkronkan agar Anda tidak mengulang langkah lama."
+    );
 
   useEffect(() => {
     if (!autoRedirectMs || autoRedirectMs <= 0) return;
@@ -41,7 +50,7 @@ export function RouteStateGuard({
         </div>
         <div className="min-w-0">
           <p className="text-xs font-medium text-[var(--text-subtle)]">
-            Status synced
+            {tr("Status synced", "Status diperbarui")}
           </p>
           <h2 className="truncate font-display text-base font-bold text-[var(--text-primary)]">
             {currentLabel}
@@ -50,7 +59,7 @@ export function RouteStateGuard({
       </div>
 
       <p className="mb-4 text-sm leading-relaxed text-[var(--text-secondary)]">
-        {description}
+        {resolvedDescription}
       </p>
 
       <button
@@ -58,7 +67,7 @@ export function RouteStateGuard({
         onClick={() => router.replace(targetHref)}
         className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 py-3 text-sm font-semibold text-white transition-transform active:scale-[0.98]"
       >
-        <span>{targetCta}</span>
+        <span>{resolvedCta}</span>
         <ArrowRight className="h-4 w-4" />
       </button>
     </section>

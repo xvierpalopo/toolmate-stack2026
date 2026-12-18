@@ -435,35 +435,60 @@ export async function POST(request: Request) {
       }
     }
 
-    const { data: existingPilotTechSlots } = await admin
-      .from("availability_slots")
-      .select("id, slot_start, slot_end, is_locked, travel_buffer_minutes")
-      .in("technician_id", pilotTechIds);
-
     const existingSlotMap = new Map<
       string,
       { id: string; is_locked?: boolean }
     >();
-    for (const s of (existingPilotTechSlots ?? []) as Array<{
-      id?: unknown;
-      is_locked?: unknown;
-    }>) {
-      if (typeof s.id === "string" && s.id) {
-        existingSlotMap.set(s.id, {
-          id: s.id,
-          is_locked: Boolean(s.is_locked),
-        });
+    const SLOT_SCAN_PAGE_SIZE = 500;
+    const MAX_SCAN_PAGES_PER_PASS = 100;
+    const MAX_CLEANUP_PASSES = 10;
+
+    for (let pass = 0; pass < MAX_CLEANUP_PASSES; pass += 1) {
+      const removableExtraSlotIds: string[] = [];
+
+      for (let page = 0; page < MAX_SCAN_PAGES_PER_PASS; page += 1) {
+        const from = page * SLOT_SCAN_PAGE_SIZE;
+        const to = from + SLOT_SCAN_PAGE_SIZE - 1;
+        const { data: slotPage, error: slotPageErr } = await admin
+          .from("availability_slots")
+          .select("id, is_locked")
+          .in("technician_id", pilotTechIds)
+          .order("id", { ascending: true })
+          .range(from, to);
+
+        if (slotPageErr) {
+          return apiError(
+            `Failed to query pilot availability_slots: ${slotPageErr.message}`,
+            "DEMO_RESET_FAILED",
+            500
+          );
+        }
+
+        const rowsInPage = (slotPage ?? []) as Array<{
+          id?: unknown;
+          is_locked?: unknown;
+        }>;
+        for (const s of rowsInPage) {
+          if (typeof s.id !== "string" || !s.id) continue;
+          if (allSlotIdSet.has(s.id) || referencedSlotIds.has(s.id)) {
+            existingSlotMap.set(s.id, {
+              id: s.id,
+              is_locked: Boolean(s.is_locked),
+            });
+          } else {
+            removableExtraSlotIds.push(s.id);
+          }
+        }
+
+        if (rowsInPage.length < SLOT_SCAN_PAGE_SIZE) {
+          break;
+        }
       }
-    }
 
-    const removableExtraSlotIds = (existingPilotTechSlots ?? [])
-      .map((s: { id?: unknown }) => (typeof s.id === "string" ? s.id : null))
-      .filter(
-        (id): id is string =>
-          id !== null && !allSlotIdSet.has(id) && !referencedSlotIds.has(id)
-      );
+      if (removableExtraSlotIds.length === 0) {
+        break;
+      }
 
-    if (removableExtraSlotIds.length > 0) {
       for (const batch of chunkArray(removableExtraSlotIds, 50)) {
         const { error: extraSlotsErr } = await admin
           .from("availability_slots")

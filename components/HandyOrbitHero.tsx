@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { useLanguage } from "@/components/LanguageProvider";
 import { HandyMascot } from "@/components/HandyMascot";
 
 interface CloudToolSpec {
@@ -219,6 +220,7 @@ export function HandyOrbitHero({
   pose = "happy",
 }: HandyOrbitHeroProps) {
   const [tapCount, setTapCount] = useState(0);
+  const { tr } = useLanguage();
   const isLogin = variant === "login";
   const stageH = isLogin ? 248 : 316;
   const maxW = isLogin ? 328 : 364;
@@ -268,7 +270,7 @@ export function HandyOrbitHero({
                 >
                   <Image
                     src={tool.src}
-                    alt={tool.alt}
+                    alt=""
                     width={sz}
                     height={sz}
                     loading="eager"
@@ -369,7 +371,7 @@ export function HandyOrbitHero({
       {/* Large centered floating Handy mascot with tap micro-bounce */}
       <button
         type="button"
-        aria-label="Handy mascot"
+        aria-label={tr("Handy mascot", "Maskot Handy")}
         onClick={() => setTapCount((c) => c + 1)}
         style={{ width: handySize, height: handySize }}
         className="tm-handy-hover relative z-10 flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"

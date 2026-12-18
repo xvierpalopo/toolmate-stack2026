@@ -15,7 +15,14 @@ import {
 import { FloatingBottomSheet } from "@/components/FloatingBottomSheet";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useDemoApp } from "@/components/DemoAppProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import { resolveTechnicianAvatarUrl } from "@/lib/avatars";
+import {
+  localizeExperience,
+  localizeRelativeDate,
+  localizeSpecialty,
+  localizeUiText,
+} from "@/lib/demoLocalization";
 import {
   getTechnicianCertificationBadge,
   resolveTechnicianVerification,
@@ -49,6 +56,7 @@ export function TechnicianTrustSheet({
   onSelect,
   onClose,
 }: TechnicianTrustSheetProps) {
+  const { locale, t, tr } = useLanguage();
   const { dynamicReviews } = useDemoApp();
   const [sortBy, setSortBy] = useState<ReviewSortMode>("latest");
   const [showAllReviews, setShowAllReviews] = useState(false);
@@ -113,13 +121,17 @@ export function TechnicianTrustSheet({
         setSortBy("latest");
         onClose();
       }}
-      title={technician ? technician.name : "Technician Profile"}
+      title={technician ? technician.name : tr("Technician Profile", "Profil Teknisi")}
       subtitle={
         technician
-          ? `${technician.specialty}${experienceYears ? ` · ${experienceYears}` : ""}`
+          ? `${localizeSpecialty(locale, technician.specialty)}${
+              experienceYears
+                ? ` · ${locale === "id" ? `Pengalaman ${localizeExperience("id", experienceYears)}` : experienceYears}`
+                : ""
+            }`
           : undefined
       }
-      ariaLabel="Technician profile, verification, and reviews"
+      ariaLabel={tr("Technician profile, verification, and reviews", "Profil, verifikasi, dan ulasan teknisi")}
       footer={
         onSelect && technician ? (
           <div className="flex gap-2.5">
@@ -128,14 +140,14 @@ export function TechnicianTrustSheet({
               onClick={onClose}
               className="flex h-11 flex-1 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 font-display text-[13.5px] font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
             >
-              Close
+              {t("common.close")}
             </button>
             <button
               type="button"
               onClick={onSelect}
               className="tm-tactile flex h-11 flex-[1.6] items-center justify-center rounded-xl bg-[var(--accent-primary)] px-4 text-center font-display text-[13.5px] font-bold text-white"
             >
-              Select {technician.name}
+              {tr(`Select ${technician.name}`, `Pilih ${technician.name}`)}
             </button>
           </div>
         ) : (
@@ -144,7 +156,7 @@ export function TechnicianTrustSheet({
             onClick={onClose}
             className="tm-tactile flex h-11 w-full items-center justify-center rounded-xl bg-[var(--bg-header)] px-4 text-center font-display text-[13.5px] font-bold text-white"
           >
-            Done
+            {tr("Done", "Selesai")}
           </button>
         )
       }
@@ -172,9 +184,11 @@ export function TechnicianTrustSheet({
                 )}
               </div>
               <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                {technician.specialty}
-                {experienceYears ? ` · ${experienceYears}` : ""} ·{" "}
-                {technician.area}
+                {localizeSpecialty(locale, technician.specialty)}
+                {experienceYears
+                  ? ` · ${locale === "id" ? `Pengalaman ${localizeExperience("id", experienceYears)}` : experienceYears}`
+                  : ""}{" "}
+                · {technician.area}
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] font-semibold">
                 <span className="inline-flex items-center gap-1 text-[var(--text-primary)]">
@@ -185,7 +199,7 @@ export function TechnicianTrustSheet({
                   />
                   <span>
                     {reviewSummary.averageRating.toFixed(1)} (
-                    {reviewSummary.totalReviews} reviews)
+                    {reviewSummary.totalReviews} {tr("reviews", "ulasan")})
                   </span>
                 </span>
                 <span className="text-[var(--text-subtle)]">·</span>
@@ -195,7 +209,7 @@ export function TechnicianTrustSheet({
                     strokeWidth={1.85}
                     className="text-[var(--accent-primary)]"
                   />
-                  <span>Covers up to {serviceRadiusKm} km</span>
+                  <span>{t("profile.coverageUpTo", { km: serviceRadiusKm })}</span>
                 </span>
               </div>
             </div>
@@ -210,19 +224,19 @@ export function TechnicianTrustSheet({
                 </span>
                 <div>
                   <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                    Tier 1 · Identity Verified
+                    {tr("Tier 1 · Identity Verified", "Lapis 1 · Identitas Terverifikasi")}
                   </div>
                   <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                     {profile.tier1_identity.ktp_verified
-                      ? "KTP Identity & Selfie Verified"
-                      : "Identity Pending"}
+                      ? tr("KTP Identity & Selfie Verified", "KTP & Selfie Terverifikasi")
+                      : tr("Identity Pending", "Menunggu Verifikasi Identitas")}
                   </div>
                 </div>
               </div>
               {profile.tier1_identity.ktp_verified && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#15803D]/30 bg-[var(--success-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--success-fg)]">
                   <BadgeCheck size={11} strokeWidth={2} />
-                  <span>Verified</span>
+                  <span>{tr("Verified", "Terverifikasi")}</span>
                 </span>
               )}
             </div>
@@ -235,7 +249,7 @@ export function TechnicianTrustSheet({
                   className="shrink-0 text-[var(--accent-primary)]"
                 />
                 <span className="text-[var(--text-secondary)]">
-                  Base Area:
+                  {tr("Base Area:", "Area Asal:")}
                 </span>
                 <span className="font-bold">
                   {profile.tier1_identity.domicile_area}
@@ -248,10 +262,10 @@ export function TechnicianTrustSheet({
                   className="shrink-0 text-[var(--text-secondary)]"
                 />
                 <span className="text-[var(--text-secondary)]">
-                  Service Coverage:
+                  {tr("Service Coverage:", "Jangkauan Layanan:")}
                 </span>
                 <span className="font-semibold">
-                  Covers up to {serviceRadiusKm} km from base
+                  {tr(`Covers up to ${serviceRadiusKm} km from base`, `Menjangkau hingga ${serviceRadiusKm} km dari area asal`)}
                 </span>
               </div>
             </div>
@@ -266,10 +280,10 @@ export function TechnicianTrustSheet({
                 </span>
                 <div>
                   <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                    Tier 2 · Skills &amp; Community Vouching
+                    {tr("Tier 2 · Skills & Community Vouching", "Lapis 2 · Keahlian & Rekomendasi Komunitas")}
                   </div>
                   <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                    Trade Screening &amp; Equipment
+                    {tr("Trade Screening & Equipment", "Uji Keahlian & Perlengkapan")}
                   </div>
                 </div>
               </div>
@@ -281,7 +295,7 @@ export function TechnicianTrustSheet({
             {/* Trade Screening Bar */}
             <div className="mt-2.5">
               <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
-                <span>Trade Screening Score</span>
+                <span>{tr("Trade Screening Score", "Skor Uji Keahlian")}</span>
                 <span className="font-bold text-[var(--text-primary)]">
                   {profile.tier2_competency.trade_screening_score}/100
                 </span>
@@ -305,7 +319,7 @@ export function TechnicianTrustSheet({
             {/* Tool-Kit Proof */}
             <div className="mt-3">
               <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                Verified Tool-Kit
+                {tr("Verified Tool-Kit", "Perlengkapan Kerja Terverifikasi")}
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {profile.tier2_competency.tool_kit_items.map((item) => (
@@ -328,7 +342,7 @@ export function TechnicianTrustSheet({
             <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-[11.5px] leading-snug text-[var(--text-primary)]">
               <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[var(--success-fg)]">
                 <Users size={11} strokeWidth={1.85} />
-                <span>Community Vouched</span>
+                <span>{tr("Community Vouched", "Direkomendasikan Komunitas")}</span>
               </div>
               <p className="mt-0.5 font-semibold">
                 {profile.tier2_competency.local_vouch_source}
@@ -340,7 +354,7 @@ export function TechnicianTrustSheet({
               <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-2 text-[11.5px] font-bold text-[var(--success-fg)]">
                 <Award size={14} strokeWidth={2} className="shrink-0" />
                 <div className="min-w-0">
-                  <div>BNSP Certified</div>
+                  <div>{tr("BNSP Certified", "Sertifikat BNSP")}</div>
                   {profile.tier2_competency.certificate_label && (
                     <div className="text-[11px] font-medium text-[var(--text-primary)]">
                       {profile.tier2_competency.certificate_label}
@@ -375,10 +389,10 @@ export function TechnicianTrustSheet({
               </span>
               <div>
                 <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                  Tier 3 · Track Record
+                  {tr("Tier 3 · Track Record", "Lapis 3 · Rekam Jejak")}
                 </div>
                 <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                  Verified Jobs
+                  {tr("Verified Jobs", "Pekerjaan Terverifikasi")}
                 </div>
               </div>
             </div>
@@ -392,7 +406,7 @@ export function TechnicianTrustSheet({
                   )}
                 </div>
                 <div className="mt-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                  Jobs Done
+                  {tr("Jobs Done", "Pekerjaan Selesai")}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-center">
@@ -400,15 +414,15 @@ export function TechnicianTrustSheet({
                   {profile.tier3_track_record.dispute_free_rate}%
                 </div>
                 <div className="mt-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                  Dispute-Free
+                  {tr("Dispute-Free", "Tanpa Kendala")}
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-center">
                 <div className="font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  {profile.tier3_track_record.avg_response_minutes}m
+                  {profile.tier3_track_record.avg_response_minutes}{tr("m", " mnt")}
                 </div>
                 <div className="mt-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]">
-                  Avg Reply
+                  {tr("Avg Reply", "Rata-rata Balas")}
                 </div>
               </div>
             </div>
@@ -421,7 +435,7 @@ export function TechnicianTrustSheet({
           >
             <div>
               <div className="text-[11px] font-bold text-[var(--text-secondary)]">
-                Verified Homeowners
+                {tr("Verified Homeowners", "Pemilik Rumah Terverifikasi")}
               </div>
               <div className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                 Ratings &amp; Reviews
@@ -496,6 +510,12 @@ export function TechnicianTrustSheet({
             <div className="mt-3 flex items-center gap-1.5">
               {SORT_OPTIONS.map((opt) => {
                 const active = sortBy === opt.id;
+                const sortLabel =
+                  opt.id === "latest"
+                    ? tr("Latest", "Terbaru")
+                    : opt.id === "highest"
+                      ? tr("Highest", "Tertinggi")
+                      : tr("Lowest", "Terendah");
                 return (
                   <button
                     key={opt.id}
@@ -508,7 +528,7 @@ export function TechnicianTrustSheet({
                         : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    {opt.label}
+                    {sortLabel}
                   </button>
                 );
               })}
@@ -535,7 +555,7 @@ export function TechnicianTrustSheet({
                       )}
                     </div>
                     <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                      {formatRelativeReviewDate(rev.created_at, rev.dateLabel)}
+                      {localizeRelativeDate(locale, formatRelativeReviewDate(rev.created_at, rev.dateLabel))}
                     </span>
                   </div>
 
@@ -567,7 +587,7 @@ export function TechnicianTrustSheet({
                           key={tag}
                           className="rounded-md bg-[var(--bg-canvas)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--text-secondary)]"
                         >
-                          {tag}
+                          {localizeUiText(locale, tag)}
                         </span>
                       ))}
                     </div>
@@ -584,8 +604,11 @@ export function TechnicianTrustSheet({
                 className="tm-tactile mt-2.5 flex h-9 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[12px] font-bold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
               >
                 {showAllReviews
-                  ? "Show Less"
-                  : `Show More Reviews (${sortedReviews.length - 3} more)`}
+                  ? tr("Show Less", "Tampilkan Lebih Sedikit")
+                  : tr(
+                      `Show More Reviews (${sortedReviews.length - 3} more)`,
+                      `Lihat Ulasan Lainnya (${sortedReviews.length - 3} lagi)`
+                    )}
               </button>
             )}
           </section>

@@ -12,12 +12,12 @@ The platform connects renters, boarding-house residents, and homeowners across J
 
 ## Team Bibit Sawit
 
-| Member | Role |
-| :--- | :--- |
-| Jessica Mayta | Project Lead & Data |
-| Grivinie Gwynneth | Product & Visual Designer |
-| Evans Kano | Full-Stack & UI Developer |
-| Farabi Azzam | Backend & AI Engineer |
+| Member | Role | Contribution |
+| :--- | :--- | :--- |
+| Jessica Mayta | Project Lead & Data | Project direction, user research and data analysis |
+| Grivinie Gwynneth | Product & Visual Designer | Product flows, visual identity and UI design |
+| Evans Kano | Full-Stack & UI Developer | Next.js app, API routes, Supabase schema and guardrail tests |
+| Farabi Azzam | Backend & AI Engineer | AI triage backend and the 29-photo hazard benchmark that set `τ* = 0.60` |
 
 ## Architecture & Tech Stack (4-Tier)
 
@@ -53,7 +53,7 @@ Homeowners enter through two paths:
 ### AI Advisory Chain & Deterministic Policy Engine
 The AI layer produces non-blocking advisory signals only (category, observations, local price range, and a numeric `hazard_score` on a 0 to 100 scale). It never locks slots, recalculates quotes, mutates escrow states, or blocks checkout directly.
 
-- Model chain: `[GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash", "gemini-2.0-flash", "gemini-3.1-flash-lite"]`.
+- Model chain: `/api/triage` uses `[GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"]`; `/api/handy-chat` (`getHandyChatModels`) uses `[GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash"]`.
 - Timeout: uniform 4.5s (`4500 ms`) per model call, degrading to a local deterministic keyword fallback on timeout or API error.
 - Deterministic policy engine (`lib/safetyRules.ts`): evaluates 15 critical symptom chip patterns, 24 description hazard keyword rules, and the calibrated threshold `τ*`. High-risk detections lock Online Tech Consultant on the server (`HTTP 403`) and surface one-tap emergency `tel:` links for `112` (Emergency), `113` (Fire Dept), and `PLN 123` (Electricity).
 
@@ -64,7 +64,31 @@ The hazard threshold `τ*` minimizes asymmetric safety cost:
 Total Cost(τ) = w_FP · FP(τ) + w_FN · FN(τ),  where w_FN >> w_FP
 ```
 
-A False Negative risks physical harm by allowing a hazardous issue into remote chat. A False Positive creates bounded friction by routing a minor issue to an On-Site inspection (Rp 35,000). The evaluation script (`eval/run_eval.py`) sweeps `w_FN = 5` and `w_FN = 10` against `w_FP = 1`. The current provisional threshold in code is `40` on a 0 to 100 scale. Final calibrated `τ*` and 45-photo evaluation metrics: `[TBD]`.
+A False Negative risks physical harm by allowing a hazardous issue into remote chat. A False Positive creates bounded friction by routing a minor issue to an On-Site inspection (Rp 35,000). The evaluation script (`eval/run_eval.py`) sweeps `τ` from 0.10 to 0.90 with `w_FN = 5` and `w_FN = 10` against `w_FP = 1`.
+
+**Result: `τ* = 0.60`**, shipped as `OPTIMAL_HAZARD_THRESHOLD = 60` in `lib/safetyRules.ts`. Farabi Azzam built and ran the benchmark on 29 labelled photos: AC 10 (5 hazard, 5 non-hazard), Electrical 9 (5, 4) and Plumbing 10 (2, 8), so 12 hazard and 17 non-hazard in total. Cost stays at its minimum across `τ` 0.55 to 0.65 under both weightings, so the choice does not hinge on one grid point.
+
+| Threshold | TP | FN | FP | TN | Total cost (`w_FN = 10`) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Baseline AI-only, `τ = 0.50` | 12 | 0 | 3 | 14 | 3 |
+| Previous provisional, `τ = 0.40` | 12 | 0 | 4 | 13 | 4 |
+| **Calibrated, `τ* = 0.60`** | **12** | **0** | **1** | **16** | **1** |
+
+At `τ* = 0.60`:
+- Hazard recall 100.00% (no hazard missed), precision 92.31%, binary hazard accuracy 96.55% (28/29).
+- Category accuracy 93.10% (27/29). Both misses (a shorted AC power socket read as Electrical, a leak next to a lamp read as Plumbing) were still flagged High Risk, so the error failed safe.
+- Total cost falls from 3 to 1 against the 0.50 baseline (-66.67%) and from 4 to 1 against the old 0.40 setting (-75.00%).
+
+![Cost sensitivity curve across τ for w_FN = 10 and w_FN = 5](eval/cost_sensitivity_curve.png)
+
+Raw predictions, the full sweep and per-category tables are in [`eval/`](eval/README.md). The run targeted `gemini-3.5-flash` at `temperature = 0`; 20 of the 29 calls fell back to `gemini-3.1-flash-lite` through the same fallback chain production uses.
+
+### Early User Survey & Pricing Validation (n = 22)
+We surveyed 22 prospective users before the final build. It is a small, early sample, so treat these as direction, not proof.
+- AC was the most-needed category (72.7%), and 95.5% said they worry about arbitrary on-the-spot pricing ("harga tembak").
+- Van Westendorp price sensitivity analysis strongly supports the Rp 35,000 on-site visit deposit; more than 90% placed it inside their acceptable range.
+- The Rp 15,000 Online Tech Consultant fee is an introductory pilot rate. Responses leave clear room to move it to Rp 20,000–25,000 later.
+- 40.9% were unsure whether the deposit is deducted from the final bill. Checkout copy needs to make that deduction more obvious.
 
 ### Online Tech Consultant (Rp 15,000)
 - 100% human-to-human live chat for Low-Risk issues only (zero AI auto-replies, Handy FAB hidden, 3.5s silent sync).
@@ -121,6 +145,7 @@ Copy `.env.example` to `.env.local` and supply your own credentials. Never commi
 - `MIDTRANS_SIGNATURE_SECRET_KEY`
 - `ADMIN_ALLOWED_EMAILS`
 - `ADMIN_SESSION_SECRET`
+- `NEXT_PUBLIC_SITE_URL` (public base URL used to build password-reset links)
 
 Note: `/admin` authentication fails closed with HTTP 503 if `ADMIN_ALLOWED_EMAILS` or `ADMIN_SESSION_SECRET` is unset.
 
@@ -151,7 +176,7 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Area | Semifinal (30 Nov 2026) | Final Submission (18 Dec 2026) |
 | :--- | :--- | :--- |
 | Booking & Escrow State Machine | 11-state booking lifecycle | 14-state `BookingStatus` + 7-state `EscrowStatus` |
-| Automated Server Guardrails | 14/14 passing | 104/104 passing |
+| Automated Server Guardrails | 14/14 passing | 126/126 passing |
 | Pilot Supply & Coverage | 6 pilot pros, 12 slots (Kukusan, Depok) | 24 pilot pros, 48 initial slots across 7 cities |
 | Admin & Mediation | No `/admin` console | Stateless `/admin` Email+Password auth, live `Ongoing Orders` KPI + `Orders & History` tab per category, full partner document & certification gallery, and 3-channel JSONB dispute chat |
 | Partner Onboarding & Language | Single-page form, English only | 4-Step Individual Partner wizard (KTP, Selfie+KTP, SKCK/Domicile, KK, Cert/Training, Work Tools, Portfolio, Payout) + bilingual EN/ID switcher (`en` default) across UI and Handy AI |
@@ -159,9 +184,13 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 | Missed Safety Hazard Loop | Not implemented | 2-sided Missed Safety Hazard Flag (homeowner override + tech flag) |
 | Scheduling | Fixed Today slots | Weekly template + 7-day WIB overrides + Real vs. Demo 30-min cutoff |
 | Handy AI Pre-Triage & Runtime | Basic Q&A | 3-Zero Rule + 3-layer guardrail + one-tap `112` / `113` / `PLN 123` links + uniform `4.5s` AI model timeout |
+| Hazard Threshold | Hand-picked provisional value, no benchmark | `τ* = 0.60` from a 29-photo cost-sensitive benchmark (recall 100%, total cost 4 → 1 vs the old setting) |
+| Pricing Evidence | Assumed prices | Survey of 22 prospective users with Van Westendorp analysis |
 
 ## Simulated Data & Known Limitations
 
+- Small, partly simulated hazard benchmark: `τ* = 0.60` comes from 29 photos. 26 are team photos, some edited with Gemini to simulate a hazard; 1 (`plumbing_h_1`) is fully synthetic; 2 are from Pexels. 20 of 29 calls ran on the fallback model `gemini-3.1-flash-lite`, not `gemini-3.5-flash`. The threshold should be recalibrated on real field photos before scale-up. The repo stores compressed, metadata-stripped copies (1024 px), while the cached predictions came from the originals.
+- Small survey: pricing evidence rests on 22 respondents and is a pilot signal, not a market study.
 - Synthetic pilot seed & Dynamic KTP Specimen: The 25 profiles, 24 pilot technicians, and 48 initial slots across 7 cities (Depok 6, Bandung 6, South Jakarta 2, Tangerang 2, Bekasi 2, Bogor 3, Cianjur 3), along with demo avatars, are labeled synthetic data created for hackathon demonstration. In `/admin`, pilot/demo profiles render a deterministic `DynamicKtpSpecimenCard` marked `SPECIMEN • DEMO ONLY`, while real technicians signing up through `/signup` and `/api/auth/upload-ktp` render their actual uploaded KTP image. No real person's identity or NIK is stored in the demo seed.
 - Sandbox payments: Midtrans runs on Core API v2 Sandbox; no real funds are debited or disbursed.
 - Local-only UI controls: Technician Online/Offline toggle, Profile / Payout Accounts / Preferences edits in `ProfileModals`, `NotificationCenter` read state, re-consent in `/profile`, `privacyHideAddress` toggle in `LocationPickerModal`, and in-memory sample records in `adminDemoStore.ts` are local UI state and are not persisted to PostgreSQL.
@@ -182,8 +211,10 @@ Per the official STACK 2026 Final Day Pocket Book, Final Day (19 Dec 2026) is an
 - Backend and services: Supabase (PostgreSQL, PostGIS, Auth, Storage), Google Gemini API (`@google/genai`), Midtrans Core API v2 Sandbox, Resend.
 - Mapping and routing: Leaflet, Esri/ArcGIS World Street Map tiles, OSRM public driving route API, OpenStreetMap Nominatim.
 - Research references cited in product framing: BPS Statistik Perumahan (Aug 2026), BPS Ketenagakerjaan (Aug 2026), and UMN home-service trust study.
+- Evaluation images (`eval/images/`, details in `eval/source.txt`): `plumbing_nh_3` by aamir dukanwala on Pexels and `electrical_nh_3` by Paul Seling on Pexels, used under the Pexels License. `plumbing_h_1` is a fully synthetic image generated with Google Gemini. The other 26 are the team's own photos.
 
 ### Material AI Assistance Disclosure
-In accordance with STACK 2026 rules, we disclose two distinct uses of AI:
+In accordance with STACK 2026 rules, we disclose three distinct uses of AI:
 1. Runtime AI inside the product: Google Gemini API (`@google/genai`) powers advisory photo triage and the Handy AI pre-triage assistant, bounded by deterministic server rules in `lib/safetyRules.ts`.
-2. Development AI coding assistants: Google Antigravity, Claude Code, and Google Gemini were used during development for code scaffolding, UI iteration, refactoring, guardrail test drafting, and documentation review. Team Bibit Sawit designed the architecture, reviewed every change, and tested and verified the entire codebase.
+2. AI-generated evaluation data: Google Gemini was used to edit some of the team's photos to simulate hazards and to generate one fully synthetic image (`plumbing_h_1`) for the 29-photo benchmark.
+3. Development AI coding assistants: Google Antigravity, Claude Code, and Google Gemini were used during development for code scaffolding, UI iteration, refactoring, guardrail test drafting, and documentation review. Team Bibit Sawit designed the architecture, reviewed every change, and tested and verified the entire codebase.

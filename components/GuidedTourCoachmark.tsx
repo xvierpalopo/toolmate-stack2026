@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   ONBOARDING_DONE_KEY,
   TOUR_DONE_KEY,
@@ -12,25 +13,39 @@ import {
 
 interface TourStep {
   target: string;
-  title: string;
-  body: string;
+  titleEn: string;
+  titleId: string;
+  bodyEn: string;
+  bodyId: string;
 }
 
 const TOUR_STEPS: TourStep[] = [
   {
     target: "scan-cta",
-    title: "Start with a quick photo",
-    body: "Snap a photo of the leaking pipe, AC, or breaker. Handy screens for hazards and gives a local price range.",
+    titleEn: "Start with a quick photo",
+    titleId: "Mulai dengan foto cepat",
+    bodyEn:
+      "Snap a photo of the leaking pipe, AC, or breaker. Handy screens for hazards and gives a local price range.",
+    bodyId:
+      "Foto pipa bocor, AC, atau panel listrik. Handy mengecek potensi bahaya dan memberi kisaran biaya lokal.",
   },
   {
     target: "verified-pros",
-    title: "Pick a verified local pro",
-    body: "Browse multi-tier verified AC, plumbing, and electrical pros near you with live 2-hour arrival slots.",
+    titleEn: "Pick a verified local pro",
+    titleId: "Pilih teknisi lokal terverifikasi",
+    bodyEn:
+      "Browse multi-tier verified AC, plumbing, and electrical pros near you with live 2-hour arrival schedules.",
+    bodyId:
+      "Lihat teknisi AC, saluran & pipa, serta kelistrikan terdekat yang terverifikasi lengkap dengan jadwal kedatangan.",
   },
   {
     target: "handy-fab",
-    title: "Ask Handy anytime",
-    body: "Have an app question or need a safe external check before scanning? Tap Handy anytime.",
+    titleEn: "Ask Handy anytime",
+    titleId: "Tanya Handy kapan saja",
+    bodyEn:
+      "Have an app question or need a safe external check before scanning? Tap Handy anytime.",
+    bodyId:
+      "Ada pertanyaan soal aplikasi atau perlu cek awal sebelum foto? Ketuk Handy kapan saja.",
   },
 ];
 
@@ -47,6 +62,7 @@ interface SpotlightRect {
  */
 export function GuidedTourCoachmark() {
   const pathname = usePathname();
+  const { tr } = useLanguage();
   const onboardingDone = useStorageFlag(ONBOARDING_DONE_KEY);
   const tourDone = useStorageFlag(TOUR_DONE_KEY);
 
@@ -171,9 +187,10 @@ export function GuidedTourCoachmark() {
 
   return (
     <div
+      data-i18n-native="true"
       role="dialog"
       aria-modal="true"
-      aria-label="Home guided tour"
+      aria-label={tr("Home guided tour", "Panduan beranda")}
       className={`fixed inset-0 z-[75] transition-opacity duration-300 ${
         exiting ? "opacity-0" : "opacity-100"
       }`}
@@ -270,16 +287,16 @@ export function GuidedTourCoachmark() {
             onClick={closeTour}
             className="rounded-lg px-2 py-1 text-[11.5px] font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           >
-            Skip Tour
+            {tr("Skip Tour", "Lewati Panduan")}
           </button>
         </div>
 
         <div key={currentStep.target} className="tm-tour-text-in mt-2.5">
           <h3 className="font-display text-[16px] font-extrabold text-[var(--text-primary)]">
-            {currentStep.title}
+            {tr(currentStep.titleEn, currentStep.titleId)}
           </h3>
           <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-            {currentStep.body}
+            {tr(currentStep.bodyEn, currentStep.bodyId)}
           </p>
         </div>
 
@@ -295,7 +312,7 @@ export function GuidedTourCoachmark() {
             }}
             className="tm-tactile inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 font-display text-[13px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#E63E32]"
           >
-            <span>{isLast ? "Done" : "Next"}</span>
+            <span>{isLast ? tr("Done", "Selesai") : tr("Next", "Lanjut")}</span>
             {isLast ? (
               <Check size={15} strokeWidth={2.2} />
             ) : (
